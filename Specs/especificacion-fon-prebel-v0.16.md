@@ -113,11 +113,14 @@ nombre y su motivo, para que no se implemente por error ni se pierda.
     solo aplicación de Entra ID por certificado. No se usan enlaces
     compartidos con token ni la cuenta de una persona (apartado 2.12 y
     Anexo G).
--   Lectura y escritura de Excel: **ClosedXML** (licencia MIT, sin costo),
-    aislada detrás de una interfaz propia para que el resto del código no
-    dependa de la librería. Antes de escribir sobre un archivo real se
-    exige una prueba de fidelidad: abrir el libro, guardarlo sin cambios y
-    verificar que no se perdió nada (Anexo H.2).
+-   Lectura y escritura de Excel: **OpenXml SDK**, la librería de Microsoft,
+    sin costo, aislada detrás de una interfaz propia para que el resto del
+    código no dependa de ella. Se eligió por la prueba de fidelidad del
+    Anexo H.2: **ClosedXML se descartó** porque al guardar perdía 227 de 410
+    reglas de formato condicional, los resultados en caché de las 5.480
+    fórmulas y recortaba la precisión a quince dígitos; OpenXml dejó 100 de
+    las 102 partes internas idénticas bit a bit y ninguna diferencia de
+    contenido.
 -   Logs: archivos `.log` diarios, separados de SQLite.
 -   Configuración: se administra desde la pantalla de Configuración y
     se guarda en SQLite (apartado 2.9). No se usa archivo `.env`.

@@ -1,3 +1,5 @@
+using FonPrebel.Application.Validation;
+
 namespace FonPrebel.Application.Interfaces;
 
 /// <summary>
@@ -41,10 +43,21 @@ public sealed record WorkbookRow(int RowNumber, IReadOnlyDictionary<string, stri
 public sealed record WorkbookSheet(
     string SheetName,
     IReadOnlyList<string> Headers,
-    IReadOnlyList<WorkbookRow> Rows)
+    IReadOnlyList<WorkbookRow> Rows,
+    IReadOnlyDictionary<string, string>? Columns = null)
 {
     /// <summary>Cantidad de filas de datos, sin contar el encabezado.</summary>
     public int Count => Rows.Count;
+
+    /// <summary>
+    /// Letra de la columna a partir del texto del encabezado. La necesita el escritor para armar la
+    /// referencia de cada celda sin volver a abrir el libro. Compara normalizado, de modo que
+    /// "TOTAL MENSUAL POLIZA" encuentra "TOTAL MENSUAL PÓLIZA".
+    /// </summary>
+    public string ColumnOf(string header) =>
+        Columns is not null && Columns.TryGetValue(ExcelColumnMap.Normalize(header), out string? column)
+            ? column
+            : string.Empty;
 }
 
 /// <summary>

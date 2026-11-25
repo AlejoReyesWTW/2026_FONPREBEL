@@ -128,7 +128,14 @@ public sealed class OpenXmlWorkbookReader : IWorkbookReader
             }
         }
 
-        return new WorkbookSheet(sheetName, headers, dataRows);
+        Dictionary<string, string> columnByHeader = new(StringComparer.Ordinal);
+
+        foreach ((string column, string header) in headersByColumn)
+        {
+            columnByHeader[FonPrebel.Application.Validation.ExcelColumnMap.Normalize(header)] = column;
+        }
+
+        return new WorkbookSheet(sheetName, headers, dataRows, columnByHeader);
     }
 
     private static IEnumerable<Sheet> worksheetOrEmpty(WorkbookPart workbookPart)

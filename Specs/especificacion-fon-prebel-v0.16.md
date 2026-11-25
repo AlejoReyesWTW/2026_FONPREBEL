@@ -1314,9 +1314,11 @@ la operación (apartados 1.1 y 1.2).
     (Anexo C.7).
 7.  Escribe los valores con la precisión exacta del Consolidado 1 y no
     cambia ningún formato de celda.
-8.  Si encuentra un conflicto, un conteo que no coincide o filas de un
-    grupo no consecutivas, se detiene y reporta (Anexo H.5). No elige por
-    su cuenta.
+8.  Si una fila de póliza de la planilla no encuentra su dato en el
+    Consolidado 1, la salta y la registra en la bitácora para que se pueda
+    validar: el proceso no se detiene (Anexo H.5.6). Si encuentra un
+    conflicto de valor o filas de un grupo no consecutivas, sí se detiene y
+    reporta (Anexo H.5). No elige por su cuenta.
 9.  Al terminar, reemplaza el archivo del Consolidado 2 en un solo paso,
     desde lo calculado en memoria. El archivo original no se toca hasta
     ese momento.
@@ -1644,8 +1646,9 @@ sigue está pendiente de confirmación con TI:
 -   Confirmar que `COBRO CIA` no se usa en ninguna hoja (Anexo A.2).
 -   Confirmar la regla del Anexo C.6: cuando el Consolidado 2 tiene una sola
     fila para una póliza y el Consolidado 1 varias, se escribe la suma.
--   Decidir qué hacer con los jubilados que aparecen en un archivo y no en
-    el otro. Hoy se reportan y el proceso se detiene para ese grupo.
+-   Definir quién revisa la bitácora de filas sin correspondencia y con qué
+    frecuencia. Hoy solo se registran y no detienen el proceso
+    (Anexo H.5.6).
 
 ------------------------------------------------------------------------
 
@@ -2659,6 +2662,20 @@ decidir. Se registra en la bitácora cuando difiere, y nada más.
 **H.5.5 Conflictos.** Si una celda de póliza ya tiene un valor y no coincide
 con el del Consolidado 1, no se sobrescribe: se detiene y se reporta fila,
 cédula, póliza, valor del archivo y valor del consolidado.
+
+**H.5.6 Filas sin correspondencia.** La planilla define **qué se procesa**:
+las cédulas y pólizas que contiene son las que se van a completar. El
+Consolidado 1 es solo la fuente de los valores.
+
+-   Si una fila de póliza de la planilla no encuentra su dato en el
+    Consolidado 1, **se salta y se registra en la bitácora**: "no se
+    encontró el dato de la fila N (cédula X, póliza Y) en el Consolidado
+    1". No detiene el proceso y no se inventa el valor.
+-   Si el Consolidado 1 contiene pólizas que la planilla no incluye, **no es
+    un error ni un faltante**: la analista decide a quién corresponde. No se
+    reporta y no se agregan filas.
+-   La aplicación **nunca agrega filas, cédulas ni pólizas** a la planilla.
+    Solo completa celdas que ya existen.
 
 ### H.6 Escritura
 

@@ -3,6 +3,7 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Validation;
 using FonPrebel.Infrastructure.Excel;
 using Xunit;
 

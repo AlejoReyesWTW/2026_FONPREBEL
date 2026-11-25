@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace FonPrebel.Infrastructure.Excel;
+namespace FonPrebel.Application.Validation;
 
 /// <summary>
 /// Ubica columnas por el nombre de su encabezado, nunca por su posición (Anexo H.3). El archivo real

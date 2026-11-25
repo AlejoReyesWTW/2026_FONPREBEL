@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-
 namespace FonPrebel.Application.Validation;
 
 /// <summary>
@@ -16,6 +15,11 @@ public static class ExcelColumnMap
     /// <summary>
     /// Normaliza un encabezado para compararlo: sin tildes, en mayúsculas, con los espacios internos
     /// colapsados y sin espacios en los extremos.
+    ///
+    /// No usa <c>Normalize(FormD)</c>: eso depende de ICU, y en un proceso con globalización invariante
+    /// —o en un entorno sin esas tablas— la descomposición no ocurre y la tilde queda. Acá el mapeo es
+    /// explícito y determinista: los acentos se doblan a su letra y los signos diacríticos sueltos se
+    /// descartan, de modo que sirve tanto para texto precompuesto como descompuesto.
     /// </summary>
     public static string Normalize(string? header)
     {
@@ -24,23 +28,47 @@ public static class ExcelColumnMap
             return string.Empty;
         }
 
-        string decomposed = header.Normalize(NormalizationForm.FormD);
-        StringBuilder builder = new(decomposed.Length);
+        StringBuilder builder = new(header.Length);
+        bool pendingSpace = false;
 
-        foreach (char character in decomposed)
+        foreach (char raw in header)
         {
-            UnicodeCategory category = CharUnicodeInfo.GetUnicodeCategory(character);
-            if (category == UnicodeCategory.NonSpacingMark)
+            if (IsDiacritic(raw))
             {
                 continue;
             }
 
-            builder.Append(char.ToUpperInvariant(character));
+            if (char.IsWhiteSpace(raw))
+            {
+                pendingSpace = builder.Length > 0;
+                continue;
+            }
+
+            if (pendingSpace)
+            {
+                builder.Append(' ');
+                pendingSpace = false;
+            }
+
+            builder.Append(Fold(char.ToUpperInvariant(raw)));
         }
 
-        string withoutAccents = builder.ToString().Normalize(NormalizationForm.FormC);
-        return string.Join(' ', withoutAccents.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return builder.ToString();
     }
+
+    private static bool IsDiacritic(char character) => character is >= '\u0300' and <= '\u036F';
+
+    private static char Fold(char character) => character switch
+    {
+        'Á' or 'À' or 'Ä' or 'Â' or 'Ã' or 'Å' or 'á' or 'à' or 'ä' or 'â' or 'ã' or 'å' => 'A',
+        'É' or 'È' or 'Ë' or 'Ê' or 'é' or 'è' or 'ë' or 'ê' => 'E',
+        'Í' or 'Ì' or 'Ï' or 'Î' or 'í' or 'ì' or 'ï' or 'î' => 'I',
+        'Ó' or 'Ò' or 'Ö' or 'Ô' or 'Õ' or 'ó' or 'ò' or 'ö' or 'ô' or 'õ' => 'O',
+        'Ú' or 'Ù' or 'Ü' or 'Û' or 'ú' or 'ù' or 'ü' or 'û' => 'U',
+        'Ñ' or 'ñ' => 'N',
+        'Ç' or 'ç' => 'C',
+        _ => character,
+    };
 
     /// <summary>
     /// Resuelve los encabezados requeridos contra los que trae la hoja. Devuelve, por cada requerido,

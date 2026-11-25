@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>FonPrebel.Ensayo</RootNamespace>
+    <AssemblyName>FonPrebel.Ensayo</AssemblyName>
+    
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FonPrebel\FonPrebel.csproj" />
+  </ItemGroup>
+
+</Project>

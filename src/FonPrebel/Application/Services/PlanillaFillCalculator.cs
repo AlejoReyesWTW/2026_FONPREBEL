@@ -28,6 +28,7 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
     private const string PolizaHeader = "# PÓLIZA";
     private const string CuotaHeader = "CUOTA MENSUAL";
     private const string TotalHeader = "TOTAL MENSUAL POLIZA";
+    private const decimal AmountTolerance = 0.000001m;
 
     /// <inheritdoc />
     public PlanillaFillPlan Build(WorkbookSheet source, WorkbookSheet target)
@@ -310,7 +311,10 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
         {
             if (TryParse(left, out decimal a) && TryParse(right, out decimal b))
             {
-                return a == b;
+                // Tolerancia de una millonésima de peso: el resultado en caché de una fórmula lo calculó
+                // Excel en coma flotante de doble precisión, y compararlo exacto contra una suma decimal
+                // marca diferencias en la decimoquinta cifra que no existen como diferencia de dinero.
+                return Math.Abs(a - b) <= AmountTolerance;
             }
 
             return string.Equals(left, right, StringComparison.Ordinal);

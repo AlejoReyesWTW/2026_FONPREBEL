@@ -23,7 +23,8 @@ if (values.Length < 4)
     Console.WriteLine("  FonPrebel.Ensayo \"<Consolidado 1>\" \"<hoja>\" \"<Consolidado 2>\" \"<hoja>\" [--escribir]");
     Console.WriteLine();
     Console.WriteLine("  sin bandera   informa qué escribiría, sin tocar nada");
-    Console.WriteLine("  --escribir    escribe el llenado en el Consolidado 2");
+    Console.WriteLine("  --escribir    escribe el llenado en el Consolidado 2, pidiendo confirmación");
+    Console.WriteLine("  --si          no pregunta nada y escribe directo (para automatizar)");
     return 2;
 }
 
@@ -93,6 +94,22 @@ try
     }
 
     Console.WriteLine(new string('-', 78));
+    Console.WriteLine("Archivo a escribir: " + Path.GetFullPath(targetPath));
+
+    if (!flags.Contains("--si"))
+    {
+        Console.Write("¿Escribir el llenado en ese archivo? Las celdas de póliza se van a completar y no se puede deshacer. (s/N): ");
+        string? answer = Console.ReadLine();
+
+        if (!string.Equals(answer?.Trim(), "s", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(answer?.Trim(), "si", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(answer?.Trim(), "sí", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("Cancelado. No se escribió nada.");
+            return 0;
+        }
+    }
+
     WorkbookWriteResult result = writer.Apply(targetPath, target, plan);
     Console.WriteLine("ESCRITO: " + result.Summary);
 

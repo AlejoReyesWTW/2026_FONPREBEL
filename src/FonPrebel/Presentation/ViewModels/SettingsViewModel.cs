@@ -56,6 +56,9 @@ public sealed partial class SettingsViewModel : SectionViewModel
         ConfigurationReadinessGate gate,
         IConnectionMonitor connectionMonitor,
         IConfirmationDialog confirmationDialog,
+        IWorkbookReader workbookReader,
+        IPlanillaFillCalculator fillCalculator,
+        IWorkbookWriter workbookWriter,
         ILogger<SettingsViewModel> logger,
         TimeSpan? minimumIndicatorDuration = null)
         : base("settings", "Configuración",
@@ -67,6 +70,9 @@ public sealed partial class SettingsViewModel : SectionViewModel
         ArgumentNullException.ThrowIfNull(gate);
         ArgumentNullException.ThrowIfNull(connectionMonitor);
         ArgumentNullException.ThrowIfNull(confirmationDialog);
+        ArgumentNullException.ThrowIfNull(workbookReader);
+        ArgumentNullException.ThrowIfNull(fillCalculator);
+        ArgumentNullException.ThrowIfNull(workbookWriter);
         ArgumentNullException.ThrowIfNull(logger);
 
         _gate = gate;
@@ -77,6 +83,13 @@ public sealed partial class SettingsViewModel : SectionViewModel
         Email = new EmailSettingsViewModel(configurationStore, emailStore, minimumIndicatorDuration);
         Proxy = new ProxySettingsViewModel(configurationStore, minimumIndicatorDuration);
         Routes = new FileRoutesSettingsViewModel(configurationStore, minimumIndicatorDuration);
+        Fill = new FillSettingsViewModel(
+            Routes,
+            configurationStore,
+            workbookReader,
+            fillCalculator,
+            workbookWriter,
+            minimumIndicatorDuration);
         Intervals = new IntervalsSettingsViewModel(configurationStore, minimumIndicatorDuration);
         Credentials = new CredentialSettingsViewModel(credentialService);
 
@@ -107,6 +120,9 @@ public sealed partial class SettingsViewModel : SectionViewModel
 
     /// <summary>Sección de rutas del servidor de archivos.</summary>
     public FileRoutesSettingsViewModel Routes { get; }
+
+    /// <summary>Sección de llenado del Consolidado 2.</summary>
+    public FillSettingsViewModel Fill { get; }
 
     /// <summary>Sección de intervalos y concurrencia.</summary>
     public IntervalsSettingsViewModel Intervals { get; }

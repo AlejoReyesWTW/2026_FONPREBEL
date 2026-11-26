@@ -18,6 +18,8 @@ public sealed class AppConfigurationStoreTests
         "FileServer.Route2",
         "FileServer.Route3",
         "FileServer.Route4",
+        "Inputs.ConsolidadoSheet",
+        "Inputs.PlanillaSheet",
         "Output.Folder",
         "Connections.AutoCheckMinutes",
         "Connections.SlowThresholdMs",

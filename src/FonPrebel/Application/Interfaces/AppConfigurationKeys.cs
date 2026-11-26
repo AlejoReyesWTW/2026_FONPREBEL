@@ -24,6 +24,12 @@ public static class AppConfigurationKeys
     /// <summary>Ruta 4: carpeta de PDFs (§2.12).</summary>
     public const string Route4 = "FileServer.Route4";
 
+    /// <summary>Hoja del Consolidado 1 que se lee (Anexo H.3).</summary>
+    public const string ConsolidatedSheet = "Inputs.ConsolidadoSheet";
+
+    /// <summary>Hoja del Consolidado 2 que se llena (Anexo H.3).</summary>
+    public const string PlanillaSheet = "Inputs.PlanillaSheet";
+
     /// <summary>Carpeta local de salida de informes (§2.6); ruta de datos, no valor de negocio.</summary>
     public const string OutputFolder = "Output.Folder";
 
@@ -61,6 +67,8 @@ public static class AppConfigurationKeys
         Route2,
         Route3,
         Route4,
+        ConsolidatedSheet,
+        PlanillaSheet,
         OutputFolder,
         AutoCheckMinutes,
         SlowThresholdMs,

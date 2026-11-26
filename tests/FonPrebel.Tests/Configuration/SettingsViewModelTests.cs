@@ -170,6 +170,9 @@ public sealed class SettingsViewModelTests
             gate,
             new FakeConnectionMonitor(),
             new FakeConfirmationDialog(),
+            new FonPrebel.Infrastructure.Excel.OpenXmlWorkbookReader(),
+            new PlanillaFillCalculator(),
+            new FonPrebel.Infrastructure.Excel.OpenXmlWorkbookWriter(),
             NullLogger<SettingsViewModel>.Instance);
 
         await settings.LoadAsync();

@@ -247,6 +247,63 @@
                 </StackPanel>
             </ui:Card>
 
+            <!-- Llenado del Consolidado 2: primero el informe, después la escritura (Anexo H). -->
+            <ui:Card Padding="20">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource PageSectionTitle}" Text="Llenado del Consolidado 2" />
+                    <TextBlock Style="{StaticResource PageSectionNote}" Text="Elegí la hoja de cada libro, revisá el informe y recién después escribí. No se crean copias ni archivos nuevos." />
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="220" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Hoja del Consolidado 1" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1" HorizontalAlignment="Left" MinWidth="280"
+                                  ItemsSource="{Binding Fill.ConsolidatedSheets}"
+                                  SelectedItem="{Binding Fill.ConsolidatedSheet, Mode=TwoWay}" />
+                    </Grid>
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="220" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Hoja del Consolidado 2" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1" HorizontalAlignment="Left" MinWidth="280"
+                                  ItemsSource="{Binding Fill.PlanillaSheets}"
+                                  SelectedItem="{Binding Fill.PlanillaSheet, Mode=TwoWay}" />
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                        <ui:Button Content="Ver hojas" MinWidth="120" Command="{Binding Fill.RefreshSheetsCommand}" />
+                        <ui:Button Margin="12,0,0,0" Content="Revisar" MinWidth="120" Command="{Binding Fill.ReviewCommand}" />
+                        <ui:Button Margin="12,0,0,0" Content="Escribir" MinWidth="120"
+                                   Style="{StaticResource PrimaryActionButton}"
+                                   IsEnabled="{Binding Fill.CanWrite}"
+                                   Command="{Binding Fill.WriteCommand}" />
+                    </StackPanel>
+
+                    <TextBlock Style="{StaticResource PageSectionNote}" Text="{Binding Fill.StatusMessage}" TextWrapping="Wrap" />
+
+                    <Border Margin="0,10,0,0" Padding="12,10,12,10" BorderThickness="0,1,0,0" BorderBrush="Gray">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Fill.HasReport}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBox Text="{Binding Fill.ReportText, Mode=OneWay}" IsReadOnly="True" BorderThickness="0"
+                                 Background="Transparent" FontFamily="Consolas" MaxHeight="240"
+                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
+                    </Border>
+                </StackPanel>
+            </ui:Card>
+
             <!-- Intervalos y concurrencia: sólo la verificación automática trae valor confirmado. -->
             <ui:Card Padding="20">
                 <StackPanel>

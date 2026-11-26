@@ -75,6 +75,12 @@ public partial class App : System.Windows.Application
                 // configuración incompleta. El contrato vive en Application y la implementación con WPF acá.
                 services.AddSingleton<IConfirmationDialog, MessageBoxConfirmationDialog>();
 
+                // Apartado 2.12 y Anexo H: lectura y escritura de los dos consolidados. La escritura es
+                // quirúrgica con OpenXml: la prueba de fidelidad del Anexo H.2 descartó reconstruir el libro.
+                services.AddSingleton<IWorkbookReader, FonPrebel.Infrastructure.Excel.OpenXmlWorkbookReader>();
+                services.AddSingleton<IPlanillaFillCalculator, FonPrebel.Application.Services.PlanillaFillCalculator>();
+                services.AddSingleton<IWorkbookWriter, FonPrebel.Infrastructure.Excel.OpenXmlWorkbookWriter>();
+
                 services.AddSingleton<ExecutionViewModel>();
                 services.AddSingleton<HistoryViewModel>();
                 services.AddSingleton<LogsViewModel>();

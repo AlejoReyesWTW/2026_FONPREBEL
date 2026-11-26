@@ -43,6 +43,9 @@ internal sealed class ConfigurationTestContext : IDisposable
             Gate,
             Monitor,
             ConfirmationDialog,
+            new FonPrebel.Infrastructure.Excel.OpenXmlWorkbookReader(),
+            new PlanillaFillCalculator(),
+            new FonPrebel.Infrastructure.Excel.OpenXmlWorkbookWriter(),
             NullLogger<SettingsViewModel>.Instance,
             minimumIndicatorDuration ?? TimeSpan.Zero);
 

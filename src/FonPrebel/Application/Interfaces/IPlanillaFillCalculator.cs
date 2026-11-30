@@ -31,6 +31,22 @@ public sealed record PlanillaFillSkip(int RowNumber, string Reason);
 public sealed record PlanillaFillConflict(int RowNumber, string Header, string CurrentValue, string ExpectedValue);
 
 /// <summary>
+/// Grupo de póliza que quedó sin tocar por una incongruencia entre la BASE y la PLANILLA (S55): la fila donde
+/// empieza, la cédula y la póliza que lo identifican, cuántas filas tiene y el motivo, contado como lo lee el
+/// analista.
+/// </summary>
+/// <remarks>
+/// <see cref="Rows"/> lo cuenta el cálculo, que es el único que conoce los grupos: la pantalla no vuelve a
+/// agrupar nada para escribir la bitácora de incongruencias (S57).
+/// </remarks>
+public sealed record PlanillaFillUntouchedGroup(
+    int FirstRow,
+    string Cedula,
+    string Poliza,
+    int Rows,
+    string Reason);
+
+/// <summary>
 /// Resultado del cálculo. <see cref="Values"/> son las cuotas, <see cref="Totals"/> son las celdas
 /// ancla del total por grupo y <see cref="Merges"/> los rangos a combinar.
 /// </summary>
@@ -42,6 +58,18 @@ public sealed record PlanillaFillPlan(
     IReadOnlyList<PlanillaFillConflict> Conflicts,
     IReadOnlyList<string> BlockingIssues)
 {
+    /// <summary>Grupos de póliza que tiene la PLANILLA, se escriban o se dejen intactos (S55).</summary>
+    public int Groups { get; init; }
+
+    /// <summary>
+    /// Grupos que se dejaron intactos, cada uno con su fila, su cédula, su póliza y su motivo (S55). Un grupo
+    /// de esta lista no se tocó: no se escribió su cuota, ni su total, ni su combinación.
+    /// </summary>
+    public IReadOnlyList<PlanillaFillUntouchedGroup> UntouchedGroups { get; init; } = [];
+
+    /// <summary>Grupos que quedaron completos: los de la PLANILLA menos los que se dejaron intactos.</summary>
+    public int CompletedGroups => Math.Max(Groups - UntouchedGroups.Count, 0);
+
     /// <summary>Plan vacío y bloqueado, por ejemplo cuando falta una columna obligatoria.</summary>
     public static PlanillaFillPlan Blocked(IReadOnlyList<string> issues) =>
         new([], [], [], [], [], issues);
@@ -49,6 +77,9 @@ public sealed record PlanillaFillPlan(
     /// <summary>Indica si hay algo que escribir.</summary>
     public bool HasWork => Values.Count > 0 || Totals.Count > 0 || Merges.Count > 0;
 
-    /// <summary>Indica si el plan no se puede aplicar por completo.</summary>
-    public bool IsBlocked => BlockingIssues.Count > 0 || Conflicts.Count > 0;
+    /// <summary>
+    /// Indica si el plan no se puede escribir: falta una columna obligatoria. Un grupo con incongruencia no
+    /// bloquea el plan; se deja intacto y los demás se escriben (S55).
+    /// </summary>
+    public bool IsBlocked => BlockingIssues.Count > 0;
 }

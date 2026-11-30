@@ -1,6 +1,7 @@
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using Xunit;
+using static FonPrebel.Tests.Excel.PlanillaSheets;
 
 namespace FonPrebel.Tests.Excel;
 
@@ -11,18 +12,6 @@ namespace FonPrebel.Tests.Excel;
 /// </summary>
 public sealed class PlanillaFillCalculatorTests
 {
-    private static readonly string[] SourceHeaders =
-    [
-        "RAMO", "CEDULA ASOCIADO", "NOMBRE ASOCIADO", "RIESGO ASEGURADO", "COMPAÑÍA",
-        "CONCEPTO", "# PÓLIZA", "CUOTA MENSUAL",
-    ];
-
-    private static readonly string[] TargetHeaders =
-    [
-        "MES", "CEDULA ASOCIADO", "NOMBRE ASOCIADO", "RIESGO ASEGURADO", "COMPAÑÍA",
-        "CONCEPTO", "# PÓLIZA", "CUOTA MENSUAL", "TOTAL MENSUAL POLIZA",
-    ];
-
     private readonly PlanillaFillCalculator _calculator = new();
 
     [Fact]
@@ -212,42 +201,75 @@ public sealed class PlanillaFillCalculatorTests
         Assert.Contains(plan.BlockingIssues, issue => issue.Contains("TOTAL MENSUAL POLIZA", StringComparison.Ordinal));
     }
 
-    private static WorkbookSheet Source(params Dictionary<string, string>[] rows) =>
-        new("AGOSTO", SourceHeaders, Rows(rows));
-
-    private static WorkbookSheet Target(params Dictionary<string, string>[] rows) =>
-        new("AGOSTO 2026", TargetHeaders, Rows(rows));
-
-    private static List<WorkbookRow> Rows(IReadOnlyList<Dictionary<string, string>> rows)
+    /// <summary>
+    /// A73, el caso real de la fila 212 de AGOSTO 2026: la celda de cuota tiene <c>'=27711*2'</c> guardado
+    /// como texto. No se evalúa ni se escribe encima: la fila se informa con su propio motivo.
+    /// </summary>
+    [Fact]
+    public void A_cell_with_a_formula_stored_as_text_is_skipped_with_its_own_reason()
     {
-        List<WorkbookRow> result = [];
+        WorkbookSheet source = Source(Row("2774036", "23147", "48699.20"));
+        WorkbookSheet target = Target(Row("2774036", "23147", "=27711*2", ""));
 
-        for (int index = 0; index < rows.Count; index++)
-        {
-            result.Add(new WorkbookRow(index + 2, rows[index]));
-        }
+        PlanillaFillPlan plan = _calculator.Build(source, target);
 
-        return result;
+        Assert.Empty(plan.Values);
+        Assert.Empty(plan.Totals);
+        Assert.Empty(plan.Merges);
+        Assert.Empty(plan.Conflicts);
+        Assert.Equal(
+            "La celda tiene una fórmula guardada como texto; hay que convertirla en número antes de continuar",
+            Assert.Single(plan.Skipped).Reason);
     }
 
-    private static Dictionary<string, string> Row(string cedula, string poliza, string cuota, string? total = null)
+    /// <summary>La misma fórmula de texto en la BASE tampoco se evalúa: el grupo queda informado, no inventado.</summary>
+    [Fact]
+    public void A_source_cell_with_a_text_formula_does_not_fill_the_group()
     {
-        Dictionary<string, string> values = new(StringComparer.Ordinal)
-        {
-            ["CEDULA ASOCIADO"] = cedula,
-            ["# PÓLIZA"] = poliza,
-        };
+        WorkbookSheet source = Source(Row("2774036", "23147", "=27711*2"));
+        WorkbookSheet target = Target(Row("2774036", "23147", "", ""));
 
-        if (cuota.Length > 0)
-        {
-            values["CUOTA MENSUAL"] = cuota;
-        }
+        PlanillaFillPlan plan = _calculator.Build(source, target);
 
-        if (!string.IsNullOrEmpty(total))
-        {
-            values["TOTAL MENSUAL POLIZA"] = total;
-        }
+        Assert.Empty(plan.Values);
+        Assert.Empty(plan.Totals);
+        Assert.Equal(
+            "La celda tiene una fórmula guardada como texto; hay que convertirla en número antes de continuar",
+            Assert.Single(plan.Skipped).Reason);
+    }
 
-        return values;
+    /// <summary>
+    /// A73: un importe escrito como texto en formato colombiano es un número y se escribe como el número que
+    /// es —«48699.20»—, no como el texto original, que dentro de una celda numérica estaría corrupto.
+    /// </summary>
+    [Fact]
+    public void An_amount_written_in_colombian_format_is_read_and_written_as_a_number()
+    {
+        WorkbookSheet source = Source(Row("2774036", "900001168884", "48.699,20"));
+        WorkbookSheet target = Target(Row("2774036", "900001168884", "", ""));
+
+        PlanillaFillPlan plan = _calculator.Build(source, target);
+
+        Assert.Equal("48699.20", Assert.Single(plan.Values).Value);
+        Assert.Equal("48699.20", Assert.Single(plan.Totals).Value);
+        Assert.Empty(plan.Conflicts);
+        Assert.Empty(plan.Skipped);
+    }
+
+    /// <summary>
+    /// Un importe con símbolo de peso y espacios también es el mismo importe que el de la BASE: no es un
+    /// conflicto de datos.
+    /// </summary>
+    [Fact]
+    public void A_colombian_amount_matches_the_value_that_already_says_the_same()
+    {
+        WorkbookSheet source = Source(Row("2774036", "900001168884", "$ 48.699,20"));
+        WorkbookSheet target = Target(Row("2774036", "900001168884", "48699.2", "48699.2"));
+
+        PlanillaFillPlan plan = _calculator.Build(source, target);
+
+        Assert.Empty(plan.Values);
+        Assert.Empty(plan.Totals);
+        Assert.Empty(plan.Conflicts);
     }
 }

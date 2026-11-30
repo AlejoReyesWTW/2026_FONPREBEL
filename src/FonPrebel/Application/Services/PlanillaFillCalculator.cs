@@ -16,8 +16,14 @@ namespace FonPrebel.Application.Services;
 /// <item>Si la planilla trae una sola fila para una póliza que en el origen tiene varias, va la suma
 /// (Anexo C.6).</item>
 /// <item>Una fila sin dato en el origen se salta y se registra; no detiene el proceso (Anexo H.5.6).</item>
-/// <item>Una celda con un valor distinto no se sobrescribe: se reporta como conflicto (Anexo H.5.5).</item>
+/// <item>Una celda con un valor distinto no se sobrescribe: ese grupo se deja intacto y se informa (Anexo H.5.5).</item>
+/// <item>En una fila de póliza el cero cuenta como vacío y se completa con la BASE (S56); en una fila de
+/// concepto el cero no se toca.</item>
 /// </list>
+///
+/// Un grupo con cualquier incongruencia se deja entero sin tocar y la corrida sigue con el siguiente (S55): el
+/// plan no lo incluye y lo informa en <see cref="PlanillaFillPlan.UntouchedGroups"/> con su fila, su cédula, su
+/// póliza y su motivo.
 ///
 /// La aritmética se hace con <see cref="decimal"/>, no con <c>double</c>, para que la suma no arrastre
 /// el error de representación binaria que el archivo no tiene.
@@ -28,7 +34,13 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
     private const string PolizaHeader = "# PÓLIZA";
     private const string CuotaHeader = "CUOTA MENSUAL";
     private const string TotalHeader = "TOTAL MENSUAL POLIZA";
-    private const decimal AmountTolerance = 0.000001m;
+
+    /// <summary>
+    /// Motivo de una fila que no se completa porque su celda trae una fórmula guardada como texto. Es el caso
+    /// real de la fila 212 de AGOSTO 2026, donde Excel muestra el texto <c>'=27711*2'</c> y no un número.
+    /// </summary>
+    internal const string TextFormulaReason =
+        "La celda tiene una fórmula guardada como texto; hay que convertirla en número antes de continuar";
 
     /// <inheritdoc />
     public PlanillaFillPlan Build(WorkbookSheet source, WorkbookSheet target)
@@ -49,13 +61,13 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
         if (!sourceColumns.IsComplete)
         {
             issues.Add(
-                $"Al Consolidado 1 (hoja \"{source.SheetName}\") le faltan columnas: {string.Join(", ", sourceColumns.Missing)}.");
+                $"A la BASE (hoja «{source.SheetName}») le faltan columnas: {string.Join(", ", sourceColumns.Missing)}");
         }
 
         if (!targetColumns.IsComplete)
         {
             issues.Add(
-                $"Al Consolidado 2 (hoja \"{target.SheetName}\") le faltan columnas: {string.Join(", ", targetColumns.Missing)}.");
+                $"A la PLANILLA (hoja «{target.SheetName}») le faltan columnas: {string.Join(", ", targetColumns.Missing)}");
         }
 
         if (issues.Count > 0)
@@ -78,7 +90,8 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
 
         PlanillaFillPlanBuilder builder = new(
             targetColumns.Resolved[CuotaHeader],
-            targetColumns.Resolved[TotalHeader]);
+            targetColumns.Resolved[TotalHeader],
+            source.SheetName);
 
         int index = 0;
 
@@ -173,6 +186,14 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
 
     private static string Key(PolicyRow row) => row.Cedula + "|" + row.Poliza;
 
+    /// <summary>
+    /// Indica si la celda cuenta como vacía en una fila de póliza: sin valor o con un cero (S56). El cero de
+    /// una póliza es un faltante, no un importe; el de una fila de concepto ni siquiera se mira, porque esa
+    /// fila no entra al cruce.
+    /// </summary>
+    private static bool IsZero(string value) =>
+        value.Length > 0 && AmountText.TryParse(value, out decimal amount) && amount == 0m;
+
     private static bool IsPolicyNumber(string value) =>
         value.Length > 0 && value.All(char.IsAsciiDigit);
 
@@ -180,24 +201,41 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
     private sealed record PolicyRow(int RowNumber, string Cedula, string Poliza, string Cuota, string Total);
 
     /// <summary>Acumula el plan mientras recorre los grupos.</summary>
-    private sealed class PlanillaFillPlanBuilder(string cuotaHeader, string totalHeader)
+    /// <remarks>
+    /// Los motivos van al informe tal como se leen (S54): nombran la BASE y la PLANILLA, no «el Consolidado 1»
+    /// ni «el Consolidado 2», y no terminan en punto porque el informe ya agrega el suyo.
+    /// </remarks>
+    private sealed class PlanillaFillPlanBuilder(string cuotaHeader, string totalHeader, string sourceSheetName)
     {
         private readonly List<PlanillaFillValue> _values = [];
         private readonly List<PlanillaFillValue> _totals = [];
         private readonly List<PlanillaFillMerge> _merges = [];
         private readonly List<PlanillaFillSkip> _skipped = [];
         private readonly List<PlanillaFillConflict> _conflicts = [];
+        private readonly List<PlanillaFillUntouchedGroup> _untouched = [];
+        private int _groups;
 
         public void AddGroup(List<PolicyRow> group, string key, Dictionary<string, List<string>> sourceIndex)
         {
+            _groups++;
+
+            bool textFormula = group.Exists(row =>
+                AmountText.IsTextFormula(row.Cuota) || AmountText.IsTextFormula(row.Total));
+
             if (!sourceIndex.TryGetValue(key, out List<string>? quotas) || quotas.Count == 0)
             {
-                foreach (PolicyRow row in group)
-                {
-                    _skipped.Add(new PlanillaFillSkip(
-                        row.RowNumber,
-                        $"No se encontró el dato de la fila {row.RowNumber} (cédula {row.Cedula}, póliza {row.Poliza}) en el Consolidado 1."));
-                }
+                LeaveUntouched(
+                    group,
+                    textFormula
+                        ? TextFormulaReason
+                        : $"No se encontró esta fila en la hoja «{sourceSheetName}» de la BASE (cédula {group[0].Cedula}, póliza {group[0].Poliza})");
+
+                return;
+            }
+
+            if (textFormula || quotas.Exists(AmountText.IsTextFormula))
+            {
+                LeaveUntouched(group, TextFormulaReason);
 
                 return;
             }
@@ -206,12 +244,9 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
 
             if (assigned.Count != group.Count)
             {
-                foreach (PolicyRow row in group)
-                {
-                    _skipped.Add(new PlanillaFillSkip(
-                        row.RowNumber,
-                        $"La póliza {row.Poliza} de la cédula {row.Cedula} tiene {group.Count} fila(s) en la planilla y {quotas.Count} en el Consolidado 1: no hay forma de saber qué valor corresponde a cada fila."));
-                }
+                LeaveUntouched(
+                    group,
+                    $"La póliza {group[0].Poliza} de la cédula {group[0].Cedula} tiene {group.Count} fila(s) en la PLANILLA y {quotas.Count} en la BASE: no hay forma de saber qué valor corresponde a cada fila");
 
                 return;
             }
@@ -227,9 +262,16 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
                 {
                     _values.Add(new PlanillaFillValue(row.RowNumber, cuotaHeader, value));
                 }
-                else if (!SameAmount(row.Cuota, value))
+                else if (!AmountText.SameAmount(row.Cuota, value))
                 {
-                    groupConflicts.Add(new PlanillaFillConflict(row.RowNumber, cuotaHeader, row.Cuota, value));
+                    if (IsZero(row.Cuota))
+                    {
+                        _values.Add(new PlanillaFillValue(row.RowNumber, cuotaHeader, value));
+                    }
+                    else
+                    {
+                        groupConflicts.Add(new PlanillaFillConflict(row.RowNumber, cuotaHeader, row.Cuota, value));
+                    }
                 }
             }
 
@@ -237,10 +279,9 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
 
             if (total is null)
             {
-                _skipped.Add(new PlanillaFillSkip(
-                    group[0].RowNumber,
-                    $"Los valores de la póliza {group[0].Poliza} de la cédula {group[0].Cedula} no son números: no se puede calcular el total."));
-                _values.RemoveAll(value => group.Exists(row => row.RowNumber == value.RowNumber));
+                LeaveUntouched(
+                    group,
+                    $"Los valores de la póliza {group[0].Poliza} de la cédula {group[0].Cedula} no son números: no se puede calcular el total");
 
                 return;
             }
@@ -251,9 +292,16 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
             {
                 _totals.Add(new PlanillaFillValue(anchor.RowNumber, totalHeader, total));
             }
-            else if (!SameAmount(anchor.Total, total))
+            else if (!AmountText.SameAmount(anchor.Total, total))
             {
-                groupConflicts.Add(new PlanillaFillConflict(anchor.RowNumber, totalHeader, anchor.Total, total));
+                if (IsZero(anchor.Total))
+                {
+                    _totals.Add(new PlanillaFillValue(anchor.RowNumber, totalHeader, total));
+                }
+                else
+                {
+                    groupConflicts.Add(new PlanillaFillConflict(anchor.RowNumber, totalHeader, anchor.Total, total));
+                }
             }
 
             if (groupConflicts.Count > 0)
@@ -261,6 +309,14 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
                 _conflicts.AddRange(groupConflicts);
                 _values.RemoveAll(value => group.Exists(row => row.RowNumber == value.RowNumber));
                 _totals.RemoveAll(value => group.Exists(row => row.RowNumber == value.RowNumber));
+                _untouched.Add(new PlanillaFillUntouchedGroup(
+                    group[0].RowNumber,
+                    group[0].Cedula,
+                    group[0].Poliza,
+                    group.Count,
+                    groupConflicts.Count == 1
+                        ? "La PLANILLA ya trae escrito otro valor en este grupo"
+                        : $"La PLANILLA ya trae escrito otro valor en {groupConflicts.Count} celdas de este grupo"));
 
                 return;
             }
@@ -272,13 +328,43 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
         }
 
         public PlanillaFillPlan Build() =>
-            new(_values, _totals, _merges, _skipped, _conflicts, []);
+            new(_values, _totals, _merges, _skipped, _conflicts, [])
+            {
+                Groups = _groups,
+                UntouchedGroups = _untouched,
+            };
+
+        /// <summary>
+        /// Deja el grupo entero sin tocar: registra cada fila sin completar para la bitácora y el grupo con su
+        /// fila, su cédula, su póliza y su motivo (S55).
+        /// </summary>
+        private void LeaveUntouched(List<PolicyRow> group, string reason)
+        {
+            AddSkips(group, reason);
+            _untouched.Add(new PlanillaFillUntouchedGroup(
+                group[0].RowNumber,
+                group[0].Cedula,
+                group[0].Poliza,
+                group.Count,
+                reason));
+        }
+
+        /// <summary>Registra una fila del grupo sin completar, con el motivo que el informe muestra.</summary>
+        private void AddSkips(List<PolicyRow> group, string reason)
+        {
+            foreach (PolicyRow row in group)
+            {
+                _skipped.Add(new PlanillaFillSkip(row.RowNumber, reason));
+            }
+        }
 
         private static List<string> Assign(List<PolicyRow> group, List<string> quotas)
         {
             if (quotas.Count == group.Count)
             {
-                return quotas;
+                // El valor se escribe como número, no como el texto original: «48.699,20» dentro de una celda
+                // numérica estaría corrupto (A73).
+                return [.. quotas.Select(AmountText.Canonical)];
             }
 
             if (group.Count == 1)
@@ -296,7 +382,7 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
 
             foreach (string value in values)
             {
-                if (!TryParse(value, out decimal amount))
+                if (!AmountText.TryParse(value, out decimal amount))
                 {
                     return null;
                 }
@@ -306,25 +392,5 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
 
             return total.ToString(CultureInfo.InvariantCulture);
         }
-
-        private static bool SameAmount(string left, string right)
-        {
-            if (TryParse(left, out decimal a) && TryParse(right, out decimal b))
-            {
-                // Tolerancia de una millonésima de peso: el resultado en caché de una fórmula lo calculó
-                // Excel en coma flotante de doble precisión, y compararlo exacto contra una suma decimal
-                // marca diferencias en la decimoquinta cifra que no existen como diferencia de dinero.
-                return Math.Abs(a - b) <= AmountTolerance;
-            }
-
-            return string.Equals(left, right, StringComparison.Ordinal);
-        }
-
-        private static bool TryParse(string value, out decimal amount) =>
-            decimal.TryParse(
-                value,
-                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-                CultureInfo.InvariantCulture,
-                out amount);
     }
 }

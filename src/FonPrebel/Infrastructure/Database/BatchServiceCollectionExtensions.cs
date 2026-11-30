@@ -24,6 +24,7 @@ public static class BatchServiceCollectionExtensions
         services.AddSingleton<IBatchStateQuery, BatchStateQuery>();
         services.AddSingleton<IBatchRecipientStore, BatchRecipientStore>();
         services.AddSingleton<IInputFingerprintStore, InputFingerprintStore>();
+        services.AddSingleton<IPhaseExecutionStore, PhaseExecutionStore>();
         services.AddSingleton<IFileFingerprintReader, FileFingerprintReader>();
 
         services.AddSingleton<RecipientProcessingPolicy>();
@@ -32,6 +33,7 @@ public static class BatchServiceCollectionExtensions
         services.AddSingleton<IBatchRecipientService, BatchRecipientService>();
         services.AddSingleton<IInputFingerprintService, InputFingerprintService>();
         services.AddSingleton<IBatchResumeService, BatchResumeService>();
+        services.AddSingleton<IPhaseExecutionService, PhaseExecutionService>();
 
         return services;
     }

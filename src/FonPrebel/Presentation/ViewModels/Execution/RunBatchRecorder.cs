@@ -1,0 +1,174 @@
+using FonPrebel.Application.Interfaces;
+using FonPrebel.Domain.Enums;
+using FonPrebel.Domain.ValueObjects;
+
+namespace FonPrebel.Presentation.ViewModels.Execution;
+
+/// <summary>
+/// A77 (F1-5 y F2-9, §2.24.5 y §3): el registro del lote y de las horas de la corrida. Abre el lote con su
+/// ejecución y las huellas de los dos insumos, arranca la fila de cada fase y la cierra con su resultado.
+/// </summary>
+/// <remarks>
+/// <para>
+/// El lote se crea una vez por corrida, después de leer y contar los dos insumos —las filas ya se conocen— y
+/// antes de la confirmación de la escritura, así el estado de las fases sobrevive al cierre de la ventana. Una
+/// corrida nueva abre su propio lote: nunca se reusa el de la anterior (§2.8 regla 5).
+/// </para>
+/// <para>
+/// Cumple <see cref="IPhaseExecutionService"/> para no repetir sus reglas: acá sólo se arma qué se guarda, y un
+/// rechazo se devuelve tal cual para que la pantalla lo registre. Ninguno de los métodos lanza.
+/// </para>
+/// </remarks>
+internal sealed class RunBatchRecorder
+{
+    private readonly IBatchService _batches;
+    private readonly IInputFingerprintService _fingerprints;
+    private readonly IPhaseExecutionService _phases;
+
+    internal RunBatchRecorder(
+        IBatchService batches,
+        IInputFingerprintService fingerprints,
+        IPhaseExecutionService phases)
+    {
+        ArgumentNullException.ThrowIfNull(batches);
+        ArgumentNullException.ThrowIfNull(fingerprints);
+        ArgumentNullException.ThrowIfNull(phases);
+
+        _batches = batches;
+        _fingerprints = fingerprints;
+        _phases = phases;
+    }
+
+    /// <summary>Ejecución del lote de esta corrida; nula mientras no se haya podido abrir el lote.</summary>
+    internal int? ExecutionId { get; private set; }
+
+    /// <summary>Identificador legible del lote de esta corrida.</summary>
+    internal string Code { get; private set; } = string.Empty;
+
+    /// <summary>Periodo con el que se abrió el lote: el mes de la corrida.</summary>
+    internal DateTime Period { get; private set; }
+
+    /// <summary>Hora a la que se abrió el lote, que es el inicio de la ejecución.</summary>
+    internal DateTime StartedAtUtc { get; private set; }
+
+    /// <summary>
+    /// Abre el lote de la corrida: lo crea, inicia su ejecución, registra la huella de los dos archivos ya
+    /// leídos y arranca la fila de la fase 1 con las filas contadas. Devuelve el motivo cuando algo falla.
+    /// </summary>
+    internal async Task<string?> OpenAsync(
+        string basePath,
+        string planillaPath,
+        int rows,
+        CancellationToken cancellationToken = default)
+    {
+        Period = DateTime.Now;
+        StartedAtUtc = DateTime.UtcNow;
+
+        BatchOperationResult<BatchCreated> created = await _batches
+            .CreateAsync(
+                new BatchCreationRequest(Period.Year, Period.Month, Environment.UserName),
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!created.Succeeded)
+        {
+            return created.Detail;
+        }
+
+        ExecutionId = created.Value!.ExecutionId;
+        Code = created.Value.Code;
+
+        BatchOperationResult<ExecutionAppended> started = await _batches
+            .StartExecutionAsync(ExecutionId.Value, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!started.Succeeded)
+        {
+            return started.Detail;
+        }
+
+        // Las huellas son las de los dos archivos que la fase 1 acaba de leer: el lote queda atado al contenido
+        // real de los insumos, no a su nombre (§Anexo F.4).
+        BatchOperationResult captured = await _fingerprints
+            .CaptureAsync(
+                ExecutionId.Value,
+                [
+                    new InputFileDescriptor(InputFileRole.Consolidated, basePath),
+                    new InputFileDescriptor(InputFileRole.AnalystFile, planillaPath),
+                ],
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!captured.Succeeded)
+        {
+            return captured.Detail;
+        }
+
+        BatchOperationResult phase = await _phases
+            .StartAsync(ExecutionId.Value, 1, rows, cancellationToken)
+            .ConfigureAwait(false);
+
+        return phase.Succeeded ? null : phase.Detail;
+    }
+
+    /// <summary>Arranca la fila de una fase con su universo; sin lote abierto no hay nada que arrancar.</summary>
+    internal Task<BatchOperationResult> StartPhaseAsync(
+        int phase,
+        int? totalCount,
+        CancellationToken cancellationToken = default) =>
+        ExecutionId is int executionId
+            ? _phases.StartAsync(executionId, phase, totalCount, cancellationToken)
+            : Task.FromResult(NoBatch());
+
+    /// <summary>La fase terminó bien: queda completada, con su avance y sus horas.</summary>
+    internal Task<BatchOperationResult> CloseCompletedAsync(
+        int phase,
+        int processedCount,
+        int? totalCount,
+        CancellationToken cancellationToken = default) =>
+        CloseAsync(phase, PhaseStatus.COMPLETADA, processedCount, totalCount, null, null, cancellationToken);
+
+    /// <summary>La fase no se hizo: queda cancelada, con el motivo a la vista y sin afirmar que salió bien.</summary>
+    internal Task<BatchOperationResult> CloseCancelledAsync(
+        int phase,
+        int processedCount,
+        int? totalCount,
+        string code,
+        string reason,
+        CancellationToken cancellationToken = default) =>
+        CloseAsync(phase, PhaseStatus.CANCELADA, processedCount, totalCount, code, reason, cancellationToken);
+
+    /// <summary>La fase falló: queda fallida, con su código y su motivo, y no se toca el avance anterior.</summary>
+    internal Task<BatchOperationResult> CloseFailedAsync(
+        int phase,
+        string code,
+        string reason,
+        int? totalCount = null,
+        CancellationToken cancellationToken = default) =>
+        CloseAsync(phase, PhaseStatus.FALLIDA, 0, totalCount, code, reason, cancellationToken);
+
+    private Task<BatchOperationResult> CloseAsync(
+        int phase,
+        PhaseStatus status,
+        int processedCount,
+        int? totalCount,
+        string? errorCode,
+        string? errorMessage,
+        CancellationToken cancellationToken) =>
+        ExecutionId is int executionId
+            ? _phases.CloseAsync(
+                executionId,
+                phase,
+                status,
+                processedCount,
+                totalCount,
+                errorCode,
+                errorMessage,
+                cancellationToken)
+            : Task.FromResult(NoBatch());
+
+    private static BatchOperationResult NoBatch() =>
+        BatchOperationResult.Failed(
+            BatchOutcome.ExecutionNotFound,
+            "La corrida no tiene lote registrado: no hay hora de fase que guardar.");
+}

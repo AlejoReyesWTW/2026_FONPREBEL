@@ -1,10 +1,10 @@
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
+using FonPrebel.Domain.Entities;
 using FonPrebel.Infrastructure.Database;
-using FonPrebel.Presentation.ViewModels;
 using FonPrebel.Presentation.ViewModels.Execution;
 using FonPrebel.Tests.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.EntityFrameworkCore;
 
 namespace FonPrebel.Tests.Presentation;
 
@@ -15,8 +15,9 @@ namespace FonPrebel.Tests.Presentation;
 /// columnas faltantes informa y no escribe; si el analista no confirma, tampoco.
 /// </summary>
 /// <remarks>
-/// Todas las pruebas usan dobles: ningún libro real se abre ni se escribe, y la pantalla no guarda nada en
-/// SQLite —la persistencia de las fases es otra unidad de trabajo—.
+/// Todas las pruebas usan dobles: ningún libro real se abre ni se escribe, y la pantalla corre sin servicios de
+/// lote, así que no se guarda nada en SQLite. La corrida con lote, huellas y horas se prueba en
+/// <see cref="ExecutionRunBatchTests"/>, que sí escribe en una base temporal.
 /// </remarks>
 public sealed class ExecutionRunTests
 {
@@ -259,40 +260,33 @@ public sealed class ExecutionRunTests
     }
 
     /// <summary>
-    /// La corrida no guarda nada: no crea lote, no escribe ejecuciones ni filas de fase. El avance de las dos
-    /// fases vive en memoria y la persistencia de la ejecución por lote es otra unidad de trabajo.
+    /// Una corrida de las fases 1 y 2 deja en la base un lote con su ejecución, las cinco filas de fase y las
+    /// dos huellas de los insumos; ningún destinatario, porque las fases 3 y 4 no se corrieron. Es lo que la
+    /// pantalla guarda cuando la corrida aborta la ventana: el estado sobrevive al cierre.
     /// </summary>
     [Fact]
-    public async Task Running_the_two_phases_leaves_the_local_database_without_batches_or_phases()
+    public async Task Running_the_two_phases_leaves_one_batch_with_its_execution_and_the_five_phases()
     {
-        using TestDatabase database = new();
-        database.Migrate();
+        using RunBatchFixture fixture = new();
 
-        AppConfigurationStore store = new(database.Factory, NullLogger<AppConfigurationStore>.Instance);
-        await store.WriteTextAsync(AppConfigurationKeys.ConsolidadoPath, BasePath);
-        await store.WriteTextAsync(AppConfigurationKeys.PlanillaPath, PlanillaPath);
-        await store.WriteTextAsync(AppConfigurationKeys.ConsolidatedSheet, SheetName);
-        await store.WriteTextAsync(AppConfigurationKeys.PlanillaSheet, SheetName);
+        await fixture.RunAsync();
 
-        ConfigurationReadinessGate gate = new();
-        gate.Report(true);
+        Assert.Equal(1, fixture.Writer.ApplyCalls);
 
-        FakeWorkbookReader reader = new();
-        FakeFillCalculator calculator = new() { Plan = PlanWithOneCuota() };
-        FakeWorkbookWriter writer = new();
-        FakeConfirmationDialog dialog = new();
+        using AppDbContext context = fixture.Context();
 
-        using ExecutionViewModel execution = new(gate, null, null, store, reader, calculator, writer, dialog);
+        Batch batch = await context.Batches.SingleAsync();
+        BatchExecution execution = await context.BatchExecutions.SingleAsync();
 
-        await execution.StartCommand.ExecuteAsync(null);
-
-        Assert.Equal(1, writer.ApplyCalls);
-
-        using AppDbContext context = database.CreateContext();
-
-        Assert.Empty(context.Batches);
-        Assert.Empty(context.BatchExecutions);
-        Assert.Empty(context.PhaseExecutions);
-        Assert.Empty(context.BatchRecipients);
+        Assert.Equal(batch.Id, execution.BatchId);
+        Assert.Equal(1, execution.Number);
+        Assert.Equal(
+            5,
+            await context.PhaseExecutions.CountAsync(phase => phase.BatchExecutionId == execution.Id));
+        Assert.Equal(
+            2,
+            await context.ExecutionInputFingerprints.CountAsync(
+                fingerprint => fingerprint.BatchExecutionId == execution.Id));
+        Assert.Empty(await context.BatchRecipients.ToListAsync());
     }
 }

@@ -116,7 +116,10 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         IWorkbookReader? workbookReader = null,
         IPlanillaFillCalculator? fillCalculator = null,
         IWorkbookWriter? workbookWriter = null,
-        IConfirmationDialog? confirmationDialog = null)
+        IConfirmationDialog? confirmationDialog = null,
+        IBatchService? batchService = null,
+        IInputFingerprintService? fingerprintService = null,
+        IPhaseExecutionService? phaseExecutionService = null)
         : base(
             "execution",
             "Ejecución",
@@ -131,6 +134,9 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         _calculator = fillCalculator;
         _writer = workbookWriter;
         _confirmationDialog = confirmationDialog;
+        _batchService = batchService;
+        _fingerprints = fingerprintService;
+        _phaseExecutions = phaseExecutionService;
         _gate.Changed += OnReadinessChanged;
 
         BuildPhases(execution: null);

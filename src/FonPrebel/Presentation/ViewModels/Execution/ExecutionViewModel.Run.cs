@@ -24,14 +24,13 @@ namespace FonPrebel.Presentation.ViewModels;
 /// actividad de la pantalla.
 /// </para>
 /// <para>
-/// Nada de esto se guarda en SQLite: no se crea un lote ni se escriben filas de fase. La persistencia de la
-/// ejecución por lote es otra unidad de trabajo, así que el estado de las dos fases vive en memoria y se
-/// pierde al cerrar la aplicación.
+/// A77: la corrida abre su propio lote después de leer y contar los dos insumos, con las huellas de los dos
+/// archivos, y cierra cada fase con su estado y sus horas. Sin los servicios de registro la pantalla no guarda
+/// nada y el avance vive en memoria; con ellos, el lote y las horas sobreviven al cierre de la ventana.
 /// </para>
 /// <para>
 /// S64: además de esas dos filas, la corrida marca en <see cref="RunProgress"/> cada subproceso que de verdad
-/// hace, y sólo los que hace: los que la aplicación todavía no ejecuta —comprobar que el archivo no esté
-/// abierto y dejar registrado el lote y las horas— quedan pendientes a propósito.
+/// hace, y sólo los que hace: los de las fases 3, 4 y 5 quedan pendientes a propósito.
 /// </para>
 /// </remarks>
 public sealed partial class ExecutionViewModel
@@ -137,6 +136,7 @@ public sealed partial class ExecutionViewModel
             string detail = ExecutionNotices.RunUnexpected(exception.Message);
 
             running.Fail(detail);
+            await RecordPhaseFailedAsync(running.Number, "INESPERADO", exception.Message).ConfigureAwait(true);
             ShowRunResult(detail);
             Log.Error(exception, "Proceso desde Ejecución: se detuvo con un error no esperado");
         }
@@ -181,13 +181,26 @@ public sealed partial class ExecutionViewModel
         PhaseProgress reading = RunProgress.For(1);
         reading.MarkClosed(PhaseSubprocess.Phase1CountsRows);
 
+        int rows = source.Count + target.Count;
+
+        // A77 (F1-5): con las filas contadas y antes de la confirmación de la escritura, la corrida abre su lote
+        // con las huellas de los dos archivos. Sin lote no hay dónde dejar el avance, así que la corrida se
+        // detiene antes de escribir.
+        if (!await OpenBatchAsync(settings, rows).ConfigureAwait(true))
+        {
+            return false;
+        }
+
         // Fase 1, paso 4 (§3): antes de respaldar y de escribir se comprueba que la PLANILLA no esté abierta en
         // otro programa. Si lo está, la fase se detiene con el nombre del archivo y el original queda intacto.
         if (!WorkbookWriteAvailability.CanOpenForWriting(settings.PlanillaPath))
         {
             string fileName = Path.GetFileName(settings.PlanillaPath);
+            string locked = ExecutionNotices.DestinationLockedDetail(fileName);
 
-            ReadPhase.Fail(ExecutionNotices.DestinationLockedDetail(fileName));
+            await RecordPhaseFailedAsync(1, "ARCHIVO_ABIERTO", locked, rows).ConfigureAwait(true);
+
+            ReadPhase.Fail(locked);
             ShowRunResult(ExecutionNotices.DestinationLockedOutcome(fileName));
             Log.Warning(
                 "Proceso desde Ejecución: la PLANILLA está abierta en otro programa — {Archivo}; no se escribió nada",
@@ -197,6 +210,13 @@ public sealed partial class ExecutionViewModel
         }
 
         reading.MarkClosed(PhaseSubprocess.Phase1ChecksDestinationNotLocked);
+
+        // A77 (F1-5, §3 fase 1 paso 6): la fase 1 cierra con sus horas y sus filas contadas; con la fila
+        // guardada, el subproceso que deja registrado el lote se cierra y la fase llega a sus cinco partes.
+        if (await RecordPhaseCompletedAsync(1, rows, rows).ConfigureAwait(true))
+        {
+            reading.MarkClosed(PhaseSubprocess.Phase1RecordsBatch);
+        }
 
         // A81: con las dos hojas leídas y contadas, la fase 1 terminó: la ruleta deja en el centro el último
         // paso cerrado en vez de quedarse esperando el que la aplicación no hace.
@@ -209,36 +229,6 @@ public sealed partial class ExecutionViewModel
             target.Count);
 
         return await CompleteSheetAsync(tools, settings, source, target).ConfigureAwait(true);
-    }
-
-    /// <summary>
-    /// Abre una hoja de la fase 1 y cierra el subproceso que la da por revisada. Un libro que no se puede abrir
-    /// detiene la fase con el motivo: el subproceso queda sin cerrar y no se escribe nada.
-    /// </summary>
-    private async Task<WorkbookSheet?> ReadInputSheetAsync(
-        RunTools tools,
-        string path,
-        string sheetName,
-        PhaseSubprocess reviewed)
-    {
-        try
-        {
-            WorkbookSheet sheet = await Task
-                .Run(() => tools.Workbooks.ReadSheet(path, sheetName))
-                .ConfigureAwait(true);
-
-            RunProgress.For(1).MarkClosed(reviewed);
-
-            return sheet;
-        }
-        catch (WorkbookReadException error)
-        {
-            ReadPhase.Fail(ExecutionNotices.ReadFailed(error.Message));
-            ShowRunResult(ExecutionNotices.ReadFailedOutcome(error.Message));
-            Log.Warning("Proceso desde Ejecución: no se pudo leer un libro — {Motivo}", error.Message);
-
-            return null;
-        }
     }
 
     /// <summary>
@@ -263,6 +253,9 @@ public sealed partial class ExecutionViewModel
         completing.MarkClosed(PhaseSubprocess.Phase2BuildsIndex);
         completing.MarkClosed(PhaseSubprocess.Phase2SetsAsideInconsistencies);
 
+        // A77 (F2-9): la fase 2 arranca su fila con los grupos que va a recorrer y la cierra con lo que hizo.
+        await RecordPhaseStartedAsync(2, plan.Groups).ConfigureAwait(true);
+
         RunReportText = RunReport.Build(source, target, plan);
         HasRunReport = true;
 
@@ -273,6 +266,8 @@ public sealed partial class ExecutionViewModel
         {
             CompletePhase.Fail(ExecutionNotices.MissingColumnsDetail);
             ShowRunResult(ExecutionNotices.MissingColumnsOutcome);
+            await RecordPhaseFailedAsync(2, "COLUMNAS", ExecutionNotices.MissingColumnsDetail, plan.Groups)
+                .ConfigureAwait(true);
             Log.Warning("Proceso desde Ejecución: faltan columnas — {Motivos}", string.Join(" | ", plan.BlockingIssues));
 
             return false;
@@ -282,17 +277,25 @@ public sealed partial class ExecutionViewModel
         {
             if (plan.UntouchedGroups.Count > 0)
             {
-                CompletePhase.Fail(ExecutionNotices.NothingCompletedDetail(plan.UntouchedGroups.Count));
-                ShowRunResult(ExecutionNotices.NothingCompletedOutcome(plan.UntouchedGroups.Count));
+                int untouched = plan.UntouchedGroups.Count;
+                string detail = ExecutionNotices.NothingCompletedDetail(untouched);
+
+                CompletePhase.Fail(detail);
+                ShowRunResult(ExecutionNotices.NothingCompletedOutcome(untouched));
+                await RecordPhaseFailedAsync(2, "SIN_COMPLETAR", detail, plan.Groups).ConfigureAwait(true);
                 Log.Warning(
                     "Proceso desde Ejecución: ningún grupo se pudo completar — {Grupos} grupo(s) sin tocar",
-                    plan.UntouchedGroups.Count);
+                    untouched);
 
                 return false;
             }
 
             CompletePhase.Complete(ExecutionNotices.NothingToCompleteDetail);
             ShowRunResult(ExecutionNotices.NothingToCompleteOutcome);
+            if (await RecordPhaseCompletedAsync(2, 0, plan.Groups).ConfigureAwait(true))
+            {
+                completing.MarkClosed(PhaseSubprocess.Phase2RecordsBatch);
+            }
             Log.Information("Proceso desde Ejecución: no hay nada que completar");
 
             return false;
@@ -302,6 +305,12 @@ public sealed partial class ExecutionViewModel
         {
             CompletePhase.Complete(ExecutionNotices.WriteDeclinedDetail);
             ShowRunResult(ExecutionNotices.WriteDeclinedOutcome);
+            await RecordPhaseCancelledAsync(
+                2,
+                "ESCRITURA_NO_CONFIRMADA",
+                ExecutionNotices.WriteDeclinedDetail,
+                0,
+                plan.Groups).ConfigureAwait(true);
             Log.Information("Proceso desde Ejecución: la escritura no se confirmó");
 
             return false;
@@ -326,6 +335,7 @@ public sealed partial class ExecutionViewModel
             CompletePhase.Fail(ExecutionNotices.WriteRefusedDetail(fileName));
             ShowRunResult(notice);
             ShowNotice((notice, InfoBarSeverity.Error));
+            await RecordPhaseFailedAsync(2, "ESCRITURA_RECHAZADA", error.Message, plan.Groups).ConfigureAwait(true);
             Log.Error(
                 "Proceso desde Ejecución: la escritura de la PLANILLA se rechazó — {Motivo}",
                 error.Message);
@@ -340,6 +350,13 @@ public sealed partial class ExecutionViewModel
         completing.MarkClosed(PhaseSubprocess.Phase2WritesValues);
         completing.MarkClosed(PhaseSubprocess.Phase2VerifiesWrite);
         completing.MarkClosed(PhaseSubprocess.Phase2ReplacesWorkbook);
+
+        // A77 (F2-9, §3 fase 2 paso 9): la fase 2 cierra con sus horas, sus grupos y su resultado; con la fila
+        // guardada, el subproceso que deja registrado el lote se cierra y la fase llega a sus ocho partes.
+        if (await RecordPhaseCompletedAsync(2, plan.CompletedGroups, plan.Groups).ConfigureAwait(true))
+        {
+            completing.MarkClosed(PhaseSubprocess.Phase2RecordsBatch);
+        }
 
         // A81: la escritura quedó hecha y verificada, así que la fase 2 terminó: la ruleta deja en el centro el
         // último paso cerrado y no muestra debajo un paso que nadie está haciendo.
@@ -375,19 +392,6 @@ public sealed partial class ExecutionViewModel
         HasNotice = false;
         HasIncompleteCellsAlert = false;
         IncompleteCellsCountText = string.Empty;
-    }
-
-    /// <summary>Publica el resultado general de la corrida; nunca afirma que se escribió si no se escribió.</summary>
-    private void ShowRunResult(string text)
-    {
-        RunResultText = text;
-        HasRunResult = text.Length > 0;
-    }
-
-    partial void OnIsRunningChanged(bool value)
-    {
-        OnPropertyChanged(nameof(CanStart));
-        OnPropertyChanged(nameof(StartToolTip));
-        StartCommand.NotifyCanExecuteChanged();
+        ClearRunBatch();
     }
 }

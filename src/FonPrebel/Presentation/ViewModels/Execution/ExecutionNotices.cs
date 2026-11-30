@@ -36,6 +36,18 @@ internal static class ExecutionNotices
     internal const string RunSettingsMissing =
         "Falta la ruta o la hoja de la BASE o de la PLANILLA. Cárgalas en Configuración y guarda antes de iniciar.";
 
+    /// <summary>
+    /// A77: cuando el lote de la corrida no se pudo guardar, la fase 1 lo dice con el motivo. Sin lote no hay
+    /// dónde dejar las horas, así que no se escribe nada en la PLANILLA.
+    /// </summary>
+    internal static string BatchNotRecordedDetail(string reason) =>
+        $"No se pudo registrar el lote de esta corrida: {reason.Trim()} No se escribió nada.";
+
+    /// <summary>Resultado general cuando la corrida se detuvo porque su lote no quedó guardado.</summary>
+    internal const string BatchNotRecordedOutcome =
+        "La corrida se detuvo y no se escribió nada: no se pudo dejar registrado el lote en la base local. " +
+        "Revisa el apartado de Logs y vuelve a intentarlo.";
+
     /// <summary>Fase 2 cuando el libro de la PLANILLA no tiene una columna obligatoria.</summary>
     internal const string MissingColumnsDetail =
         "Faltan columnas obligatorias en la PLANILLA: no se escribió nada.";

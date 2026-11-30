@@ -107,6 +107,14 @@ Reanudar **no** crea un `Batch` nuevo (§2.8 regla 5).
 
 Índices: `UNIQUE(BatchExecutionId, Phase)`.
 
+Las cinco filas nacen con el lote, todas en `PENDIENTE` (§3.3). La corrida **completa** la fila que ya
+existe, sin crear ninguna: escribe `StartedAtUtc` al empezar la fase y `FinishedAtUtc`, `Status`,
+`ProcessedCount`, `TotalCount`, `LastErrorCode` y `LastErrorMessage` al cerrarla (A77, apartado 2.24.5 y
+§3 fase 1 paso 6 y fase 2 paso 9). Una fila cerrada —`COMPLETADA`, `FALLIDA` o `CANCELADA`— no se reabre ni
+cambia de resultado: repetir el cierre no mueve las horas y un fallo no se convierte en un éxito. El motivo
+se guarda en español, sin credenciales ni contenido de archivos, y recortado a 1000 caracteres. **El esquema
+no cambió: ninguna migración acompaña a este registro.**
+
 ## 8. `BatchRecipient` — jubilado dentro del lote
 
 | Columna | Tipo | Nulo | Propósito |

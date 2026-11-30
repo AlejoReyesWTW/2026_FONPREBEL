@@ -89,6 +89,21 @@ public sealed partial class ExecutionViewModel
         return read.Succeeded ? read.Value : null;
     }
 
+    /// <summary>Publica el resultado general de la corrida; nunca afirma que se escribió si no se escribió.</summary>
+    private void ShowRunResult(string text)
+    {
+        RunResultText = text;
+        HasRunResult = text.Length > 0;
+    }
+
+    /// <summary>Mientras el proceso corre, INICIAR se apaga y su tooltip lo dice.</summary>
+    partial void OnIsRunningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanStart));
+        OnPropertyChanged(nameof(StartToolTip));
+        StartCommand.NotifyCanExecuteChanged();
+    }
+
     /// <summary>Rutas y hojas tal como quedaron guardadas en Configuración al pulsar INICIAR.</summary>
     private sealed record RunSettings(string BasePath, string BaseSheet, string PlanillaPath, string PlanillaSheet);
 

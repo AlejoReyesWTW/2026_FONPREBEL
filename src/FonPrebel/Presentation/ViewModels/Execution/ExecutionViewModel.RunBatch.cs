@@ -1,0 +1,227 @@
+using FonPrebel.Application.Execution;
+using FonPrebel.Application.Interfaces;
+using FonPrebel.Infrastructure.Excel;
+using FonPrebel.Infrastructure.Logging;
+using FonPrebel.Presentation.ViewModels.Execution;
+using Serilog;
+
+namespace FonPrebel.Presentation.ViewModels;
+
+/// <summary>
+/// A77 (F1-5 y F2-9, §2.24.5 y §3): el registro del lote y de las horas de las fases 1 y 2 desde la pantalla
+/// Ejecución, y la línea de la pantalla que muestra el lote activo con su identificador mientras corre.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Sin los tres servicios de registro —lote, huellas y fases— la pantalla lee y escribe igual que antes y no
+/// guarda nada: nunca inventa un lote ni cierra un subproceso que no hizo. Con ellos, cada fase queda en SQLite
+/// con su hora de inicio, su hora de fin, su estado y el motivo cuando falla.
+/// </para>
+/// <para>
+/// Va aparte de <c>ExecutionViewModel.Run.cs</c> para que el archivo del flujo quede corto y se lea de arriba
+/// abajo, como pide S2.
+/// </para>
+/// </remarks>
+public sealed partial class ExecutionViewModel
+{
+    private readonly IBatchService? _batchService;
+    private readonly IInputFingerprintService? _fingerprints;
+    private readonly IPhaseExecutionService? _phaseExecutions;
+
+    /// <summary>El registro de la corrida en curso; nulo hasta que se abre el lote y al empezar otra corrida.</summary>
+    private RunBatchRecorder? _batch;
+
+    /// <summary>
+    /// Abre el lote de la corrida con las filas ya contadas, registra las huellas de los dos insumos, arranca la
+    /// fase 1 y deja el lote a la vista. Un lote que no se pudo abrir detiene la corrida antes de escribir.
+    /// </summary>
+    /// <returns>Verdadero cuando el lote quedó guardado y la pantalla muestra su identificador.</returns>
+    private async Task<bool> OpenBatchAsync(RunSettings settings, int rows)
+    {
+        RunBatchRecorder? recorder = CreateRecorder();
+
+        if (recorder is null)
+        {
+            return true;
+        }
+
+        string? failure = await recorder
+            .OpenAsync(settings.BasePath, settings.PlanillaPath, rows)
+            .ConfigureAwait(true);
+
+        if (failure is not null)
+        {
+            string detail = ExecutionNotices.BatchNotRecordedDetail(failure);
+
+            _batch = null;
+            ReadPhase.Fail(detail);
+            ShowRunResult(ExecutionNotices.BatchNotRecordedOutcome);
+            Log.Error("Proceso desde Ejecución: no se pudo registrar el lote — {Motivo}", failure);
+
+            return false;
+        }
+
+        _batch = recorder;
+        ShowRunBatch(recorder);
+
+        Log.Information(
+            "Proceso desde Ejecución: lote {Codigo} abierto para la corrida con las dos huellas registradas",
+            recorder.Code);
+
+        return true;
+    }
+
+    /// <summary>Deja a la vista el lote que la corrida acaba de abrir, con su identificador (§2.18).</summary>
+    private void ShowRunBatch(RunBatchRecorder recorder)
+    {
+        BatchCode = recorder.Code;
+        PeriodText = ExecutionLabels.Period(recorder.Period.Year, recorder.Period.Month);
+        BatchStatusText = ExecutionLabels.BatchStatusLabel(Domain.Enums.BatchStatus.EJECUTANDO);
+        BatchStatusColor = ExecutionLabels.BatchStatusColor(Domain.Enums.BatchStatus.EJECUTANDO);
+        StartedAtText = $"Inicio de la ejecución 1: {ExecutionLabels.Date(recorder.StartedAtUtc)}";
+        ExecutionText = "Ejecución 1 de 1";
+        HasBatch = true;
+
+        OnPropertyChanged(nameof(ShowsEmptyState));
+        OnPropertyChanged(nameof(ShowsPhaseBars));
+    }
+
+    /// <summary>Una corrida nueva vuelve a la pantalla sin lote y sin registro: el anterior no se reusa.</summary>
+    private void ClearRunBatch()
+    {
+        _batch = null;
+        BatchCode = string.Empty;
+        PeriodText = string.Empty;
+        BatchStatusText = string.Empty;
+        BatchStatusColor = ExecutionLabels.RunningColor;
+        StartedAtText = string.Empty;
+        ExecutionText = string.Empty;
+        HasBatch = false;
+
+        OnPropertyChanged(nameof(ShowsEmptyState));
+        OnPropertyChanged(nameof(ShowsPhaseBars));
+    }
+
+    /// <summary>Arranca la fila de la fase con su universo; sin lote abierto no hace nada.</summary>
+    private async Task RecordPhaseStartedAsync(int phase, int? totalCount)
+    {
+        if (_batch is null)
+        {
+            return;
+        }
+
+        BatchOperationResult result = await _batch.StartPhaseAsync(phase, totalCount).ConfigureAwait(true);
+
+        LogPhaseFailure(phase, result);
+    }
+
+    /// <summary>
+    /// Cierra la fase con su avance y sus horas: la fase hizo su trabajo. Devuelve verdadero sólo cuando la fila
+    /// quedó guardada, así el subproceso que deja registrado el lote se cierra cuando de verdad se registró.
+    /// </summary>
+    private async Task<bool> RecordPhaseCompletedAsync(int phase, int processedCount, int? totalCount)
+    {
+        if (_batch is null)
+        {
+            return false;
+        }
+
+        BatchOperationResult result = await _batch
+            .CloseCompletedAsync(phase, processedCount, totalCount)
+            .ConfigureAwait(true);
+
+        LogPhaseFailure(phase, result);
+
+        return result.Succeeded;
+    }
+
+    /// <summary>Cierra la fase sin afirmar que salió bien: el analista no la dejó terminar.</summary>
+    private async Task<bool> RecordPhaseCancelledAsync(
+        int phase,
+        string errorCode,
+        string reason,
+        int processedCount,
+        int? totalCount)
+    {
+        if (_batch is null)
+        {
+            return false;
+        }
+
+        BatchOperationResult result = await _batch
+            .CloseCancelledAsync(phase, processedCount, totalCount, errorCode, reason)
+            .ConfigureAwait(true);
+
+        LogPhaseFailure(phase, result);
+
+        return result.Succeeded;
+    }
+
+    /// <summary>Cierra la fase como fallida, con su código y su motivo: nunca queda diciendo que salió bien.</summary>
+    private async Task<bool> RecordPhaseFailedAsync(
+        int phase,
+        string errorCode,
+        string reason,
+        int? totalCount = null)
+    {
+        if (_batch is null)
+        {
+            return false;
+        }
+
+        BatchOperationResult result = await _batch
+            .CloseFailedAsync(phase, errorCode, reason, totalCount)
+            .ConfigureAwait(true);
+
+        LogPhaseFailure(phase, result);
+
+        return result.Succeeded;
+    }
+
+    /// <summary>Un cierre rechazado no se tapa: queda en el log con la fase y el motivo.</summary>
+    private static void LogPhaseFailure(int phase, BatchOperationResult result)
+    {
+        if (!result.Succeeded)
+        {
+            Log.Warning(
+                "Proceso desde Ejecución: no se pudo guardar la fase {Fase} — {Motivo}",
+                phase,
+                result.Detail);
+        }
+    }
+
+    private RunBatchRecorder? CreateRecorder() =>
+        _batchService is null || _fingerprints is null || _phaseExecutions is null
+            ? null
+            : new RunBatchRecorder(_batchService, _fingerprints, _phaseExecutions);
+
+    /// <summary>
+    /// Abre una hoja de la fase 1 y cierra el subproceso que la da por revisada. Un libro que no se puede abrir
+    /// detiene la fase con el motivo: el subproceso queda sin cerrar y no se escribe nada.
+    /// </summary>
+    private async Task<WorkbookSheet?> ReadInputSheetAsync(
+        RunTools tools,
+        string path,
+        string sheetName,
+        PhaseSubprocess reviewed)
+    {
+        try
+        {
+            WorkbookSheet sheet = await Task
+                .Run(() => tools.Workbooks.ReadSheet(path, sheetName))
+                .ConfigureAwait(true);
+
+            RunProgress.For(1).MarkClosed(reviewed);
+
+            return sheet;
+        }
+        catch (WorkbookReadException error)
+        {
+            ReadPhase.Fail(ExecutionNotices.ReadFailed(error.Message));
+            ShowRunResult(ExecutionNotices.ReadFailedOutcome(error.Message));
+            Log.Warning("Proceso desde Ejecución: no se pudo leer un libro — {Motivo}", error.Message);
+
+            return null;
+        }
+    }
+}

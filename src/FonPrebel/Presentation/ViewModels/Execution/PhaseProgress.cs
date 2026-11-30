@@ -38,6 +38,7 @@ public sealed class PhaseProgress : ObservableObject
     private readonly HashSet<PhaseSubprocess> _closed = [];
     private readonly HashSet<PhaseSubprocess> _failed = [];
     private int _omittedCount;
+    private bool _finished;
 
     /// <param name="phase">Número de fase del §3 del spec: 1 a 5.</param>
     public PhaseProgress(int phase)
@@ -72,6 +73,18 @@ public sealed class PhaseProgress : ObservableObject
 
     /// <summary>El subproceso siguiente a <see cref="Current"/>, para la ruleta. Nulo en el último.</summary>
     public PhaseSubprocess? Next => Neighbour(1);
+
+    /// <summary>
+    /// A81 / §2.25.5: el último subproceso cerrado de la fase, en el orden del catálogo. Es el paso que la
+    /// ruleta deja en el centro cuando la fase termina. Nulo si no se cerró ninguno.
+    /// </summary>
+    public PhaseSubprocess? LastClosed => IndexOfLastClosed() is int index ? _steps[index].Id : null;
+
+    /// <summary>
+    /// A81: la fase terminó. Mientras no termine, la ruleta busca el primer paso sin cerrar; al terminar deja
+    /// en el centro el último que se cerró, porque el que sigue no lo está haciendo nadie.
+    /// </summary>
+    public bool IsFinished => _finished;
 
     /// <summary>Los subprocesos que fallaron y no se volvieron a cerrar.</summary>
     public IReadOnlySet<PhaseSubprocess> Failed => _failed;
@@ -136,6 +149,20 @@ public sealed class PhaseProgress : ObservableObject
         }
 
         OmittedCount = Total;
+    }
+
+    /// <summary>
+    /// La fase terminó: se anuncia una sola vez y volver a llamarlo no cambia nada, como cerrar un subproceso.
+    /// </summary>
+    public void MarkFinished()
+    {
+        if (_finished)
+        {
+            return;
+        }
+
+        _finished = true;
+        OnPropertyChanged(nameof(IsFinished));
     }
 
     /// <summary>Deja registrada una falla sin contarla como cerrada, para que el avance no mienta.</summary>
@@ -220,16 +247,35 @@ public sealed class PhaseProgress : ObservableObject
         {
             OnPropertyChanged(nameof(Next));
         }
+
+        if (before.LastClosed != after.LastClosed)
+        {
+            OnPropertyChanged(nameof(LastClosed));
+        }
     }
 
     private Snapshot Capture() =>
-        new(ClosedCount, Fraction, Percent, PercentText, IsFailed, Current, Previous, Next);
+        new(ClosedCount, Fraction, Percent, PercentText, IsFailed, Current, Previous, Next, LastClosed);
 
     private int? IndexOfCurrent()
     {
         int index = Array.FindIndex(_steps, step => !_closed.Contains(step.Id));
 
         return index < 0 ? null : index;
+    }
+
+    /// <summary>El índice del último subproceso cerrado: el que más avanzó en el orden del catálogo.</summary>
+    private int? IndexOfLastClosed()
+    {
+        for (int index = _steps.Length - 1; index >= 0; index--)
+        {
+            if (_closed.Contains(_steps[index].Id))
+            {
+                return index;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>El vecino de <see cref="Current"/> en el orden del catálogo, o nulo si se sale de la fase.</summary>
@@ -264,5 +310,6 @@ public sealed class PhaseProgress : ObservableObject
         bool IsFailed,
         PhaseSubprocess? Current,
         PhaseSubprocess? Previous,
-        PhaseSubprocess? Next);
+        PhaseSubprocess? Next,
+        PhaseSubprocess? LastClosed);
 }

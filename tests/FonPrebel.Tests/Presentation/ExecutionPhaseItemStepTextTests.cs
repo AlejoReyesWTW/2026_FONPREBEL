@@ -13,6 +13,8 @@ public sealed class ExecutionPhaseItemStepTextTests
 
     private static readonly IReadOnlyList<PhaseSubprocessInfo> Phase2 = SubprocessCatalog.ForPhase(2);
 
+    private static readonly IReadOnlyList<PhaseSubprocessInfo> Phase3 = SubprocessCatalog.ForPhase(3);
+
     [Fact]
     public void The_first_step_of_a_phase_has_nothing_above_it()
     {
@@ -63,6 +65,100 @@ public sealed class ExecutionPhaseItemStepTextTests
         Assert.Equal("Omitida", item.CurrentStepText);
         Assert.Equal(string.Empty, item.PreviousStepText);
         Assert.Equal(string.Empty, item.NextStepText);
+    }
+
+    [Fact]
+    public void A_finished_phase_leaves_the_last_closed_step_in_the_centre_and_nothing_below_it()
+    {
+        PhaseProgress progress = new(1);
+        ExecutionPhaseItem item = ExecutionPhaseItem.ForPhase(1, snapshot: null, progress);
+
+        foreach (PhaseSubprocessInfo step in Phase1.Take(3))
+        {
+            progress.MarkClosed(step.Id);
+        }
+
+        progress.MarkFinished();
+
+        Assert.Equal(Phase1[2].Name, item.CurrentStepText);
+        Assert.Equal(Phase1[1].Name, item.PreviousStepText);
+        Assert.Equal(string.Empty, item.NextStepText);
+    }
+
+    [Fact]
+    public void A_finished_phase_announces_the_three_texts_of_its_last_closed_step()
+    {
+        PhaseProgress progress = new(2);
+        ExecutionPhaseItem item = ExecutionPhaseItem.ForPhase(2, snapshot: null, progress);
+
+        foreach (PhaseSubprocessInfo step in Phase2.Take(3))
+        {
+            progress.MarkClosed(step.Id);
+        }
+
+        List<string> announced = [];
+        item.PropertyChanged += (_, args) => announced.Add(args.PropertyName ?? string.Empty);
+
+        progress.MarkFinished();
+
+        Assert.Contains(nameof(ExecutionPhaseItem.CurrentStepText), announced);
+        Assert.Contains(nameof(ExecutionPhaseItem.PreviousStepText), announced);
+        Assert.Contains(nameof(ExecutionPhaseItem.NextStepText), announced);
+    }
+
+    [Fact]
+    public void A_phase_with_nothing_closed_puts_the_first_step_in_the_centre_with_nothing_above_it()
+    {
+        PhaseProgress progress = new(3);
+        ExecutionPhaseItem item = ExecutionPhaseItem.ForPhase(3, snapshot: null, progress);
+
+        Assert.Equal(Phase3[0].Name, item.CurrentStepText);
+        Assert.Equal(string.Empty, item.PreviousStepText);
+        Assert.Equal(Phase3[1].Name, item.NextStepText);
+    }
+
+    [Fact]
+    public void An_omitted_phase_still_says_so_in_the_centre_when_it_finishes()
+    {
+        PhaseProgress progress = new(3);
+        ExecutionPhaseItem item = ExecutionPhaseItem.ForPhase(3, snapshot: null, progress);
+
+        progress.MarkOmitted();
+        progress.MarkFinished();
+
+        Assert.Equal("Omitida", item.CurrentStepText);
+        Assert.Equal(string.Empty, item.PreviousStepText);
+        Assert.Equal(string.Empty, item.NextStepText);
+    }
+
+    [Fact]
+    public void Marking_a_phase_finished_announces_it_once_and_only_once()
+    {
+        PhaseProgress progress = new(2);
+        List<string> announced = [];
+        progress.PropertyChanged += (_, args) => announced.Add(args.PropertyName ?? string.Empty);
+
+        progress.MarkFinished();
+        progress.MarkFinished();
+
+        Assert.True(progress.IsFinished);
+        Assert.Single(announced, name => name == nameof(PhaseProgress.IsFinished));
+    }
+
+    [Fact]
+    public void The_run_progress_answers_whether_a_phase_finished_and_a_new_run_starts_clean()
+    {
+        RunProgress run = new();
+
+        Assert.False(run.For(1).IsFinished);
+
+        run.For(1).MarkFinished();
+
+        Assert.True(run.For(1).IsFinished);
+        Assert.False(run.For(2).IsFinished);
+
+        // Una corrida nueva reemplaza el avance, que es lo que hace la pantalla al volver a iniciar.
+        Assert.False(new RunProgress().For(1).IsFinished);
     }
 
     [Fact]

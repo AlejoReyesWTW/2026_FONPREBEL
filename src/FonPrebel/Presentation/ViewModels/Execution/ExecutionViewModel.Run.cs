@@ -177,6 +177,10 @@ public sealed partial class ExecutionViewModel
         // El conteo de filas lo hace el lector al abrir la hoja: con las dos hojas leídas, ya está hecho.
         RunProgress.For(1).MarkClosed(PhaseSubprocess.Phase1CountsRows);
 
+        // A81: con las dos hojas leídas y contadas, la fase 1 terminó: la ruleta deja en el centro el último
+        // paso cerrado en vez de quedarse esperando el que la aplicación no hace.
+        RunProgress.For(1).MarkFinished();
+
         ReadPhase.Complete(ExecutionNotices.ReadDone(source, target));
         Log.Information(
             "Proceso desde Ejecución: fase 1 leída — BASE {Base} fila(s), PLANILLA {Planilla} fila(s)",
@@ -306,6 +310,10 @@ public sealed partial class ExecutionViewModel
         completing.MarkClosed(PhaseSubprocess.Phase2WritesValues);
         completing.MarkClosed(PhaseSubprocess.Phase2VerifiesWrite);
         completing.MarkClosed(PhaseSubprocess.Phase2ReplacesWorkbook);
+
+        // A81: la escritura quedó hecha y verificada, así que la fase 2 terminó: la ruleta deja en el centro el
+        // último paso cerrado y no muestra debajo un paso que nadie está haciendo.
+        completing.MarkFinished();
 
         CompletePhase.Complete(ExecutionNotices.Written(result));
         ShowRunResult(plan.UntouchedGroups.Count > 0

@@ -215,6 +215,68 @@ public sealed class StepRouletteTests
         Assert.Equal(0d, offset);
     }
 
+    [Fact]
+    public void The_crisp_step_sits_in_the_middle_row_of_the_drum_whether_it_has_neighbours_or_not()
+    {
+        (Placement WithNeighbours, Placement WithoutNeighbours) measured = StaTest.Run(() =>
+            (PlacementOf(
+                "Cuenta las filas de cada hoja",
+                "Comprueba que el Consolidado 2 no esté abierto",
+                "Lee los valores de la PLANILLA"),
+             PlacementOf(
+                string.Empty,
+                "Comprueba que el Consolidado 2 no esté abierto",
+                string.Empty)));
+
+        // A83: el mismo alto, tenga la fase dos vecinos o ninguno.
+        Assert.Equal(measured.WithNeighbours.Top, measured.WithoutNeighbours.Top);
+        Assert.Equal(measured.WithNeighbours.Centre, measured.WithoutNeighbours.Centre);
+
+        // Y ese alto es el del centro: el texto nítido queda en la fila del medio, no en la de arriba.
+        Assert.Equal(measured.WithNeighbours.Height / 2d, measured.WithNeighbours.Centre, 3);
+        Assert.Equal(measured.WithoutNeighbours.Height / 2d, measured.WithoutNeighbours.Centre, 3);
+
+        // La fila vacía reserva su lugar: el tambor sigue midiendo tres filas de 18 px en los dos casos.
+        Assert.Equal(3, measured.WithNeighbours.Rows);
+        Assert.Equal(3, measured.WithoutNeighbours.Rows);
+        Assert.Equal(StepRoulette.RowHeight, measured.WithNeighbours.RowHeight);
+        Assert.Equal(StepRoulette.RowHeight, measured.WithoutNeighbours.RowHeight);
+
+        // Y el tambor queda en reposo: la fila del medio es la del centro, sin desplazamientos de más.
+        Assert.Equal(0d, measured.WithNeighbours.Offset);
+        Assert.Equal(0d, measured.WithoutNeighbours.Offset);
+    }
+
+    /// <summary>
+    /// Arma una ruleta como la arma la pantalla —los tres textos llegan antes del primer dibujo— y mide dónde
+    /// queda el paso nítido respecto del control: el borde de arriba, el centro del texto y la altura del tambor.
+    /// </summary>
+    private static Placement PlacementOf(string previous, string current, string next)
+    {
+        StepRoulette roulette = new();
+
+        roulette.PreviousStepText = previous;
+        roulette.CurrentStepText = current;
+        roulette.NextStepText = next;
+
+        Layout(roulette);
+
+        Grid drum = Drum(roulette);
+        TextBlock crisp = roulette.CurrentLabel;
+        double top = crisp.TransformToAncestor(roulette).Transform(new Point(0, 0)).Y;
+
+        return new Placement(
+            top,
+            top + (crisp.ActualHeight / 2d),
+            roulette.ActualHeight,
+            drum.RowDefinitions.Count,
+            drum.RowDefinitions[0].Height.Value,
+            roulette.AnimatedOffset);
+    }
+
+    /// <summary>Dónde quedó el paso nítido dentro del control, en píxeles.</summary>
+    private sealed record Placement(double Top, double Centre, double Height, int Rows, double RowHeight, double Offset);
+
     /// <summary>Las tres filas del tambor: es lo que le da a la ruleta su altura de tres pasos.</summary>
     private static Grid Drum(StepRoulette roulette) => (Grid)((Grid)roulette.Content).Children[0];
 

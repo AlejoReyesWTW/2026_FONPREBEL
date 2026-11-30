@@ -38,6 +38,9 @@ public sealed class StepRoulette : UserControl
     /// <summary>Las tres filas del tambor, de arriba abajo, con la distancia de cada una al centro.</summary>
     private readonly Row[] _rows;
 
+    /// <summary>El tambor ya mostró un paso: recién ahí un paso nuevo es un giro y no la primera colocación.</summary>
+    private bool _hasShownAStep;
+
     /// <summary>El paso de arriba: el anterior al que se está haciendo.</summary>
     public static readonly DependencyProperty PreviousStepTextProperty = DependencyProperty.Register(
         nameof(PreviousStepText),
@@ -194,6 +197,25 @@ public sealed class StepRoulette : UserControl
         }
     }
 
+    /// <summary>
+    /// §2.25.5 / A83: el paso nuevo se coloca en el centro, y sólo un paso que cambia hace girar la ruleta. El
+    /// primero no gira porque no hay paso anterior del que venir: así el tambor queda con su fila nítida en el
+    /// medio desde el primer dibujo, aunque los tres textos lleguen antes de que el control se muestre —que es
+    /// como los recibe la pantalla—, en lugar de arrancar una fila más abajo.
+    /// </summary>
+    private void Place()
+    {
+        if (_hasShownAStep)
+        {
+            Turn();
+
+            return;
+        }
+
+        _hasShownAStep = true;
+        Rest();
+    }
+
     /// <summary>Un paso va de un aspecto a otro con el tiempo y la curva que el anillo ya usa.</summary>
     private static void AnimateRow(Row row, StepRouletteVisual from, StepRouletteVisual to)
     {
@@ -264,7 +286,7 @@ public sealed class StepRoulette : UserControl
         StepRoulette roulette = (StepRoulette)element;
 
         roulette.CurrentLabel.Text = TextOf(args.NewValue);
-        roulette.Turn();
+        roulette.Place();
     }
 
     /// <summary>El desplazamiento del tambor es el que mueve las filas: un solo valor, no dos.</summary>

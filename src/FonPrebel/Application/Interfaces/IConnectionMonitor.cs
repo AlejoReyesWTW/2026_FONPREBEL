@@ -6,9 +6,9 @@ namespace FonPrebel.Application.Interfaces;
 /// lanzar una comprobación manual desde la pantalla sin congelar la interfaz.
 /// </summary>
 /// <remarks>
-/// El intervalo y el umbral de lentitud se leen de la configuración en cada ciclo: un cambio en
-/// Configuración se aplica sin recompilar y sin reiniciar. Ningún fallo de una sonda llega como
-/// excepción a la interfaz; se traduce a un resultado rojo con su motivo.
+/// El intervalo se lee de la configuración en cada ciclo: un cambio en Configuración se aplica sin
+/// recompilar y sin reiniciar. Ningún fallo de una sonda llega como excepción a la interfaz; se traduce a
+/// un resultado rojo con su motivo. No hay umbral de lentitud ni estado amarillo (S44).
 /// </remarks>
 public interface IConnectionMonitor
 {
@@ -17,9 +17,6 @@ public interface IConnectionMonitor
 
     /// <summary>Intervalo vigente del rechequeo; nulo mientras no se haya leído la configuración.</summary>
     TimeSpan? Interval { get; }
-
-    /// <summary>Umbral de lentitud vigente en milisegundos; nulo cuando está pendiente de definir.</summary>
-    int? SlowThresholdMilliseconds { get; }
 
     /// <summary>Momento en que terminó la última revisión automática, en UTC.</summary>
     DateTimeOffset? LastCycleAtUtc { get; }

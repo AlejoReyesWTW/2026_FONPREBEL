@@ -21,23 +21,23 @@ public sealed class RouteValidationOnEditTests
         await context.FillAndSaveAsync();
         int writes = context.WriteCount;
 
-        ValidatedFieldViewModel route1 = context.Settings.Routes.Route1;
+        ValidatedFieldViewModel basePath = context.Settings.Fill.ConsolidadoFile;
 
-        route1.BeginEditCommand.Execute(null);
-        route1.Value = Path.Combine(context.Database.Paths.Root, "consolidado-inexistente.xlsx");
-        await route1.PendingValidation;
+        basePath.BeginEditCommand.Execute(null);
+        basePath.Value = Path.Combine(context.Database.Paths.Root, "base-inexistente.xlsx");
+        await basePath.PendingValidation;
 
-        Assert.False(route1.IsValid);
-        Assert.True(route1.ShowsError);
-        Assert.Contains(FileRouteValidation.Route1Parameter, route1.Message, StringComparison.Ordinal);
-        Assert.Contains("no existe un archivo en esa ruta", route1.Message, StringComparison.Ordinal);
+        Assert.False(basePath.IsValid);
+        Assert.True(basePath.ShowsError);
+        Assert.Contains(FileRouteValidation.ConsolidadoInputParameter, basePath.Message, StringComparison.Ordinal);
+        Assert.Contains("no existe un archivo en esa ruta", basePath.Message, StringComparison.Ordinal);
 
         bool saved = await context.Settings.SaveAsync();
 
         Assert.False(saved);
         Assert.Equal(writes, context.WriteCount);
         Assert.Equal(
-            SettingsViewModel.DescribeBlockers(new[] { route1 }),
+            SettingsViewModel.DescribeBlockers(new[] { basePath }),
             context.Settings.StatusMessage);
     }
 
@@ -48,27 +48,27 @@ public sealed class RouteValidationOnEditTests
         context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
 
-        ValidatedFieldViewModel route2 = context.Settings.Routes.Route2;
+        ValidatedFieldViewModel outputFolder = context.Settings.Output.Folder;
         bool reportedValidating = false;
 
-        route2.PropertyChanged += (_, args) =>
+        outputFolder.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName is nameof(ValidatedFieldViewModel.IsValidating) && route2.IsValidating)
+            if (args.PropertyName is nameof(ValidatedFieldViewModel.IsValidating) && outputFolder.IsValidating)
             {
                 reportedValidating = true;
             }
         };
 
-        route2.BeginEditCommand.Execute(null);
-        route2.Value = context.Route2Folder;
+        outputFolder.BeginEditCommand.Execute(null);
+        outputFolder.Value = context.OutputFolder;
 
-        Assert.True(route2.IsValidating);
+        Assert.True(outputFolder.IsValidating);
         Assert.True(reportedValidating);
 
-        await route2.PendingValidation;
+        await outputFolder.PendingValidation;
 
-        Assert.False(route2.IsValidating);
-        Assert.True(route2.IsValid);
+        Assert.False(outputFolder.IsValidating);
+        Assert.True(outputFolder.IsValid);
     }
 
     [Fact]
@@ -78,16 +78,16 @@ public sealed class RouteValidationOnEditTests
         context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
 
-        ValidatedFieldViewModel route4 = context.Settings.Routes.Route4;
+        ValidatedFieldViewModel outputFolder = context.Settings.Output.Folder;
 
-        route4.BeginEditCommand.Execute(null);
-        route4.Value = context.Route4Folder;
-        await route4.PendingValidation;
+        outputFolder.BeginEditCommand.Execute(null);
+        outputFolder.Value = context.OutputFolder;
+        await outputFolder.PendingValidation;
 
-        Assert.True(route4.IsValid);
-        Assert.False(route4.IsValidating);
-        Assert.True(route4.ShowsSuccess);
-        Assert.DoesNotContain(FileRouteValidation.Route4Parameter, route4.Message, StringComparison.Ordinal);
+        Assert.True(outputFolder.IsValid);
+        Assert.False(outputFolder.IsValidating);
+        Assert.True(outputFolder.ShowsSuccess);
+        Assert.DoesNotContain(FileRouteValidation.OutputFolderParameter, outputFolder.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -96,15 +96,15 @@ public sealed class RouteValidationOnEditTests
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
 
-        ValidatedFieldViewModel route4 = context.Settings.Routes.Route4;
+        ValidatedFieldViewModel outputFolder = context.Settings.Output.Folder;
 
-        route4.BeginEditCommand.Execute(null);
-        route4.Value = Path.Combine(context.Database.Paths.Root, "pdfs-inexistente");
-        await route4.PendingValidation;
+        outputFolder.BeginEditCommand.Execute(null);
+        outputFolder.Value = Path.Combine(context.Database.Paths.Root, "salida-inexistente");
+        await outputFolder.PendingValidation;
 
-        Assert.False(route4.IsValid);
-        Assert.Contains(FileRouteValidation.Route4Parameter, route4.Message, StringComparison.Ordinal);
-        Assert.Contains("no existe una carpeta en esa ruta", route4.Message, StringComparison.Ordinal);
+        Assert.False(outputFolder.IsValid);
+        Assert.Contains(FileRouteValidation.OutputFolderParameter, outputFolder.Message, StringComparison.Ordinal);
+        Assert.Contains("no existe una carpeta en esa ruta", outputFolder.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -113,13 +113,13 @@ public sealed class RouteValidationOnEditTests
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
 
-        ValidatedFieldViewModel route1 = context.Settings.Routes.Route1;
-        route1.BeginEditCommand.Execute(null);
-        route1.Value = context.Database.Paths.Root;
-        await route1.PendingValidation;
+        ValidatedFieldViewModel basePath = context.Settings.Fill.ConsolidadoFile;
+        basePath.BeginEditCommand.Execute(null);
+        basePath.Value = context.Database.Paths.Root;
+        await basePath.PendingValidation;
 
-        Assert.False(route1.IsValid);
-        Assert.Contains("esa ruta es una carpeta", route1.Message, StringComparison.Ordinal);
+        Assert.False(basePath.IsValid);
+        Assert.Contains("esa ruta es una carpeta", basePath.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -127,15 +127,15 @@ public sealed class RouteValidationOnEditTests
     {
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
-        string existingFile = Path.Combine(context.Database.Paths.Root, "consolidado.xlsx");
+        string existingFile = Path.Combine(context.Database.Paths.Root, "salida.xlsx");
         await File.WriteAllTextAsync(existingFile, "x");
 
-        ValidatedFieldViewModel route2 = context.Settings.Routes.Route2;
-        route2.BeginEditCommand.Execute(null);
-        route2.Value = existingFile;
-        await route2.PendingValidation;
+        ValidatedFieldViewModel outputFolder = context.Settings.Output.Folder;
+        outputFolder.BeginEditCommand.Execute(null);
+        outputFolder.Value = existingFile;
+        await outputFolder.PendingValidation;
 
-        Assert.False(route2.IsValid);
-        Assert.Contains("esa ruta es un archivo", route2.Message, StringComparison.Ordinal);
+        Assert.False(outputFolder.IsValid);
+        Assert.Contains("esa ruta es un archivo", outputFolder.Message, StringComparison.Ordinal);
     }
 }

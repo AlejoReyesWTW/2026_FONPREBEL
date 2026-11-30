@@ -9,35 +9,45 @@ namespace FonPrebel.Application.Interfaces;
 /// Sólo dos claves tienen un valor confirmado por el spec: el intervalo de verificación automática de
 /// 2 minutos y el modo WAL activado (§2.9.1 y §3.6). El resto arranca con <c>Value</c> nulo, que
 /// significa "pendiente de configurar", y la pantalla lo muestra vacío.
+/// <para>
+/// S31, S32, S35 y S36 (versiones 0.15 y 0.16) retiraron las cuatro claves <c>FileServer.Route1..Route4</c>,
+/// el umbral de conexión lenta y los dos contadores de trabajadores: el servidor de archivos quedó
+/// descartado y los dos insumos viven en sus propias claves de <c>Inputs.*</c>.
+/// </para>
 /// </remarks>
 public static class AppConfigurationKeys
 {
-    /// <summary>Ruta 1: consolidado anual (§2.12).</summary>
-    public const string Route1 = "FileServer.Route1";
+    /// <summary>Ruta del Consolidado 1: el archivo que se lee y no se modifica (§1.1, versión 0.16).</summary>
+    public const string ConsolidadoPath = "Inputs.ConsolidadoPath";
 
-    /// <summary>Ruta 2: los 13 archivos de póliza (§2.12).</summary>
-    public const string Route2 = "FileServer.Route2";
-
-    /// <summary>Ruta 3: archivo del analista, que la fase 2 sobrescribe (§2.12).</summary>
-    public const string Route3 = "FileServer.Route3";
-
-    /// <summary>Ruta 4: carpeta de PDFs (§2.12).</summary>
-    public const string Route4 = "FileServer.Route4";
+    /// <summary>Ruta del Consolidado 2: la planilla que se llena y se sobrescribe (§1.1, versión 0.16).</summary>
+    public const string PlanillaPath = "Inputs.PlanillaPath";
 
     /// <summary>Hoja del Consolidado 1 que se lee (Anexo H.3).</summary>
     public const string ConsolidatedSheet = "Inputs.ConsolidadoSheet";
-
     /// <summary>Hoja del Consolidado 2 que se llena (Anexo H.3).</summary>
     public const string PlanillaSheet = "Inputs.PlanillaSheet";
 
-    /// <summary>Carpeta local de salida de informes (§2.6); ruta de datos, no valor de negocio.</summary>
+    /// <summary>
+    /// Carpeta local de salida de informes (§2.6 y §2.9.1): es el campo opcional de la tarjeta «Salida»,
+    /// el que se marca en amarillo porque no es requisito para el primer proceso. Sin valor, la fase 5
+    /// usa la carpeta <c>Salida/</c> de los datos locales (§2.6).
+    /// </summary>
     public const string OutputFolder = "Output.Folder";
+
+    /// <summary>
+    /// Tenant ID del registro de aplicación de Entra ID con el que la aplicación accede a SharePoint
+    /// (§2.10.3 y Anexo G, versión 0.15). Sin valor por defecto: lo entrega TI.
+    /// </summary>
+    public const string SharePointTenantId = "SharePoint.TenantId";
+
+    /// <summary>
+    /// Client ID del mismo registro de aplicación (§2.10.3 y Anexo G). Sin valor por defecto: lo entrega TI.
+    /// </summary>
+    public const string SharePointClientId = "SharePoint.ClientId";
 
     /// <summary>Intervalo de verificación automática en minutos; único valor confirmado: 2 (§2.9.1).</summary>
     public const string AutoCheckMinutes = "Connections.AutoCheckMinutes";
-
-    /// <summary>Umbral de conexión lenta en milisegundos; pendiente (§2.14).</summary>
-    public const string SlowThresholdMs = "Connections.SlowThresholdMs";
 
     /// <summary>Interruptor de proxy (§2.9.1).</summary>
     public const string ProxyEnabled = "Mail.ProxyEnabled";
@@ -54,31 +64,22 @@ public static class AppConfigurationKeys
     /// <summary>Modo WAL; el spec ordena activarlo, así que el valor confirmado es <c>true</c> (§3.6).</summary>
     public const string WalEnabled = "Database.WalEnabled";
 
-    /// <summary>Trabajadores para PDFs; el paralelismo está pendiente (§2.15).</summary>
-    public const string PdfWorkers = "Workers.PdfCount";
-
-    /// <summary>Trabajadores para correos; el envío es secuencial, uno por uno (§2.15).</summary>
-    public const string EmailWorkers = "Workers.EmailCount";
-
     /// <summary>Las claves registradas, en el orden en que se siembran.</summary>
     public static IReadOnlyList<string> Registered { get; } = new[]
     {
-        Route1,
-        Route2,
-        Route3,
-        Route4,
+        ConsolidadoPath,
+        PlanillaPath,
         ConsolidatedSheet,
         PlanillaSheet,
         OutputFolder,
+        SharePointTenantId,
+        SharePointClientId,
         AutoCheckMinutes,
-        SlowThresholdMs,
         ProxyEnabled,
         ProxyText,
         SendTimeoutSeconds,
         BusyTimeoutMs,
         WalEnabled,
-        PdfWorkers,
-        EmailWorkers,
     };
 
     /// <summary>Indica si la clave está registrada en el diseño de datos.</summary>

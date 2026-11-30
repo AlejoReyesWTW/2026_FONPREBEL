@@ -1,14 +1,14 @@
 namespace FonPrebel.Application.Interfaces;
 
 /// <summary>
-/// Estado visible de una conexión (§2.14, ficha V6). El punto de estado de la pantalla sólo puede
-/// mostrar verde, amarillo o rojo después de una comprobación real.
+/// Estado visible de una conexión (§2.14, ficha V6, S44). Después de una comprobación real el punto de
+/// estado sólo puede mostrarse verde (responde) o rojo con su motivo (no responde); sin comprobación queda
+/// gris. No existe un estado intermedio de lentitud.
 /// </summary>
 /// <remarks>
 /// <see cref="Unknown"/> y <see cref="Checking"/> existen para no mentir: mientras no haya una
-/// comprobación efectiva, la pantalla no afirma ni que la conexión responde ni que falló.
-/// <see cref="Slow"/> sólo se asigna con un umbral configurado
-/// (<c>Connections.SlowThresholdMs</c>), que sigue pendiente en la especificación (§2.14, §5.6).
+/// comprobación efectiva, la pantalla no afirma ni que la conexión responde ni que falló. Una respuesta
+/// que tardó segundos sigue siendo <see cref="Online"/>: la lentitud no es un estado (§2.14, S44).
 /// </remarks>
 public enum ConnectionProbeStatus
 {
@@ -21,9 +21,6 @@ public enum ConnectionProbeStatus
     /// <summary>Comprobado: el destino responde.</summary>
     Online = 2,
 
-    /// <summary>Comprobado: responde, pero por encima del umbral de lentitud configurado.</summary>
-    Slow = 3,
-
     /// <summary>Comprobado: el destino no responde.</summary>
-    Offline = 4,
+    Offline = 3,
 }

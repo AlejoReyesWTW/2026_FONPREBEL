@@ -29,8 +29,6 @@ internal sealed class FakeConnectionMonitor : IConnectionMonitor
 
     public TimeSpan? Interval => TimeSpan.FromMinutes(2);
 
-    public int? SlowThresholdMilliseconds => null;
-
     public DateTimeOffset? LastCycleAtUtc => null;
 
     public event EventHandler? Updated

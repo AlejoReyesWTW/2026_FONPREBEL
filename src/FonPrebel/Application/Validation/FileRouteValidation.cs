@@ -3,62 +3,78 @@ using System.IO;
 namespace FonPrebel.Application.Validation;
 
 /// <summary>
-/// Reglas de las cuatro rutas del servidor de archivos (§1.2 del diseño de configuración): todas son
-/// obligatorias, se comprueba que existan y, en las que la aplicación escribe, que se puedan escribir.
+/// Reglas de las rutas de archivo y carpeta de la pantalla Configuración (§1.2 y §2.9.1): los dos insumos
+/// son archivos obligatorios y la carpeta de salida es una carpeta opcional.
 /// </summary>
 /// <remarks>
-/// La comprobación de escritura es real y no una suposición sobre permisos: en la ruta 3 se abre el
-/// archivo para lectura y escritura, y en la ruta 4 se crea y se borra un archivo de sonda dentro de la
-/// carpeta. Nada se modifica de forma permanente.
+/// <para>
+/// A39 y A43 (S32 y S36) retiraron las cuatro rutas del servidor de archivos: la carpeta de los archivos de
+/// póliza ya no se lee en esta versión y las demás viven en las claves propias de cada insumo.
+/// </para>
+/// <para>
+/// La comprobación de escritura es real y no una suposición sobre permisos: se abre el archivo para lectura
+/// y escritura, y en la carpeta se crea y se borra un archivo de sonda. Nada se modifica de forma permanente.
+/// </para>
 /// </remarks>
 public static class FileRouteValidation
 {
-    /// <summary>Nombre visible de la ruta 1.</summary>
-    public const string Route1Parameter = "Ruta 1 — consolidado anual";
+    /// <summary>Intentos de la sonda de escritura cuando el rechazo puede ser momentáneo (A61).</summary>
+    private const int WriteProbeAttempts = 3;
 
-    /// <summary>Nombre visible de la ruta 2.</summary>
-    public const string Route2Parameter = "Ruta 2 — archivos de póliza";
+    /// <summary>Espera entre intentos de la sonda de escritura (A61).</summary>
+    private static readonly TimeSpan WriteProbeRetryDelay = TimeSpan.FromMilliseconds(150);
 
-    /// <summary>Nombre visible de la ruta 3.</summary>
-    public const string Route3Parameter = "Ruta 3 — archivo del analista";
+    /// <summary>Nombre del parámetro de la ruta del Consolidado 1, que la pantalla llama BASE (§2.9.1, versión 0.16).</summary>
+    public const string ConsolidadoInputParameter = "Ruta de la BASE";
 
-    /// <summary>Nombre visible de la ruta 4.</summary>
-    public const string Route4Parameter = "Ruta 4 — PDFs";
+    /// <summary>Nombre del parámetro de la ruta del Consolidado 2, que la pantalla llama PLANILLA (§2.9.1, versión 0.16).</summary>
+    public const string PlanillaInputParameter = "Ruta de la PLANILLA";
 
-    /// <summary>Ruta 1: el consolidado anual debe ser un archivo existente.</summary>
-    public static ValidationResult ValidateConsolidatedFile(string? path) =>
-        ValidateExistingFile(Route1Parameter, path);
+    /// <summary>Nombre del parámetro de la carpeta de salida de la tarjeta «Salida» (§2.6 y §2.9.1).</summary>
+    public const string OutputFolderParameter = "Carpeta de salida";
 
-    /// <summary>Ruta 2: la carpeta de los 13 archivos de póliza debe existir.</summary>
-    public static ValidationResult ValidatePolicyFolder(string? path) =>
-        ValidateExistingFolder(Route2Parameter, path);
+    /// <summary>Comprueba que la ruta del Consolidado 1 sea un archivo que existe. No exige permiso de escritura: ese libro sólo se lee.</summary>
+    public static ValidationResult ValidateConsolidadoInput(string? path) =>
+        ValidateExistingFile(ConsolidadoInputParameter, path);
 
-    /// <summary>Ruta 3: el archivo del analista debe existir y poder escribirse.</summary>
-    public static ValidationResult ValidateAnalystFile(string? path)
+    /// <summary>
+    /// Comprueba que la ruta del Consolidado 2 sea un archivo que existe **y que se pueda abrir para
+    /// escribir**: es el archivo que la fase 2 sobrescribe, así que sin permiso de escritura la revisión
+    /// posterior no serviría de nada.
+    /// </summary>
+    public static ValidationResult ValidatePlanillaInput(string? path)
     {
-        ValidationResult existing = ValidateExistingFile(Route3Parameter, path);
-        if (!existing.IsValid)
+        ValidationResult exists = ValidateExistingFile(PlanillaInputParameter, path);
+        if (!exists.IsValid)
         {
-            return existing;
+            return exists;
         }
 
         return CanOpenForWriting(path!.Trim())
             ? ValidationResult.Valid
-            : ValidationResult.Invalid(Route3Parameter, "no se puede escribir: revisa los permisos del archivo.");
+            : ValidationResult.Invalid(PlanillaInputParameter, "no se puede abrir para escribir: cerrala si está abierta en Excel.");
     }
 
-    /// <summary>Ruta 4: la carpeta de PDFs debe existir y poder escribirse.</summary>
-    public static ValidationResult ValidatePdfFolder(string? path)
+    /// <summary>
+    /// Comprueba la carpeta de salida de la tarjeta «Salida»: es opcional, así que vacía es aceptable; cuando
+    /// tiene un valor debe existir y poder escribirse, porque ahí se guardan los informes (§2.6).
+    /// </summary>
+    public static ValidationResult ValidateOutputFolder(string? path)
     {
-        ValidationResult existing = ValidateExistingFolder(Route4Parameter, path);
-        if (!existing.IsValid)
+        if (string.IsNullOrWhiteSpace(path))
         {
-            return existing;
+            return ValidationResult.Valid;
         }
 
-        return CanCreateFile(path!.Trim())
+        ValidationResult exists = ValidateExistingFolder(OutputFolderParameter, path);
+        if (!exists.IsValid)
+        {
+            return exists;
+        }
+
+        return CanCreateFile(path.Trim())
             ? ValidationResult.Valid
-            : ValidationResult.Invalid(Route4Parameter, "no se puede escribir: revisa los permisos de la carpeta.");
+            : ValidationResult.Invalid(OutputFolderParameter, "no se puede escribir: revisa los permisos de la carpeta.");
     }
 
     private static ValidationResult ValidateExistingFile(string parameterName, string? path)
@@ -101,15 +117,29 @@ public static class FileRouteValidation
 
     private static bool CanOpenForWriting(string path)
     {
-        try
+        // A61: mientras el aplicativo lee el mismo libro, el archivo queda tomado por unos instantes. Un
+        // rechazo transitorio se reintenta antes de declarar el fallo, para no pedirle al analista que cierre
+        // un Excel que no está abierto. Un bloqueo real (Excel con el libro abierto) sigue fallando.
+        for (int attempt = 1; ; attempt++)
         {
-            using FileStream stream = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+            try
+            {
+                using FileStream stream = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
 
-            return stream.CanWrite;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            return false;
+                return stream.CanWrite;
+            }
+            catch (Exception exception) when (exception is UnauthorizedAccessException or NotSupportedException)
+            {
+                return false;
+            }
+            catch (IOException) when (attempt < WriteProbeAttempts)
+            {
+                Thread.Sleep(WriteProbeRetryDelay);
+            }
+            catch (IOException)
+            {
+                return false;
+            }
         }
     }
 

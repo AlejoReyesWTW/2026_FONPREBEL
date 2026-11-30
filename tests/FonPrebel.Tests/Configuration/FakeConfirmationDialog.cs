@@ -3,8 +3,9 @@ using FonPrebel.Application.Interfaces;
 namespace FonPrebel.Tests.Configuration;
 
 /// <summary>
-/// Diálogo modal de prueba (§2.9.2 r12): registra cuántas veces se pidió confirmación y con qué texto, y
-/// responde lo que fije la prueba. No abre ninguna ventana, así que las pruebas corren sin interfaz.
+/// Diálogo modal de prueba (§2.9.2 r12 y S46): registra cuántas veces se pidió confirmación y con qué texto,
+/// y cuántas veces se mostró un aviso de una sola acción y con qué texto; responde lo que fije la prueba.
+/// No abre ninguna ventana, así que las pruebas corren sin interfaz.
 /// </summary>
 internal sealed class FakeConfirmationDialog : IConfirmationDialog
 {
@@ -20,6 +21,15 @@ internal sealed class FakeConfirmationDialog : IConfirmationDialog
     /// <summary>Mensaje del último aviso mostrado.</summary>
     public string LastMessage { get; private set; } = string.Empty;
 
+    /// <summary>Cantidad de avisos informativos de una sola acción mostrados (S46).</summary>
+    public int AcknowledgeCount { get; private set; }
+
+    /// <summary>Título del último aviso informativo mostrado.</summary>
+    public string LastAcknowledgeTitle { get; private set; } = string.Empty;
+
+    /// <summary>Mensaje del último aviso informativo mostrado.</summary>
+    public string LastAcknowledgeMessage { get; private set; } = string.Empty;
+
     public bool Confirm(string title, string message)
     {
         RequestCount++;
@@ -27,5 +37,12 @@ internal sealed class FakeConfirmationDialog : IConfirmationDialog
         LastMessage = message;
 
         return Response;
+    }
+
+    public void Acknowledge(string title, string message)
+    {
+        AcknowledgeCount++;
+        LastAcknowledgeTitle = title;
+        LastAcknowledgeMessage = message;
     }
 }

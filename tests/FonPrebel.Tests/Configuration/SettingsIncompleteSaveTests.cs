@@ -7,6 +7,7 @@ namespace FonPrebel.Tests.Configuration;
 /// S26 (§2.9.2 r12): un guardado cuyos campos son válidos pero deja la configuración incompleta para
 /// operar se persiste, pero antes pide confirmación en un diálogo modal. Si el analista cancela no se
 /// escribe nada y los valores quedan en pantalla; con la configuración completa el diálogo no aparece.
+/// Desde S42 (A50) lo incompleto son las dos rutas de insumo —BASE y PLANILLA—, no SharePoint ni el correo.
 /// </summary>
 public sealed class SettingsIncompleteSaveTests
 {
@@ -14,7 +15,6 @@ public sealed class SettingsIncompleteSaveTests
     public async Task A_complete_configuration_is_saved_without_asking_for_confirmation()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         context.FillValidValues();
 
@@ -32,9 +32,12 @@ public sealed class SettingsIncompleteSaveTests
     {
         using ConfigurationTestContext context = new();
 
-        // Sin credencial guardada la configuración no alcanza para ejecutar el aplicativo (Anexo D.2).
         await context.LoadAsync();
         context.FillValidValues();
+
+        // Sin la ruta de la PLANILLA la configuración no alcanza para ejecutar el aplicativo (S42): es uno de
+        // los dos únicos obligatorios.
+        context.Settings.Fill.PlanillaFile.Value = string.Empty;
         context.ConfirmationDialog.Response = true;
 
         bool saved = await context.Settings.SaveAsync();
@@ -58,6 +61,7 @@ public sealed class SettingsIncompleteSaveTests
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
         context.FillValidValues();
+        context.Settings.Fill.PlanillaFile.Value = string.Empty;
         context.ConfirmationDialog.Response = false;
 
         bool saved = await context.Settings.SaveAsync();
@@ -69,6 +73,6 @@ public sealed class SettingsIncompleteSaveTests
         Assert.Equal("587", context.Settings.Email.Port.Value);
         Assert.True(context.Settings.CanSave);
         Assert.Null((await context.EmailStore.ReadAsync()).Value?.Host);
-        Assert.Null((await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.Route1)).Value);
+        Assert.Null((await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.PlanillaPath)).Value);
     }
 }

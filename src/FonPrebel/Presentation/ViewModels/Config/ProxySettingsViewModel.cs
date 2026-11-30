@@ -8,6 +8,11 @@ namespace FonPrebel.Presentation.ViewModels.Config;
 /// Sección Proxy (§2.9.2 r7-r9). El interruptor decide si el texto se usa: apagado, el campo queda
 /// deshabilitado y vacío; encendido, pasa a ser obligatorio. No hay usuario ni contraseña de proxy.
 /// </summary>
+/// <remarks>
+/// S37 (A45): no es una tarjeta propia; sus dos campos se muestran al final de la tarjeta «Correo» y los dos
+/// se marcan como opcionales en amarillo (S34). El texto sigue siendo obligatorio mientras el interruptor
+/// está encendido, que es la regla de §2.9.2 r7.
+/// </remarks>
 public sealed partial class ProxySettingsViewModel : SettingsSectionViewModel
 {
     private readonly IAppConfigurationStore _configurationStore;
@@ -18,7 +23,7 @@ public sealed partial class ProxySettingsViewModel : SettingsSectionViewModel
     private bool _isProxyEnabled;
 
     public ProxySettingsViewModel(IAppConfigurationStore configurationStore, TimeSpan? minimumIndicatorDuration = null)
-        : base(minimumIndicatorDuration)
+        : base("Proxy", minimumIndicatorDuration)
     {
         ArgumentNullException.ThrowIfNull(configurationStore);
 
@@ -28,7 +33,12 @@ public sealed partial class ProxySettingsViewModel : SettingsSectionViewModel
             ProxySettingsValidation.ProxyTextParameter,
             value => ProxySettingsValidation.ValidateText(IsProxyEnabled, value),
             isEnabled: false,
-            hint: "Sólo se usa cuando el proxy está activado.");
+            hint: "Por ejemplo: http://proxy.prebel.com.co:8080",
+            isRequired: false);
+
+        // §2.9.2 r7: el texto no es requisito inicial, pero mientras el interruptor esté encendido vuelve a
+        // ser obligatorio y el inicio no se abre sin él.
+        ProxyText.RequiredWhen = () => IsProxyEnabled;
     }
 
     /// <summary>Texto del proxy.</summary>
@@ -99,6 +109,11 @@ public sealed partial class ProxySettingsViewModel : SettingsSectionViewModel
         {
             // Proxy apagado: el texto queda deshabilitado y vacío (§2.9.2 r7).
             ProxyText.Value = string.Empty;
+            return;
         }
+
+        // §2.9.2 r7: encendido, el texto vuelve a ser obligatorio. Cambió la regla, no el valor, así que hay
+        // que volver a comprobarlo para que el gate de INICIAR se entere.
+        ProxyText.RevalidateOnRuleChange();
     }
 }

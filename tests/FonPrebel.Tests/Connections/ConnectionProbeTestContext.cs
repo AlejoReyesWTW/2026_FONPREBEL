@@ -83,14 +83,5 @@ internal sealed class ConnectionProbeTestContext : IDisposable
         Assert.True(result.Succeeded, "El intervalo de verificación debe guardarse en la base temporal.");
     }
 
-    public async Task SetSlowThresholdAsync(int? milliseconds)
-    {
-        ConfigurationWriteResult result = await ConfigurationStore.WriteIntAsync(
-            AppConfigurationKeys.SlowThresholdMs,
-            milliseconds);
-
-        Assert.True(result.Succeeded, "El umbral de lentitud debe guardarse en la base temporal.");
-    }
-
     public void Dispose() => Database.Dispose();
 }

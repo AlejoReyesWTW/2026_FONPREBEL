@@ -4,6 +4,7 @@ using FonPrebel.Application.Validation;
 using FonPrebel.Infrastructure.Database;
 using FonPrebel.Infrastructure.Security;
 using FonPrebel.Presentation.ViewModels;
+using FonPrebel.Presentation.ViewModels.Config;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FonPrebel.Tests.Configuration;
@@ -55,8 +56,10 @@ public sealed class SettingsViewModelTests
 
         Assert.True(context.Execution.CanStart);
 
-        context.Settings.Email.Port.Value = "0";
-        await context.Settings.Email.Port.PendingValidation;
+        // S42 (A50): el campo que cierra el inicio es la ruta de un libro, el único requisito inicial.
+        // Se vacía la de la BASE, que es obligatoria.
+        context.Settings.Fill.ConsolidadoFile.Value = string.Empty;
+        await context.Settings.Fill.ConsolidadoFile.PendingValidation;
 
         Assert.False(context.Execution.CanStart);
         Assert.True(context.Execution.ShowsIncompleteConfigurationWarning);
@@ -72,7 +75,11 @@ public sealed class SettingsViewModelTests
         await context.Settings.Email.Port.PendingValidation;
 
         Assert.False(context.Settings.Email.Port.IsValid);
-        Assert.True(context.Settings.Email.Port.ShowsError);
+        // S34: el correo es opcional, así que un valor escrito inválido se marca en amarillo y nunca en rojo;
+        // sigue impidiendo guardarlo.
+        Assert.True(context.Settings.Email.Port.ShowsWarning);
+        Assert.False(context.Settings.Email.Port.ShowsError);
+        Assert.True(context.Settings.Email.Port.IsBlocking);
         Assert.Contains(EmailSettingsValidation.PortParameter, context.Settings.Email.Port.Message, StringComparison.Ordinal);
     }
 
@@ -83,19 +90,23 @@ public sealed class SettingsViewModelTests
         await context.LoadAsync();
 
         context.FillValidValues();
-        context.Settings.Email.Port.Value = "70000";
+
+        // Un valor escrito que no pasa su comprobación: se escribe una carpeta donde la PLANILLA pide un
+        // archivo. Bloquea el guardado y nombra el campo (§2.9.2 r16-r17).
+        context.Settings.Fill.PlanillaFile.Value = context.Database.Paths.Root;
 
         bool saved = await context.Settings.SaveAsync();
 
         Assert.False(saved);
         Assert.StartsWith(SettingsViewModel.SaveBlockedHeader, context.Settings.StatusMessage, StringComparison.Ordinal);
-        Assert.Contains(EmailSettingsValidation.PortParameter, context.Settings.StatusMessage, StringComparison.Ordinal);
-        Assert.Contains("entre 1 y 65535", context.Settings.StatusMessage, StringComparison.Ordinal);
+        Assert.Contains(FileRouteValidation.PlanillaInputParameter, context.Settings.StatusMessage, StringComparison.Ordinal);
+        Assert.Contains("esa ruta es una carpeta", context.Settings.StatusMessage, StringComparison.Ordinal);
         Assert.True(context.Settings.HasStatusError);
 
         ConfigurationReadResult<EmailSettings> stored = await context.EmailStore.ReadAsync();
 
-        Assert.Null(stored.Value?.Port);
+        Assert.Null(stored.Value?.Host);
+        Assert.Null((await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.PlanillaPath)).Value);
         Assert.False(context.Execution.CanStart);
     }
 
@@ -108,12 +119,13 @@ public sealed class SettingsViewModelTests
         await context.LoadAsync();
 
         Assert.Equal("2", context.Settings.Intervals.AutoCheckMinutes.Value);
-        Assert.Equal(string.Empty, context.Settings.Intervals.SlowThresholdMs.Value);
-        Assert.Equal(string.Empty, context.Settings.Intervals.PdfWorkers.Value);
-        Assert.Equal(string.Empty, context.Settings.Intervals.EmailWorkers.Value);
         Assert.Equal(string.Empty, context.Settings.Email.Host.Value);
         Assert.Equal(string.Empty, context.Settings.Email.Port.Value);
-        Assert.Equal(string.Empty, context.Settings.Routes.Route1.Value);
+        Assert.Equal(string.Empty, context.Settings.SharePoint.TenantId.Value);
+        Assert.Equal(string.Empty, context.Settings.SharePoint.ClientId.Value);
+        Assert.Equal(string.Empty, context.Settings.Fill.ConsolidadoFile.Value);
+        Assert.Equal(string.Empty, context.Settings.Fill.PlanillaFile.Value);
+        Assert.Equal(string.Empty, context.Settings.Output.Folder.Value);
         Assert.False(context.Settings.Proxy.IsProxyEnabled);
         Assert.Equal(string.Empty, context.Settings.Proxy.ProxyText.Value);
     }
@@ -126,13 +138,93 @@ public sealed class SettingsViewModelTests
         await context.FillAndSaveAsync();
 
         Assert.Equal("2", (await context.ConfigurationStore.ReadIntAsync(AppConfigurationKeys.AutoCheckMinutes)).Value?.ToString());
-        Assert.Equal("1500", (await context.ConfigurationStore.ReadIntAsync(AppConfigurationKeys.SlowThresholdMs)).Value?.ToString());
-        Assert.Equal("1", (await context.ConfigurationStore.ReadIntAsync(AppConfigurationKeys.EmailWorkers)).Value?.ToString());
         Assert.Equal(
             "seguros@ejemplo.test",
             (await context.EmailStore.ReadAsync()).Value?.SenderAddress);
-        Assert.Equal(context.Route1File, (await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.Route1)).Value);
+        Assert.Equal(
+            context.ConsolidadoInputFile,
+            (await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.ConsolidadoPath)).Value);
+        Assert.Equal(
+            context.PlanillaInputFile,
+            (await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.PlanillaPath)).Value);
+        Assert.Equal(
+            context.OutputFolder,
+            (await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.OutputFolder)).Value);
+        Assert.Equal(
+            "11111111-1111-1111-1111-111111111111",
+            (await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.SharePointTenantId)).Value);
         Assert.Equal(30, (await context.ConfigurationStore.ReadIntAsync(AppConfigurationKeys.SendTimeoutSeconds)).Value);
+    }
+
+    /// <summary>
+    /// S34 (A41) y S35 (A42): la credencial de correo salió del gate. Con los cuatro obligatorios cargados y
+    /// guardados, INICIAR se habilita aunque no haya ninguna credencial de correo registrada.
+    /// </summary>
+    [Fact]
+    public async Task The_start_gate_does_not_need_the_email_credentials()
+    {
+        using ConfigurationTestContext context = new();
+
+        await context.LoadAsync();
+        await context.FillAndSaveAsync();
+
+        Assert.False(context.Settings.Credentials.HasCredential);
+        Assert.True(context.Gate.IsConfigurationComplete);
+        Assert.True(context.Execution.CanStart);
+    }
+
+    /// <summary>
+    /// S34 (A41): un campo opcional vacío se muestra en amarillo, nunca en rojo, y no bloquea INICIAR.
+    /// </summary>
+    [Fact]
+    public async Task An_empty_optional_field_is_yellow_and_does_not_block_the_start()
+    {
+        using ConfigurationTestContext context = new();
+
+        await context.LoadAsync();
+        context.FillValidValues();
+
+        ValidatedFieldViewModel host = context.Settings.Email.Host;
+        host.BeginEditCommand.Execute(null);
+        host.Value = string.Empty;
+        await WaitForValidationsAsync(context.Settings);
+
+        Assert.False(host.IsRequired);
+        Assert.True(host.ShowsWarning, "un opcional vacío se muestra en amarillo.");
+        Assert.False(host.ShowsError, "un opcional vacío nunca se pinta en rojo.");
+        Assert.False(host.IsBlocking, "un opcional vacío no impide guardar.");
+        Assert.Equal(ValidatedFieldViewModel.OptionalPendingMessage, host.ShownMessage);
+
+        Assert.True(await context.Settings.SaveAsync());
+        Assert.True(context.Execution.CanStart, "sin correo el primer proceso puede arrancar.");
+    }
+
+    /// <summary>
+    /// S34 (A41) y S42 (A50): un campo obligatorio vacío sigue en rojo y sigue cerrando el inicio. Sigue sin
+    /// bloquear el guardado parcial (§2.9.2 r16). El obligatorio es la ruta de la PLANILLA: SharePoint, el
+    /// correo y la carpeta de PDFs ya no lo son.
+    /// </summary>
+    [Fact]
+    public async Task An_empty_required_field_stays_red_and_blocks_the_start()
+    {
+        using ConfigurationTestContext context = new();
+
+        await context.LoadAsync();
+        context.FillValidValues();
+
+        ValidatedFieldViewModel planilla = context.Settings.Fill.PlanillaFile;
+        planilla.BeginEditCommand.Execute(null);
+        planilla.Value = string.Empty;
+        await WaitForValidationsAsync(context.Settings);
+
+        Assert.True(planilla.IsRequired);
+        Assert.True(planilla.ShowsError, "un obligatorio vacío sigue en rojo.");
+        Assert.False(planilla.ShowsWarning);
+        Assert.False(planilla.IsBlocking, "vacío no bloquea el guardado parcial (§2.9.2 r16).");
+
+        Assert.True(await context.Settings.SaveAsync());
+        Assert.False(context.Execution.CanStart, "un obligatorio vacío cierra INICIAR.");
+        Assert.True(context.Execution.ShowsIncompleteConfigurationWarning);
     }
 
     [Fact]
@@ -171,8 +263,6 @@ public sealed class SettingsViewModelTests
             new FakeConnectionMonitor(),
             new FakeConfirmationDialog(),
             new FonPrebel.Infrastructure.Excel.OpenXmlWorkbookReader(),
-            new PlanillaFillCalculator(),
-            new FonPrebel.Infrastructure.Excel.OpenXmlWorkbookWriter(),
             NullLogger<SettingsViewModel>.Instance);
 
         await settings.LoadAsync();
@@ -188,5 +278,14 @@ public sealed class SettingsViewModelTests
         await settings.Proxy.ProxyText.PendingValidation;
 
         return settings.Proxy.ProxyText.LastResult;
+    }
+
+    /// <summary>Espera a que terminen todas las comprobaciones disparadas por los valores recién escritos.</summary>
+    private static async Task WaitForValidationsAsync(SettingsViewModel settings)
+    {
+        foreach (ValidatedFieldViewModel field in settings.AllFields)
+        {
+            await field.PendingValidation;
+        }
     }
 }

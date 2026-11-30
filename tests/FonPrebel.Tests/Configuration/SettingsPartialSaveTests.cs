@@ -10,17 +10,20 @@ namespace FonPrebel.Tests.Configuration;
 /// S29 (§2.9.2 r16-r17): un obligatorio vacío no es un valor inválido. Vacío no impide guardar —cuenta
 /// como configuración incompleta y dispara el aviso del punto 12—, un valor escrito que no pasa su
 /// comprobación sí bloquea y nunca se persiste, y el rechazo nombra los campos que lo causan con su
-/// motivo. El gate de INICIAR sigue exigiendo todos los obligatorios completos y válidos.
+/// motivo. El gate de INICIAR sigue exigiendo todos los obligatorios completos y válidos, y desde S42 (A50)
+/// los únicos obligatorios son las dos rutas de insumo: SharePoint, el correo, el proxy y la carpeta de PDFs
+/// son opcionales y no lo cierran.
 /// </summary>
 public sealed class SettingsPartialSaveTests
 {
     [Fact]
-    public async Task Saving_with_the_email_filled_and_the_four_routes_empty_asks_for_confirmation_and_persists()
+    public async Task Saving_with_only_the_optional_fields_filled_asks_for_confirmation_and_persists()
     {
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
 
-        // Escenario reportado por el analista: completa sólo el correo y deja las cuatro rutas vacías.
+        // El escenario del analista: completa el correo y deja vacíos los obligatorios de verdad —la BASE y la
+        // PLANILLA—. SharePoint y la carpeta de PDFs también quedan vacíos, pero son opcionales (S42).
         context.Settings.Email.Host.Value = "smtp.ejemplo.test";
         context.Settings.Email.Port.Value = "587";
         context.Settings.Email.Security.Value = "StartTls";
@@ -31,12 +34,13 @@ public sealed class SettingsPartialSaveTests
         Assert.All(
             new[]
             {
-                context.Settings.Routes.Route1,
-                context.Settings.Routes.Route2,
-                context.Settings.Routes.Route3,
-                context.Settings.Routes.Route4,
+                context.Settings.Fill.ConsolidadoFile,
+                context.Settings.Fill.PlanillaFile,
+                context.Settings.SharePoint.TenantId,
+                context.Settings.SharePoint.ClientId,
+                context.Settings.Output.Folder,
             },
-            route => Assert.Equal(string.Empty, route.Value));
+            required => Assert.Equal(string.Empty, required.Value));
 
         bool saved = await context.Settings.SaveAsync();
 
@@ -45,7 +49,7 @@ public sealed class SettingsPartialSaveTests
         Assert.Equal(SettingsViewModel.IncompleteSaveTitle, context.ConfirmationDialog.LastTitle);
         Assert.Equal("smtp.ejemplo.test", (await context.EmailStore.ReadAsync()).Value?.Host);
         Assert.Equal(587, (await context.EmailStore.ReadAsync()).Value?.Port);
-        Assert.Null((await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.Route1)).Value);
+        Assert.Null((await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.ConsolidadoPath)).Value);
         Assert.Equal(SettingsViewModel.SavedMessage, context.Settings.StatusMessage);
         Assert.False(context.Settings.HasStatusError);
     }
@@ -58,10 +62,10 @@ public sealed class SettingsPartialSaveTests
         await context.LoadAsync();
         context.FillValidValues();
 
-        string missing = Path.Combine(context.Database.Paths.Root, "consolidado-inexistente.xlsx");
-        context.Settings.Routes.Route1.BeginEditCommand.Execute(null);
-        context.Settings.Routes.Route1.Value = missing;
-        await context.Settings.Routes.Route1.PendingValidation;
+        string missing = Path.Combine(context.Database.Paths.Root, "base-inexistente.xlsx");
+        context.Settings.Fill.ConsolidadoFile.BeginEditCommand.Execute(null);
+        context.Settings.Fill.ConsolidadoFile.Value = missing;
+        await context.Settings.Fill.ConsolidadoFile.PendingValidation;
 
         bool saved = await context.Settings.SaveAsync();
 
@@ -69,10 +73,10 @@ public sealed class SettingsPartialSaveTests
         Assert.Equal(0, context.WriteCount);
         Assert.Equal(0, context.ConfirmationDialog.RequestCount);
         Assert.True(context.Settings.HasStatusError);
-        Assert.Contains(FileRouteValidation.Route1Parameter, context.Settings.StatusMessage, StringComparison.Ordinal);
+        Assert.Contains(FileRouteValidation.ConsolidadoInputParameter, context.Settings.StatusMessage, StringComparison.Ordinal);
         Assert.Contains("no existe un archivo en esa ruta", context.Settings.StatusMessage, StringComparison.Ordinal);
-        Assert.DoesNotContain(FileRouteValidation.Route2Parameter, context.Settings.StatusMessage, StringComparison.Ordinal);
-        Assert.Null((await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.Route1)).Value);
+        Assert.DoesNotContain(FileRouteValidation.PlanillaInputParameter, context.Settings.StatusMessage, StringComparison.Ordinal);
+        Assert.Null((await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.ConsolidadoPath)).Value);
     }
 
     [Fact]
@@ -81,12 +85,15 @@ public sealed class SettingsPartialSaveTests
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
 
-        ValidatedFieldViewModel route1 = context.Settings.Routes.Route1;
+        ValidatedFieldViewModel basePath = context.Settings.Fill.ConsolidadoFile;
 
-        Assert.False(route1.IsValid);
-        Assert.False(route1.IsBlocking, "un obligatorio vacío no impide guardar (§2.9.2 r16).");
-        Assert.False(route1.ShowsSuccess, "un campo vacío nunca se muestra en verde.");
-        Assert.Contains("obligatoria", route1.Message, StringComparison.Ordinal);
+        Assert.False(basePath.IsValid);
+        Assert.True(basePath.IsRequired);
+        Assert.False(basePath.IsBlocking, "un obligatorio vacío no impide guardar (§2.9.2 r16).");
+        Assert.True(basePath.ShowsError, "un obligatorio vacío se señala en rojo.");
+        Assert.False(basePath.ShowsWarning, "el rojo es de los obligatorios.");
+        Assert.False(basePath.ShowsSuccess, "un campo vacío nunca se muestra en verde.");
+        Assert.Contains("obligatoria", basePath.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -99,17 +106,17 @@ public sealed class SettingsPartialSaveTests
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
 
-        ValidatedFieldViewModel route1 = context.Settings.Routes.Route1;
-        route1.BeginEditCommand.Execute(null);
-        route1.Value = Path.Combine(context.Database.Paths.Root, "consolidado.xlsx");
-        await route1.PendingValidation;
+        ValidatedFieldViewModel basePath = context.Settings.Fill.ConsolidadoFile;
+        basePath.BeginEditCommand.Execute(null);
+        basePath.Value = context.ConsolidadoInputFile;
+        await basePath.PendingValidation;
 
-        route1.Value = string.Empty;
-        await route1.PendingValidation;
+        basePath.Value = string.Empty;
+        await basePath.PendingValidation;
 
-        Assert.True(route1.ShowsError, "un campo vacío se señala en rojo como incompleto.");
-        Assert.False(route1.ShowsSuccess, "un campo vacío nunca se muestra en verde.");
-        Assert.False(route1.IsBlocking, "pero no impide guardar.");
+        Assert.True(basePath.ShowsError, "un campo vacío se señala en rojo como incompleto.");
+        Assert.False(basePath.ShowsSuccess, "un campo vacío nunca se muestra en verde.");
+        Assert.False(basePath.IsBlocking, "pero no impide guardar.");
     }
 
     [Fact]
@@ -119,7 +126,7 @@ public sealed class SettingsPartialSaveTests
         context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         context.FillValidValues();
-        context.Settings.Routes.Route4.Value = string.Empty;
+        context.Settings.Fill.PlanillaFile.Value = string.Empty;
         await WaitForValidationsAsync(context.Settings);
 
         Assert.True(await context.Settings.SaveAsync(), "Vaciar una ruta no impide guardar el resto.");
@@ -127,7 +134,7 @@ public sealed class SettingsPartialSaveTests
             context.Gate.IsConfigurationComplete,
             "Con un obligatorio vacío el aplicativo no puede ejecutarse: INICIAR sigue cerrado.");
 
-        context.Settings.Routes.Route4.Value = context.Route4Folder;
+        context.Settings.Fill.PlanillaFile.Value = context.PlanillaInputFile;
         await WaitForValidationsAsync(context.Settings);
 
         Assert.True(await context.Settings.SaveAsync());

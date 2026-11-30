@@ -7,6 +7,11 @@ namespace FonPrebel.Presentation.ViewModels.Config;
 /// Sección Correo (V4 y §1.1 del diseño de configuración). Todos los valores están pendientes de
 /// confirmar con TI, así que la sección se muestra vacía salvo lo que ya esté guardado.
 /// </summary>
+/// <remarks>
+/// S34 (A41): los campos del correo son opcionales —se marcan en amarillo— porque el primer proceso corre
+/// sin correo: sólo se generan y envían cuando están configurados.
+/// S37 (A45): la tarjeta «Proxy» desapareció y el proxy vive al final de esta tarjeta, también opcional.
+/// </remarks>
 public sealed class EmailSettingsViewModel : SettingsSectionViewModel
 {
     private readonly IAppConfigurationStore _configurationStore;
@@ -16,7 +21,7 @@ public sealed class EmailSettingsViewModel : SettingsSectionViewModel
         IAppConfigurationStore configurationStore,
         IEmailSettingsStore emailStore,
         TimeSpan? minimumIndicatorDuration = null)
-        : base(minimumIndicatorDuration)
+        : base("Correo", minimumIndicatorDuration)
     {
         ArgumentNullException.ThrowIfNull(configurationStore);
         ArgumentNullException.ThrowIfNull(emailStore);
@@ -27,31 +32,38 @@ public sealed class EmailSettingsViewModel : SettingsSectionViewModel
         Host = AddField(
             EmailSettingsValidation.HostParameter,
             EmailSettingsValidation.ValidateHost,
-            hint: "Servidor de correo que confirme TI.");
+            hint: "Por ejemplo: smtp.prebel.com.co",
+            isRequired: false);
 
         Port = AddField(
             EmailSettingsValidation.PortParameter,
             EmailSettingsValidation.ValidatePort,
-            hint: "Obligatorio siempre, con o sin proxy.");
+            hint: "Por ejemplo: 587",
+            isRequired: false);
 
         Security = AddField(
             EmailSettingsValidation.SecurityParameter,
             EmailSettingsValidation.ValidateSecurity,
-            hint: "Los valores admitidos están pendientes de confirmar.");
+            hint: "Por ejemplo: StartTls",
+            isRequired: false);
 
         Sender = AddField(
             EmailSettingsValidation.SenderParameter,
-            EmailSettingsValidation.ValidateSender);
+            EmailSettingsValidation.ValidateSender,
+            hint: "Por ejemplo: nombre@prebel.com.co",
+            isRequired: false);
 
         Account = AddField(
             EmailSettingsValidation.AccountParameter,
             value => EmailSettingsValidation.ValidateAccount(value, requiredByProtocol: false),
-            hint: "Sólo es obligatoria si el mecanismo de autenticación usa usuario; está pendiente.");
+            hint: "Sólo si el servidor pide usuario.",
+            isRequired: false);
 
         SendTimeout = AddField(
             EmailSettingsValidation.SendTimeoutParameter,
             EmailSettingsValidation.ValidateSendTimeout,
-            hint: "En segundos.");
+            hint: "En segundos. Por ejemplo: 30",
+            isRequired: false);
     }
 
     /// <summary>Servidor de correo.</summary>

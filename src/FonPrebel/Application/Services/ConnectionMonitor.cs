@@ -12,10 +12,10 @@ namespace FonPrebel.Application.Services;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Cada intento —automático o pedido desde la pantalla— pasa por
-/// <see cref="ConnectionStatePolicy.ApplySlowThreshold"/> con el umbral vigente, de modo que la decisión
-/// de "lenta" tiene un solo dueño. Una sonda rota se traduce a
-/// <see cref="ConnectionProbeStatus.Offline"/> con el motivo y el bucle sigue vivo.
+/// A52 (S44) retiró el umbral de conexión lenta y el estado amarillo: una respuesta lenta sigue siendo
+/// verde «Responde». <see cref="ConnectionStatePolicy"/> sigue siendo el único dueño de la decisión entre
+/// responder y fallar. Una sonda rota se traduce a <see cref="ConnectionProbeStatus.Offline"/> con el
+/// motivo y el bucle sigue vivo.
 /// </para>
 /// <para>
 /// Si la base no responde todavía (por ejemplo en el primer arranque, antes de sembrar las claves), el
@@ -40,7 +40,6 @@ public sealed partial class ConnectionMonitor : IConnectionMonitor, IHostedServi
     private CancellationTokenSource? _cancellation;
     private Task? _loop;
     private TimeSpan? _interval;
-    private int? _slowThresholdMilliseconds;
     private DateTimeOffset? _lastCycleAtUtc;
     private bool _disposed;
 
@@ -99,18 +98,6 @@ public sealed partial class ConnectionMonitor : IConnectionMonitor, IHostedServi
             lock (_sync)
             {
                 return _interval;
-            }
-        }
-    }
-
-    /// <inheritdoc />
-    public int? SlowThresholdMilliseconds
-    {
-        get
-        {
-            lock (_sync)
-            {
-                return _slowThresholdMilliseconds;
             }
         }
     }
@@ -200,10 +187,7 @@ public sealed partial class ConnectionMonitor : IConnectionMonitor, IHostedServi
             return;
         }
 
-        int? threshold = await ReadSlowThresholdAsync(cancellationToken).ConfigureAwait(false);
-        PublishThreshold(threshold);
-
-        await RunProbeAsync(state, threshold, cancellationToken).ConfigureAwait(false);
+        await RunProbeAsync(state, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -257,14 +241,11 @@ public sealed partial class ConnectionMonitor : IConnectionMonitor, IHostedServi
 
     private async Task RunCycleAsync(CancellationToken cancellationToken)
     {
-        int? threshold = await ReadSlowThresholdAsync(cancellationToken).ConfigureAwait(false);
-        PublishThreshold(threshold);
-
         foreach (TargetState state in _states.ToArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            await RunProbeAsync(state, threshold, cancellationToken).ConfigureAwait(false);
+            await RunProbeAsync(state, cancellationToken).ConfigureAwait(false);
         }
 
         lock (_sync)

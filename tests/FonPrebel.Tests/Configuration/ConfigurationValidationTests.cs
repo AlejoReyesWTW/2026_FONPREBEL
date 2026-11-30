@@ -106,21 +106,19 @@ public sealed class ConfigurationValidationTests
     }
 
     [Fact]
-    public void The_routes_are_required()
+    public void The_two_inputs_are_required_files_and_the_output_folder_is_optional()
     {
-        ValidationResult route1 = FileRouteValidation.ValidateConsolidatedFile(string.Empty);
-        ValidationResult route2 = FileRouteValidation.ValidatePolicyFolder(null);
-        ValidationResult route3 = FileRouteValidation.ValidateAnalystFile("  ");
-        ValidationResult route4 = FileRouteValidation.ValidatePdfFolder(string.Empty);
+        ValidationResult basePath = FileRouteValidation.ValidateConsolidadoInput(string.Empty);
+        ValidationResult planillaPath = FileRouteValidation.ValidatePlanillaInput(null);
 
-        Assert.False(route1.IsValid);
-        Assert.Contains(FileRouteValidation.Route1Parameter, route1.Message, StringComparison.Ordinal);
-        Assert.False(route2.IsValid);
-        Assert.Contains(FileRouteValidation.Route2Parameter, route2.Message, StringComparison.Ordinal);
-        Assert.False(route3.IsValid);
-        Assert.Contains(FileRouteValidation.Route3Parameter, route3.Message, StringComparison.Ordinal);
-        Assert.False(route4.IsValid);
-        Assert.Contains(FileRouteValidation.Route4Parameter, route4.Message, StringComparison.Ordinal);
+        Assert.False(basePath.IsValid);
+        Assert.Contains(FileRouteValidation.ConsolidadoInputParameter, basePath.Message, StringComparison.Ordinal);
+        Assert.False(planillaPath.IsValid);
+        Assert.Contains(FileRouteValidation.PlanillaInputParameter, planillaPath.Message, StringComparison.Ordinal);
+
+        // S34: la carpeta de salida es opcional, así que vacía es un valor aceptable.
+        Assert.True(FileRouteValidation.ValidateOutputFolder(string.Empty).IsValid);
+        Assert.True(FileRouteValidation.ValidateOutputFolder(null).IsValid);
     }
 
     [Fact]
@@ -130,52 +128,76 @@ public sealed class ConfigurationValidationTests
         string missingFile = Path.Combine(temp.Path, "no-existe.xlsx");
         string missingFolder = Path.Combine(temp.Path, "no-existe");
 
-        Assert.False(FileRouteValidation.ValidateConsolidatedFile(missingFile).IsValid);
-        Assert.False(FileRouteValidation.ValidatePolicyFolder(missingFolder).IsValid);
-        Assert.False(FileRouteValidation.ValidateAnalystFile(missingFile).IsValid);
-        Assert.False(FileRouteValidation.ValidatePdfFolder(missingFolder).IsValid);
+        Assert.False(FileRouteValidation.ValidateConsolidadoInput(missingFile).IsValid);
+        Assert.False(FileRouteValidation.ValidatePlanillaInput(missingFile).IsValid);
+        Assert.False(FileRouteValidation.ValidateOutputFolder(missingFolder).IsValid);
     }
 
     [Fact]
     public void The_existing_routes_with_write_permission_are_valid()
     {
         using TempDirectory temp = new();
-        string consolidated = Path.Combine(temp.Path, "consolidado.xlsx");
-        string analyst = Path.Combine(temp.Path, "analista.xlsx");
-        string policies = Path.Combine(temp.Path, "polizas");
-        string pdfs = Path.Combine(temp.Path, "pdfs");
+        string basePath = Path.Combine(temp.Path, "base.xlsx");
+        string planillaPath = Path.Combine(temp.Path, "planilla.xlsx");
+        string output = Path.Combine(temp.Path, "salida");
 
-        File.WriteAllText(consolidated, "consolidado");
-        File.WriteAllText(analyst, "analista");
-        Directory.CreateDirectory(policies);
-        Directory.CreateDirectory(pdfs);
+        File.WriteAllText(basePath, "base");
+        File.WriteAllText(planillaPath, "planilla");
+        Directory.CreateDirectory(output);
 
-        Assert.True(FileRouteValidation.ValidateConsolidatedFile(consolidated).IsValid);
-        Assert.True(FileRouteValidation.ValidatePolicyFolder(policies).IsValid);
-        Assert.True(FileRouteValidation.ValidateAnalystFile(analyst).IsValid);
-        Assert.True(FileRouteValidation.ValidatePdfFolder(pdfs).IsValid);
-        Assert.Empty(Directory.GetFiles(pdfs));
+        Assert.True(FileRouteValidation.ValidateConsolidadoInput(basePath).IsValid);
+        Assert.True(FileRouteValidation.ValidatePlanillaInput(planillaPath).IsValid);
+        Assert.True(FileRouteValidation.ValidateOutputFolder(output).IsValid);
+        Assert.Empty(Directory.GetFiles(output));
     }
 
     [Fact]
-    public void The_analyst_file_must_be_writable()
+    public void The_planilla_must_be_writable()
     {
         using TempDirectory temp = new();
-        string analyst = Path.Combine(temp.Path, "analista.xlsx");
-        File.WriteAllText(analyst, "analista");
-        File.SetAttributes(analyst, FileAttributes.ReadOnly);
+        string planillaPath = Path.Combine(temp.Path, "planilla.xlsx");
+        File.WriteAllText(planillaPath, "planilla");
+        File.SetAttributes(planillaPath, FileAttributes.ReadOnly);
 
         try
         {
-            ValidationResult result = FileRouteValidation.ValidateAnalystFile(analyst);
+            ValidationResult result = FileRouteValidation.ValidatePlanillaInput(planillaPath);
 
             Assert.False(result.IsValid);
-            Assert.Contains(FileRouteValidation.Route3Parameter, result.Message, StringComparison.Ordinal);
+            Assert.Contains(FileRouteValidation.PlanillaInputParameter, result.Message, StringComparison.Ordinal);
         }
         finally
         {
-            File.SetAttributes(analyst, FileAttributes.Normal);
+            File.SetAttributes(planillaPath, FileAttributes.Normal);
         }
+    }
+
+    [Fact]
+    public void The_output_folder_must_be_writable_when_it_has_a_value()
+    {
+        using TempDirectory temp = new();
+        string existingFile = Path.Combine(temp.Path, "salida.txt");
+        File.WriteAllText(existingFile, "x");
+
+        ValidationResult result = FileRouteValidation.ValidateOutputFolder(existingFile);
+
+        Assert.False(result.IsValid);
+        Assert.Contains(FileRouteValidation.OutputFolderParameter, result.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_sharepoint_access_data_is_required()
+    {
+        ValidationResult tenant = SharePointSettingsValidation.ValidateTenantId(string.Empty);
+        ValidationResult client = SharePointSettingsValidation.ValidateClientId("   ");
+
+        Assert.False(tenant.IsValid);
+        Assert.Contains(SharePointSettingsValidation.TenantIdParameter, tenant.Message, StringComparison.Ordinal);
+        Assert.False(client.IsValid);
+        Assert.Contains(SharePointSettingsValidation.ClientIdParameter, client.Message, StringComparison.Ordinal);
+
+        Assert.True(SharePointSettingsValidation.ValidateTenantId("11111111-1111-1111-1111-111111111111").IsValid);
+        Assert.True(SharePointSettingsValidation.ValidateClientId("22222222-2222-2222-2222-222222222222").IsValid);
     }
 
     [Fact]
@@ -184,27 +206,6 @@ public sealed class ConfigurationValidationTests
         Assert.True(ConcurrencySettingsValidation.ValidateAutoCheckMinutes("2").IsValid);
         Assert.False(ConcurrencySettingsValidation.ValidateAutoCheckMinutes("0").IsValid);
         Assert.False(ConcurrencySettingsValidation.ValidateAutoCheckMinutes(string.Empty).IsValid);
-    }
-
-    [Fact]
-    public void The_slow_threshold_and_the_workers_are_required_and_not_invented()
-    {
-        ValidationResult threshold = ConcurrencySettingsValidation.ValidateSlowThresholdMs(string.Empty);
-        ValidationResult pdfWorkers = ConcurrencySettingsValidation.ValidatePdfWorkers(null);
-        ValidationResult emailWorkers = ConcurrencySettingsValidation.ValidateEmailWorkers(string.Empty);
-
-        Assert.False(threshold.IsValid);
-        Assert.Contains(ConcurrencySettingsValidation.SlowThresholdParameter, threshold.Message, StringComparison.Ordinal);
-        Assert.False(pdfWorkers.IsValid);
-        Assert.Contains(ConcurrencySettingsValidation.PdfWorkersParameter, pdfWorkers.Message, StringComparison.Ordinal);
-        Assert.False(emailWorkers.IsValid);
-        Assert.Contains(ConcurrencySettingsValidation.EmailWorkersParameter, emailWorkers.Message, StringComparison.Ordinal);
-
-        Assert.True(ConcurrencySettingsValidation.ValidateSlowThresholdMs("1500").IsValid);
-        Assert.True(ConcurrencySettingsValidation.ValidatePdfWorkers("1").IsValid);
-        Assert.True(ConcurrencySettingsValidation.ValidateEmailWorkers("1").IsValid);
-        Assert.False(ConcurrencySettingsValidation.ValidatePdfWorkers("0").IsValid);
-        Assert.False(ConcurrencySettingsValidation.ValidateEmailWorkers("-2").IsValid);
     }
 
     [Fact]
@@ -234,14 +235,11 @@ public sealed class ConfigurationValidationTests
             (EmailSettingsValidation.SenderParameter, EmailSettingsValidation.ValidateSender(null)),
             (EmailSettingsValidation.SendTimeoutParameter, EmailSettingsValidation.ValidateSendTimeout(null)),
             (ProxySettingsValidation.ProxyTextParameter, ProxySettingsValidation.ValidateText(true, null)),
-            (FileRouteValidation.Route1Parameter, FileRouteValidation.ValidateConsolidatedFile(null)),
-            (FileRouteValidation.Route2Parameter, FileRouteValidation.ValidatePolicyFolder(null)),
-            (FileRouteValidation.Route3Parameter, FileRouteValidation.ValidateAnalystFile(null)),
-            (FileRouteValidation.Route4Parameter, FileRouteValidation.ValidatePdfFolder(null)),
+            (FileRouteValidation.ConsolidadoInputParameter, FileRouteValidation.ValidateConsolidadoInput(null)),
+            (FileRouteValidation.PlanillaInputParameter, FileRouteValidation.ValidatePlanillaInput(null)),
+            (SharePointSettingsValidation.TenantIdParameter, SharePointSettingsValidation.ValidateTenantId(null)),
+            (SharePointSettingsValidation.ClientIdParameter, SharePointSettingsValidation.ValidateClientId(null)),
             (ConcurrencySettingsValidation.AutoCheckParameter, ConcurrencySettingsValidation.ValidateAutoCheckMinutes(null)),
-            (ConcurrencySettingsValidation.SlowThresholdParameter, ConcurrencySettingsValidation.ValidateSlowThresholdMs(null)),
-            (ConcurrencySettingsValidation.PdfWorkersParameter, ConcurrencySettingsValidation.ValidatePdfWorkers(null)),
-            (ConcurrencySettingsValidation.EmailWorkersParameter, ConcurrencySettingsValidation.ValidateEmailWorkers(null)),
         };
 
         Assert.All(invalid, entry =>

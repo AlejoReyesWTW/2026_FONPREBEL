@@ -3,54 +3,27 @@ using FonPrebel.Application.Interfaces;
 namespace FonPrebel.Application.Services;
 
 /// <summary>
-/// Decisión de "conexión lenta" (§2.14). El umbral en milisegundos está pendiente en la especificación
-/// (§2.14, §5.6), así que sin un valor configurado y positivo nunca se marca amarillo: el resultado se
-/// queda en verde o en rojo, que es lo único que la comprobación puede afirmar.
+/// Decisión final de una comprobación de conexión (§2.14, S44): respondió (verde «Responde») o falló (rojo
+/// con su motivo). No hay un tercer estado que clasificar: la lentitud no cambia el resultado, así que una
+/// respuesta que tardó segundos sigue siendo verde.
 /// </summary>
+/// <remarks>
+/// La clase se conserva como único dueño de esa decisión aunque hoy sea un paso directo: el monitor nunca
+/// decide por su cuenta qué estado devuelve una sonda, y el día que la comprobación necesite una regla
+/// adicional (por ejemplo, descartar un resultado incoherente) el cambio vive aquí y no en el bucle.
+/// </remarks>
 public static class ConnectionStatePolicy
 {
     /// <summary>
-    /// Aplica el umbral vigente a un resultado que respondió. Un umbral nulo, cero o negativo deja el
-    /// resultado como está; un umbral configurado convierte en <see cref="ConnectionProbeStatus.Slow"/>
-    /// la respuesta que lo supere.
+    /// Resuelve el estado que la pantalla puede afirmar a partir del resultado de la sonda: verde si
+    /// respondió, rojo con su motivo si no respondió y gris si la comprobación no se pudo hacer. No hay
+    /// umbral de lentitud ni estado amarillo (S44).
     /// </summary>
-    /// <param name="result">Resultado de la sonda.</param>
-    /// <param name="slowThresholdMilliseconds">Umbral vigente, o nulo si sigue pendiente.</param>
-    public static ConnectionProbeResult ApplySlowThreshold(
-        ConnectionProbeResult result,
-        int? slowThresholdMilliseconds)
+    /// <param name="result">Resultado terminado de la sonda.</param>
+    public static ConnectionProbeResult Resolve(ConnectionProbeResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
 
-        if (result.Status != ConnectionProbeStatus.Online)
-        {
-            return result;
-        }
-
-        if (result.DurationMilliseconds is not long elapsedMilliseconds)
-        {
-            return result;
-        }
-
-        if (NormalizeThreshold(slowThresholdMilliseconds) is not int threshold)
-        {
-            return result;
-        }
-
-        if (elapsedMilliseconds <= threshold)
-        {
-            return result;
-        }
-
-        return result with
-        {
-            Status = ConnectionProbeStatus.Slow,
-            Message =
-                $"Responde, pero lento: {elapsedMilliseconds} ms superan el umbral de {threshold} ms definido en Configuración.",
-        };
+        return result;
     }
-
-    /// <summary>Umbral utilizable, o nulo cuando el parámetro está pendiente o no es positivo.</summary>
-    public static int? NormalizeThreshold(int? slowThresholdMilliseconds) =>
-        slowThresholdMilliseconds is int value && value > 0 ? value : null;
 }

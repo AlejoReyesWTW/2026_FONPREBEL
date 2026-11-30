@@ -39,13 +39,6 @@ internal sealed class FakeConnectionProbe : IConnectionProbe
 
         return Task.FromResult(ProbeResults.Online(TargetKey, TargetName, call));
     }
-
-    /// <summary>Sonda que responde siempre con la duración indicada.</summary>
-    public static FakeConnectionProbe Responding(string targetKey, string targetName, long durationMilliseconds) =>
-        new(
-            targetKey,
-            targetName,
-            _ => Task.FromResult(ProbeResults.Online(targetKey, targetName, call: 1, durationMilliseconds)));
 }
 
 /// <summary>Resultados de prueba con momentos crecientes, para poder comprobar el orden del mini-log.</summary>

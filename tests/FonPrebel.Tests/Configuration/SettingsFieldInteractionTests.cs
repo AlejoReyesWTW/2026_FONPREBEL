@@ -52,19 +52,19 @@ public sealed class SettingsFieldInteractionTests
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
 
-        ValidatedFieldViewModel route1 = context.Settings.Routes.Route1;
+        ValidatedFieldViewModel basePath = context.Settings.Fill.ConsolidadoFile;
 
         RunOnUiThread(() =>
         {
             SettingsView view = CreateView(context);
-            Button pencil = FindEditButton(view, route1);
+            Button pencil = FindEditButton(view, basePath);
 
             Assert.Equal(Visibility.Visible, pencil.Visibility);
 
-            route1.BeginEditCommand.Execute(null);
+            basePath.BeginEditCommand.Execute(null);
             view.UpdateLayout();
 
-            Assert.True(route1.IsEditing);
+            Assert.True(basePath.IsEditing);
             Assert.NotEqual(Visibility.Collapsed, pencil.Visibility);
             Assert.False(pencil.IsEnabled);
         });
@@ -147,8 +147,98 @@ public sealed class SettingsFieldInteractionTests
         });
     }
 
+    /// <summary>
+    /// S36 (A43) y S39 (A47): la hoja va al frente de su ruta y las dos comparten una grilla explícita —la
+    /// etiqueta de la hoja con la de la ruta en la fila 0, el desplegable con el campo en la fila 1 y el
+    /// mensaje sólo en la columna del campo, fila 2—, así ninguna pantalla corre el desplegable de su lugar.
+    /// </summary>
+    [Fact]
+    public async Task Each_sheet_selector_is_aligned_with_its_path_in_an_explicit_shared_grid()
+    {
+        using ConfigurationTestContext context = new();
+        await context.LoadAsync();
+
+        RunOnUiThread(() =>
+        {
+            SettingsView view = CreateView(context);
+
+            AssertAlignedWithItsSheet(view, context.Settings.Fill.ConsolidadoFile, "Hoja de la BASE");
+            AssertAlignedWithItsSheet(view, context.Settings.Fill.PlanillaFile, "Hoja de la PLANILLA");
+        });
+    }
+
+    private static void AssertAlignedWithItsSheet(DependencyObject root, ValidatedFieldViewModel field, string sheetLabel)
+    {
+        TextBlock pathLabel = FindVisualChildren<TextBlock>(root).Single(label => label.Text == field.Label);
+        TextBlock sheetHeader = FindVisualChildren<TextBlock>(root).Single(label => label.Text == sheetLabel);
+
+        // Fila 0: las dos etiquetas en la misma fila, con la misma tipografía y el mismo renglón.
+        Grid row = AssertGridParent(pathLabel);
+        Assert.Same(row, VisualTreeHelper.GetParent(sheetHeader));
+        Assert.Equal(Grid.GetRow(pathLabel), Grid.GetRow(sheetHeader));
+        Assert.Equal(pathLabel.FontSize, sheetHeader.FontSize);
+        Assert.Equal(pathLabel.FontWeight, sheetHeader.FontWeight);
+        Assert.Equal(pathLabel.VerticalAlignment, sheetHeader.VerticalAlignment);
+        Assert.True(
+            Grid.GetColumn(sheetHeader) > Grid.GetColumn(pathLabel),
+            "la hoja va al frente de su ruta, en la misma fila.");
+
+        // Columnas fijas y elásticas —nunca porcentajes—: el campo toma el resto y la hoja mide 296.
+        Assert.Contains(row.ColumnDefinitions, column => column.Width.IsStar);
+        Assert.Contains(row.ColumnDefinitions, column => column.Width.IsAbsolute);
+        Assert.Equal(296d, row.ColumnDefinitions.Max(column => column.Width.Value));
+
+        // Fila 1: el campo y su desplegable en la misma fila, alineados arriba.
+        List<ContentControl> hosts = FindVisualChildren<ContentControl>(row)
+            .Where(host => ReferenceEquals(host.Content, field))
+            .ToList();
+
+        ContentControl input = Assert.Single(hosts, host => CellOf(host, row) == (1, 0));
+        Assert.Equal(VerticalAlignment.Top, input.VerticalAlignment);
+
+        ComboBox selector = Assert.Single(FindVisualChildren<ComboBox>(row));
+        Assert.Equal(1, CellOf(selector, row).Row);
+        Assert.True(CellOf(selector, row).Column > CellOf(input, row).Column);
+        Assert.Equal(280d, selector.Width);
+        Assert.Equal(VerticalAlignment.Top, selector.VerticalAlignment);
+
+        // Fila 2: el mensaje en la columna del campo, así nunca empuja al desplegable hacia abajo.
+        Assert.Single(hosts, host => CellOf(host, row) == (2, 0));
+    }
+
+    /// <summary>Fila y columna que ocupa un elemento dentro de la grilla de la fila del campo.</summary>
+    private static (int Row, int Column) CellOf(DependencyObject element, Grid row)
+    {
+        DependencyObject child = element;
+
+        while (VisualTreeHelper.GetParent(child) is DependencyObject parent && !ReferenceEquals(parent, row))
+        {
+            child = parent;
+        }
+
+        Assert.Same(row, VisualTreeHelper.GetParent(child));
+
+        return (Grid.GetRow((UIElement)child), Grid.GetColumn((UIElement)child));
+    }
+
+    private static Grid AssertGridParent(DependencyObject element)
+    {
+        DependencyObject parent = VisualTreeHelper.GetParent(element);
+
+        Assert.IsType<Grid>(parent);
+
+        return (Grid)parent;
+    }
+
     private static SettingsView CreateView(ConfigurationTestContext context)
     {
+        // A46: las tarjetas arrancan plegadas salvo la de lectura y completado; la prueba las despliega
+        // para poder ver todos los campos de la pantalla.
+        foreach (SettingsSectionViewModel card in context.Settings.Cards)
+        {
+            card.IsExpanded = true;
+        }
+
         SettingsView view = new() { DataContext = context.Settings, Width = 1180, Height = 760 };
         view.Measure(new Size(1180, 760));
         view.Arrange(new Rect(0, 0, 1180, 760));

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -27,16 +28,13 @@ public sealed partial class ConnectionsViewModel : SectionViewModel, IDisposable
     private string _autoCheckText = string.Empty;
 
     [ObservableProperty]
-    private string _slowThresholdText = string.Empty;
-
-    [ObservableProperty]
     private string _lastReviewText = string.Empty;
 
     public ConnectionsViewModel(IConnectionMonitor monitor)
         : base(
             "connections",
             "Conexiones",
-            "Dos comprobaciones independientes, servidor de archivos y correo, con su mini-log y su punto de estado. El rechequeo automático corre en segundo plano.")
+            "Dos comprobaciones independientes, archivos y correo, con su mini-log y su punto de estado. El rechequeo automático corre en segundo plano.")
     {
         ArgumentNullException.ThrowIfNull(monitor);
 
@@ -45,7 +43,11 @@ public sealed partial class ConnectionsViewModel : SectionViewModel, IDisposable
 
         foreach (ConnectionTargetSnapshot snapshot in monitor.Snapshots)
         {
-            ConnectionTargetViewModel target = new(snapshot.TargetKey, snapshot.TargetName, CheckAsync);
+            ConnectionTargetViewModel target = new(
+                snapshot.TargetKey,
+                snapshot.TargetName,
+                CheckAsync,
+                isFileHost: string.Equals(snapshot.TargetKey, ConnectionProbeKeys.Files, StringComparison.Ordinal));
 
             _targetsByKey[snapshot.TargetKey] = target;
             Targets.Add(target);
@@ -86,7 +88,6 @@ public sealed partial class ConnectionsViewModel : SectionViewModel, IDisposable
         }
 
         AutoCheckText = FormatAutoCheck(_monitor.Interval);
-        SlowThresholdText = FormatSlowThreshold(_monitor.SlowThresholdMilliseconds);
         LastReviewText = FormatLastReview(_monitor.LastCycleAtUtc);
     }
 
@@ -119,18 +120,27 @@ public sealed partial class ConnectionsViewModel : SectionViewModel, IDisposable
         return $"Rechequeo automático: activo cada {minutes} {unit}, en segundo plano.";
     }
 
-    private static string FormatSlowThreshold(int? slowThresholdMilliseconds) =>
-        slowThresholdMilliseconds is int milliseconds
-            ? $"Umbral de conexión lenta: {milliseconds} ms."
-            : "Umbral de conexión lenta: sin umbral definido en la especificación; el punto amarillo no se usa hasta configurarlo.";
-
     private static string FormatLastReview(DateTimeOffset? lastCycleAtUtc) =>
         lastCycleAtUtc is DateTimeOffset moment
             ? $"Última revisión automática: {moment.ToLocalTime():dd/MM/yyyy HH:mm:ss}."
             : "Última revisión automática: todavía no se ejecutó.";
 }
 
-/// <summary>Textos visibles de los cinco estados de una conexión (§2.14, V6).</summary>
+/// <summary>Rótulos del destino de los archivos en la tarjeta de Conexiones (S52).</summary>
+internal static class FileHostLabel
+{
+    /// <summary>Los archivos están en el equipo.</summary>
+    public const string Local = "Archivos alojados en: local";
+
+    /// <summary>Los archivos están en una biblioteca de SharePoint.</summary>
+    public const string SharePoint = "Archivos alojados en: SharePoint";
+
+    /// <summary>Rótulo que corresponde al modo informado por la sonda.</summary>
+    public static string For(ConnectionHosting hosting) =>
+        hosting == ConnectionHosting.SharePoint ? SharePoint : Local;
+}
+
+/// <summary>Textos y colores visibles de los estados de una conexión (§2.14, V6, S44).</summary>
 internal static class ConnectionStatusText
 {
     /// <summary>Estado sin comprobación real: nunca verde ni rojo.</summary>
@@ -142,23 +152,18 @@ internal static class ConnectionStatusText
     /// <summary>Punto verde: el destino respondió.</summary>
     public const string Online = "Responde";
 
-    /// <summary>Punto amarillo: respondió por encima del umbral configurado.</summary>
-    public const string Slow = "Lenta";
-
     /// <summary>Punto rojo: la comprobación se hizo y falló.</summary>
     public const string Offline = "No responde";
 
     private static readonly Brush UnknownBrush = CreateBrush(0x8A, 0x88, 0x86);
     private static readonly Brush CheckingBrush = CreateBrush(0x00, 0x78, 0xD4);
     private static readonly Brush OnlineBrush = CreateBrush(0x0F, 0x7B, 0x0F);
-    private static readonly Brush SlowBrush = CreateBrush(0x9D, 0x5D, 0x00);
     private static readonly Brush OfflineBrush = CreateBrush(0xC4, 0x2B, 0x1C);
 
     /// <summary>Texto del estado.</summary>
     public static string For(ConnectionProbeStatus status) => status switch
     {
         ConnectionProbeStatus.Online => Online,
-        ConnectionProbeStatus.Slow => Slow,
         ConnectionProbeStatus.Offline => Offline,
         ConnectionProbeStatus.Checking => Checking,
         _ => Unknown,
@@ -168,7 +173,6 @@ internal static class ConnectionStatusText
     public static Brush BrushFor(ConnectionProbeStatus status) => status switch
     {
         ConnectionProbeStatus.Online => OnlineBrush,
-        ConnectionProbeStatus.Slow => SlowBrush,
         ConnectionProbeStatus.Offline => OfflineBrush,
         ConnectionProbeStatus.Checking => CheckingBrush,
         _ => UnknownBrush,
@@ -187,9 +191,23 @@ internal static class ConnectionStatusText
 /// Una tarjeta de la pantalla Conexiones: punto de estado, último intento con su duración, botón
 /// "Comprobar conexión" y mini-log acotado de intentos.
 /// </summary>
+/// <remarks>
+/// S52 (A63): la tarjeta de los archivos no se llama "servidor de archivos"; su rótulo dice dónde están
+/// alojados y la vista elige el ícono con <see cref="IsLocalHosted"/> o <see cref="IsSharePointHosted"/>.
+/// El ViewModel no conoce ningún tipo de la interfaz gráfica: expone los dos booleanos y la vista decide.
+/// </remarks>
 public sealed partial class ConnectionTargetViewModel : ObservableObject
 {
     private readonly Func<string, Task> _check;
+
+    [ObservableProperty]
+    private string _title = string.Empty;
+
+    [ObservableProperty]
+    private bool _isLocalHosted;
+
+    [ObservableProperty]
+    private bool _isSharePointHosted;
 
     [ObservableProperty]
     private string _statusText = ConnectionStatusText.Unknown;
@@ -212,7 +230,7 @@ public sealed partial class ConnectionTargetViewModel : ObservableObject
     private DateTimeOffset? _clearedThroughUtc;
     private DateTimeOffset? _newestShownUtc;
 
-    public ConnectionTargetViewModel(string targetKey, string targetName, Func<string, Task> check)
+    public ConnectionTargetViewModel(string targetKey, string targetName, Func<string, Task> check, bool isFileHost = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(targetKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetName);
@@ -220,22 +238,37 @@ public sealed partial class ConnectionTargetViewModel : ObservableObject
 
         TargetKey = targetKey;
         TargetName = targetName;
+        IsFileHost = isFileHost;
         _check = check;
 
+        // S52: sin comprobación todavía el destino de los archivos es local, que es lo que hay configurado.
+        Title = isFileHost ? FileHostLabel.Local : targetName;
+        IsLocalHosted = isFileHost;
+
         CheckCommand = new AsyncRelayCommand(() => _check(TargetKey));
+        LogLines.CollectionChanged += OnLogLinesChanged;
     }
 
     /// <summary>Clave del destino.</summary>
     public string TargetKey { get; }
 
-    /// <summary>Nombre visible del destino.</summary>
+    /// <summary>Nombre visible del destino tal como lo informa la sonda.</summary>
     public string TargetName { get; }
+
+    /// <summary>Verdadero sólo para la tarjeta de los archivos: es la única con rótulo e ícono dinámicos.</summary>
+    public bool IsFileHost { get; }
 
     /// <summary>Líneas del mini-log, del intento más viejo al más nuevo.</summary>
     public ObservableCollection<string> LogLines { get; } = new();
 
     /// <summary>Texto del mini-log cuando todavía no hay intentos.</summary>
     public string EmptyLogText => "Sin intentos todavía.";
+
+    /// <summary>
+    /// Las líneas del mini-log unidas en un solo texto: es lo que la pantalla muestra en el control
+    /// copiable, así el analista puede seleccionar una línea en vez de copiar todo el mini-log.
+    /// </summary>
+    public string MiniLogText => string.Join(Environment.NewLine, LogLines);
 
     /// <summary>Botón "Comprobar conexión" de la tarjeta.</summary>
     public IAsyncRelayCommand CheckCommand { get; }
@@ -265,8 +298,27 @@ public sealed partial class ConnectionTargetViewModel : ObservableObject
         ReasonText = snapshot.LastResult?.Reason ?? string.Empty;
         HasReason = !string.IsNullOrWhiteSpace(ReasonText);
 
+        // S52: la sonda informa el alojamiento en cada intento, así el rótulo sigue un guardado de
+        // configuración dentro del mismo ciclo del rechequeo, sin reiniciar la aplicación.
+        if (IsFileHost)
+        {
+            ApplyHosting(snapshot.LastResult?.Hosting ?? ConnectionHosting.Local);
+        }
+
         ReplaceLog(snapshot.Entries);
     }
+
+    private void ApplyHosting(ConnectionHosting hosting)
+    {
+        bool sharePoint = hosting == ConnectionHosting.SharePoint;
+
+        IsSharePointHosted = sharePoint;
+        IsLocalHosted = !sharePoint;
+        Title = FileHostLabel.For(hosting);
+    }
+
+    private void OnLogLinesChanged(object? sender, NotifyCollectionChangedEventArgs eventArgs) =>
+        OnPropertyChanged(nameof(MiniLogText));
 
     private void ReplaceLog(IReadOnlyList<ConnectionProbeResult> entries)
     {

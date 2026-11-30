@@ -14,22 +14,19 @@ public sealed class AppConfigurationStoreTests
 {
     private static readonly string[] ExpectedKeys =
     {
-        "FileServer.Route1",
-        "FileServer.Route2",
-        "FileServer.Route3",
-        "FileServer.Route4",
+        "Inputs.ConsolidadoPath",
+        "Inputs.PlanillaPath",
         "Inputs.ConsolidadoSheet",
         "Inputs.PlanillaSheet",
         "Output.Folder",
+        "SharePoint.TenantId",
+        "SharePoint.ClientId",
         "Connections.AutoCheckMinutes",
-        "Connections.SlowThresholdMs",
         "Mail.ProxyEnabled",
         "Mail.ProxyText",
         "Mail.SendTimeoutSeconds",
         "Database.BusyTimeoutMs",
         "Database.WalEnabled",
-        "Workers.PdfCount",
-        "Workers.EmailCount",
     };
 
     [Fact]
@@ -82,12 +79,12 @@ public sealed class AppConfigurationStoreTests
         database.Migrate();
         AppConfigurationStore store = CreateStore(database);
 
-        await store.WriteIntAsync(AppConfigurationKeys.SlowThresholdMs, 1500);
+        await store.WriteIntAsync(AppConfigurationKeys.BusyTimeoutMs, 1500);
         await store.WriteBoolAsync(AppConfigurationKeys.ProxyEnabled, true);
         await store.WriteDurationAsync(AppConfigurationKeys.AutoCheckMinutes, TimeSpan.FromMinutes(2), ConfigurationTimeUnit.Minutes);
         await store.WriteDurationAsync(AppConfigurationKeys.SendTimeoutSeconds, TimeSpan.FromSeconds(45), ConfigurationTimeUnit.Seconds);
 
-        Assert.Equal(1500, (await store.ReadIntAsync(AppConfigurationKeys.SlowThresholdMs)).Value);
+        Assert.Equal(1500, (await store.ReadIntAsync(AppConfigurationKeys.BusyTimeoutMs)).Value);
         Assert.True((await store.ReadBoolAsync(AppConfigurationKeys.ProxyEnabled)).Value);
         Assert.Equal(
             TimeSpan.FromMinutes(2),
@@ -111,7 +108,7 @@ public sealed class AppConfigurationStoreTests
         Assert.True(text.Succeeded);
         Assert.Null(text.Value);
 
-        ConfigurationIntResult number = await store.ReadIntAsync(AppConfigurationKeys.PdfWorkers);
+        ConfigurationIntResult number = await store.ReadIntAsync(AppConfigurationKeys.SendTimeoutSeconds);
 
         Assert.True(number.Succeeded);
         Assert.Null(number.Value);
@@ -137,8 +134,8 @@ public sealed class AppConfigurationStoreTests
     {
         AppConfigurationStore store = new(new ThrowingContextFactory(), NullLogger<AppConfigurationStore>.Instance);
 
-        ConfigurationReadResult<string> read = await store.ReadTextAsync(AppConfigurationKeys.Route1);
-        ConfigurationWriteResult write = await store.WriteTextAsync(AppConfigurationKeys.Route1, "x");
+        ConfigurationReadResult<string> read = await store.ReadTextAsync(AppConfigurationKeys.ConsolidadoPath);
+        ConfigurationWriteResult write = await store.WriteTextAsync(AppConfigurationKeys.ConsolidadoPath, "x");
         ConfigurationWriteResult seed = await store.EnsureDefaultsAsync();
 
         Assert.Equal(ConfigurationStoreOutcome.StorageUnavailable, read.Outcome);
@@ -153,6 +150,40 @@ public sealed class AppConfigurationStoreTests
         Assert.Equal(AppConfigurationKeys.WalEnabled, DatabaseSetup.WalEnabledKey);
         Assert.Equal(ExpectedKeys.Length, AppConfigurationKeys.Registered.Count);
         Assert.All(AppConfigurationKeys.Registered, key => Assert.Contains(key, ExpectedKeys));
+    }
+
+    /// <summary>
+    /// S32 y S35 (A39 y A42): las claves retiradas dejan de estar registradas y el almacén las rechaza, así
+    /// que la pantalla tampoco puede escribirlas.
+    /// </summary>
+    [Fact]
+    public async Task The_retired_keys_are_no_longer_registered()
+    {
+        using TestDatabase database = new();
+        database.Migrate();
+        AppConfigurationStore store = CreateStore(database);
+
+        string[] retired =
+        {
+            "FileServer.Route1",
+            "FileServer.Route2",
+            "FileServer.Route3",
+            "FileServer.Route4",
+            "Connections.SlowThresholdMs",
+            "Workers.PdfCount",
+            "Workers.EmailCount",
+        };
+
+        Assert.All(retired, key => Assert.False(AppConfigurationKeys.IsRegistered(key)));
+
+        foreach (string key in retired)
+        {
+            ConfigurationWriteResult write = await store.WriteTextAsync(key, "x");
+
+            Assert.Equal(ConfigurationStoreOutcome.KeyNotRegistered, write.Outcome);
+        }
+
+        Assert.Empty(ReadRows(database));
     }
 
     private static AppConfigurationStore CreateStore(TestDatabase database) =>

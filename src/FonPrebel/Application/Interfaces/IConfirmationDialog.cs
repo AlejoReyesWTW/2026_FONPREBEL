@@ -12,4 +12,12 @@ public interface IConfirmationDialog
     /// <param name="message">Texto completo de la advertencia.</param>
     /// <returns>Verdadero cuando el analista confirma; falso cuando cancela.</returns>
     bool Confirm(string title, string message);
+
+    /// <summary>
+    /// Muestra un aviso modal informativo con una sola acción de aceptación. No devuelve nada porque no
+    /// decide: sirve para contar algo y el analista sólo lo cierra (S46).
+    /// </summary>
+    /// <param name="title">Título breve del aviso.</param>
+    /// <param name="message">Texto completo del aviso.</param>
+    void Acknowledge(string title, string message);
 }

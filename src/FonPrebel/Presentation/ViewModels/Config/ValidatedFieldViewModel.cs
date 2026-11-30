@@ -15,6 +15,10 @@ namespace FonPrebel.Presentation.ViewModels.Config;
 /// <see cref="IsFilled"/>, porque un obligatorio vacío no es un valor válido sino un pendiente
 /// (§2.9.2 r16). <see cref="HasIndicator"/> es sólo la señal visual, que se limpia al guardar sin
 /// invalidar el valor.
+/// <para>
+/// S34 (A41): <see cref="IsRequired"/> distingue los campos obligatorios —rojo, como siempre— de los que
+/// no son requisito para el primer proceso, que se muestran en amarillo y nunca bloquean INICIAR.
+/// </para>
 /// </remarks>
 public sealed partial class ValidatedFieldViewModel : ObservableObject
 {
@@ -23,6 +27,12 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
     /// que el usuario alcance a verla no comunica nada.
     /// </summary>
     public static readonly TimeSpan DefaultMinimumIndicatorDuration = TimeSpan.FromMilliseconds(800);
+
+    /// <summary>
+    /// S34 (A41): texto de un campo opcional que quedó vacío. No es un error y no repite "es obligatorio",
+    /// porque el primer proceso corre sin completarlo.
+    /// </summary>
+    public const string OptionalPendingMessage = "opcional: no es requisito para iniciar el primer proceso.";
 
     private readonly Func<string?, ValidationResult> _validate;
     private readonly TimeSpan _minimumIndicatorDuration;
@@ -56,12 +66,17 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
     /// <param name="minimumIndicatorDuration">
     /// Tiempo mínimo que el indicador permanece visible (§2.9.2 r18); <c>null</c> usa el valor por omisión.
     /// </param>
+    /// <param name="isRequired">
+    /// Verdadero para los campos obligatorios; falso para los opcionales de S34, que se marcan en amarillo y
+    /// no bloquean el inicio del primer proceso.
+    /// </param>
     public ValidatedFieldViewModel(
         string label,
         Func<string?, ValidationResult> validate,
         bool isEnabled = true,
         string? hint = null,
-        TimeSpan? minimumIndicatorDuration = null)
+        TimeSpan? minimumIndicatorDuration = null,
+        bool isRequired = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         ArgumentNullException.ThrowIfNull(validate);
@@ -69,6 +84,7 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
         Label = label;
         Hint = hint ?? string.Empty;
         IsEnabled = isEnabled;
+        IsRequired = isRequired;
         _validate = validate;
         _minimumIndicatorDuration = minimumIndicatorDuration ?? DefaultMinimumIndicatorDuration;
         PendingValidation = Task.CompletedTask;
@@ -76,6 +92,19 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
 
     /// <summary>Nombre visible del parámetro.</summary>
     public string Label { get; }
+
+    /// <summary>S34: verdadero si el campo es requisito para poder iniciar el primer proceso.</summary>
+    public bool IsRequired { get; }
+
+    /// <summary>
+    /// §2.9.2 r7: obligatoriedad condicional. Un campo opcional que otro control vuelve obligatorio —el texto
+    /// del proxy mientras su interruptor está encendido— sigue en amarillo, pero cierra INICIAR mientras su
+    /// comprobación no pase. Se asigna una sola vez, al crear el campo.
+    /// </summary>
+    public Func<bool>? RequiredWhen { get; set; }
+
+    /// <summary>Verdadero si el campo exige un valor válido en este momento para poder iniciar el proceso.</summary>
+    public bool IsRequirementActive => IsRequired || RequiredWhen?.Invoke() == true;
 
     /// <summary>Texto de ayuda opcional.</summary>
     public string Hint { get; }
@@ -146,8 +175,21 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
     /// impide guardar (§2.9.2 r16), pero sí se señala en rojo para que el analista vea de un vistazo qué
     /// le falta. Antes el rojo estaba atado a <see cref="IsBlocking"/>, así que un obligatorio vacío no
     /// se señalaba y un campo opcional vacío llegaba a mostrarse en verde.
+    /// S34 (A41): sólo los campos obligatorios se pintan en rojo.
     /// </summary>
-    public bool ShowsError => HasIndicator && !IsValidating && !(IsValid && IsFilled);
+    public bool ShowsError => HasIndicator && !IsValidating && IsRequired && !(IsValid && IsFilled);
+
+    /// <summary>
+    /// S34 (A41): el campo opcional se muestra en amarillo mientras no esté completo y comprobado. Nunca
+    /// pinta rojo ni bloquea INICIAR, porque el primer proceso corre sin él.
+    /// </summary>
+    public bool ShowsWarning => HasIndicator && !IsRequired && !(IsValid && IsFilled);
+
+    /// <summary>
+    /// S34 (A41): lo que se muestra bajo el campo. Un opcional vacío no repite el "es obligatorio" de su
+    /// regla: queda como pendiente amarillo, que es lo que la pantalla informa.
+    /// </summary>
+    public string ShownMessage => !IsRequired && !IsFilled ? OptionalPendingMessage : Message;
 
     /// <summary>§2.9.2 r16: indica si el campo muestra el motivo en tono neutro por estar sin completar.</summary>
     public bool ShowsPending => HasIndicator && IsMissing;
@@ -209,6 +251,12 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
         Message = string.Empty;
     }
 
+    /// <summary>
+    /// Vuelve a comprobar el valor cuando cambió la regla y no el valor (§2.9.2 r7: el interruptor del proxy
+    /// encendido vuelve obligatorio su texto). Deja la comprobación observable en <see cref="PendingValidation"/>.
+    /// </summary>
+    public void RevalidateOnRuleChange() => PendingValidation = RevalidateAsync();
+
     partial void OnValueChanged(string value)
     {
         IsValid = false;
@@ -217,7 +265,9 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
         OnPropertyChanged(nameof(IsBlocking));
         OnPropertyChanged(nameof(IsMissing));
         OnPropertyChanged(nameof(ShowsError));
+        OnPropertyChanged(nameof(ShowsWarning));
         OnPropertyChanged(nameof(ShowsPending));
+        OnPropertyChanged(nameof(ShownMessage));
         PendingValidation = RevalidateAsync();
     }
 
@@ -232,6 +282,7 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
     partial void OnIsValidChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowsError));
+        OnPropertyChanged(nameof(ShowsWarning));
         OnPropertyChanged(nameof(ShowsSuccess));
         OnPropertyChanged(nameof(ShowsPending));
         OnPropertyChanged(nameof(IsBlocking));
@@ -247,6 +298,7 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
     partial void OnHasIndicatorChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowsError));
+        OnPropertyChanged(nameof(ShowsWarning));
         OnPropertyChanged(nameof(ShowsSuccess));
         OnPropertyChanged(nameof(ShowsPending));
     }
@@ -255,6 +307,7 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(ShowsError));
         OnPropertyChanged(nameof(Motive));
+        OnPropertyChanged(nameof(ShownMessage));
     }
 
     private ValidationResult Validate(string value)

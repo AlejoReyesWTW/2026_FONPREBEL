@@ -31,7 +31,8 @@ public sealed class ConnectionsViewSmokeTests
 
         Assert.Equal(2, viewModel.Targets.Count);
         Assert.Contains("Rechequeo automático", viewModel.AutoCheckText);
-        Assert.Contains("sin umbral definido", viewModel.SlowThresholdText);
+        Assert.DoesNotContain("se retiró", viewModel.AutoCheckText);
+        Assert.DoesNotContain("se retiró", viewModel.LastReviewText);
 
         AssertViewLoads(() => new ConnectionsView { DataContext = viewModel });
     }

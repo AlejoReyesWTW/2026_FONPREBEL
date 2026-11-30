@@ -6,14 +6,25 @@ using FonPrebel.Application.Validation;
 namespace FonPrebel.Infrastructure.FileStorage;
 
 /// <summary>
-/// §2.14: comprobación del servidor de archivos. Lee las cuatro rutas guardadas en SQLite y verifica que
-/// las que están configuradas existan y sean alcanzables y legibles.
+/// §2.14: comprobación de los destinos de archivo. Lee las rutas de los dos insumos y la carpeta de salida
+/// guardadas en SQLite y verifica que las que están configuradas existan y sean alcanzables y legibles.
 /// </summary>
 /// <remarks>
 /// <para>
 /// La sonda no afirma nada que no haya comprobado: sin ninguna ruta configurada el estado es
 /// <see cref="ConnectionProbeStatus.Unknown"/> con el motivo "sin configurar", nunca verde ni rojo.
 /// Sólo escribe en el mini-log el resultado de una verificación real sobre el sistema de archivos.
+/// </para>
+/// <para>
+/// A39 y A42 (S32 y S35) retiraron las cuatro claves <c>FileServer.Route1..Route4</c>, así que la sonda
+/// trabaja con las tres que quedan: <c>Inputs.ConsolidadoPath</c>, <c>Inputs.PlanillaPath</c> y
+/// <c>Output.Folder</c>.
+/// </para>
+/// <para>
+/// S52 (A63): en la misma pasada en que lee las rutas, la sonda informa dónde están alojados los archivos en
+/// <see cref="ConnectionProbeResult.Hosting"/>. Es SharePoint cuando la configuración guardada tiene tenant ID
+/// y client ID de SharePoint, y local en cualquier otro caso. Así la pantalla Conexiones sigue un guardado
+/// sin reiniciar, en el mismo ciclo del rechequeo al que ya está suscrita.
 /// </para>
 /// <para>
 /// La comprobación es de lectura: abre los archivos para leer y enumera las carpetas, sin crear ni
@@ -24,10 +35,10 @@ namespace FonPrebel.Infrastructure.FileStorage;
 public sealed class FileServerConnectionProbe : IConnectionProbe
 {
     /// <summary>Clave estable del destino.</summary>
-    public const string Key = "file-server";
+    public const string Key = ConnectionProbeKeys.Files;
 
-    /// <summary>Nombre visible del destino.</summary>
-    public const string DisplayName = "Servidor de archivos";
+    /// <summary>Nombre visible del destino: los archivos, nunca un "servidor de archivos" (S52).</summary>
+    public const string DisplayName = "Archivos";
 
     /// <summary>Motivo cuando no hay ninguna ruta configurada.</summary>
     public const string NotConfiguredReason = "sin configurar";
@@ -37,10 +48,9 @@ public sealed class FileServerConnectionProbe : IConnectionProbe
 
     private static readonly RouteTarget[] RouteTargets =
     {
-        new(AppConfigurationKeys.Route1, FileRouteValidation.Route1Parameter, true),
-        new(AppConfigurationKeys.Route2, FileRouteValidation.Route2Parameter, false),
-        new(AppConfigurationKeys.Route3, FileRouteValidation.Route3Parameter, true),
-        new(AppConfigurationKeys.Route4, FileRouteValidation.Route4Parameter, false),
+        new(AppConfigurationKeys.ConsolidadoPath, FileRouteValidation.ConsolidadoInputParameter, true),
+        new(AppConfigurationKeys.PlanillaPath, FileRouteValidation.PlanillaInputParameter, true),
+        new(AppConfigurationKeys.OutputFolder, FileRouteValidation.OutputFolderParameter, false),
     };
 
     private readonly IAppConfigurationStore _configurationStore;
@@ -64,6 +74,7 @@ public sealed class FileServerConnectionProbe : IConnectionProbe
         DateTimeOffset attemptedAt = DateTimeOffset.UtcNow;
         Stopwatch stopwatch = Stopwatch.StartNew();
         List<(RouteTarget Target, string Path)> configuredRoutes = new();
+        ConnectionHosting hosting = await ResolveHostingAsync(cancellationToken).ConfigureAwait(false);
 
         foreach (RouteTarget target in RouteTargets)
         {
@@ -78,7 +89,8 @@ public sealed class FileServerConnectionProbe : IConnectionProbe
                     TargetName,
                     attemptedAt,
                     ConfigurationUnavailableReason,
-                    $"Sin comprobar: no se pudo leer la configuración ({read.Outcome}).");
+                    $"Sin comprobar: no se pudo leer la configuración ({read.Outcome}).",
+                    hosting);
             }
 
             if (!string.IsNullOrWhiteSpace(read.Value))
@@ -94,7 +106,8 @@ public sealed class FileServerConnectionProbe : IConnectionProbe
                 TargetName,
                 attemptedAt,
                 NotConfiguredReason,
-                "Sin comprobar: sin configurar. Configura las rutas del servidor de archivos en Configuración.");
+                "Sin comprobar: sin configurar. Configurá la ruta de la BASE, la de la PLANILLA o la carpeta de salida en Configuración.",
+                hosting);
         }
 
         List<string> failures = new();
@@ -122,7 +135,8 @@ public sealed class FileServerConnectionProbe : IConnectionProbe
                 attemptedAt,
                 durationMilliseconds,
                 reason,
-                $"No responde: {reason}");
+                $"No responde: {reason}",
+                hosting);
         }
 
         return ConnectionProbeResult.Online(
@@ -130,7 +144,31 @@ public sealed class FileServerConnectionProbe : IConnectionProbe
             TargetName,
             attemptedAt,
             durationMilliseconds,
-            $"Responde: {configuredRoutes.Count} de {RouteTargets.Length} rutas configuradas existen y se pueden leer.");
+            $"Responde: {configuredRoutes.Count} de {RouteTargets.Length} rutas configuradas existen y se pueden leer.",
+            hosting);
+    }
+
+    /// <summary>
+    /// S52: los archivos son de SharePoint sólo cuando la configuración guardada tiene los dos datos del
+    /// registro de aplicación, tenant ID y client ID. Sin ellos el destino es local. Si la lectura falla se
+    /// informa local, que es lo que la pantalla muestra sin datos de SharePoint.
+    /// </summary>
+    private async Task<ConnectionHosting> ResolveHostingAsync(CancellationToken cancellationToken)
+    {
+        ConfigurationReadResult<string> tenant = await _configurationStore
+            .ReadTextAsync(AppConfigurationKeys.SharePointTenantId, cancellationToken)
+            .ConfigureAwait(false);
+
+        ConfigurationReadResult<string> client = await _configurationStore
+            .ReadTextAsync(AppConfigurationKeys.SharePointClientId, cancellationToken)
+            .ConfigureAwait(false);
+
+        return tenant.Succeeded
+            && client.Succeeded
+            && !string.IsNullOrWhiteSpace(tenant.Value)
+            && !string.IsNullOrWhiteSpace(client.Value)
+            ? ConnectionHosting.SharePoint
+            : ConnectionHosting.Local;
     }
 
     /// <summary>Abre el archivo para lectura: es el permiso real que la aplicación necesita en la ruta.</summary>

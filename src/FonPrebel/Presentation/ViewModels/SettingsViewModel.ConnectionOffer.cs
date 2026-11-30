@@ -7,8 +7,8 @@ namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
 /// Oferta de comprobación de conexiones posterior al guardado (§2.9.2 r2, tarea A12): con los datos ya
-/// guardados la pantalla ofrece probar el servidor de archivos y el correo. Se ofrece y no se ejecuta
-/// sola, porque una comprobación real toca la red y tarda.
+/// guardados la pantalla ofrece probar SharePoint y el correo. Se ofrece y no se ejecuta sola, porque una
+/// comprobación real toca la red y tarda.
 /// </summary>
 public sealed partial class SettingsViewModel
 {
@@ -17,7 +17,7 @@ public sealed partial class SettingsViewModel
     /// recién guardados. Se ofrece, no se ejecuta sola, porque una comprobación real toca la red y tarda.
     /// </summary>
     public string ConnectionOfferMessage { get; } =
-        "¿Quieres comprobar ahora el servidor de archivos y el correo con los datos guardados?";
+        "¿Quieres comprobar ahora SharePoint y el correo con los datos guardados?";
 
     /// <summary>Verdadero mientras la oferta de comprobar las conexiones está a la vista.</summary>
     [ObservableProperty]

@@ -4,15 +4,14 @@ using Microsoft.Extensions.Logging;
 namespace FonPrebel.Application.Services;
 
 /// <summary>
-/// Ejecución de un intento de comprobación y los ayudantes que lo rodean: lectura del umbral desde
-/// SQLite, traducción de errores a un resultado rojo, registro en el mini-log acotado y aviso a la
-/// pantalla. Se separa del bucle para que ningún archivo de código pase el límite de 400 líneas (S2).
+/// Ejecución de un intento de comprobación y los ayudantes que lo rodean: traducción de errores a un
+/// resultado rojo, registro en el mini-log acotado y aviso a la pantalla. Se separa del bucle para que
+/// ningún archivo de código pase el límite de 400 líneas (S2).
 /// </summary>
 public sealed partial class ConnectionMonitor
 {
     private async Task<ConnectionProbeResult> RunProbeAsync(
         TargetState state,
-        int? thresholdMilliseconds,
         CancellationToken cancellationToken)
     {
         SetChecking(state, isChecking: true);
@@ -45,7 +44,9 @@ public sealed partial class ConnectionMonitor
                 exception);
         }
 
-        result = ConnectionStatePolicy.ApplySlowThreshold(result, thresholdMilliseconds);
+        // A52 (S44): la decisión entre responder y fallar tiene un solo dueño en ConnectionStatePolicy. No
+        // hay umbral de lentitud que aplicar, así que una respuesta lenta sigue siendo verde.
+        result = ConnectionStatePolicy.Resolve(result);
         Record(state, result);
         SetChecking(state, isChecking: false);
 
@@ -82,29 +83,6 @@ public sealed partial class ConnectionMonitor
         return ConfirmedAutoCheckInterval;
     }
 
-    /// <summary>
-    /// Umbral de lentitud vigente. Nulo significa "pendiente de definir" (§2.14, §5.6): la pantalla lo
-    /// informa como sin umbral y ninguna conexión se marca como lenta.
-    /// </summary>
-    private async Task<int?> ReadSlowThresholdAsync(CancellationToken cancellationToken)
-    {
-        ConfigurationIntResult read = await _configurationStore
-            .ReadIntAsync(AppConfigurationKeys.SlowThresholdMs, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (!read.Succeeded)
-        {
-            _logger.LogWarning(
-                "No se pudo leer {Clave} ({Outcome}); ninguna conexión se marcará como lenta",
-                AppConfigurationKeys.SlowThresholdMs,
-                read.Outcome);
-
-            return null;
-        }
-
-        return ConnectionStatePolicy.NormalizeThreshold(read.Value);
-    }
-
     private void Record(TargetState state, ConnectionProbeResult result)
     {
         lock (_sync)
@@ -137,22 +115,6 @@ public sealed partial class ConnectionMonitor
         {
             changed = _interval != interval;
             _interval = interval;
-        }
-
-        if (changed)
-        {
-            NotifyUpdated();
-        }
-    }
-
-    private void PublishThreshold(int? threshold)
-    {
-        bool changed;
-
-        lock (_sync)
-        {
-            changed = _slowThresholdMilliseconds != threshold;
-            _slowThresholdMilliseconds = threshold;
         }
 
         if (changed)

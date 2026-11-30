@@ -44,23 +44,22 @@ internal sealed class ConfigurationTestContext : IDisposable
             Monitor,
             ConfirmationDialog,
             new FonPrebel.Infrastructure.Excel.OpenXmlWorkbookReader(),
-            new PlanillaFillCalculator(),
-            new FonPrebel.Infrastructure.Excel.OpenXmlWorkbookWriter(),
             NullLogger<SettingsViewModel>.Instance,
             minimumIndicatorDuration ?? TimeSpan.Zero);
 
         Execution = new ExecutionViewModel(Gate);
 
         string root = Database.Paths.Root;
-        Route1File = Path.Combine(root, "consolidado-anual.xlsx");
-        Route2Folder = Path.Combine(root, "polizas");
-        Route3File = Path.Combine(root, "analista.xlsx");
-        Route4Folder = Path.Combine(root, "pdfs");
 
-        File.WriteAllText(Route1File, "consolidado");
-        File.WriteAllText(Route3File, "analista");
-        Directory.CreateDirectory(Route2Folder);
-        Directory.CreateDirectory(Route4Folder);
+        // §2.9.1 (versión 0.16) y S36: los dos insumos tienen su ruta propia en la tarjeta de lectura y
+        // completado, y la carpeta de salida es el campo opcional de la tarjeta «Salida».
+        ConsolidadoInputFile = Path.Combine(root, "insumo-base.xlsx");
+        PlanillaInputFile = Path.Combine(root, "insumo-planilla.xlsx");
+        OutputFolder = Path.Combine(root, "salida");
+
+        File.WriteAllText(ConsolidadoInputFile, "consolidado de entrada");
+        File.WriteAllText(PlanillaInputFile, "planilla de entrada");
+        Directory.CreateDirectory(OutputFolder);
     }
 
     public TestDatabase Database { get; }
@@ -91,13 +90,14 @@ internal sealed class ConfigurationTestContext : IDisposable
 
     public ExecutionViewModel Execution { get; }
 
-    public string Route1File { get; }
+    /// <summary>Archivo real del Consolidado 1, el insumo que se lee y no se modifica (§2.9.1).</summary>
+    public string ConsolidadoInputFile { get; }
 
-    public string Route2Folder { get; }
+    /// <summary>Archivo real del Consolidado 2, el insumo que se llena y se sobrescribe (§2.9.1).</summary>
+    public string PlanillaInputFile { get; }
 
-    public string Route3File { get; }
-
-    public string Route4Folder { get; }
+    /// <summary>Carpeta real de salida, el campo opcional de la tarjeta «Salida» (S34).</summary>
+    public string OutputFolder { get; }
 
     /// <summary>Carga la pantalla de configuración como lo hace el arranque de la aplicación.</summary>
     public Task LoadAsync() => Settings.LoadAsync();
@@ -141,7 +141,11 @@ internal sealed class ConfigurationTestContext : IDisposable
         database.SaveChanges();
     }
 
-    /// <summary>Escribe en los campos una configuración completa y válida de prueba.</summary>
+    /// <summary>
+    /// Escribe en los campos una configuración completa de prueba. Los obligatorios son sólo la BASE y la
+    /// PLANILLA (S42, A50); SharePoint, el correo, el proxy y la carpeta de PDFs son opcionales y se completan
+    /// para que los flujos que necesitan valores válidos escritos los tengan.
+    /// </summary>
     public void FillValidValues()
     {
         Settings.Email.Host.Value = "smtp.ejemplo.test";
@@ -153,15 +157,20 @@ internal sealed class ConfigurationTestContext : IDisposable
 
         Settings.Proxy.IsProxyEnabled = false;
 
-        Settings.Routes.Route1.Value = Route1File;
-        Settings.Routes.Route2.Value = Route2Folder;
-        Settings.Routes.Route3.Value = Route3File;
-        Settings.Routes.Route4.Value = Route4Folder;
+        // S42 (A50): los datos de acceso a SharePoint son opcionales; se completan sólo para cubrir su
+        // persistencia y el guardado con todos los valores escritos.
+        Settings.SharePoint.TenantId.Value = "11111111-1111-1111-1111-111111111111";
+        Settings.SharePoint.ClientId.Value = "22222222-2222-2222-2222-222222222222";
+
+        // §2.9.1 (versión 0.16): sin las dos rutas de insumo la configuración no alcanza para operar, así
+        // que una configuración completa también las completa.
+        Settings.Fill.ConsolidadoFile.Value = ConsolidadoInputFile;
+        Settings.Fill.PlanillaFile.Value = PlanillaInputFile;
+
+        // S34: la carpeta de salida es opcional; se completa para tener un valor válido escrito.
+        Settings.Output.Folder.Value = OutputFolder;
 
         Settings.Intervals.AutoCheckMinutes.Value = "2";
-        Settings.Intervals.SlowThresholdMs.Value = "1500";
-        Settings.Intervals.PdfWorkers.Value = "2";
-        Settings.Intervals.EmailWorkers.Value = "1";
     }
 
     /// <summary>Deja la configuración completa, válida y guardada.</summary>

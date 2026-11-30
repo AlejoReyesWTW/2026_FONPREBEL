@@ -1,13 +1,15 @@
+using System.Windows.Media;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
+using FonPrebel.Presentation.ViewModels;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FonPrebel.Tests.Connections;
 
 /// <summary>
-/// §2.14: el monitor corre las dos sondas al iniciar y cada intervalo configurado, clasifica "lenta" sólo
-/// con un umbral definido, acota y ordena el mini-log y convierte cualquier fallo en un resultado rojo
-/// sin dejar caer el bucle.
+/// §2.14: el monitor corre las dos sondas al iniciar y cada intervalo configurado, acota y ordena el
+/// mini-log y convierte cualquier fallo en un resultado rojo sin dejar caer el bucle. Desde A52 (S44) no
+/// existe umbral de conexión lenta ni estado amarillo: una respuesta lenta sigue siendo «Responde».
 /// </summary>
 public sealed class ConnectionMonitorTests
 {
@@ -67,41 +69,75 @@ public sealed class ConnectionMonitorTests
         await monitor.StopAsync(CancellationToken.None);
     }
 
+    /// <summary>
+    /// S44 (A52): una respuesta lenta sigue siendo «Responde» en verde. La lentitud no es un estado de la
+    /// pantalla, así que ningún estado se llama «Lenta» ni menciona un umbral.
+    /// </summary>
     [Fact]
-    public async Task Without_a_slow_threshold_a_long_response_is_never_reported_as_slow()
+    public async Task A_deliberately_slow_response_is_still_reported_as_responding()
     {
         using ConnectionProbeTestContext context = new();
-        using ConnectionMonitor monitor = CreateMonitor(
-            new IConnectionProbe[] { FakeConnectionProbe.Responding("file-server", "Servidor de archivos", 30000) },
-            context);
+        FakeConnectionProbe slow = new(
+            "file-server",
+            "Servidor de archivos",
+            async cancellationToken =>
+            {
+                // Retardo inyectado: la sonda tarda de verdad y además informa 30 s medidos.
+                await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken);
+
+                return ProbeResults.Online(
+                    "file-server",
+                    "Servidor de archivos",
+                    call: 1,
+                    durationMilliseconds: 30_000);
+            });
+
+        using ConnectionMonitor monitor = CreateMonitor(new IConnectionProbe[] { slow }, context);
 
         await monitor.CheckNowAsync("file-server");
 
         ConnectionProbeResult result = monitor.Snapshots[0].LastResult!;
 
         Assert.Equal(ConnectionProbeStatus.Online, result.Status);
-        Assert.Equal(30000, result.DurationMilliseconds);
-        Assert.NotEqual(ConnectionProbeStatus.Slow, result.Status);
-        Assert.Null(monitor.SlowThresholdMilliseconds);
+        Assert.True(result.Responded);
+        Assert.Equal(30_000, result.DurationMilliseconds);
+        Assert.Equal("Responde", ConnectionStatusText.For(result.Status));
+
+        // El punto de ese estado es verde, no amarillo.
+        Color online = ((SolidColorBrush)ConnectionStatusText.BrushFor(result.Status)).Color;
+        Assert.True(online.G > online.R && online.G > online.B, "El estado que responde debe pintarse en verde.");
+
+        // Ningún estado visible se llama «Lenta» ni habla de lentitud o de umbrales.
+        Assert.All(
+            Enum.GetValues<ConnectionProbeStatus>(),
+            status =>
+            {
+                string text = ConnectionStatusText.For(status);
+
+                Assert.DoesNotContain("lenta", text, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("lento", text, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("umbral", text, StringComparison.OrdinalIgnoreCase);
+            });
     }
 
+    /// <summary>
+    /// S44 (A52): los estados que quedan siguen diciendo lo mismo que antes de retirar la lentitud: gris sin
+    /// comprobar, azul mientras comprueba y rojo con su motivo cuando no responde.
+    /// </summary>
     [Fact]
-    public async Task With_a_configured_threshold_a_long_response_is_reported_as_slow()
+    public void The_remaining_states_keep_their_text_and_colour()
     {
-        using ConnectionProbeTestContext context = new();
-        await context.SetSlowThresholdAsync(1000);
-        using ConnectionMonitor monitor = CreateMonitor(
-            new IConnectionProbe[] { FakeConnectionProbe.Responding("file-server", "Servidor de archivos", 30000) },
-            context);
+        Assert.Equal("Sin comprobar", ConnectionStatusText.For(ConnectionProbeStatus.Unknown));
+        Assert.Equal("Comprobando…", ConnectionStatusText.For(ConnectionProbeStatus.Checking));
+        Assert.Equal("No responde", ConnectionStatusText.For(ConnectionProbeStatus.Offline));
 
-        await monitor.CheckNowAsync("file-server");
+        Color uncheckedColour = ((SolidColorBrush)ConnectionStatusText.BrushFor(ConnectionProbeStatus.Unknown)).Color;
+        Assert.True(
+            Math.Abs(uncheckedColour.R - uncheckedColour.G) < 16 && Math.Abs(uncheckedColour.G - uncheckedColour.B) < 16,
+            "El estado sin comprobar debe quedar gris.");
 
-        ConnectionProbeResult result = monitor.Snapshots[0].LastResult!;
-
-        Assert.Equal(ConnectionProbeStatus.Slow, result.Status);
-        Assert.True(result.Responded);
-        Assert.Equal(1000, monitor.SlowThresholdMilliseconds);
-        Assert.Contains("umbral de 1000 ms", result.Message);
+        Color offline = ((SolidColorBrush)ConnectionStatusText.BrushFor(ConnectionProbeStatus.Offline)).Color;
+        Assert.True(offline.R > offline.G && offline.R > offline.B, "El estado que no responde debe pintarse en rojo.");
     }
 
     [Fact]

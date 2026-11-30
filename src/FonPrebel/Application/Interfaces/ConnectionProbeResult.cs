@@ -17,6 +17,9 @@ namespace FonPrebel.Application.Interfaces;
 /// <param name="AttemptedAtUtc">Momento del intento, en UTC.</param>
 /// <param name="Message">Mensaje para el mini-log y para la tarjeta.</param>
 /// <param name="Reason">Motivo del fallo o de la falta de comprobación; nulo cuando respondió.</param>
+/// <param name="Hosting">
+/// Dónde están alojados los archivos del destino, cuando la sonda lo puede saber (S52); por omisión, local.
+/// </param>
 public sealed record ConnectionProbeResult(
     string TargetKey,
     string TargetName,
@@ -24,11 +27,14 @@ public sealed record ConnectionProbeResult(
     long? DurationMilliseconds,
     DateTimeOffset AttemptedAtUtc,
     string Message,
-    string? Reason = null)
+    string? Reason = null,
+    ConnectionHosting Hosting = ConnectionHosting.Local)
 {
-    /// <summary>Indica si el destino respondió: verde o amarillo, siempre tras una comprobación real.</summary>
-    public bool Responded =>
-        Status is ConnectionProbeStatus.Online or ConnectionProbeStatus.Slow;
+    /// <summary>
+    /// Indica si el destino respondió (verde), siempre tras una comprobación real. Una respuesta lenta
+    /// sigue siendo una respuesta: no hay un estado intermedio (S44).
+    /// </summary>
+    public bool Responded => Status is ConnectionProbeStatus.Online;
 
     /// <summary>Resultado de una comprobación que no se pudo hacer, con su motivo.</summary>
     public static ConnectionProbeResult Unchecked(
@@ -36,7 +42,8 @@ public sealed record ConnectionProbeResult(
         string targetName,
         DateTimeOffset attemptedAtUtc,
         string reason,
-        string message)
+        string message,
+        ConnectionHosting hosting = ConnectionHosting.Local)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(targetKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetName);
@@ -50,7 +57,8 @@ public sealed record ConnectionProbeResult(
             DurationMilliseconds: null,
             attemptedAtUtc,
             message,
-            reason);
+            reason,
+            hosting);
     }
 
     /// <summary>Resultado de una comprobación en curso, sólo para la pantalla.</summary>
@@ -63,7 +71,8 @@ public sealed record ConnectionProbeResult(
         string targetName,
         DateTimeOffset attemptedAtUtc,
         long durationMilliseconds,
-        string message)
+        string message,
+        ConnectionHosting hosting = ConnectionHosting.Local)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(durationMilliseconds);
 
@@ -73,7 +82,9 @@ public sealed record ConnectionProbeResult(
             ConnectionProbeStatus.Online,
             durationMilliseconds,
             attemptedAtUtc,
-            message);
+            message,
+            Reason: null,
+            hosting);
     }
 
     /// <summary>Resultado de una comprobación que no respondió, con el motivo concreto.</summary>
@@ -83,7 +94,8 @@ public sealed record ConnectionProbeResult(
         DateTimeOffset attemptedAtUtc,
         long? durationMilliseconds,
         string reason,
-        string message)
+        string message,
+        ConnectionHosting hosting = ConnectionHosting.Local)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
 
@@ -99,7 +111,8 @@ public sealed record ConnectionProbeResult(
             durationMilliseconds,
             attemptedAtUtc,
             message,
-            reason);
+            reason,
+            hosting);
     }
 
     /// <summary>
@@ -124,4 +137,18 @@ public sealed record ConnectionProbeResult(
             reason,
             $"No responde: {reason}.");
     }
+}
+
+/// <summary>
+/// Dónde están alojados los archivos de un destino comprobado (S52): en el equipo o en una biblioteca de
+/// SharePoint. La sonda lo informa y la pantalla Conexiones lo usa sólo para su rótulo y su ícono, así el
+/// ViewModel no necesita conocer tipos de la interfaz gráfica.
+/// </summary>
+public enum ConnectionHosting
+{
+    /// <summary>Los archivos viven en el equipo o en una unidad local.</summary>
+    Local,
+
+    /// <summary>Los archivos viven en una biblioteca de SharePoint.</summary>
+    SharePoint,
 }

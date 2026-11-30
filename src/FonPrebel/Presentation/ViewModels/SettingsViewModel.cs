@@ -8,9 +8,10 @@ using Microsoft.Extensions.Logging;
 namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
-/// Sección Configuración (V4): compone las secciones colapsables de correo, proxy, rutas, intervalos y
-/// credenciales, valida cada campo (Anexo E), guarda en SQLite (S6) y publica si la configuración
-/// obligatoria está completa para habilitar INICIAR (S18).
+/// Sección Configuración (V4): compone las tarjetas colapsables de correo —con el proxy dentro—, SharePoint,
+/// lectura de la BASE y completado de la PLANILLA DE COBROS, carpeta de PDFs de salida e intervalos, valida
+/// cada campo (Anexo E), guarda en SQLite (S6) y publica si la configuración obligatoria está completa para
+/// habilitar INICIAR (S18).
 /// </summary>
 /// <remarks>
 /// No hay valores por defecto inventados: los parámetros sin confirmar se muestran vacíos y sólo se
@@ -57,12 +58,10 @@ public sealed partial class SettingsViewModel : SectionViewModel
         IConnectionMonitor connectionMonitor,
         IConfirmationDialog confirmationDialog,
         IWorkbookReader workbookReader,
-        IPlanillaFillCalculator fillCalculator,
-        IWorkbookWriter workbookWriter,
         ILogger<SettingsViewModel> logger,
         TimeSpan? minimumIndicatorDuration = null)
         : base("settings", "Configuración",
-               "Correo, proxy, rutas del servidor de archivos, intervalos y credenciales. Mientras falte un campo obligatorio, el proceso no arranca.")
+               "Correo, proxy, SharePoint, lectura de la BASE y la PLANILLA, carpeta de PDFs de salida e intervalos. El proceso arranca cuando las dos rutas están cargadas y comprobadas.")
     {
         ArgumentNullException.ThrowIfNull(configurationStore);
         ArgumentNullException.ThrowIfNull(emailStore);
@@ -71,8 +70,6 @@ public sealed partial class SettingsViewModel : SectionViewModel
         ArgumentNullException.ThrowIfNull(connectionMonitor);
         ArgumentNullException.ThrowIfNull(confirmationDialog);
         ArgumentNullException.ThrowIfNull(workbookReader);
-        ArgumentNullException.ThrowIfNull(fillCalculator);
-        ArgumentNullException.ThrowIfNull(workbookWriter);
         ArgumentNullException.ThrowIfNull(logger);
 
         _gate = gate;
@@ -82,14 +79,14 @@ public sealed partial class SettingsViewModel : SectionViewModel
 
         Email = new EmailSettingsViewModel(configurationStore, emailStore, minimumIndicatorDuration);
         Proxy = new ProxySettingsViewModel(configurationStore, minimumIndicatorDuration);
-        Routes = new FileRoutesSettingsViewModel(configurationStore, minimumIndicatorDuration);
+        SharePoint = new SharePointSettingsViewModel(configurationStore, minimumIndicatorDuration);
+        // S50 (A58): la tarjeta sólo configura. Lee las hojas de cada libro para el desplegable; el cálculo y
+        // la escritura de la PLANILLA corren desde Ejecución (S51).
         Fill = new FillSettingsViewModel(
-            Routes,
             configurationStore,
             workbookReader,
-            fillCalculator,
-            workbookWriter,
             minimumIndicatorDuration);
+        Output = new OutputSettingsViewModel(configurationStore, minimumIndicatorDuration);
         Intervals = new IntervalsSettingsViewModel(configurationStore, minimumIndicatorDuration);
         Credentials = new CredentialSettingsViewModel(credentialService);
 
@@ -100,6 +97,9 @@ public sealed partial class SettingsViewModel : SectionViewModel
 
         Credentials.StateChanged += OnFieldStateChanged;
         Credentials.PropertyChanged += OnCredentialPropertyChanged;
+
+        // La hoja elegida también es configuración: cambiarla habilita Guardar (S45, §2.9.2 r10).
+        Fill.PropertyChanged += OnFillPropertyChanged;
 
         // §2.9.2 r10 y r14: el seguimiento de cambios mira el valor de cada campo y el interruptor del proxy.
         foreach (ValidatedFieldViewModel field in AllFields)
@@ -118,11 +118,14 @@ public sealed partial class SettingsViewModel : SectionViewModel
     /// <summary>Sección de proxy.</summary>
     public ProxySettingsViewModel Proxy { get; }
 
-    /// <summary>Sección de rutas del servidor de archivos.</summary>
-    public FileRoutesSettingsViewModel Routes { get; }
+    /// <summary>Sección de los datos de acceso a SharePoint.</summary>
+    public SharePointSettingsViewModel SharePoint { get; }
 
-    /// <summary>Sección de llenado del Consolidado 2.</summary>
+    /// <summary>Sección de lectura de la BASE y completado de la PLANILLA DE COBROS.</summary>
     public FillSettingsViewModel Fill { get; }
+
+    /// <summary>Sección de la carpeta de salida, el campo opcional de S34.</summary>
+    public OutputSettingsViewModel Output { get; }
 
     /// <summary>Sección de intervalos y concurrencia.</summary>
     public IntervalsSettingsViewModel Intervals { get; }
@@ -133,22 +136,50 @@ public sealed partial class SettingsViewModel : SectionViewModel
     /// <summary>Texto del aviso de base no disponible.</summary>
     public string StorageErrorText => StorageErrorMessage;
 
-    /// <summary>Las cuatro secciones con campos de texto.</summary>
+    /// <summary>
+    /// Las tarjetas de la pantalla, en el orden en que se muestran y con su estado de plegado (A46). El proxy
+    /// no es una tarjeta propia: sus campos viven al final de «Correo» (A45).
+    /// </summary>
+    public IReadOnlyList<SettingsSectionViewModel> Cards => new SettingsSectionViewModel[]
+    {
+        Email,
+        SharePoint,
+        Fill,
+        Output,
+        Intervals,
+    };
+
+    /// <summary>
+    /// Todas las secciones con campos, en el orden en que se cargan y se guardan. Incluye el proxy, que se
+    /// muestra dentro de la tarjeta «Correo» y no como tarjeta propia (A45).
+    /// </summary>
     public IReadOnlyList<SettingsSectionViewModel> Sections => new SettingsSectionViewModel[]
     {
         Email,
         Proxy,
-        Routes,
+        SharePoint,
+        Fill,
+        Output,
         Intervals,
     };
 
-    /// <summary>Todos los campos de la pantalla, incluido el texto del proxy.</summary>
+    /// <summary>Todos los campos de la pantalla, incluido el texto del proxy y las rutas de los dos libros.</summary>
     public IReadOnlyList<ValidatedFieldViewModel> AllFields =>
         Email.Fields
             .Concat(Proxy.Fields)
-            .Concat(Routes.Fields)
+            .Concat(SharePoint.Fields)
+            .Concat(Fill.Fields)
+            .Concat(Output.Fields)
             .Concat(Intervals.Fields)
             .ToArray();
+
+    /// <summary>
+    /// S42 (A50): sólo exigen un valor válido para iniciar el proceso los campos obligatorios y los que un
+    /// control vuelve obligatorios en ese momento —el texto del proxy con su interruptor encendido—. SharePoint,
+    /// el correo y la carpeta de PDFs son opcionales: se muestran en amarillo y nunca cierran el inicio.
+    /// </summary>
+    public IReadOnlyList<ValidatedFieldViewModel> RequiredFields =>
+        AllFields.Where(field => field.IsRequirementActive).ToArray();
 
     /// <summary>Carga los valores guardados y vuelve a validar todos los campos.</summary>
     public async Task LoadAsync(CancellationToken cancellationToken = default)
@@ -256,6 +287,7 @@ public sealed partial class SettingsViewModel : SectionViewModel
 
             // §2.9.2 r13: lo guardado sobrescribe la clave y pasa a ser la referencia de comparación.
             AcceptStoredValues();
+            AnnounceSavedConfiguration();
 
             PublishReadiness();
 
@@ -295,7 +327,19 @@ public sealed partial class SettingsViewModel : SectionViewModel
             return result;
         }
 
-        result = await Routes.SaveAsync(cancellationToken).ConfigureAwait(true);
+        result = await SharePoint.SaveAsync(cancellationToken).ConfigureAwait(true);
+        if (!result.Succeeded)
+        {
+            return result;
+        }
+
+        result = await Fill.SaveAsync(cancellationToken).ConfigureAwait(true);
+        if (!result.Succeeded)
+        {
+            return result;
+        }
+
+        result = await Output.SaveAsync(cancellationToken).ConfigureAwait(true);
         if (!result.Succeeded)
         {
             return result;
@@ -336,6 +380,14 @@ public sealed partial class SettingsViewModel : SectionViewModel
     }
 
     private void OnFieldStateChanged(object? sender, EventArgs e) => PublishReadiness();
+
+    private void OnFillPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(Fill.HasSelectionChanges))
+        {
+            NotifySaveStateChanged();
+        }
+    }
 
     private void OnCredentialPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {

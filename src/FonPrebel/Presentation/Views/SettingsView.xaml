@@ -27,12 +27,8 @@
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Surface" Property="Background" Value="#106EBE" />
-                                </Trigger>
-                                <Trigger Property="IsPressed" Value="True">
-                                    <Setter TargetName="Surface" Property="Background" Value="#005A9E" />
-                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#106EBE" /></Trigger>
+                                <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="#005A9E" /></Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
                                     <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ControlFillColorDisabledBrush}" />
                                     <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
@@ -43,101 +39,136 @@
                 </Setter>
             </Style>
 
-            <!-- Trabajo en curso de la pantalla y de la credencial: estilos en ProgressRingStyles.xaml. -->
+            <!--
+                Anexo E y §2.9.2 r14-r19: el indicador tiene su columna, nunca encima del texto del campo.
+                A47: es sólo el control —caja, texto, indicador, marca y lápiz—, así las filas que necesitan
+                una grilla propia la componen sin heredar la de la plantilla compartida.
+            -->
+            <DataTemplate x:Key="FieldInputTemplate" DataType="{x:Type config:ValidatedFieldViewModel}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-            <!-- Anexo E y §2.9.2 r14-r19: el indicador tiene su columna, nunca encima del texto del campo. -->
+                    <Border Grid.Column="0" BorderThickness="1" CornerRadius="4">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="BorderBrush" Value="Transparent" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ShowsWarning}" Value="True"><Setter Property="BorderBrush" Value="#9D5D00" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding ShowsError}" Value="True"><Setter Property="BorderBrush" Value="#C42B1C" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding ShowsSuccess}" Value="True"><Setter Property="BorderBrush" Value="#0F7B0F" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+
+                        <!-- §2.9.2 r15 y r19: el spinner va al lado del texto, sin tapar el campo. -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <ui:TextBox Grid.Column="0" Focusable="True" IsTabStop="True"
+                                        IsEnabled="{Binding IsEnabled}"
+                                        IsReadOnly="{Binding IsReadOnly, Mode=OneWay}"
+                                        Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" />
+
+                            <Control Grid.Column="1" Style="{StaticResource FieldProgressRing}" />
+
+                            <!-- La marca aparece con la misma regla que el borde verde: completo y válido. -->
+                            <TextBlock Grid.Column="2" Text="✓">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Setter Property="Foreground" Value="#0F7B0F" />
+                                        <Setter Property="FontSize" Value="16" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                        <Setter Property="Margin" Value="6,0,6,0" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ShowsSuccess}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </Border>
+
+                    <!-- §2.9.2 r14: el lápiz habilita la edición de este campo y sólo de este. -->
+                    <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Top" Orientation="Horizontal">
+                        <ui:Button ToolTip="Editar este campo"
+                                   IsEnabled="{Binding CanBeginEdit}"
+                                   Command="{Binding BeginEditCommand}">
+                            <ui:Button.Icon><ui:SymbolIcon Symbol="Edit24" /></ui:Button.Icon>
+                        </ui:Button>
+                        <ui:Button Content="Cancelar" ToolTip="Volver al valor guardado"
+                                   Command="{Binding CancelEditCommand}"
+                                   Visibility="{Binding IsEditing, Converter={StaticResource FieldStateToVisibility}}" />
+                    </StackPanel>
+                </Grid>
+            </DataTemplate>
+
+            <!-- Mensaje de validación del campo, debajo de su control y en su misma columna. -->
+            <DataTemplate x:Key="FieldMessageTemplate" DataType="{x:Type config:ValidatedFieldViewModel}">
+                <TextBlock Text="{Binding ShownMessage}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource PageFormMessage}">
+                            <Setter Property="Visibility" Value="Hidden" />
+                            <Setter Property="Foreground" Value="#0F7B0F" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowsPending}" Value="True"><Setter Property="Visibility" Value="Visible" /><Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" /></DataTrigger>
+                                <DataTrigger Binding="{Binding ShowsWarning}" Value="True"><Setter Property="Visibility" Value="Visible" /><Setter Property="Foreground" Value="#9D5D00" /></DataTrigger>
+                                <DataTrigger Binding="{Binding ShowsError}" Value="True"><Setter Property="Visibility" Value="Visible" /><Setter Property="Foreground" Value="#C42B1C" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </DataTemplate>
+
+            <!-- Fila de campo de las tarjetas comunes: etiqueta fija, control y mensaje a la derecha. -->
             <DataTemplate x:Key="ValidatedFieldTemplate" DataType="{x:Type config:ValidatedFieldViewModel}">
                 <layout:ResponsiveColumnsPanel Style="{StaticResource PageFormRow}">
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Style="{StaticResource PageFormLabel}" Text="{Binding Label}" />
                         <TextBlock Style="{StaticResource PageFormHint}" Text="{Binding Hint}" />
                     </StackPanel>
-
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0">
-                            <Border BorderThickness="1" CornerRadius="4">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="BorderBrush" Value="Transparent" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding ShowsError}" Value="True">
-                                                <Setter Property="BorderBrush" Value="#C42B1C" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding ShowsSuccess}" Value="True">
-                                                <Setter Property="BorderBrush" Value="#0F7B0F" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-
-                                <!-- §2.9.2 r15 y r19: el spinner va al lado del texto, sin tapar el campo. -->
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-
-                                    <ui:TextBox Grid.Column="0"
-                                                Focusable="True"
-                                                IsTabStop="True"
-                                                IsEnabled="{Binding IsEnabled}"
-                                                IsReadOnly="{Binding IsReadOnly, Mode=OneWay}"
-                                                Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" />
-
-                                    <Control Grid.Column="1" Style="{StaticResource FieldProgressRing}" />
-                                </Grid>
-                            </Border>
-
-                            <TextBlock Text="{Binding Message}">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource PageFormMessage}">
-                                        <Setter Property="Visibility" Value="Hidden" />
-                                        <Setter Property="Foreground" Value="#0F7B0F" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding ShowsPending}" Value="True">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding ShowsError}" Value="True">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                                <Setter Property="Foreground" Value="#C42B1C" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </StackPanel>
-
-                        <!-- §2.9.2 r14: el lápiz habilita la edición de este campo y sólo de este. -->
-                        <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Top" Orientation="Horizontal">
-                            <ui:Button ToolTip="Editar este campo"
-                                       IsEnabled="{Binding CanBeginEdit}"
-                                       Command="{Binding BeginEditCommand}">
-                                <ui:Button.Icon><ui:SymbolIcon Symbol="Edit24" /></ui:Button.Icon>
-                            </ui:Button>
-
-                            <ui:Button Content="Cancelar"
-                                       ToolTip="Volver al valor guardado"
-                                       Command="{Binding CancelEditCommand}"
-                                       Visibility="{Binding IsEditing, Converter={StaticResource FieldStateToVisibility}}" />
-                        </StackPanel>
-                    </Grid>
+                    <StackPanel>
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldInputTemplate}" />
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FieldMessageTemplate}" />
+                    </StackPanel>
                 </layout:ResponsiveColumnsPanel>
             </DataTemplate>
 
-            <!-- Contraseña: mismo patrón de etiqueta y campo que el formulario. -->
-            <Style x:Key="CredentialField" TargetType="ui:PasswordBox">
-                <Setter Property="Width" Value="320" />
-                <Setter Property="HorizontalAlignment" Value="Left" />
-                <Setter Property="RevealButtonEnabled" Value="True" />
-            </Style>
-
-            <Style x:Key="CredentialLabel" TargetType="TextBlock" BasedOn="{StaticResource PageFormLabel}" />
+            <!--
+                A46 (S38): la cabecera de cada tarjeta es su título —el mismo estilo de siempre— con un control
+                de plegado a la derecha. Plegada, la tarjeta muestra sólo esta fila.
+            -->
+            <DataTemplate x:Key="SectionHeaderTemplate" DataType="{x:Type config:SettingsSectionViewModel}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Style="{StaticResource PageSectionTitle}" Text="{Binding Title}" />
+                    <ui:Button Grid.Column="1" VerticalAlignment="Top"
+                               ToolTip="Mostrar u ocultar esta sección"
+                               Command="{Binding ToggleExpandedCommand}">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon>
+                                <ui:SymbolIcon.Style>
+                                    <Style TargetType="ui:SymbolIcon">
+                                        <Setter Property="Symbol" Value="ChevronDown24" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsExpanded}" Value="True"><Setter Property="Symbol" Value="ChevronUp24" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:SymbolIcon.Style>
+                            </ui:SymbolIcon>
+                        </ui:Button.Icon>
+                    </ui:Button>
+                </Grid>
+            </DataTemplate>
 
             <Style x:Key="StatusText" TargetType="TextBlock">
                 <Setter Property="TextWrapping" Value="Wrap" /><Setter Property="Foreground" Value="#0F7B0F" />
@@ -151,9 +182,7 @@
     </UserControl.Resources>
 
     <!-- S25: una sola columna centrada de 960; es un formulario y las líneas de lectura siguen cortas. -->
-    <layout:PageLayout HeaderTitle="{Binding Title}"
-                       HeaderSubtitle="{Binding Description}"
-                       ContentMaxWidth="960">
+    <layout:PageLayout HeaderTitle="{Binding Title}" HeaderSubtitle="{Binding Description}" ContentMaxWidth="960">
         <layout:PageLayout.Footer>
             <StackPanel>
                 <!-- §2.9.2 r2: al guardar se ofrece comprobar las conexiones; no se lanza sola porque toca la red. -->
@@ -162,16 +191,12 @@
                         <Style TargetType="StackPanel">
                             <Setter Property="Visibility" Value="Collapsed" />
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding HasConnectionOffer}" Value="True">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                </DataTrigger>
+                                <DataTrigger Binding="{Binding HasConnectionOffer}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </StackPanel.Style>
-
                     <TextBlock VerticalAlignment="Center" Style="{StaticResource StatusText}"
                                Text="{Binding ConnectionOfferMessage}" />
-
                     <ui:Button Margin="12,0,0,0" Content="Comprobar ahora" Command="{Binding OfferConnectionTestCommand}" />
                     <ui:Button Margin="8,0,0,0" Content="Ahora no" Command="{Binding DismissConnectionOfferCommand}" />
                 </StackPanel>
@@ -181,9 +206,7 @@
                         <Style TargetType="TextBlock" BasedOn="{StaticResource StatusText}">
                             <Setter Property="Visibility" Value="Collapsed" />
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding HasConnectionOfferResult}" Value="True">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                </DataTrigger>
+                                <DataTrigger Binding="{Binding HasConnectionOfferResult}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </TextBlock.Style>
@@ -191,226 +214,168 @@
 
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-
-                    <TextBlock Grid.Column="0"
-                               Margin="0,0,16,0"
-                               VerticalAlignment="Center"
-                               Style="{StaticResource StatusText}"
-                               Text="{Binding StatusMessage}" />
-
+                    <TextBlock Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center"
+                               Style="{StaticResource StatusText}" Text="{Binding StatusMessage}" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <ui:ProgressRing Width="18" Height="18" Style="{StaticResource BusyProgressRing}" />
                         <ui:Button Margin="12,0,0,0" Content="Guardar" MinWidth="120"
-                                   Style="{StaticResource PrimaryActionButton}"
-                                   Command="{Binding SaveCommand}" />
+                                   Style="{StaticResource PrimaryActionButton}" Command="{Binding SaveCommand}" />
                     </StackPanel>
                 </Grid>
             </StackPanel>
         </layout:PageLayout.Footer>
 
         <layout:SpacedStackPanel>
-            <ui:InfoBar Severity="Error"
-                        IsClosable="False"
-                        Title="Base de datos no disponible"
+            <!-- S34 (A41): leyenda de cabecera del amarillo, textual del analista. -->
+            <TextBlock Text="Los campos en amarillo no son requisito inicial para poder iniciar el primer proceso."
+                       TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#9D5D00" />
+
+            <ui:InfoBar Severity="Error" IsClosable="False" Title="Base de datos no disponible"
                         Message="{Binding StorageErrorText, Mode=OneWay}"
                         IsOpen="{Binding HasStorageError, Mode=OneWay}" />
 
-            <!-- Correo: todos los valores están pendientes de confirmar con TI. -->
+            <!-- Correo: todos los valores están pendientes de confirmar con TI. A45: el proxy va al final. -->
             <ui:Card Padding="20">
                 <StackPanel>
-                    <TextBlock Style="{StaticResource PageSectionTitle}" Text="Correo" />
-                    <TextBlock Style="{StaticResource PageSectionNote}" Text="Ningún valor confirmado todavía: los campos arrancan vacíos y el puerto es obligatorio siempre." />
-                    <ItemsControl ItemsSource="{Binding Email.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
-                </StackPanel>
-            </ui:Card>
+                    <ContentControl Content="{Binding Email}" ContentTemplate="{StaticResource SectionHeaderTemplate}" />
+                    <StackPanel Visibility="{Binding Email.IsExpanded, Converter={StaticResource FieldStateToVisibility}}">
+                        <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
+                                   Text="Opcional. Sólo se usa para enviar los PDF por correo." />
+                        <ItemsControl ItemsSource="{Binding Email.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
 
-            <!-- Proxy: el interruptor decide si el texto se usa. -->
-            <ui:Card Padding="20">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource PageSectionTitle}" Text="Proxy" />
-                    <TextBlock Style="{StaticResource PageSectionNote}" Text="Sin usuario ni contraseña. Apagado, el campo de texto queda deshabilitado y vacío." />
-                    <ui:ToggleSwitch Content="Usar proxy" Margin="0,0,0,14"
-                                     IsChecked="{Binding Proxy.IsProxyEnabled, UpdateSourceTrigger=PropertyChanged}" />
-                    <ItemsControl ItemsSource="{Binding Proxy.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
-                </StackPanel>
-            </ui:Card>
-
-            <!-- Rutas del servidor de archivos: las cuatro son obligatorias. -->
-            <ui:Card Padding="20">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource PageSectionTitle}" Text="Rutas del servidor de archivos" />
-                    <TextBlock Style="{StaticResource PageSectionNote}" Text="Las entrega TI. Se comprueba que existan y, donde la aplicación escribe, que haya permiso." />
-                    <ItemsControl ItemsSource="{Binding Routes.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
-                </StackPanel>
-            </ui:Card>
-
-            <!-- Llenado del Consolidado 2: primero el informe, después la escritura (Anexo H). -->
-            <ui:Card Padding="20">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource PageSectionTitle}" Text="Llenado del Consolidado 2" />
-                    <TextBlock Style="{StaticResource PageSectionNote}" Text="Elegí la hoja de cada libro, revisá el informe y recién después escribí. No se crean copias ni archivos nuevos." />
-
-                    <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="220" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Hoja del Consolidado 1" VerticalAlignment="Center" />
-                        <ComboBox Grid.Column="1" HorizontalAlignment="Left" MinWidth="280"
-                                  ItemsSource="{Binding Fill.ConsolidatedSheets}"
-                                  SelectedItem="{Binding Fill.ConsolidatedSheet, Mode=TwoWay}" />
-                    </Grid>
-
-                    <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="220" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Hoja del Consolidado 2" VerticalAlignment="Center" />
-                        <ComboBox Grid.Column="1" HorizontalAlignment="Left" MinWidth="280"
-                                  ItemsSource="{Binding Fill.PlanillaSheets}"
-                                  SelectedItem="{Binding Fill.PlanillaSheet, Mode=TwoWay}" />
-                    </Grid>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                        <ui:Button Content="Ver hojas" MinWidth="120" Command="{Binding Fill.RefreshSheetsCommand}" />
-                        <ui:Button Margin="12,0,0,0" Content="Revisar" MinWidth="120" Command="{Binding Fill.ReviewCommand}" />
-                        <ui:Button Margin="12,0,0,0" Content="Escribir" MinWidth="120"
-                                   Style="{StaticResource PrimaryActionButton}"
-                                   IsEnabled="{Binding Fill.CanWrite}"
-                                   Command="{Binding Fill.WriteCommand}" />
+                        <!-- A45 (S37): el interruptor del proxy y su texto, opcionales, al final de «Correo». -->
+                        <layout:ResponsiveColumnsPanel Style="{StaticResource PageFormRow}">
+                            <TextBlock Style="{StaticResource PageFormLabel}" Text="Usar proxy" />
+                            <ui:ToggleSwitch IsChecked="{Binding Proxy.IsProxyEnabled, UpdateSourceTrigger=PropertyChanged}" />
+                        </layout:ResponsiveColumnsPanel>
+                        <ItemsControl ItemsSource="{Binding Proxy.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
                     </StackPanel>
+                </StackPanel>
+            </ui:Card>
 
-                    <TextBlock Style="{StaticResource PageSectionNote}" Text="{Binding Fill.StatusMessage}" TextWrapping="Wrap" />
+            <!-- S31 y S35: datos de acceso de SharePoint, opcionales hasta la etapa de SharePoint (S42). -->
+            <ui:Card Padding="20">
+                <StackPanel>
+                    <ContentControl Content="{Binding SharePoint}" ContentTemplate="{StaticResource SectionHeaderTemplate}" />
+                    <StackPanel Visibility="{Binding SharePoint.IsExpanded, Converter={StaticResource FieldStateToVisibility}}">
+                        <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
+                                   Text="Opcional por ahora: SharePoint se conecta más adelante. Los datos los entrega TI." />
+                        <ItemsControl ItemsSource="{Binding SharePoint.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
+                    </StackPanel>
+                </StackPanel>
+            </ui:Card>
 
-                    <Border Margin="0,10,0,0" Padding="12,10,12,10" BorderThickness="0,1,0,0" BorderBrush="Gray">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Fill.HasReport}" Value="True">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <TextBox Text="{Binding Fill.ReportText, Mode=OneWay}" IsReadOnly="True" BorderThickness="0"
-                                 Background="Transparent" FontFamily="Consolas" MaxHeight="240"
-                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
-                    </Border>
+            <!-- S31, S33, S36 y S39: cada libro con su ruta y su hoja al frente, en una grilla explícita. -->
+            <ui:Card Padding="20">
+                <StackPanel>
+                    <ContentControl Content="{Binding Fill}" ContentTemplate="{StaticResource SectionHeaderTemplate}" />
+                    <StackPanel Visibility="{Binding Fill.IsExpanded, Converter={StaticResource FieldStateToVisibility}}">
+                        <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
+                                   Text="1. Pegá la ruta del Excel de la BASE y elegí su hoja.&#x0a;2. Hacé lo mismo con la PLANILLA.&#x0a;3. Guardá y andá a Ejecución: ahí se inicia la lectura y el completado." />
+
+                        <!--
+                            A47 (S39): grilla compartida por los dos libros. Fila 0 las dos etiquetas, fila 1 el
+                            campo y su desplegable —280 fijos— y fila 2 el mensaje sólo en la columna del campo.
+                            Columnas elástica y fija, nunca porcentajes: mover la ventana no las desalinea.
+                        -->
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" /><ColumnDefinition Width="296" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Bottom" Style="{StaticResource PageFormLabel}" Text="{Binding Fill.ConsolidadoFile.Label}" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" VerticalAlignment="Bottom" Margin="16,0,0,0" Style="{StaticResource PageFormLabel}" Text="Hoja de la BASE" />
+
+                            <ContentControl Grid.Row="1" Grid.Column="0" Margin="0,4,0,0" VerticalAlignment="Top"
+                                            Content="{Binding Fill.ConsolidadoFile}"
+                                            ContentTemplate="{StaticResource FieldInputTemplate}" />
+                            <ComboBox Grid.Row="1" Grid.Column="1" Width="280" Margin="16,8,0,0" VerticalAlignment="Top"
+                                      IsEnabled="{Binding Fill.CanPickConsolidatedSheet}"
+                                      ItemsSource="{Binding Fill.ConsolidatedSheets}"
+                                      SelectedItem="{Binding Fill.ConsolidatedSheet, Mode=TwoWay}" />
+
+                            <StackPanel Grid.Row="2" Grid.Column="0">
+                                <TextBlock Style="{StaticResource PageFormHint}" Text="{Binding Fill.ConsolidadoFile.Hint}" />
+                                <TextBlock Style="{StaticResource PageFormMessage}"
+                                           Text="{Binding Fill.ConsolidatedSheetsText, Mode=OneWay}"
+                                           Visibility="{Binding Fill.HasConsolidatedSheetsText, Converter={StaticResource FieldStateToVisibility}}" />
+                                <ContentControl Content="{Binding Fill.ConsolidadoFile}"
+                                                ContentTemplate="{StaticResource FieldMessageTemplate}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" /><ColumnDefinition Width="296" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Bottom" Style="{StaticResource PageFormLabel}" Text="{Binding Fill.PlanillaFile.Label}" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" VerticalAlignment="Bottom" Margin="16,0,0,0" Style="{StaticResource PageFormLabel}" Text="Hoja de la PLANILLA" />
+
+                            <ContentControl Grid.Row="1" Grid.Column="0" Margin="0,4,0,0" VerticalAlignment="Top"
+                                            Content="{Binding Fill.PlanillaFile}"
+                                            ContentTemplate="{StaticResource FieldInputTemplate}" />
+                            <ComboBox Grid.Row="1" Grid.Column="1" Width="280" Margin="16,8,0,0" VerticalAlignment="Top"
+                                      IsEnabled="{Binding Fill.CanPickPlanillaSheet}"
+                                      ItemsSource="{Binding Fill.PlanillaSheets}"
+                                      SelectedItem="{Binding Fill.PlanillaSheet, Mode=TwoWay}" />
+
+                            <StackPanel Grid.Row="2" Grid.Column="0">
+                                <TextBlock Style="{StaticResource PageFormHint}" Text="{Binding Fill.PlanillaFile.Hint}" />
+                                <TextBlock Style="{StaticResource PageFormMessage}"
+                                           Text="{Binding Fill.PlanillaSheetsText, Mode=OneWay}"
+                                           Visibility="{Binding Fill.HasPlanillaSheetsText, Converter={StaticResource FieldStateToVisibility}}" />
+                                <ContentControl Content="{Binding Fill.PlanillaFile}"
+                                                ContentTemplate="{StaticResource FieldMessageTemplate}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Text="{Binding Fill.SheetPromptMessage}" TextWrapping="Wrap" Margin="0,0,0,12">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource PageFormMessage}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Fill.HasSheetPrompt}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+
+                        <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap" Text="{Binding Fill.StatusMessage}" />
+                    </StackPanel>
+                </StackPanel>
+            </ui:Card>
+
+            <!-- S41 (A49): la tarjeta dice con todas las letras dónde quedan los PDF de cada jubilado. -->
+            <ui:Card Padding="20">
+                <StackPanel>
+                    <ContentControl Content="{Binding Output}" ContentTemplate="{StaticResource SectionHeaderTemplate}" />
+                    <StackPanel Visibility="{Binding Output.IsExpanded, Converter={StaticResource FieldStateToVisibility}}">
+                        <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
+                                   Text="Acá se guardan los PDF que se generan para cada jubilado." />
+                        <ItemsControl ItemsSource="{Binding Output.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
+                    </StackPanel>
                 </StackPanel>
             </ui:Card>
 
             <!-- Intervalos y concurrencia: sólo la verificación automática trae valor confirmado. -->
             <ui:Card Padding="20">
                 <StackPanel>
-                    <TextBlock Style="{StaticResource PageSectionTitle}" Text="Intervalos y concurrencia" />
-                    <TextBlock Style="{StaticResource PageSectionNote}" Text="La verificación corre cada 2 minutos. El umbral y los trabajadores están pendientes: se muestran vacíos." />
-                    <ItemsControl ItemsSource="{Binding Intervals.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
-                </StackPanel>
-            </ui:Card>
-
-            <!-- Credenciales: la contraseña guardada nunca se muestra ni se precarga. -->
-            <ui:Card Padding="20">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource PageSectionTitle}" Text="Credenciales" />
-                    <TextBlock Style="{StaticResource PageSectionNote}" Text="{Binding Credentials.StateText}" />
-
-                    <ui:InfoBar Margin="0,0,0,10" Severity="Error" IsClosable="False" Title="Credencial no disponible"
-                                Message="{Binding Credentials.StatusMessage, Mode=OneWay}" IsOpen="{Binding Credentials.HasStorageError, Mode=OneWay}" />
-
-                    <!-- §2.10: el perfil de Windows cambió y la credencial guardada no se descifra. -->
-                    <ui:InfoBar Margin="0,0,0,10" Severity="Warning" IsClosable="False" Title="Credencial no recuperable en este perfil"
-                                Message="{Binding Credentials.ReentryWarningText, Mode=OneWay}"
-                                IsOpen="{Binding Credentials.ShowsNotRecoverableWarning, Mode=OneWay}" />
-
-                    <StackPanel>
-                        <StackPanel.Style>
-                            <Style TargetType="StackPanel">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Credentials.IsEditing}" Value="True">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </StackPanel.Style>
-
-                        <layout:ResponsiveColumnsPanel Style="{StaticResource PageFormRow}">
-                            <TextBlock Style="{StaticResource CredentialLabel}" Text="Contraseña guardada" />
-                            <StackPanel Orientation="Horizontal">
-                                <ui:PasswordBox Width="320" HorizontalAlignment="Left" IsEnabled="False" RevealButtonEnabled="False"
-                                                ToolTip="La contraseña guardada nunca se muestra."
-                                                Password="{Binding Credentials.StoredCredentialMask, Mode=OneWay}" />
-                                <ui:Button Margin="8,0,0,0" Content="{Binding Credentials.EditButtonText}"
-                                           ToolTip="Entrar en modo edición de la credencial"
-                                           Command="{Binding Credentials.BeginEditCommand}">
-                                    <ui:Button.Icon><ui:SymbolIcon Symbol="Edit24" /></ui:Button.Icon>
-                                </ui:Button>
-                            </StackPanel>
-                        </layout:ResponsiveColumnsPanel>
+                    <ContentControl Content="{Binding Intervals}" ContentTemplate="{StaticResource SectionHeaderTemplate}" />
+                    <StackPanel Visibility="{Binding Intervals.IsExpanded, Converter={StaticResource FieldStateToVisibility}}">
+                        <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
+                                   Text="La verificación automática corre cada 2 minutos." />
+                        <ItemsControl ItemsSource="{Binding Intervals.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
                     </StackPanel>
-
-                    <StackPanel>
-                        <StackPanel.Style>
-                            <Style TargetType="StackPanel">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Credentials.IsEditing}" Value="True">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </StackPanel.Style>
-
-                        <!-- Sólo con una credencial utilizable se pide la contraseña anterior (§3.2). -->
-                        <Grid Margin="0,0,0,14"
-                              Visibility="{Binding Credentials.RequiresPreviousPassword, Converter={StaticResource FieldStateToVisibility}}">
-                            <layout:ResponsiveColumnsPanel Style="{StaticResource PageFormRow}" Margin="0">
-                                <TextBlock Style="{StaticResource CredentialLabel}" Text="Contraseña anterior" />
-                                <ui:PasswordBox Style="{StaticResource CredentialField}"
-                                                Password="{Binding Credentials.PreviousPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                            </layout:ResponsiveColumnsPanel>
-                        </Grid>
-
-                        <layout:ResponsiveColumnsPanel Style="{StaticResource PageFormRow}">
-                            <TextBlock Style="{StaticResource CredentialLabel}" Text="{Binding Credentials.NewPasswordLabel}" />
-                            <ui:PasswordBox Style="{StaticResource CredentialField}"
-                                            Password="{Binding Credentials.NewPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                        </layout:ResponsiveColumnsPanel>
-
-                        <layout:ResponsiveColumnsPanel Style="{StaticResource PageFormRow}">
-                            <TextBlock Style="{StaticResource CredentialLabel}" Text="{Binding Credentials.ConfirmationLabel}" />
-                            <ui:PasswordBox Style="{StaticResource CredentialField}"
-                                            Password="{Binding Credentials.ConfirmationPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                        </layout:ResponsiveColumnsPanel>
-
-                        <StackPanel Style="{StaticResource PageActionRow}">
-                            <ui:Button Content="{Binding Credentials.SaveButtonText}"
-                                       Style="{StaticResource PrimaryActionButton}"
-                                       Command="{Binding Credentials.ReplaceCommand}" />
-                            <ui:Button Content="Cancelar" Margin="8,0,0,0" Appearance="Secondary"
-                                       Command="{Binding Credentials.CancelEditCommand}" />
-                            <ui:ProgressRing Style="{StaticResource CredentialProgressRing}" />
-                        </StackPanel>
-                    </StackPanel>
-
-                    <TextBlock Margin="0,10,0,0"
-                               TextWrapping="Wrap"
-                               Text="{Binding Credentials.StatusMessage}">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="#0F7B0F" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Credentials.HasStatusError}" Value="True">
-                                        <Setter Property="Foreground" Value="#C42B1C" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
                 </StackPanel>
             </ui:Card>
         </layout:SpacedStackPanel>

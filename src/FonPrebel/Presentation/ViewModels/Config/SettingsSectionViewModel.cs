@@ -1,25 +1,42 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Validation;
 
 namespace FonPrebel.Presentation.ViewModels.Config;
 
 /// <summary>
-/// Base de las secciones colapsables de la pantalla Configuración (V4). Cada sección arma sus campos,
+/// Base de las secciones de la pantalla Configuración (V4). Cada sección arma sus campos,
 /// los carga desde el almacén, los guarda y avisa cuando alguno cambia de estado para que el gate de
-/// INICIAR se vuelva a calcular.
+/// INICIAR se vuelva a calcular. Cada tarjeta expone además su título y su estado de plegado (A46).
 /// </summary>
-public abstract class SettingsSectionViewModel : ObservableObject
+public abstract partial class SettingsSectionViewModel : ObservableObject
 {
     private readonly List<ValidatedFieldViewModel> _fields = new();
     private readonly TimeSpan? _minimumIndicatorDuration;
 
-    /// <summary>Crea la sección con el tiempo mínimo del indicador de sus campos (§2.9.2 r18).</summary>
+    /// <summary>Crea la sección con el título de su tarjeta y el tiempo mínimo del indicador de sus campos (§2.9.2 r18).</summary>
+    /// <param name="title">Título visible de la tarjeta.</param>
     /// <param name="minimumIndicatorDuration">Tiempo mínimo visible; <c>null</c> usa el valor por omisión.</param>
-    protected SettingsSectionViewModel(TimeSpan? minimumIndicatorDuration = null)
+    /// <param name="isExpandedByDefault">Verdadero sólo para la tarjeta que arranca desplegada (A46).</param>
+    protected SettingsSectionViewModel(
+        string title,
+        TimeSpan? minimumIndicatorDuration = null,
+        bool isExpandedByDefault = false)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+
+        Title = title;
+        IsExpanded = isExpandedByDefault;
         _minimumIndicatorDuration = minimumIndicatorDuration;
     }
+
+    /// <summary>Título visible de la tarjeta que muestra la sección.</summary>
+    public string Title { get; }
+
+    /// <summary>A46: estado de plegado de la tarjeta; arranca plegada salvo la lectura y completado.</summary>
+    [ObservableProperty]
+    private bool _isExpanded;
 
     /// <summary>Campos de la sección, en el orden en que se muestran.</summary>
     public IReadOnlyList<ValidatedFieldViewModel> Fields => _fields;
@@ -29,6 +46,10 @@ public abstract class SettingsSectionViewModel : ObservableObject
 
     /// <summary>Indica si todos los campos de la sección están validados y son válidos.</summary>
     public bool IsValid => _fields.All(field => field.IsValid && !field.IsValidating);
+
+    /// <summary>A46: el control de la cabecera pliega o despliega esta tarjeta y sólo esta.</summary>
+    [RelayCommand]
+    private void ToggleExpanded() => IsExpanded = !IsExpanded;
 
     /// <summary>Fija los valores almacenados tras cargar o guardar y deja los campos en sólo lectura.</summary>
     public virtual void AcceptStoredValues()
@@ -63,13 +84,22 @@ public abstract class SettingsSectionViewModel : ObservableObject
     }
 
     /// <summary>Agrega un campo a la sección y conecta su aviso de validación.</summary>
+    /// <param name="label">Nombre visible del parámetro.</param>
+    /// <param name="validate">Regla que decide si el valor es aceptable.</param>
+    /// <param name="isEnabled">Falso para los campos que el diseño deshabilita.</param>
+    /// <param name="hint">Texto de ayuda opcional.</param>
+    /// <param name="isRequired">
+    /// Verdadero para los campos obligatorios; falso para los opcionales de S34, que se pintan en amarillo
+    /// y no bloquean el inicio del primer proceso.
+    /// </param>
     protected ValidatedFieldViewModel AddField(
         string label,
         Func<string?, ValidationResult> validate,
         bool isEnabled = true,
-        string? hint = null)
+        string? hint = null,
+        bool isRequired = true)
     {
-        ValidatedFieldViewModel field = new(label, validate, isEnabled, hint, _minimumIndicatorDuration);
+        ValidatedFieldViewModel field = new(label, validate, isEnabled, hint, _minimumIndicatorDuration, isRequired);
 
         field.ValidationCompleted += (_, _) => FieldStateChanged?.Invoke(this, EventArgs.Empty);
         field.PropertyChanged += (_, args) =>

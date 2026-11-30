@@ -50,7 +50,6 @@ public sealed class EmailConnectionProbeTests
         Assert.Equal(ConnectionProbeStatus.Unknown, result.Status);
         Assert.Equal(EmailConnectionProbe.PendingProtocolReason, result.Reason);
         Assert.NotEqual(ConnectionProbeStatus.Online, result.Status);
-        Assert.NotEqual(ConnectionProbeStatus.Slow, result.Status);
         Assert.Contains("pendiente", result.Message);
         Assert.False(result.Responded);
     }

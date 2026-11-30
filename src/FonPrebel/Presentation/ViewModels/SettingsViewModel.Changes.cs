@@ -28,24 +28,93 @@ public sealed partial class SettingsViewModel
     public const string SaveCancelledMessage =
         "No se guardó la configuración: los cambios quedan en pantalla.";
 
-    /// <summary>§2.9.2 r10: verdadero sólo si algún valor difiere del almacenado.</summary>
-    public bool HasChanges => AllFields.Any(field => field.HasValueChanged) || Proxy.HasProxyChanged;
+    /// <summary>S46: título del aviso informativo que sigue a un guardado exitoso.</summary>
+    public const string SavedAcknowledgeTitle = "Configuración guardada";
+
+    /// <summary>S46: primera parte del aviso, igual para todos los guardados exitosos.</summary>
+    public const string SavedAcknowledgeHeader =
+        "La información quedó guardada y ya podés empezar con la fase 1 desde Ejecución: leer la BASE y completar la PLANILLA DE COBROS.";
+
+    /// <summary>Grupo opcional «carpeta de PDFs de salida», tal como se nombra en el aviso de S46.</summary>
+    private const string PdfFolderGroup = "la carpeta de los PDFs de salida";
+
+    /// <summary>Grupo opcional «datos del correo», tal como se nombra en el aviso de S46.</summary>
+    private const string EmailGroup = "los datos del correo";
+
+    /// <summary>
+    /// S46: texto del aviso informativo posterior a un guardado exitoso. La segunda parte nombra sólo los
+    /// datos opcionales que faltan, cada uno con lo que deja de hacer el proceso; si no falta ninguno, lo dice
+    /// en positivo. Nunca impide guardar: un dato opcional no es requisito para el primer proceso (S34/S42).
+    /// </summary>
+    public string SavedAcknowledgeMessage
+    {
+        get
+        {
+            bool missingPdfFolder = !Output.Folder.IsFilled;
+            bool missingEmail = !HasEmailData();
+
+            if (!missingPdfFolder && !missingEmail)
+            {
+                return SavedAcknowledgeHeader +
+                       "\n\nLa carpeta de los PDFs de salida y los datos del correo ya están completos: " +
+                       "los PDFs se van a generar y los correos se van a enviar.";
+            }
+
+            List<string> missing = [];
+            if (missingPdfFolder)
+            {
+                missing.Add(PdfFolderGroup);
+            }
+
+            if (missingEmail)
+            {
+                missing.Add(EmailGroup);
+            }
+
+            string groups = string.Join(" y ", missing);
+            string consequence = (missingPdfFolder, missingEmail) switch
+            {
+                (true, true) => "no se generan los PDFs y no se envían los correos",
+                (true, false) => "no se generan los PDFs",
+                _ => "no se envían los correos",
+            };
+
+            string verb = missing.Count == 1 ? "Todavía falta" : "Todavía faltan";
+
+            return $"{SavedAcknowledgeHeader}\n\n{verb} {groups}. Sin eso el proceso corre igual, pero {consequence}.";
+        }
+    }
+
+    /// <summary>S46: un guardado exitoso siempre deja su aviso informativo, sin bloquear la escritura.</summary>
+    private void AnnounceSavedConfiguration() =>
+        _confirmationDialog.Acknowledge(SavedAcknowledgeTitle, SavedAcknowledgeMessage);
+
+    /// <summary>
+    /// Los datos del correo están completos cuando hay con qué enviar: servidor y remitente. Sin ellos el
+    /// proceso corre igual, pero no se envían correos.
+    /// </summary>
+    private bool HasEmailData() => Email.Host.IsFilled && Email.Sender.IsFilled;
+
+    /// <summary>§2.9.2 r10: verdadero sólo si algún valor difiere del almacenado, incluida la hoja elegida.</summary>
+    public bool HasChanges =>
+        AllFields.Any(field => field.HasValueChanged) || Proxy.HasProxyChanged || Fill.HasSelectionChanges;
 
     /// <summary>§2.9.2 r10: el botón Guardar sólo se habilita con un cambio real.</summary>
     public bool CanSave => HasChanges && !IsBusy;
 
     /// <summary>
-    /// S18 y §2.9.2 r12: la configuración alcanza para operar sólo con todos los campos obligatorios
-    /// válidos y completados y la credencial de correo configurada (Anexo D.2). Es el mismo estado que
-    /// gobierna el botón INICIAR. Un obligatorio vacío ya es inválido para su propia regla, así que el inicio
-    /// queda cerrado aunque el guardado parcial sí se permita (§2.9.2 r16); un campo opcional vacío no cierra
-    /// el inicio, porque su regla lo acepta.
+    /// S18, S34 y §2.9.2 r12: la configuración alcanza para operar sólo con todos los campos obligatorios
+    /// válidos y completados. Es el mismo estado que gobierna el botón INICIAR. Un obligatorio vacío ya es
+    /// inválido para su propia regla, así que el inicio queda cerrado aunque el guardado parcial sí se
+    /// permita (§2.9.2 r16); un campo opcional vacío no cierra el inicio, porque el primer proceso —leer la
+    /// BASE y completar la PLANILLA— corre sin él. A42 dejó las credenciales fuera del gate: INICIAR no las
+    /// exige. S42 (A50) dejó a SharePoint, el correo, el proxy y la carpeta de PDFs como opcionales: los únicos
+    /// obligatorios son las dos rutas de los libros, y el texto del proxy sólo mientras su interruptor está
+    /// encendido (§2.9.2 r7).
     /// </summary>
     private bool IsConfigurationCompleteForOperation =>
         !HasStorageError
-        && !Credentials.HasStorageError
-        && AllFields.All(field => field.IsValid && !field.IsValidating)
-        && Credentials.AllowsStart;
+        && RequiredFields.All(field => field.IsValid && !field.IsValidating);
 
     /// <summary>
     /// §2.9.2 r17: mensaje que nombra cada campo con un valor escrito que impide guardar, con el motivo de

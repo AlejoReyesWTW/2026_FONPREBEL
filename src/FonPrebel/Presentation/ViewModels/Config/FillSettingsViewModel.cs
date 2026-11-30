@@ -1,72 +1,95 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Validation;
 using Serilog;
 
 namespace FonPrebel.Presentation.ViewModels.Config;
 
 /// <summary>
-/// Sección de llenado del Consolidado 2 (apartado 2.12 y Anexo H). Elige la hoja de cada libro, revisa
-/// qué se escribiría y recién después habilita la escritura: el analista ve el informe antes de que se
-/// toque el archivo.
-///
-/// No crea copias ni archivos nuevos: escribe en la ruta configurada en la sección de rutas.
+/// Sección de lectura de la BASE y llenado de la PLANILLA DE COBROS (§2.9.1 y Anexo H): cada libro tiene su
+/// ruta y su hoja; la hoja no se puede elegir hasta que la ruta esté comprobada.
 /// </summary>
+/// <remarks>
+/// S50 (A58): la tarjeta sólo configura. No revisa, no muestra informes y no escribe el libro: cargar las
+/// rutas, elegir las hojas y pulsar Guardar es todo lo que hace. El proceso corre desde Ejecución (S51), donde
+/// se lee la BASE, se completa la PLANILLA y se pide confirmación antes de escribir.
+/// </remarks>
 public sealed partial class FillSettingsViewModel : SettingsSectionViewModel
 {
-    private readonly FileRoutesSettingsViewModel _routes;
     private readonly IAppConfigurationStore _store;
     private readonly IWorkbookReader _reader;
-    private readonly IPlanillaFillCalculator _calculator;
-    private readonly IWorkbookWriter _writer;
 
-    private PlanillaFillPlan? _plan;
-    private WorkbookSheet? _target;
+    private Task _pendingSheetReload = Task.CompletedTask;
+
+    // A53 (S47): el desplegable escribe nulo cuando no hay nada seleccionado, así que la hoja se trata
+    // como texto que puede faltar en todas sus lecturas.
+    [ObservableProperty]
+    private string? _consolidatedSheet = string.Empty;
 
     [ObservableProperty]
-    private string _consolidatedSheet = string.Empty;
-
-    [ObservableProperty]
-    private string _planillaSheet = string.Empty;
-
-    [ObservableProperty]
-    private string _report = string.Empty;
+    private string? _planillaSheet = string.Empty;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
 
     [ObservableProperty]
-    private bool _hasReport;
-
-    [ObservableProperty]
-    private bool _canWrite;
-
-    [ObservableProperty]
     private bool _isBusy;
 
+    [ObservableProperty]
+    private string _sheetPromptMessage = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasSheetPrompt;
+
+    /// <summary>Cuántas hojas tiene el archivo de la BASE ya cargado (S52).</summary>
+    [ObservableProperty]
+    private string _consolidatedSheetsText = string.Empty;
+
+    /// <summary>Cuántas hojas tiene el archivo de la PLANILLA ya cargado (S52).</summary>
+    [ObservableProperty]
+    private string _planillaSheetsText = string.Empty;
+
+    partial void OnConsolidatedSheetsTextChanged(string value) =>
+        OnPropertyChanged(nameof(HasConsolidatedSheetsText));
+
+    partial void OnPlanillaSheetsTextChanged(string value) =>
+        OnPropertyChanged(nameof(HasPlanillaSheetsText));
+
     public FillSettingsViewModel(
-        FileRoutesSettingsViewModel routes,
         IAppConfigurationStore store,
         IWorkbookReader reader,
-        IPlanillaFillCalculator calculator,
-        IWorkbookWriter writer,
         TimeSpan? minimumIndicatorDuration = null)
-        : base(minimumIndicatorDuration)
+        : base("Lectura de la BASE y completado de la PLANILLA DE COBROS", minimumIndicatorDuration, isExpandedByDefault: true)
     {
-        ArgumentNullException.ThrowIfNull(routes);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(reader);
-        ArgumentNullException.ThrowIfNull(calculator);
-        ArgumentNullException.ThrowIfNull(writer);
 
-        _routes = routes;
         _store = store;
         _reader = reader;
-        _calculator = calculator;
-        _writer = writer;
+
+        // S36 y §2.9.1: cada libro tiene su ruta y su hoja, con la hoja al frente de su ruta. La hoja se elige
+        // de un desplegable **después de validar la ruta**, así que la ruta es un campo validado más, con su
+        // indicador y su marca de comprobado.
+        ConsolidadoFile = AddField(
+            FileRouteValidation.ConsolidadoInputParameter,
+            FileRouteValidation.ValidateConsolidadoInput,
+            hint: "Pegá la ruta completa, con el nombre del archivo y su extensión (.xlsx): por ejemplo C:\\datos\\BASE ASEGURADOS 2026.xlsx");
+
+        PlanillaFile = AddField(
+            FileRouteValidation.PlanillaInputParameter,
+            FileRouteValidation.ValidatePlanillaInput,
+            hint: "Pegá la ruta completa, con el nombre del archivo y su extensión (.xlsx); por ejemplo C:\\datos\\PLANILLA DE COBROS 2026.xlsx. Este libro se sobrescribe.");
+
+        ConsolidadoFile.ValidationCompleted += (_, _) => _pendingSheetReload = ReloadConsolidatedSheetsAsync();
+        PlanillaFile.ValidationCompleted += (_, _) => _pendingSheetReload = ReloadPlanillaSheetsAsync();
     }
+
+    /// <summary>Campo de la ruta del Consolidado 1.</summary>
+    public ValidatedFieldViewModel ConsolidadoFile { get; }
+
+    /// <summary>Campo de la ruta del Consolidado 2.</summary>
+    public ValidatedFieldViewModel PlanillaFile { get; }
 
     /// <summary>Hojas disponibles en el Consolidado 1.</summary>
     public ObservableCollection<string> ConsolidatedSheets { get; } = [];
@@ -74,203 +97,78 @@ public sealed partial class FillSettingsViewModel : SettingsSectionViewModel
     /// <summary>Hojas disponibles en el Consolidado 2.</summary>
     public ObservableCollection<string> PlanillaSheets { get; } = [];
 
-    /// <summary>Informe de la revisión, con lo que se escribiría y lo que no.</summary>
-    public string ReportText => Report;
+    /// <summary>El desplegable del Consolidado 1 sólo se habilita cuando su ruta quedó comprobada.</summary>
+    public bool CanPickConsolidatedSheet => ConsolidatedSheets.Count > 0;
 
-    /// <summary>Lee las hojas de los dos libros configurados y llena los desplegables.</summary>
-    [RelayCommand]
-    private async Task RefreshSheetsAsync()
-    {
-        await RunAsync(async () =>
-        {
-            string consolidatedPath = _routes.Route1.Value;
-            string planillaPath = _routes.Route3.Value;
+    /// <summary>El desplegable del Consolidado 2 sólo se habilita cuando su ruta quedó comprobada.</summary>
+    public bool CanPickPlanillaSheet => PlanillaSheets.Count > 0;
 
-            if (consolidatedPath.Length == 0 || planillaPath.Length == 0)
-            {
-                StatusMessage = "Configurá primero la ruta del Consolidado 1 y la del Consolidado 2.";
-                return false;
-            }
+    /// <summary>Hay leyenda de hojas cargadas para la BASE.</summary>
+    public bool HasConsolidatedSheetsText => ConsolidatedSheetsText.Length > 0;
 
-            IReadOnlyList<string> consolidated = await Task.Run(() => _reader.ListSheets(consolidatedPath)).ConfigureAwait(true);
-            IReadOnlyList<string> planilla = await Task.Run(() => _reader.ListSheets(planillaPath)).ConfigureAwait(true);
-
-            Fill(ConsolidatedSheets, consolidated);
-            Fill(PlanillaSheets, planilla);
-
-            await RestoreStoredSheetsAsync().ConfigureAwait(true);
-
-            StatusMessage = $"Consolidado 1: {consolidated.Count} hoja(s). Consolidado 2: {planilla.Count} hoja(s).";
-            Log.Information("Ensayos: hojas leídas del Consolidado 1 ({Consolidado}) y del Consolidado 2 ({Planilla})", consolidated.Count, planilla.Count);
-
-            return true;
-        }).ConfigureAwait(true);
-    }
+    /// <summary>Hay leyenda de hojas cargadas para la PLANILLA.</summary>
+    public bool HasPlanillaSheetsText => PlanillaSheetsText.Length > 0;
 
     /// <summary>
-    /// Calcula el llenado y muestra el informe. No escribe nada: habilita la escritura sólo si no hay
-    /// conflictos.
+    /// Última recarga de hojas disparada por la validación de una ruta. Existe para que la recarga sea
+    /// observable sin abrir ventanas ni esperar tiempos fijos.
     /// </summary>
-    [RelayCommand]
-    private async Task ReviewAsync()
+    public Task PendingSheetReload => _pendingSheetReload;
+
+    /// <inheritdoc />
+    public override async Task<ConfigurationStoreOutcome> LoadAsync(CancellationToken cancellationToken = default)
     {
-        await RunAsync(async () =>
+        ConfigurationStoreOutcome outcome = ConfigurationStoreOutcome.Succeeded;
+
+        (ValidatedFieldViewModel Field, string Key)[] stored =
+        [
+            (ConsolidadoFile, AppConfigurationKeys.ConsolidadoPath),
+            (PlanillaFile, AppConfigurationKeys.PlanillaPath),
+        ];
+
+        foreach ((ValidatedFieldViewModel field, string key) in stored)
         {
-            _plan = null;
-            _target = null;
-            CanWrite = false;
-            HasReport = false;
+            ConfigurationReadResult<string> read = await _store
+                .ReadTextAsync(key, cancellationToken)
+                .ConfigureAwait(true);
 
-            if (ConsolidatedSheet.Length == 0 || PlanillaSheet.Length == 0)
+            if (!read.Succeeded)
             {
-                StatusMessage = "Elegí la hoja del Consolidado 1 y la del Consolidado 2.";
-                return false;
+                outcome = read.Outcome;
+                continue;
             }
 
-            string consolidatedPath = _routes.Route1.Value;
-            string planillaPath = _routes.Route3.Value;
+            field.Value = read.Value ?? string.Empty;
+        }
 
-            await PersistSheetsAsync().ConfigureAwait(true);
-
-            WorkbookSheet source = await Task.Run(() => _reader.ReadSheet(consolidatedPath, ConsolidatedSheet)).ConfigureAwait(true);
-            WorkbookSheet target = await Task.Run(() => _reader.ReadSheet(planillaPath, PlanillaSheet)).ConfigureAwait(true);
-
-            PlanillaFillPlan plan = _calculator.Build(source, target);
-
-            _plan = plan;
-            _target = target;
-            Report = BuildReport(source, target, plan);
-            HasReport = true;
-
-            if (plan.BlockingIssues.Count > 0)
-            {
-                StatusMessage = "Faltan columnas obligatorias: no se puede escribir.";
-                Log.Warning("Ensayos: el plan quedó bloqueado — {Motivos}", string.Join(" | ", plan.BlockingIssues));
-                return true;
-            }
-
-            if (plan.Conflicts.Count > 0)
-            {
-                StatusMessage = $"Hay {plan.Conflicts.Count} conflicto(s). No se escribe nada hasta resolverlos.";
-                Log.Warning("Ensayos: {Conflictos} conflicto(s) — no se escribe", plan.Conflicts.Count);
-                return true;
-            }
-
-            CanWrite = plan.HasWork;
-            StatusMessage = plan.HasWork
-                ? "Revisá el informe y, si está bien, presioná Escribir."
-                : "No hay nada que escribir: las celdas ya tienen el valor del Consolidado 1.";
-
-            return true;
-        }).ConfigureAwait(true);
-    }
-
-    /// <summary>Escribe el llenado revisado. Es el paso que toca el archivo.</summary>
-    [RelayCommand]
-    private async Task WriteAsync()
-    {
-        await RunAsync(async () =>
-        {
-            if (_plan is null || _target is null || !CanWrite)
-            {
-                StatusMessage = "Primero revisá el llenado.";
-                return false;
-            }
-
-            string planillaPath = _routes.Route3.Value;
-            PlanillaFillPlan plan = _plan;
-            WorkbookSheet target = _target;
-
-            WorkbookWriteResult result = await Task.Run(() => _writer.Apply(planillaPath, target, plan)).ConfigureAwait(true);
-
-            CanWrite = false;
-            HasReport = false;
-            _plan = null;
-            _target = null;
-
-            StatusMessage = "Escrito: " + result.Summary + ". Revisá el informe del archivo para confirmarlo.";
-            Log.Information("Ensayos: llenado escrito — {Resumen}", result.Summary);
-
-            return true;
-        }).ConfigureAwait(true);
+        return outcome;
     }
 
     /// <inheritdoc />
-    public override Task<ConfigurationStoreOutcome> LoadAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(ConfigurationStoreOutcome.Succeeded);
-
-    /// <inheritdoc />
-    public override Task<ConfigurationWriteResult> SaveAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(ConfigurationWriteResult.Success);
-
-    private async Task RestoreStoredSheetsAsync()
+    public override async Task<ConfigurationWriteResult> SaveAsync(CancellationToken cancellationToken = default)
     {
-        ConfigurationReadResult<string> consolidated = await _store
-            .ReadTextAsync(AppConfigurationKeys.ConsolidatedSheet)
+        ConfigurationWriteResult result = await _store
+            .WriteTextAsync(AppConfigurationKeys.ConsolidadoPath, ConsolidadoFile.Value, cancellationToken)
             .ConfigureAwait(true);
 
-        ConfigurationReadResult<string> planilla = await _store
-            .ReadTextAsync(AppConfigurationKeys.PlanillaSheet)
+        if (!result.Succeeded)
+        {
+            return result;
+        }
+
+        result = await _store
+            .WriteTextAsync(AppConfigurationKeys.PlanillaPath, PlanillaFile.Value, cancellationToken)
             .ConfigureAwait(true);
 
-        if (consolidated.Succeeded && ConsolidatedSheets.Contains(consolidated.Value ?? string.Empty))
+        if (!result.Succeeded)
         {
-            ConsolidatedSheet = consolidated.Value ?? string.Empty;
+            return result;
         }
 
-        if (planilla.Succeeded && PlanillaSheets.Contains(planilla.Value ?? string.Empty))
-        {
-            PlanillaSheet = planilla.Value ?? string.Empty;
-        }
+        return await PersistSheetsAsync(cancellationToken).ConfigureAwait(true);
     }
 
-    private async Task PersistSheetsAsync()
-    {
-        await _store.WriteTextAsync(AppConfigurationKeys.ConsolidatedSheet, ConsolidatedSheet).ConfigureAwait(true);
-        await _store.WriteTextAsync(AppConfigurationKeys.PlanillaSheet, PlanillaSheet).ConfigureAwait(true);
-    }
-
-    private static void Fill(ObservableCollection<string> target, IReadOnlyList<string> values)
-    {
-        target.Clear();
-
-        foreach (string value in values)
-        {
-            target.Add(value);
-        }
-    }
-
-    private static string BuildReport(WorkbookSheet source, WorkbookSheet target, PlanillaFillPlan plan)
-    {
-        System.Text.StringBuilder builder = new();
-        builder.AppendLine(CultureInfo.InvariantCulture, $"Consolidado 1: \"{source.SheetName}\" — {source.Count} filas.");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"Consolidado 2: \"{target.SheetName}\" — {target.Count} filas.");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"Cuotas a completar: {plan.Values.Count}.");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"Totales por grupo: {plan.Totals.Count}.");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"Celdas a combinar: {plan.Merges.Count(merge => merge.FirstRow != merge.LastRow)}.");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"Filas sin dato de origen: {plan.Skipped.Count}.");
-        builder.AppendLine(CultureInfo.InvariantCulture, $"Conflictos: {plan.Conflicts.Count}.");
-
-        foreach (string issue in plan.BlockingIssues)
-        {
-            builder.AppendLine(CultureInfo.InvariantCulture, $"  FALTA: {issue}");
-        }
-
-        foreach (PlanillaFillSkip skip in plan.Skipped.Take(10))
-        {
-            builder.AppendLine(CultureInfo.InvariantCulture, $"  sin dato: {skip.Reason}");
-        }
-
-        foreach (PlanillaFillConflict conflict in plan.Conflicts.Take(10))
-        {
-            builder.AppendLine(
-                CultureInfo.InvariantCulture,
-                $"  conflicto fila {conflict.RowNumber} [{conflict.Header}]: el archivo dice {conflict.CurrentValue} y el consolidado {conflict.ExpectedValue}.");
-        }
-
-        return builder.ToString();
-    }
-
+    /// <summary>Publica el resultado de la última recarga de hojas y enciende el indicador mientras trabaja.</summary>
     private async Task RunAsync(Func<Task<bool>> action)
     {
         IsBusy = true;
@@ -284,27 +182,9 @@ public sealed partial class FillSettingsViewModel : SettingsSectionViewModel
             StatusMessage = "No se pudo leer el libro: " + error.Message;
             Log.Warning("Ensayos: error de lectura — {Motivo}", error.Message);
         }
-        catch (WorkbookWriteException error)
-        {
-            StatusMessage = "No se pudo escribir el libro: " + error.Message;
-            Log.Warning("Ensayos: error de escritura — {Motivo}", error.Message);
-        }
         finally
         {
             IsBusy = false;
         }
-    }
-
-    partial void OnConsolidatedSheetChanged(string value) => ResetReview();
-
-    partial void OnPlanillaSheetChanged(string value) => ResetReview();
-
-    private void ResetReview()
-    {
-        _plan = null;
-        _target = null;
-        CanWrite = false;
-        HasReport = false;
-        Report = string.Empty;
     }
 }

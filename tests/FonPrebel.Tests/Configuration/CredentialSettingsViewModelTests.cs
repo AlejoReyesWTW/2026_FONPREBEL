@@ -78,8 +78,12 @@ public sealed class CredentialSettingsViewModelTests
         Assert.True(await context.CredentialService.VerifyAsync(StoredSecret));
     }
 
+    /// <summary>
+    /// A42 (S35): la credencial salió del gate de INICIAR. Un secreto no recuperable sigue advirtiendo y
+    /// ocupa su entrada en la pantalla, pero no cierra el inicio del primer proceso.
+    /// </summary>
     [Fact]
-    public async Task A_not_recoverable_secret_warns_and_keeps_the_start_gate_closed()
+    public async Task A_not_recoverable_secret_warns_without_closing_the_start_gate()
     {
         using ConfigurationTestContext context = new();
 
@@ -101,7 +105,7 @@ public sealed class CredentialSettingsViewModelTests
         Assert.True(context.Settings.Credentials.IsNotRecoverable);
         Assert.Equal(CredentialSettingsViewModel.NotRecoverableWarning, context.Settings.Credentials.StateText);
         Assert.False(context.Settings.Credentials.AllowsStart);
-        Assert.False(context.Execution.CanStart);
+        Assert.True(context.Execution.CanStart, "sin credencial utilizable INICIAR igual arranca.");
     }
 
     [Fact]
@@ -173,17 +177,24 @@ public sealed class CredentialSettingsViewModelTests
         Assert.Equal(1, stored.Id);
     }
 
+    /// <summary>
+    /// A42 (S35): registrar la credencial de correo ya no habilita INICIAR, porque la credencial no es un
+    /// requisito del primer proceso. El gate depende sólo de los campos obligatorios de la configuración.
+    /// </summary>
     [Fact]
-    public async Task The_start_gate_stays_closed_until_the_first_credential_is_registered()
+    public async Task Registering_the_credential_does_not_change_the_start_gate()
     {
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
-        await context.FillAndSaveAsync();
+        context.FillValidValues();
 
         Assert.True(context.Settings.Credentials.IsFirstRegistration);
         Assert.False(context.Settings.Credentials.AllowsStart);
-        Assert.False(context.Execution.CanStart);
-        Assert.True(context.Execution.ShowsIncompleteConfigurationWarning);
+
+        Assert.True(await context.Settings.SaveAsync());
+
+        Assert.True(context.Execution.CanStart);
+        Assert.False(context.Execution.ShowsIncompleteConfigurationWarning);
 
         Assert.True(await RegisterAsync(context, NewSecret, NewSecret));
 

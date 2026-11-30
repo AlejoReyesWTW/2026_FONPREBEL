@@ -29,6 +29,9 @@ public sealed class AppPaths
     /// <summary>Nombre exacto de la bitácora de errores.</summary>
     public const string ErrorLogFileName = "errors.log";
 
+    /// <summary>Nombre exacto de la bitácora de incongruencias de datos (S57).</summary>
+    public const string InconsistencyLogFileName = "inconsistencias.log";
+
     /// <summary>Formato de la carpeta diaria de bitácoras.</summary>
     public const string DayFolderFormat = "yyyy-MM-dd";
 
@@ -73,6 +76,10 @@ public sealed class AppPaths
 
     /// <summary>Ruta de <c>errors.log</c> para el día indicado.</summary>
     public string ErrorLogPath(DateOnly date) => Path.Combine(LogsDirectoryFor(date), ErrorLogFileName);
+
+    /// <summary>Ruta de <c>inconsistencias.log</c> para el día indicado (S57).</summary>
+    public string InconsistencyLogPath(DateOnly date) =>
+        Path.Combine(LogsDirectoryFor(date), InconsistencyLogFileName);
 
     private static string Create(string directory)
     {

@@ -18,6 +18,12 @@ public static class LogPropertyNames
     /// <summary>Resultado de la operación registrada.</summary>
     public const string Resultado = "Resultado";
 
+    /// <summary>
+    /// Marca una línea como incongruencia de datos entre la BASE y la PLANILLA (S57). Es la marca que separa la
+    /// bitácora de incongruencias de las otras dos, y no se imprime en la línea.
+    /// </summary>
+    public const string Inconsistencia = "Inconsistencia";
+
     /// <summary>Orden en que las propiedades aparecen en la línea del archivo.</summary>
     public static readonly IReadOnlyList<string> Ordered = new[] { Lote, Ejecucion, Fase, Resultado };
 }

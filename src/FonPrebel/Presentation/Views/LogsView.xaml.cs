@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using FonPrebel.Presentation.ViewModels;
@@ -7,10 +6,14 @@ using FonPrebel.Presentation.ViewModels;
 namespace FonPrebel.Presentation.Views;
 
 /// <summary>
-/// Sección Logs (V3). Además de mostrar las dos bitácoras, mantiene la vista pegada al último registro:
-/// cuando llega contenido nuevo, ambas barras se desplazan al final, para no tener que arrastrar el
-/// scroll a mano cada vez.
+/// Sección Logs (V3). Además de mostrar las tres bitácoras, mantiene la vista pegada al último registro:
+/// cuando llega contenido nuevo, las tres se desplazan al final, para no tener que arrastrar el scroll a mano
+/// cada vez.
 /// </summary>
+/// <remarks>
+/// La copia no vive acá: los tres paneles usan <c>CopyableTextView</c>, que es el único lugar del producto
+/// donde se copia texto (A62). Esta clase sólo cuida el desplazamiento.
+/// </remarks>
 public partial class LogsView : UserControl
 {
     private INotifyPropertyChanged? _observed;
@@ -42,7 +45,9 @@ public partial class LogsView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)
     {
-        if (eventArgs.PropertyName is nameof(LogsViewModel.ExecutionLogText) or nameof(LogsViewModel.ErrorLogText))
+        if (eventArgs.PropertyName is nameof(LogsViewModel.ExecutionLogText)
+            or nameof(LogsViewModel.ErrorLogText)
+            or nameof(LogsViewModel.InconsistencyLogText))
         {
             ScrollToNewest();
         }
@@ -57,7 +62,8 @@ public partial class LogsView : UserControl
             DispatcherPriority.Background,
             new Action(() =>
             {
-                ExecutionLogScroll.ScrollToEnd();
-                ErrorLogScroll.ScrollToEnd();
+                ExecutionLogBox.ScrollToEnd();
+                ErrorLogBox.ScrollToEnd();
+                InconsistencyLogBox.ScrollToEnd();
             }));
 }

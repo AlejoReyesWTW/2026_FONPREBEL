@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:layout="clr-namespace:FonPrebel.Presentation.Views.Layout"
+             xmlns:shared="clr-namespace:FonPrebel.Presentation.Views.Shared"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <UserControl.Resources>
         <ResourceDictionary>
@@ -13,8 +14,8 @@
 
     <!--
         S25: columna centrada de 1200 con relleno de 40: es una vista de paneles que reparten el ancho entre
-        dos bitácoras, así que necesita más ancho que un formulario y algo más de aire lateral.
-        BodyMode=Fill porque los dos paneles reparten el alto de la pantalla; en ventana angosta
+        tres bitácoras, así que necesita más ancho que un formulario y algo más de aire lateral.
+        BodyMode=Fill porque los tres paneles reparten el alto de la pantalla; en ventana angosta
         ResponsiveColumnsPanel los apila y cada uno conserva un alto acotado (StackedItemHeight) con
         desplazamiento propio, para que no crezcan con todo el texto de la bitácora.
     -->
@@ -25,7 +26,7 @@
                        BodyMode="Fill">
         <Grid>
             <!--
-                Las cuatro filas son explícitas y la de los paneles es la que sobra: los dos paneles reparten
+                Las cuatro filas son explícitas y la de los paneles es la que sobra: los tres paneles reparten
                 el alto disponible, y si se apilan en ventana angosta el Grid crece y la página se desplaza.
             -->
             <Grid.RowDefinitions>
@@ -74,6 +75,10 @@
                            Margin="12,0,0,0"
                            VerticalAlignment="Center"
                            Opacity="0.6" />
+                <TextBlock Text="{Binding InconsistencyLineCount, StringFormat={}{0} líneas}"
+                           Margin="12,0,0,0"
+                           VerticalAlignment="Center"
+                           Opacity="0.6" />
             </WrapPanel>
 
             <!-- Avisos de la lectura: se muestran centrados bajo la barra, sin correr los paneles. -->
@@ -113,10 +118,10 @@
                 </TextBlock.Style>
             </TextBlock>
 
-            <!-- Dos paneles de igual ancho: una bitácora por panel, sólo lectura. -->
+            <!-- Tres paneles de igual ancho: una bitácora por panel, sólo lectura (S57). -->
             <layout:ResponsiveColumnsPanel Grid.Row="3"
                                            Margin="0,12,0,0"
-                                           ColumnPattern="*,*"
+                                           ColumnPattern="*,*,*"
                                            Spacing="16"
                                            StackedItemHeight="180">
                 <ui:Card Padding="16" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch">
@@ -139,16 +144,14 @@
                                        Opacity="0.6"
                                        VerticalAlignment="Center" />
                         </Grid>
-                        <ScrollViewer x:Name="ExecutionLogScroll"
-                                      Grid.Row="1"
-                                      Margin="0,8,0,0"
-                                      VerticalScrollBarVisibility="Auto"
-                                      HorizontalScrollBarVisibility="Auto">
-                            <TextBlock Text="{Binding ExecutionLogText}"
-                                       FontFamily="Consolas"
-                                       FontSize="12"
-                                       TextWrapping="NoWrap" />
-                        </ScrollViewer>
+                        <!-- A62: el texto va en el control copiable, que trae su propia selección y su botón
+                             de copiar; por eso la tarjeta ya no tiene un manejador de copia propio. -->
+                        <shared:CopyableTextView x:Name="ExecutionLogBox"
+                                                 Grid.Row="1"
+                                                 Margin="0,8,0,0"
+                                                 Text="{Binding ExecutionLogText, Mode=OneWay}"
+                                                 IsMonospaced="True"
+                                                 AutomationProperties.Name="Registro de ejecución" />
                     </Grid>
                 </ui:Card>
 
@@ -172,16 +175,43 @@
                                        Opacity="0.6"
                                        VerticalAlignment="Center" />
                         </Grid>
-                        <ScrollViewer x:Name="ErrorLogScroll"
-                                      Grid.Row="1"
-                                      Margin="0,8,0,0"
-                                      VerticalScrollBarVisibility="Auto"
-                                      HorizontalScrollBarVisibility="Auto">
-                            <TextBlock Text="{Binding ErrorLogText}"
+                        <shared:CopyableTextView x:Name="ErrorLogBox"
+                                                 Grid.Row="1"
+                                                 Margin="0,8,0,0"
+                                                 Text="{Binding ErrorLogText, Mode=OneWay}"
+                                                 IsMonospaced="True"
+                                                 AutomationProperties.Name="Registro de errores" />
+                    </Grid>
+                </ui:Card>
+
+                <ui:Card Padding="16" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="inconsistencias.log"
                                        FontFamily="Consolas"
-                                       FontSize="12"
-                                       TextWrapping="NoWrap" />
-                        </ScrollViewer>
+                                       FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding InconsistencyLineCount, StringFormat={}{0} líneas}"
+                                       Opacity="0.6"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                        <!-- S57: es la bitácora que el analista revisa para decidir qué corregir; se copia con
+                             el mismo control que las otras dos. -->
+                        <shared:CopyableTextView x:Name="InconsistencyLogBox"
+                                                 Grid.Row="1"
+                                                 Margin="0,8,0,0"
+                                                 Text="{Binding InconsistencyLogText, Mode=OneWay}"
+                                                 IsMonospaced="True"
+                                                 AutomationProperties.Name="Registro de incongruencias" />
                     </Grid>
                 </ui:Card>
             </layout:ResponsiveColumnsPanel>

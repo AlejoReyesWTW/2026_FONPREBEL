@@ -255,6 +255,13 @@ internal static class ExecutionNotices
     internal const string ResumeExplanation =
         "Valida las entradas del lote interrumpido y deja el lote listo para reanudar. La continuación del proceso llega con el bloque B.";
 
+    /// <summary>
+    /// A98: tooltip del botón cuando el analista detuvo la corrida en un punto de control. La continuación no está
+    /// implementada, así que dice lo que el botón sí hace: empezar una corrida nueva.
+    /// </summary>
+    internal const string PausedExplanation =
+        "Te detuviste en un punto de control. La continuación del proceso llega con el bloque B: al pulsar empieza una corrida nueva.";
+
     /// <summary>Tooltip de REANUDAR cuando no hay nada que reanudar.</summary>
     internal const string ResumeUnavailable = "No hay ningún lote interrumpido que se pueda reanudar.";
 

@@ -125,6 +125,16 @@ public sealed partial class ExecutionViewModel
     partial void OnIsStopRequestedChanged(bool value) => NotifyPrimaryActionChanged();
 
     /// <summary>
+    /// A98: la pausa que el analista pidió en esta sesión. Es lo único que pinta el botón de amarillo: un lote
+    /// cargado de la base no es una pausa. Se limpia al empezar otra corrida.
+    /// </summary>
+    [ObservableProperty]
+    private bool _isPausedByAnalyst;
+
+    /// <summary>La pausa del analista cambia el color, el tooltip y el nombre accesible del único botón.</summary>
+    partial void OnIsPausedByAnalystChanged(bool value) => NotifyPrimaryActionChanged();
+
+    /// <summary>
     /// A95: los cuatro estados visuales de la única acción principal de la pantalla. Las palabras son las del
     /// analista: sin configurar, listo para dar play, detenido en pausa —y se puede continuar— y corriendo.
     /// </summary>
@@ -137,8 +147,8 @@ public sealed partial class ExecutionViewModel
         Ready,
 
         /// <summary>
-        /// La corrida quedó detenida en un punto de control y el lote se puede continuar: amarillo con el play,
-        /// porque pulsar es justamente continuar.
+        /// El analista pidió detenerse y la corrida se detuvo en un punto de control: amarillo con el play. Es la
+        /// única pausa que pinta el botón; un lote cargado de la base no lo es.
         /// </summary>
         Paused,
 
@@ -154,20 +164,25 @@ public sealed partial class ExecutionViewModel
         ? PrimaryActionState.Running
         : !_gate.IsConfigurationComplete
             ? PrimaryActionState.NotConfigured
-            : IsResumeAvailable
+            : IsPausedByAnalyst
                 ? PrimaryActionState.Paused
                 : PrimaryActionState.Ready;
 
-    /// <summary>Play para iniciar, reanudar y continuar; pausa mientras el proceso corre.</summary>
+    /// <summary>Play para iniciar; pausa mientras el proceso corre.</summary>
     public SymbolRegular PrimaryActionSymbol => ActionState == PrimaryActionState.Running
         ? SymbolRegular.Pause24
         : SymbolRegular.Play24;
 
-    /// <summary>Tooltip de la acción principal con el proceso detenido; con un lote interrumpido habla de reanudar.</summary>
-    public string PrimaryIdleToolTip => IsResumeAvailable ? ExecutionNotices.ResumeExplanation : StartToolTip;
+    /// <summary>
+    /// Tooltip de la acción principal con el proceso detenido: iniciar, o lo que hace el play después de una pausa
+    /// pedida por el analista.
+    /// </summary>
+    public string PrimaryIdleToolTip => ActionState == PrimaryActionState.Paused
+        ? ExecutionNotices.PausedExplanation
+        : StartToolTip;
 
     /// <summary>
-    /// A95: el tooltip del único botón. Con el proceso en marcha explica la pausa; detenido, iniciar o reanudar.
+    /// A95: el tooltip del único botón. Con el proceso en marcha explica la pausa; detenido, qué hace el play.
     /// </summary>
     public string PrimaryActionToolTip => ActionState == PrimaryActionState.Running
         ? PauseToolTip
@@ -175,23 +190,20 @@ public sealed partial class ExecutionViewModel
 
     /// <summary>
     /// A95: el botón se habilita cuando la acción tiene algo que hacer: mientras corre, pedir la pausa; detenido,
-    /// iniciar o reanudar con la configuración mínima completa.
+    /// iniciar con la configuración mínima completa.
     /// </summary>
     public bool PrimaryActionIsEnabled => ActionState == PrimaryActionState.Running
         ? CanRequestStop
         : CanStart;
 
     /// <summary>Nombre accesible del botón: es sólo un ícono, así que el lector de pantalla lee esto.</summary>
-    public string PrimaryActionAutomationName => ActionState switch
-    {
-        PrimaryActionState.Running => "Pedir que el proceso se detenga",
-        PrimaryActionState.Paused => "Reanudar el proceso",
-        _ => "Iniciar el proceso",
-    };
+    public string PrimaryActionAutomationName => ActionState == PrimaryActionState.Running
+        ? "Pedir que el proceso se detenga"
+        : "Iniciar el proceso";
 
     /// <summary>
-    /// A95: la única acción de la pantalla. Detenido, inicia o reanuda según haya un lote a medias; mientras
-    /// corre, sólo pide la pausa. La vista no decide nada: pulsa esta misma acción en los cuatro estados.
+    /// A95: la única acción de la pantalla. Detenido, inicia una corrida; mientras corre, sólo pide la pausa. La
+    /// vista no decide nada: pulsa esta misma acción en los cuatro estados.
     /// </summary>
     [RelayCommand(CanExecute = nameof(PrimaryActionIsEnabled))]
     private async Task PrimaryActionAsync()
@@ -229,21 +241,12 @@ public sealed partial class ExecutionViewModel
     public string PauseToolTip => IsStopRequested ? PauseRequestedToolTip : PauseReadyToolTip;
 
     /// <summary>
-    /// La acción del pie con el proceso detenido: la misma para iniciar y para reanudar. Con un lote
-    /// interrumpido valida la recuperación, que es lo que hoy hace reanudar; si no, corre las fases 1 y 2.
+    /// A98: con el proceso detenido la acción principal arranca una corrida nueva. La continuación de un lote a
+    /// medias todavía no está implementada (bloque B), así que el botón no la promete: un lote cargado no lo
+    /// vuelve amarillo ni lo deja pulsando un reanudar que no hace nada.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanStart))]
-    private async Task PrimaryIdleAsync()
-    {
-        if (IsResumeAvailable)
-        {
-            await ResumeAsync().ConfigureAwait(true);
-
-            return;
-        }
-
-        await StartAsync().ConfigureAwait(true);
-    }
+    private async Task PrimaryIdleAsync() => await StartAsync().ConfigureAwait(true);
 
     /// <summary>
     /// A95: pedir la pausa sólo deja la marca para el próximo punto de control. No cancela la lectura ni
@@ -263,7 +266,8 @@ public sealed partial class ExecutionViewModel
 
     /// <summary>
     /// Consume la marca en un punto de control autorizado: devuelve verdadero una sola vez por pedido y la
-    /// deja limpia para la corrida siguiente. El escritor del libro nunca la consulta.
+    /// deja limpia para la corrida siguiente. El escritor del libro nunca la consulta. A98: la pausa aceptada es
+    /// la que el analista pidió en esta sesión, y es lo único que deja el botón en amarillo.
     /// </summary>
     private bool ConsumeStopRequest()
     {
@@ -273,6 +277,7 @@ public sealed partial class ExecutionViewModel
         }
 
         IsStopRequested = false;
+        IsPausedByAnalyst = true;
 
         return true;
     }
@@ -327,6 +332,7 @@ public sealed partial class ExecutionViewModel
         HasIncompleteCellsAlert = false;
         IncompleteCellsCountText = string.Empty;
         IsStopRequested = false;
+        IsPausedByAnalyst = false;
         ClearRunBatch();
     }
 

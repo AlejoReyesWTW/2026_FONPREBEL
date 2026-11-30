@@ -34,6 +34,7 @@ public sealed partial class ExecutionPhaseItem : ObservableObject, IDisposable
         nameof(Current),
         nameof(Previous),
         nameof(Next),
+        nameof(IsDetailUnavailable),
     };
 
     private string _statusLabel = string.Empty;
@@ -99,6 +100,15 @@ public sealed partial class ExecutionPhaseItem : ObservableObject, IDisposable
 
     /// <summary>El subproceso siguiente al que se está haciendo; nulo en el último.</summary>
     public PhaseSubprocess? Next => Progress.Next;
+
+    /// <summary>
+    /// A92: la fase quedó a medias y su detalle no se guardó. La tarjeta lo dice en vez de mostrar un 0 % que se
+    /// leería como «no se hizo nada».
+    /// </summary>
+    public bool IsDetailUnavailable => Progress.IsDetailUnavailable;
+
+    /// <summary>A92: el aviso de una fase cortada a la mitad; vacío en una completada o en una pendiente.</summary>
+    public string StepDetailNote => IsDetailUnavailable ? ExecutionLabels.InterruptedStepDetail : string.Empty;
 
     /// <summary>Etiqueta legible del estado persistido de la fase.</summary>
     public string StatusLabel => _statusLabel;
@@ -234,6 +244,11 @@ public sealed partial class ExecutionPhaseItem : ObservableObject, IDisposable
         if (Delegated.Contains(name))
         {
             OnPropertyChanged(name);
+        }
+
+        if (name == nameof(PhaseProgress.IsDetailUnavailable))
+        {
+            OnPropertyChanged(nameof(StepDetailNote));
         }
 
         OnStepOfProgressChanged(name);

@@ -141,21 +141,26 @@ public sealed class ExecutionPrimaryActionTests
     }
 
     /// <summary>
-    /// El caso que el analista perdió: con un lote reanudable y nada corriendo, el botón está habilitado,
-    /// muestra el play y su tooltip habla de reanudar. No hay un segundo botón para lo mismo.
+    /// A98: un lote a medias cargado de la base no es una pausa. El botón queda verde, con el play y habilitado;
+    /// la prueba siguiente demuestra que al pulsarlo arranca una corrida nueva y no promete una continuación.
     /// </summary>
     [Fact]
-    public async Task With_a_resumable_batch_and_nothing_running_the_button_is_yellow_and_ready_to_resume()
+    public async Task With_a_loaded_resumable_batch_and_nothing_running_the_button_is_green_and_enabled()
     {
         using RunFixture fixture = new(stateQuery: new ResumableOnlyQuery());
         fixture.Gate.Report(true);
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
         Assert.True(fixture.Execution.IsResumeAvailable);
-        Assert.Equal(ExecutionViewModel.PrimaryActionState.Paused, fixture.Execution.ActionState);
+        Assert.False(fixture.Execution.IsPausedByAnalyst);
+        Assert.Equal(ExecutionViewModel.PrimaryActionState.Ready, fixture.Execution.ActionState);
         Assert.Equal(SymbolRegular.Play24, fixture.Execution.PrimaryActionSymbol);
         Assert.True(fixture.Execution.PrimaryActionIsEnabled);
-        Assert.Contains("reanudar", fixture.Execution.PrimaryActionToolTip, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(fixture.Execution.StartToolTip, fixture.Execution.PrimaryActionToolTip);
+        Assert.DoesNotContain("reanudar", fixture.Execution.PrimaryActionToolTip, StringComparison.OrdinalIgnoreCase);
+
+        // El lote viejo sigue dicho como texto al lado del estado, no como una promesa del botón.
+        Assert.Contains("2026-11-001", fixture.Execution.ResumeTargetText, StringComparison.Ordinal);
 
         StaTest.Run(() =>
         {
@@ -170,9 +175,12 @@ public sealed class ExecutionPrimaryActionTests
         });
     }
 
-    /// <summary>La misma acción reanuda cuando hay un lote listo: valida la recuperación, no arranca otra corrida.</summary>
+    /// <summary>
+    /// A98: con un lote listo para reanudar la acción principal no valida la recuperación. La recuperación sigue
+    /// disponible en su propio comando, pero el botón redondo no la promete: arranca una corrida nueva.
+    /// </summary>
     [Fact]
-    public async Task The_same_play_button_resumes_instead_of_starting_when_a_batch_can_be_resumed()
+    public async Task The_play_button_starts_a_new_run_instead_of_pretending_to_resume()
     {
         FakeResumeService resume = new();
         using RunFixture fixture = new(stateQuery: new ResumableOnlyQuery(), resumeService: resume);
@@ -181,9 +189,32 @@ public sealed class ExecutionPrimaryActionTests
 
         await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
 
-        Assert.Equal(1, resume.Calls);
-        Assert.Equal(0, fixture.Reader.ReadCalls);
-        Assert.Equal(0, fixture.Writer.ApplyCalls);
+        Assert.Equal(0, resume.Calls);
+        Assert.Equal(2, fixture.Reader.ReadCalls);
+    }
+
+    /// <summary>
+    /// A98: el amarillo queda reservado para una pausa pedida por el analista en esta sesión. Sin pedirla, el
+    /// botón nunca está en pausa; después de pedirla y detenerse en el punto de control, sí.
+    /// </summary>
+    [Fact]
+    public async Task The_paused_state_appears_only_after_the_analyst_asks_to_stop_at_a_checkpoint()
+    {
+        using RunFixture fixture = new();
+        fixture.Gate.Report(true);
+
+        Assert.Equal(ExecutionViewModel.PrimaryActionState.Ready, fixture.Execution.ActionState);
+        Assert.False(fixture.Execution.IsPausedByAnalyst);
+
+        fixture.Reader.WhileReading = () => fixture.Execution.PrimaryActionCommand.Execute(null);
+        await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
+
+        Assert.False(fixture.Execution.IsStopRequested);
+        Assert.True(fixture.Execution.IsPausedByAnalyst);
+        Assert.Equal(ExecutionViewModel.PrimaryActionState.Paused, fixture.Execution.ActionState);
+        Assert.Equal(SymbolRegular.Play24, fixture.Execution.PrimaryActionSymbol);
+        Assert.True(fixture.Execution.PrimaryActionIsEnabled);
+        Assert.Equal(fixture.Execution.PrimaryIdleToolTip, fixture.Execution.PrimaryActionToolTip);
     }
 
     /// <summary>Con el proceso en marcha el ícono es pausa; al pedirla, el botón queda a la espera.</summary>

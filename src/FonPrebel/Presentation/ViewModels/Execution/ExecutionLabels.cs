@@ -19,6 +19,13 @@ internal static class ExecutionLabels
     /// <summary>Etiqueta de una fase cuando todavía no hay ninguna ejecución de la que leer su estado.</summary>
     internal const string NoBatchStatus = "Sin lote";
 
+    /// <summary>
+    /// A92: lo que la tarjeta del detalle dice cuando la fase se cortó a la mitad y el estado guardado no registró
+    /// cuáles pasos alcanzaron a cerrarse. No dice 0 %, porque eso afirmaría que no se hizo nada y no se sabe.
+    /// </summary>
+    internal const string InterruptedStepDetail =
+        "Esta fase quedó a medias: el detalle de sus pasos no se guardó. No se puede saber cuáles alcanzaron a cerrarse.";
+
     /// <summary>§2.25.5: el estado de una fila de la tarjeta del detalle, en palabras.</summary>
     internal static string StepStateLabel(PhaseStepState state) => state switch
     {

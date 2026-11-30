@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FonPrebel.Application.Execution;
+using FonPrebel.Application.Interfaces;
+using FonPrebel.Domain.Enums;
 using FonPrebel.Domain.ValueObjects;
 
 namespace FonPrebel.Presentation.ViewModels.Execution;
@@ -74,6 +76,33 @@ public sealed class RunProgress : ObservableObject
         if (_omitted.Add(phase))
         {
             OnPropertyChanged(nameof(OmittedPhases));
+        }
+    }
+
+    /// <summary>
+    /// A92: con un lote cargado y nada corriendo, la corrida se lee desde el estado guardado de sus fases: una
+    /// completada cuenta todos sus subprocesos, una pendiente ninguno y una cortada a la mitad ninguno, con el
+    /// aviso de que su detalle no se guardó. Es una sola fuente para los cinco anillos, la barra general y las
+    /// tarjetas del detalle; con una corrida viva no se llama y gana el avance vivo.
+    /// </summary>
+    public void ShowPersistedRun(ExecutionSnapshot? execution)
+    {
+        foreach (PhaseProgress phase in _phases)
+        {
+            PhaseStatus status = execution?.Phases.FirstOrDefault(row => row.Phase == phase.Phase)?.Status
+                ?? PhaseStatus.PENDIENTE;
+
+            phase.Reset();
+
+            if (status == PhaseStatus.COMPLETADA)
+            {
+                phase.MarkAllClosed();
+                phase.MarkFinished();
+            }
+            else if (status is PhaseStatus.EN_EJECUCION or PhaseStatus.ESPERANDO_CONFIRMACION)
+            {
+                phase.MarkDetailUnavailable();
+            }
         }
     }
 

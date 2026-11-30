@@ -165,6 +165,50 @@ public sealed class PhaseProgress : ObservableObject
         OnPropertyChanged(nameof(IsFinished));
     }
 
+    /// <summary>
+    /// A92: la fase se reconstruyó desde el estado guardado y su detalle no quedó registrado. No se puede
+    /// afirmar cuáles pasos alcanzaron a cerrarse, así que la tarjeta lo dice en vez de inventar un 0 %.
+    /// </summary>
+    public bool IsDetailUnavailable { get; private set; }
+
+    /// <summary>
+    /// A92: vuelve la fase a cero para reconstruirla desde el estado guardado. Es la única forma de deshacer lo
+    /// que la pantalla mostraba: cerrar un subproceso durante la corrida nunca se deshace.
+    /// </summary>
+    public void Reset()
+    {
+        _closed.Clear();
+        _failed.Clear();
+        _finished = false;
+        _omittedCount = 0;
+        IsDetailUnavailable = false;
+        AnnounceEverything();
+    }
+
+    /// <summary>A92: cierra todos los subprocesos porque el estado guardado dice que la fase quedó completada.</summary>
+    public void MarkAllClosed()
+    {
+        foreach (PhaseSubprocessInfo step in _steps)
+        {
+            MarkClosed(step.Id);
+        }
+    }
+
+    /// <summary>
+    /// A92: la fase quedó a medias y el estado guardado no registró cuáles pasos se cerraron. Cuenta ninguno y
+    /// la tarjeta lo dice; no se marca como omitida, porque nadie decidió no hacerla.
+    /// </summary>
+    public void MarkDetailUnavailable()
+    {
+        if (IsDetailUnavailable)
+        {
+            return;
+        }
+
+        IsDetailUnavailable = true;
+        OnPropertyChanged(nameof(IsDetailUnavailable));
+    }
+
     /// <summary>Deja registrada una falla sin contarla como cerrada, para que el avance no mienta.</summary>
     /// <exception cref="ArgumentException">El subproceso no pertenece a esta fase.</exception>
     public void MarkFailed(PhaseSubprocess id)
@@ -256,6 +300,24 @@ public sealed class PhaseProgress : ObservableObject
 
     private Snapshot Capture() =>
         new(ClosedCount, Fraction, Percent, PercentText, IsFailed, Current, Previous, Next, LastClosed);
+
+    /// <summary>A92: al reconstruir la fase desde el estado guardado se avisa todo, sin comparar contra un resto.</summary>
+    private void AnnounceEverything()
+    {
+        OnPropertyChanged(nameof(ClosedCount));
+        OnPropertyChanged(nameof(Fraction));
+        OnPropertyChanged(nameof(Percent));
+        OnPropertyChanged(nameof(PercentText));
+        OnPropertyChanged(nameof(IsFailed));
+        OnPropertyChanged(nameof(Failed));
+        OnPropertyChanged(nameof(OmittedCount));
+        OnPropertyChanged(nameof(IsFinished));
+        OnPropertyChanged(nameof(Current));
+        OnPropertyChanged(nameof(Previous));
+        OnPropertyChanged(nameof(Next));
+        OnPropertyChanged(nameof(LastClosed));
+        OnPropertyChanged(nameof(IsDetailUnavailable));
+    }
 
     private int? IndexOfCurrent()
     {

@@ -72,11 +72,11 @@ public sealed class ExecutionPrimaryActionColorTests
     }
 
     /// <summary>
-    /// «cuando se ponga en pausa, el botón cambie a color amarillo»: quedó detenido y se puede continuar, así
-    /// que el ícono vuelve a ser play y no pausa.
+    /// A98: un lote que se puede reanudar y quedó cargado de la base no es una pausa pedida por el analista, así
+    /// que el botón se queda en verde vivo y conserva el play: apretarlo arranca una corrida nueva.
     /// </summary>
     [Fact]
-    public void A_batch_that_can_be_resumed_turns_the_button_yellow_with_play()
+    public void A_loaded_batch_that_can_be_resumed_keeps_the_button_green()
     {
         StaTest.Run(() =>
         {
@@ -91,11 +91,39 @@ public sealed class ExecutionPrimaryActionColorTests
 
             UiButton button = ButtonOf(view);
 
+            Assert.Equal(ExecutionViewModel.PrimaryActionState.Ready, execution.ActionState);
+            Assert.Equal(VividGreen, SurfaceColor(button));
+            Assert.NotEqual(PausedYellow, SurfaceColor(button));
+            Assert.Equal(SymbolRegular.Play24, IconOf(button).Symbol);
+            Assert.True(button.IsEnabled, "con lote cargado y nada corriendo se puede dar play.");
+        });
+    }
+
+    /// <summary>
+    /// «cuando se ponga en pausa, el botón cambie a color amarillo»: la pausa que pinta el amarillo es la que el
+    /// analista pidió en esta sesión, no un lote a medias leído de la base.
+    /// </summary>
+    [Fact]
+    public void Only_a_pause_requested_by_the_analyst_turns_the_button_yellow()
+    {
+        StaTest.Run(() =>
+        {
+            ConfigurationReadinessGate gate = new();
+            gate.Report(true);
+            using ExecutionViewModel execution = new(gate);
+            ExecutionView view = new() { DataContext = execution };
+            VisualTreeSearch.Realize(view);
+
+            execution.IsPausedByAnalyst = true;
+            view.UpdateLayout();
+
+            UiButton button = ButtonOf(view);
+
             Assert.Equal(ExecutionViewModel.PrimaryActionState.Paused, execution.ActionState);
             Assert.Equal(PausedYellow, SurfaceColor(button));
             Assert.Equal(SymbolRegular.Play24, IconOf(button).Symbol);
             Assert.NotEqual(SymbolRegular.Pause24, IconOf(button).Symbol);
-            Assert.True(button.IsEnabled, "quedó en pausa: apretarlo es continuar, así que se puede pulsar.");
+            Assert.True(button.IsEnabled, "quedó en pausa: apretarlo es actuar, así que se puede pulsar.");
         });
     }
 
@@ -138,10 +166,16 @@ public sealed class ExecutionPrimaryActionColorTests
 
         execution.IsResumeAvailable = true;
 
+        // A98: un lote cargado no cambia el estado ni el tooltip del botón.
+        Assert.Equal(ExecutionViewModel.PrimaryActionState.Ready, execution.ActionState);
+        Assert.Equal(execution.StartToolTip, execution.PrimaryActionToolTip);
+
+        execution.IsPausedByAnalyst = true;
+
         Assert.Equal(ExecutionViewModel.PrimaryActionState.Paused, execution.ActionState);
         Assert.Equal(execution.PrimaryIdleToolTip, execution.PrimaryActionToolTip);
-        Assert.Contains("reanudar", execution.PrimaryActionToolTip, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("Reanudar el proceso", execution.PrimaryActionAutomationName);
+        Assert.Contains("bloque B", execution.PrimaryActionToolTip, StringComparison.Ordinal);
+        Assert.Equal("Iniciar el proceso", execution.PrimaryActionAutomationName);
 
         execution.IsRunning = true;
 

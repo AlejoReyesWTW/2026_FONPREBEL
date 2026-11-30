@@ -39,6 +39,19 @@
                        FontSize="12"
                        Foreground="{Binding StatusColor}" />
 
+            <!--
+                A92: cuando la fase se cortó a la mitad, el estado guardado no registró cuáles pasos se cerraron.
+                La tarjeta lo dice acá, donde están las filas en 0 %, en vez de hacer pasar ese 0 % por «no se hizo
+                nada». En una fase completada o pendiente el aviso queda colapsado.
+            -->
+            <TextBlock x:Name="InterruptedDetailNote"
+                       Text="{Binding StepDetailNote}"
+                       Margin="0,8,0,0"
+                       FontSize="11"
+                       TextWrapping="Wrap"
+                       Opacity="0.8"
+                       Visibility="{Binding IsDetailUnavailable, Converter={StaticResource BooleanToVisibility}}" />
+
             <ScrollViewer MaxHeight="220"
                           Margin="0,8,0,0"
                           VerticalScrollBarVisibility="Auto"

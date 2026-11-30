@@ -294,8 +294,12 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
 
         IsResumeAvailable = result.Resumable is not null;
         ResumeTargetText = result.Resumable is { } resumable
-            ? $"Lote {resumable.BatchCode}, ejecución {resumable.Number}: {ExecutionLabels.BatchStatusLabel(resumable.Status)}."
+            ? $"Lote {resumable.BatchCode}, ejecución {resumable.Number}: {ExecutionLabels.BatchStatusLabel(resumable.Status)}. " +
+              "La continuación de ese lote llega con el bloque B."
             : string.Empty;
+
+        // A92: una sola decisión de fuente; con una corrida viva no toca nada.
+        ApplyProgressSource();
 
         OnPropertyChanged(nameof(ShowsEmptyState));
         OnPropertyChanged(nameof(ShowsPhaseBars));

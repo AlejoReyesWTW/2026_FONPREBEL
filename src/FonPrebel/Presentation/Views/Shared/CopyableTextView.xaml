@@ -26,7 +26,7 @@
                  FontSize="12"
                  Focusable="True"
                  IsTabStop="True"
-                 VerticalScrollBarVisibility="Auto"
+                 VerticalScrollBarVisibility="{Binding VerticalScrollBar, RelativeSource={RelativeSource AncestorType={x:Type local:CopyableTextView}}}"
                  HorizontalScrollBarVisibility="Auto" />
 
         <!-- Estado vacío: se ve mientras no hay texto y no estorba el clic ni la selección. -->

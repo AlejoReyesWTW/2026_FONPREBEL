@@ -52,6 +52,11 @@ public partial class CopyableTextView : UserControl
         typeof(TextWrapping),
         typeof(CopyableTextView),
         new PropertyMetadata(TextWrapping.NoWrap, OnWrappingChanged));
+    public static readonly DependencyProperty VerticalScrollBarProperty = DependencyProperty.Register(
+        nameof(VerticalScrollBar),
+        typeof(ScrollBarVisibility),
+        typeof(CopyableTextView),
+        new PropertyMetadata(ScrollBarVisibility.Auto));
 
     public CopyableTextView()
     {
@@ -67,6 +72,13 @@ public partial class CopyableTextView : UserControl
         ApplyMonospace(IsMonospaced);
         ApplyWrapping(Wrapping);
         UpdateEmptyText();
+    }
+
+    /// <summary>Cuándo se muestra la barra de desplazamiento vertical. Los logs la quieren siempre visible.</summary>
+    public ScrollBarVisibility VerticalScrollBar
+    {
+        get => (ScrollBarVisibility)GetValue(VerticalScrollBarProperty);
+        set => SetValue(VerticalScrollBarProperty, value);
     }
 
     /// <summary>Texto que se muestra.</summary>

@@ -9,8 +9,10 @@ using FonPrebel.Infrastructure.Excel;
 //   Sin banderas: lee los dos libros y muestra qué escribiría. No modifica nada.
 //   --escribir:   escribe el llenado en el Consolidado 2 indicado.
 //
-// La herramienta no crea copias ni archivos nuevos: trabaja sobre la ruta que se le da. Si querés
-// probar sin riesgo, hacé vos la copia y apuntá la ruta a esa copia.
+// La herramienta escribe sobre la ruta que se le da, y el escritor crea siempre un respaldo verificado
+// antes de escribir: copia el libro completo en la carpeta Respaldo, junto al original, y comprueba que la
+// copia tenga el mismo tamaño y el mismo sha256. Si el respaldo no se puede crear o no coincide, no se
+// escribe nada y el original queda intacto.
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
@@ -98,7 +100,7 @@ try
 
     if (!flags.Contains("--si"))
     {
-        Console.Write("¿Escribir el llenado en ese archivo? Las celdas de póliza se van a completar y no se puede deshacer. (s/N): ");
+        Console.Write("¿Escribir el llenado en ese archivo? Las celdas de póliza se van a completar y antes se crea un respaldo verificado en la carpeta Respaldo, junto al original. (s/N): ");
         string? answer = Console.ReadLine();
 
         if (!string.Equals(answer?.Trim(), "s", StringComparison.OrdinalIgnoreCase) &&

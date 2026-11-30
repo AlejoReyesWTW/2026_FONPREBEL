@@ -51,11 +51,59 @@ internal sealed class TestDatabase : IDisposable
 
     public void Dispose()
     {
-        _provider.Dispose();
-
         // La agrupación de conexiones de SQLite conserva el archivo abierto y la carpeta temporal no
-        // se puede borrar mientras tanto.
-        SqliteConnection.ClearAllPools();
-        _temp.Dispose();
+        // se puede borrar mientras tanto. Se limpia sólo la agrupación de ESTA base: `ClearAllPools`
+        // es global del proceso y cerraba conexiones de otras pruebas que corrían en paralelo, que es
+        // el origen de las rojas intermitentes que cambiaban de nombre en cada corrida.
+        ClearPoolOfThisDatabase();
+
+        _provider.Dispose();
+        DeleteTemporaryDirectory();
+    }
+
+    private void ClearPoolOfThisDatabase()
+    {
+        try
+        {
+            using AppDbContext context = CreateContext();
+
+            if (context.Database.GetConnectionString() is not { Length: > 0 } connectionString)
+            {
+                return;
+            }
+
+            using SqliteConnection connection = new(connectionString);
+            SqliteConnection.ClearPool(connection);
+        }
+        catch (ObjectDisposedException)
+        {
+            // El proveedor ya estaba cerrado: no hay agrupación que limpiar de este lado.
+        }
+    }
+
+    private void DeleteTemporaryDirectory()
+    {
+        for (int attempt = 1; attempt <= 3; attempt++)
+        {
+            try
+            {
+                _temp.Dispose();
+                return;
+            }
+            catch (IOException) when (attempt < 3)
+            {
+                Thread.Sleep(50);
+            }
+            catch (IOException)
+            {
+                // Una carpeta temporal que no se puede borrar no invalida la prueba: lo que no se
+                // puede tolerar es cerrar conexiones de otras pruebas.
+                return;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return;
+            }
+        }
     }
 }

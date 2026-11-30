@@ -42,7 +42,7 @@ public class ResponsiveColumnsPanel : Panel
 
     /// <summary>
     /// Techo de alto de cada hijo cuando están apilados. Sin valor, cada hijo ocupa el alto que pide. Se usa
-    /// en los paneles que reparten su alto en filas (por ejemplo las dos bitácoras) para que, ya apilados,
+    /// en los paneles que reparten su alto en filas (por ejemplo las tres bitácoras) para que, ya apilados,
     /// conserven un área acotada con desplazamiento propio en lugar de crecer con todo el texto; si el alto
     /// disponible no alcanza para el techo, se reparte lo que hay y no queda contenido recortado.
     /// </summary>

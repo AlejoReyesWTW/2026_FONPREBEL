@@ -363,6 +363,7 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         OnPropertyChanged(nameof(IsMinimumConfigurationMissing));
         OnPropertyChanged(nameof(StartToolTip));
         StartCommand.NotifyCanExecuteChanged();
+        PrimaryIdleCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnIsBatchRunningChanged(bool value)
@@ -372,12 +373,15 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         OnPropertyChanged(nameof(CanCancel));
         OnPropertyChanged(nameof(CancelToolTip));
         StartCommand.NotifyCanExecuteChanged();
+        PrimaryIdleCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnIsResumeAvailableChanged(bool value)
     {
         OnPropertyChanged(nameof(CanResume));
         OnPropertyChanged(nameof(ResumeToolTip));
+        OnPropertyChanged(nameof(PrimaryActionLabel));
+        OnPropertyChanged(nameof(PrimaryIdleToolTip));
     }
 
     partial void OnIsBusyChanged(bool value)

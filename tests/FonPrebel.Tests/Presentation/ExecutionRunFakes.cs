@@ -21,7 +21,7 @@ internal sealed class RunFixture : IDisposable
     /// <summary>Hoja configurada de los dos libros.</summary>
     internal const string SheetName = "AGOSTO";
 
-    internal RunFixture()
+    internal RunFixture(IBatchStateQuery? stateQuery = null, IBatchResumeService? resumeService = null)
     {
         Store[AppConfigurationKeys.ConsolidadoPath] = BasePath;
         Store[AppConfigurationKeys.PlanillaPath] = PlanillaPath;
@@ -30,8 +30,8 @@ internal sealed class RunFixture : IDisposable
 
         Execution = new ExecutionViewModel(
             Gate,
-            stateQuery: null,
-            resumeService: null,
+            stateQuery: stateQuery,
+            resumeService: resumeService,
             configurationStore: Store,
             workbookReader: Reader,
             fillCalculator: Calculator,
@@ -191,10 +191,14 @@ internal sealed class FakeWorkbookWriter : IWorkbookWriter
     /// <summary>Falla a pedido: cubre el rechazo del escritor y el respaldo que no se pudo crear.</summary>
     internal WorkbookWriteException? Failure { get; set; }
 
+    /// <summary>Se ejecuta dentro de la escritura, para observar el estado de la pantalla mientras escribe.</summary>
+    internal Action? WhileWriting { get; set; }
+
     public WorkbookWriteResult Apply(string path, WorkbookSheet target, PlanillaFillPlan plan)
     {
         ApplyCalls++;
         LastPath = path;
+        WhileWriting?.Invoke();
 
         if (Failure is not null)
         {

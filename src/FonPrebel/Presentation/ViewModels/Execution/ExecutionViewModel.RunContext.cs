@@ -2,7 +2,10 @@ using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Infrastructure.Logging;
 using FonPrebel.Presentation.ViewModels.Execution;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Serilog;
+using Wpf.Ui.Controls;
 
 namespace FonPrebel.Presentation.ViewModels;
 
@@ -96,13 +99,168 @@ public sealed partial class ExecutionViewModel
         HasRunResult = text.Length > 0;
     }
 
-    /// <summary>Mientras el proceso corre, INICIAR se apaga y su tooltip lo dice.</summary>
+    /// <summary>Mientras el proceso corre, la acción principal es pausa y su tooltip lo dice.</summary>
     partial void OnIsRunningChanged(bool value)
     {
         OnPropertyChanged(nameof(CanStart));
         OnPropertyChanged(nameof(StartToolTip));
+        OnPropertyChanged(nameof(ShowsStartButton));
+        OnPropertyChanged(nameof(ShowsPauseButton));
+        OnPropertyChanged(nameof(CanRequestStop));
         StartCommand.NotifyCanExecuteChanged();
+        PrimaryIdleCommand.NotifyCanExecuteChanged();
+        RequestStopCommand.NotifyCanExecuteChanged();
     }
+
+    /// <summary>
+    /// A95: la marca de pausa. Se consulta sólo entre pasos —antes del respaldo y después del reemplazo
+    /// atómico—, nunca dentro de la escritura: un pulso durante el reemplazo deja la marca para después.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRequestStop))]
+    [NotifyPropertyChangedFor(nameof(PauseToolTip))]
+    [NotifyCanExecuteChangedFor(nameof(RequestStopCommand))]
+    private bool _isStopRequested;
+
+    /// <summary>Rótulo de la acción principal con el proceso detenido: iniciar o reanudar.</summary>
+    public string PrimaryActionLabel => IsResumeAvailable ? "REANUDAR" : "INICIAR";
+
+    /// <summary>Tooltip de la acción principal con el proceso detenido; con un lote interrumpido habla de reanudar.</summary>
+    public string PrimaryIdleToolTip => IsResumeAvailable ? ExecutionNotices.ResumeExplanation : StartToolTip;
+
+    /// <summary>La acción principal muestra el play mientras el proceso está detenido.</summary>
+    public bool ShowsStartButton => !IsRunning;
+
+    /// <summary>La acción principal muestra la pausa mientras el proceso corre.</summary>
+    public bool ShowsPauseButton => IsRunning;
+
+    /// <summary>La pausa se puede pedir mientras corre y todavía no se pidió.</summary>
+    public bool CanRequestStop => IsRunning && !IsStopRequested;
+
+    /// <summary>Qué hace la pausa en el punto en que está la corrida.</summary>
+    public string PauseToolTip => IsStopRequested ? PauseRequestedToolTip : PauseReadyToolTip;
+
+    /// <summary>
+    /// La acción del pie con el proceso detenido: la misma para iniciar y para reanudar. Con un lote
+    /// interrumpido valida la recuperación, que es lo que hoy hace reanudar; si no, corre las fases 1 y 2.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanStart))]
+    private async Task PrimaryIdleAsync()
+    {
+        if (IsResumeAvailable)
+        {
+            await ResumeAsync().ConfigureAwait(true);
+
+            return;
+        }
+
+        await StartAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// A95: pedir la pausa sólo deja la marca para el próximo punto de control. No cancela la lectura ni
+    /// interrumpe la escritura; no hay cuadrado de detener porque cancelar el lote es la tarea B7.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanRequestStop))]
+    private void RequestStop()
+    {
+        if (!CanRequestStop)
+        {
+            return;
+        }
+
+        IsStopRequested = true;
+        ShowNotice((PauseRequestedNotice, InfoBarSeverity.Informational));
+    }
+
+    /// <summary>
+    /// Consume la marca en un punto de control autorizado: devuelve verdadero una sola vez por pedido y la
+    /// deja limpia para la corrida siguiente. El escritor del libro nunca la consulta.
+    /// </summary>
+    private bool ConsumeStopRequest()
+    {
+        if (!IsStopRequested)
+        {
+            return false;
+        }
+
+        IsStopRequested = false;
+
+        return true;
+    }
+
+    /// <summary>Punto de control anterior al respaldo: si se pidió la pausa, la corrida no escribe nada.</summary>
+    private bool StopRequestedBeforeWrite()
+    {
+        if (!ConsumeStopRequest())
+        {
+            return false;
+        }
+
+        ShowRunResult(StoppedBeforeWriteOutcome);
+        Log.Information("Proceso desde Ejecución: pausa pedida antes de escribir — no se escribió nada");
+
+        return true;
+    }
+
+    /// <summary>
+    /// A95: el resultado de la escritura y su alerta. Cuando la pausa se pidió en medio del reemplazo, la nota
+    /// se agrega después de la frase que afirma que la PLANILLA quedó completa, para no contradecirla.
+    /// </summary>
+    private void ShowWriteOutcome(PlanillaFillPlan plan, bool stoppedAfterWrite)
+    {
+        if (stoppedAfterWrite)
+        {
+            ShowNotice((StoppedAfterWriteNote, InfoBarSeverity.Informational));
+            Log.Information("Proceso desde Ejecución: pausa pedida durante la escritura — se atendió después del reemplazo");
+        }
+
+        string outcome = plan.UntouchedGroups.Count > 0
+            ? ExecutionNotices.PartiallyCompletedOutcome(plan)
+            : ExecutionNotices.RunCompletedOutcome;
+
+        ShowRunResult(stoppedAfterWrite ? $"{outcome} {StoppedAfterWriteNote}" : outcome);
+        ShowIncompleteCellsAlert(plan);
+    }
+
+    /// <summary>Deja la pantalla como al abrir la sección: dos fases pendientes, sin informe ni resultado.</summary>
+    private void ResetRun()
+    {
+        ReadPhase.Reset();
+        CompletePhase.Reset();
+        RunProgress = new RunProgress();
+        RunReportText = string.Empty;
+        HasRunReport = false;
+        RunResultText = string.Empty;
+        HasRunResult = false;
+        ReadErrorText = string.Empty;
+        HasReadError = false;
+        HasNotice = false;
+        HasIncompleteCellsAlert = false;
+        IncompleteCellsCountText = string.Empty;
+        IsStopRequested = false;
+        ClearRunBatch();
+    }
+
+    /// <summary>Tooltip de la pausa mientras el proceso corre: qué hace y qué no interrumpe.</summary>
+    private const string PauseReadyToolTip =
+        "Puedes pedir que el proceso se detenga al terminar el paso actual. La escritura del archivo no se interrumpe.";
+
+    /// <summary>Tooltip de la pausa después de pedirla: el botón espera al próximo punto de control.</summary>
+    private const string PauseRequestedToolTip =
+        "Ya pediste detenerte: el proceso se detendrá al terminar el paso actual, sin interrumpir la escritura.";
+
+    /// <summary>Aviso al pedir la pausa, con el mismo contenido que el tooltip.</summary>
+    private const string PauseRequestedNotice =
+        "Pediste detenerte: el proceso se detendrá al terminar el paso actual, sin interrumpir la escritura.";
+
+    /// <summary>Resultado de la corrida detenida en el punto de control anterior al respaldo.</summary>
+    private const string StoppedBeforeWriteOutcome =
+        "Te detuviste antes de escribir: no se escribió nada y la PLANILLA quedó como estaba.";
+
+    /// <summary>Nota cuando la pausa se pidió en medio de la escritura: el reemplazo ya estaba hecho.</summary>
+    private const string StoppedAfterWriteNote =
+        "Te detuviste después de reemplazar el archivo: la escritura ya estaba hecha y verificada.";
 
     /// <summary>Rutas y hojas tal como quedaron guardadas en Configuración al pulsar INICIAR.</summary>
     private sealed record RunSettings(string BasePath, string BaseSheet, string PlanillaPath, string PlanillaSheet);

@@ -3,6 +3,134 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:FonPrebel.Presentation.Views.Shared"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <UserControl.Resources>
+        <!--
+            A96: el tema de WPF-UI estiliza el TextBox con un PassiveScrollViewer, que no crea ninguna barra de
+            desplazamiento: la propiedad pide Visible y no hay nada que ver. Estas plantillas propias devuelven
+            el ScrollViewer de verdad —con sus dos barras— y le dan a cada barra un ancho y un pulgar visibles,
+            con el color del tema y sin depender de la plantilla que traiga la aplicación.
+        -->
+        <ControlTemplate x:Key="CopyableVerticalScrollBar" TargetType="{x:Type ScrollBar}">
+            <Grid Background="#F0F0F0">
+                <Track x:Name="PART_Track" IsDirectionReversed="True">
+                    <Track.DecreaseRepeatButton>
+                        <RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False" IsTabStop="False" Opacity="0" />
+                    </Track.DecreaseRepeatButton>
+                    <Track.Thumb>
+                        <Thumb MinHeight="24">
+                            <Thumb.Template>
+                                <ControlTemplate TargetType="{x:Type Thumb}">
+                                    <Border Margin="2" Background="#8C8C8C" CornerRadius="6" />
+                                </ControlTemplate>
+                            </Thumb.Template>
+                        </Thumb>
+                    </Track.Thumb>
+                    <Track.IncreaseRepeatButton>
+                        <RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False" IsTabStop="False" Opacity="0" />
+                    </Track.IncreaseRepeatButton>
+                </Track>
+            </Grid>
+        </ControlTemplate>
+
+        <ControlTemplate x:Key="CopyableHorizontalScrollBar" TargetType="{x:Type ScrollBar}">
+            <Grid Background="#F0F0F0">
+                <Track x:Name="PART_Track" IsDirectionReversed="False" Orientation="Horizontal">
+                    <Track.DecreaseRepeatButton>
+                        <RepeatButton Command="ScrollBar.PageLeftCommand" Focusable="False" IsTabStop="False" Opacity="0" />
+                    </Track.DecreaseRepeatButton>
+                    <Track.Thumb>
+                        <Thumb MinWidth="24">
+                            <Thumb.Template>
+                                <ControlTemplate TargetType="{x:Type Thumb}">
+                                    <Border Margin="2" Background="#8C8C8C" CornerRadius="6" />
+                                </ControlTemplate>
+                            </Thumb.Template>
+                        </Thumb>
+                    </Track.Thumb>
+                    <Track.IncreaseRepeatButton>
+                        <RepeatButton Command="ScrollBar.PageRightCommand" Focusable="False" IsTabStop="False" Opacity="0" />
+                    </Track.IncreaseRepeatButton>
+                </Track>
+            </Grid>
+        </ControlTemplate>
+
+        <!-- La barra usa un ancho fijo: vertical mide 16 de ancho y horizontal 16 de alto. -->
+        <Style TargetType="{x:Type ScrollBar}">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="MinWidth" Value="16" />
+            <Setter Property="Background" Value="#F0F0F0" />
+            <Setter Property="Template" Value="{StaticResource CopyableVerticalScrollBar}" />
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Width" Value="Auto" />
+                    <Setter Property="MinWidth" Value="0" />
+                    <Setter Property="Height" Value="16" />
+                    <Setter Property="MinHeight" Value="16" />
+                    <Setter Property="Template" Value="{StaticResource CopyableHorizontalScrollBar}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- El ScrollViewer real del TextBox: presenta el contenido y dibuja las dos barras. -->
+        <ControlTemplate x:Key="CopyableScrollViewer" TargetType="{x:Type ScrollViewer}">
+            <Grid Background="{TemplateBinding Background}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <ScrollContentPresenter x:Name="PART_ScrollContentPresenter"
+                                        Grid.Row="0"
+                                        Grid.Column="0"
+                                        Margin="{TemplateBinding Padding}" />
+
+                <ScrollBar x:Name="PART_VerticalScrollBar"
+                           Grid.Row="0"
+                           Grid.Column="1"
+                           Orientation="Vertical"
+                           Maximum="{TemplateBinding ScrollableHeight}"
+                           ViewportSize="{TemplateBinding ViewportHeight}"
+                           Value="{Binding VerticalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}"
+                           Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}" />
+
+                <ScrollBar x:Name="PART_HorizontalScrollBar"
+                           Grid.Row="1"
+                           Grid.Column="0"
+                           Orientation="Horizontal"
+                           Maximum="{TemplateBinding ScrollableWidth}"
+                           ViewportSize="{TemplateBinding ViewportWidth}"
+                           Value="{Binding HorizontalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}"
+                           Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}" />
+            </Grid>
+        </ControlTemplate>
+
+        <!-- La plantilla del TextBox conserva el contenido del TextBoxBase en un ScrollViewer de verdad. -->
+        <ControlTemplate x:Key="CopyableTextBoxTemplate" TargetType="{x:Type TextBox}">
+            <Border Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    SnapsToDevicePixels="True">
+                <ScrollViewer x:Name="PART_ContentHost"
+                              Focusable="False"
+                              CanContentScroll="False"
+                              Padding="{TemplateBinding Padding}"
+                              Template="{StaticResource CopyableScrollViewer}"
+                              VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}"
+                              HorizontalScrollBarVisibility="{TemplateBinding HorizontalScrollBarVisibility}" />
+            </Border>
+        </ControlTemplate>
+
+        <Style x:Key="CopyableTextBox" TargetType="{x:Type TextBox}">
+            <Setter Property="Template" Value="{StaticResource CopyableTextBoxTemplate}" />
+            <Setter Property="SelectionBrush" Value="#7EB3E8" />
+            <Setter Property="SelectionOpacity" Value="0.5" />
+        </Style>
+    </UserControl.Resources>
+
     <!--
         A62: el analista quiere copiar una línea concreta, no siempre el registro entero. Una caja de texto
         de sólo lectura se puede seleccionar y copiar con Ctrl+C, y trae sus propias barras para ver las
@@ -16,6 +144,7 @@
 
         <TextBox x:Name="TextView"
                  Grid.Column="0"
+                 Style="{StaticResource CopyableTextBox}"
                  Text="{Binding Text, RelativeSource={RelativeSource AncestorType={x:Type local:CopyableTextView}}, Mode=OneWay}"
                  AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource AncestorType={x:Type local:CopyableTextView}}}"
                  IsReadOnly="True"
@@ -27,7 +156,7 @@
                  Focusable="True"
                  IsTabStop="True"
                  VerticalScrollBarVisibility="{Binding VerticalScrollBar, RelativeSource={RelativeSource AncestorType={x:Type local:CopyableTextView}}}"
-                 HorizontalScrollBarVisibility="Auto" />
+                 HorizontalScrollBarVisibility="{Binding EffectiveHorizontalScrollBar, RelativeSource={RelativeSource AncestorType={x:Type local:CopyableTextView}}}" />
 
         <!-- Estado vacío: se ve mientras no hay texto y no estorba el clic ni la selección. -->
         <TextBlock x:Name="EmptyTextBlock"

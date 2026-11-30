@@ -228,6 +228,12 @@ public sealed partial class ExecutionViewModel
             source.Count,
             target.Count);
 
+        // A95: primer punto de control, entre la lectura y el respaldo; nunca dentro de la escritura.
+        if (StopRequestedBeforeWrite())
+        {
+            return false;
+        }
+
         return await CompleteSheetAsync(tools, settings, source, target).ConfigureAwait(true);
     }
 
@@ -351,6 +357,9 @@ public sealed partial class ExecutionViewModel
         completing.MarkClosed(PhaseSubprocess.Phase2VerifiesWrite);
         completing.MarkClosed(PhaseSubprocess.Phase2ReplacesWorkbook);
 
+        // A95: segundo punto de control, después del reemplazo atómico; la escritura nunca lo consultó.
+        bool stoppedAfterWrite = ConsumeStopRequest();
+
         // A77 (F2-9, §3 fase 2 paso 9): la fase 2 cierra con sus horas, sus grupos y su resultado; con la fila
         // guardada, el subproceso que deja registrado el lote se cierra y la fase llega a sus ocho partes.
         if (await RecordPhaseCompletedAsync(2, plan.CompletedGroups, plan.Groups).ConfigureAwait(true))
@@ -363,10 +372,7 @@ public sealed partial class ExecutionViewModel
         completing.MarkFinished();
 
         CompletePhase.Complete(ExecutionNotices.Written(result));
-        ShowRunResult(plan.UntouchedGroups.Count > 0
-            ? ExecutionNotices.PartiallyCompletedOutcome(plan)
-            : ExecutionNotices.RunCompletedOutcome);
-        ShowIncompleteCellsAlert(plan);
+        ShowWriteOutcome(plan, stoppedAfterWrite);
         Log.Information(
             "Proceso desde Ejecución: PLANILLA completada — {Resumen}; grupos completos: {Completos} de {Grupos}, sin tocar: {SinTocar}",
             result.Summary,
@@ -375,23 +381,5 @@ public sealed partial class ExecutionViewModel
             plan.UntouchedGroups.Count);
 
         return true;
-    }
-
-    /// <summary>Deja la pantalla como al abrir la sección: dos fases pendientes, sin informe ni resultado.</summary>
-    private void ResetRun()
-    {
-        ReadPhase.Reset();
-        CompletePhase.Reset();
-        RunProgress = new RunProgress();
-        RunReportText = string.Empty;
-        HasRunReport = false;
-        RunResultText = string.Empty;
-        HasRunResult = false;
-        ReadErrorText = string.Empty;
-        HasReadError = false;
-        HasNotice = false;
-        HasIncompleteCellsAlert = false;
-        IncompleteCellsCountText = string.Empty;
-        ClearRunBatch();
     }
 }

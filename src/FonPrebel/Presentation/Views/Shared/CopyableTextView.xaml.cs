@@ -58,6 +58,26 @@ public partial class CopyableTextView : UserControl
         typeof(CopyableTextView),
         new PropertyMetadata(ScrollBarVisibility.Auto));
 
+    public static readonly DependencyProperty HorizontalScrollBarProperty = DependencyProperty.Register(
+        nameof(HorizontalScrollBar),
+        typeof(ScrollBarVisibility),
+        typeof(CopyableTextView),
+        new PropertyMetadata(ScrollBarVisibility.Auto, OnHorizontalScrollBarChanged));
+
+    /// <summary>
+    /// La barra que el cuadro de texto usa de verdad: la pedida, salvo que el texto se ajuste, cuando no hay
+    /// líneas largas que recorrer y queda desactivada.
+    /// </summary>
+    private static readonly DependencyPropertyKey EffectiveHorizontalScrollBarPropertyKey =
+        DependencyProperty.RegisterReadOnly(
+            nameof(EffectiveHorizontalScrollBar),
+            typeof(ScrollBarVisibility),
+            typeof(CopyableTextView),
+            new PropertyMetadata(ScrollBarVisibility.Auto));
+
+    public static readonly DependencyProperty EffectiveHorizontalScrollBarProperty =
+        EffectiveHorizontalScrollBarPropertyKey.DependencyProperty;
+
     public CopyableTextView()
     {
         InitializeComponent();
@@ -80,6 +100,20 @@ public partial class CopyableTextView : UserControl
         get => (ScrollBarVisibility)GetValue(VerticalScrollBarProperty);
         set => SetValue(VerticalScrollBarProperty, value);
     }
+
+    /// <summary>
+    /// Cuándo se muestra la barra de desplazamiento horizontal. Por omisión es automática, como siempre; los
+    /// logs la piden siempre visible. Con el texto ajustado no hay líneas largas que recorrer y se desactiva.
+    /// </summary>
+    public ScrollBarVisibility HorizontalScrollBar
+    {
+        get => (ScrollBarVisibility)GetValue(HorizontalScrollBarProperty);
+        set => SetValue(HorizontalScrollBarProperty, value);
+    }
+
+    /// <summary>La barra horizontal efectiva del cuadro de texto; la vista se enlaza a esta.</summary>
+    public ScrollBarVisibility EffectiveHorizontalScrollBar =>
+        (ScrollBarVisibility)GetValue(EffectiveHorizontalScrollBarProperty);
 
     /// <summary>Texto que se muestra.</summary>
     public string Text
@@ -165,17 +199,25 @@ public partial class CopyableTextView : UserControl
     private static void OnWrappingChanged(DependencyObject sender, DependencyPropertyChangedEventArgs eventArgs) =>
         ((CopyableTextView)sender).ApplyWrapping((TextWrapping)eventArgs.NewValue);
 
+    private static void OnHorizontalScrollBarChanged(DependencyObject sender, DependencyPropertyChangedEventArgs eventArgs) =>
+        ((CopyableTextView)sender).ApplyScrollBars();
+
     private void ApplyMonospace(bool monospaced) => TextView.FontFamily = monospaced ? MonospaceFont : ProportionalFont;
 
     private void ApplyWrapping(TextWrapping wrapping)
     {
         TextView.TextWrapping = wrapping;
-
-        // Con el texto ajustado no hay líneas largas que recorrer: la barra horizontal no tiene sentido.
-        TextView.HorizontalScrollBarVisibility = wrapping == TextWrapping.NoWrap
-            ? ScrollBarVisibility.Auto
-            : ScrollBarVisibility.Disabled;
+        ApplyScrollBars();
     }
+
+    /// <summary>
+    /// Con el texto ajustado no hay líneas largas que recorrer: la barra horizontal queda desactivada. Sin
+    /// ajuste manda la propiedad, así el informe conserva la barra automática y los logs la piden visible.
+    /// </summary>
+    private void ApplyScrollBars() =>
+        SetValue(
+            EffectiveHorizontalScrollBarPropertyKey,
+            Wrapping == TextWrapping.NoWrap ? HorizontalScrollBar : ScrollBarVisibility.Disabled);
 
     private void UpdateEmptyText() =>
         EmptyTextBlock.Visibility = string.IsNullOrEmpty(Text) ? Visibility.Visible : Visibility.Collapsed;

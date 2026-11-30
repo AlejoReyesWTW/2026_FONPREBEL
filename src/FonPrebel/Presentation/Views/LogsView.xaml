@@ -160,7 +160,7 @@
                         </Grid>
                         <!-- A62: el texto va en el control copiable, que trae su propia selección y su botón
                              de copiar; por eso la tarjeta ya no tiene un manejador de copia propio. -->
-                        <shared:CopyableTextView VerticalScrollBar="Visible" x:Name="ExecutionLogBox"
+                        <shared:CopyableTextView VerticalScrollBar="Visible" HorizontalScrollBar="Visible" x:Name="ExecutionLogBox"
                                                  Grid.Row="1"
                                                  Margin="0,8,0,0"
                                                  Text="{Binding ExecutionLogText, Mode=OneWay}"
@@ -191,7 +191,7 @@
                                        Opacity="0.6"
                                        VerticalAlignment="Center" />
                         </Grid>
-                        <shared:CopyableTextView VerticalScrollBar="Visible" x:Name="ErrorLogBox"
+                        <shared:CopyableTextView VerticalScrollBar="Visible" HorizontalScrollBar="Visible" x:Name="ErrorLogBox"
                                                  Grid.Row="1"
                                                  Margin="0,8,0,0"
                                                  Text="{Binding ErrorLogText, Mode=OneWay}"
@@ -224,7 +224,7 @@
                         </Grid>
                         <!-- S57: es la bitácora que el analista revisa para decidir qué corregir; se copia con
                              el mismo control que las otras dos. -->
-                        <shared:CopyableTextView VerticalScrollBar="Visible" x:Name="InconsistencyLogBox"
+                        <shared:CopyableTextView VerticalScrollBar="Visible" HorizontalScrollBar="Visible" x:Name="InconsistencyLogBox"
                                                  Grid.Row="1"
                                                  Margin="0,8,0,0"
                                                  Text="{Binding InconsistencyLogText, Mode=OneWay}"

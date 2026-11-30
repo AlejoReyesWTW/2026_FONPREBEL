@@ -252,6 +252,7 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
             }
 
             List<PlanillaFillConflict> groupConflicts = [];
+            List<PlanillaFillValue> groupValues = [];
 
             for (int position = 0; position < group.Count; position++)
             {
@@ -260,13 +261,13 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
 
                 if (row.Cuota.Length == 0)
                 {
-                    _values.Add(new PlanillaFillValue(row.RowNumber, cuotaHeader, value));
+                    groupValues.Add(new PlanillaFillValue(row.RowNumber, cuotaHeader, value));
                 }
                 else if (!AmountText.SameAmount(row.Cuota, value))
                 {
                     if (IsZero(row.Cuota))
                     {
-                        _values.Add(new PlanillaFillValue(row.RowNumber, cuotaHeader, value));
+                        groupValues.Add(new PlanillaFillValue(row.RowNumber, cuotaHeader, value));
                     }
                     else
                     {
@@ -288,38 +289,41 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
 
             PolicyRow anchor = group[0];
 
-            if (anchor.Total.Length == 0)
+            // El total se escribe cuando la celda está vacía o en cero; si difiere con otro valor es una
+            // incongruencia que deja el grupo entero sin tocar (S55).
+            bool totalChanges = anchor.Total.Length == 0 || IsZero(anchor.Total);
+
+            if (!totalChanges && !AmountText.SameAmount(anchor.Total, total))
             {
-                _totals.Add(new PlanillaFillValue(anchor.RowNumber, totalHeader, total));
-            }
-            else if (!AmountText.SameAmount(anchor.Total, total))
-            {
-                if (IsZero(anchor.Total))
-                {
-                    _totals.Add(new PlanillaFillValue(anchor.RowNumber, totalHeader, total));
-                }
-                else
-                {
-                    groupConflicts.Add(new PlanillaFillConflict(anchor.RowNumber, totalHeader, anchor.Total, total));
-                }
+                groupConflicts.Add(new PlanillaFillConflict(anchor.RowNumber, totalHeader, anchor.Total, total));
             }
 
             if (groupConflicts.Count > 0)
             {
+                string reason = groupConflicts.Count == 1
+                    ? "La PLANILLA ya trae escrito otro valor en este grupo"
+                    : $"La PLANILLA ya trae escrito otro valor en {groupConflicts.Count} celdas de este grupo";
+
                 _conflicts.AddRange(groupConflicts);
-                _values.RemoveAll(value => group.Exists(row => row.RowNumber == value.RowNumber));
-                _totals.RemoveAll(value => group.Exists(row => row.RowNumber == value.RowNumber));
                 _untouched.Add(new PlanillaFillUntouchedGroup(
-                    group[0].RowNumber,
-                    group[0].Cedula,
-                    group[0].Poliza,
-                    group.Count,
-                    groupConflicts.Count == 1
-                        ? "La PLANILLA ya trae escrito otro valor en este grupo"
-                        : $"La PLANILLA ya trae escrito otro valor en {groupConflicts.Count} celdas de este grupo"));
+                    group[0].RowNumber, group[0].Cedula, group[0].Poliza, group.Count, reason));
 
                 return;
             }
+
+            // «Escrito» —alguna cuota o el total cambian— decide una sola vez las tres escrituras del grupo.
+            bool written = groupValues.Count > 0 || totalChanges;
+
+            if (!written)
+            {
+                return;
+            }
+
+            _values.AddRange(groupValues);
+            // A85: un grupo que se escribe lleva siempre su total como fórmula con el resultado en caché, aunque
+            // la celda ya tuviera el número correcto escrito como valor. Un total congelado deja de responder
+            // cuando alguien cambia una cuota a mano.
+            _totals.Add(new PlanillaFillValue(anchor.RowNumber, totalHeader, total));
 
             if (group.Count > 1)
             {

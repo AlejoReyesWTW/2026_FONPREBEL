@@ -1577,12 +1577,16 @@ la operación (apartados 1.1 y 1.2).
     el orden de aparición y los escribe en las filas de póliza del
     Consolidado 2. **Las filas que no son póliza no se tocan**: se
     reconocen porque el número de póliza trae texto.
-5.  Asegura el TOTAL MENSUAL POLIZA del grupo: la columna ya trae una
+5.  Asegura el TOTAL MENSUAL POLIZA del grupo: la columna trae una
     fórmula (`=(H5+H6+H7)` en un grupo de tres filas, `=+H5` en uno de
-    una). La aplicación verifica que esa fórmula cubra exactamente las
-    filas del grupo, la corrige si no, y guarda la fórmula junto con su
-    resultado en caché, en la celda combinada que abarca el grupo
-    (Anexo C.7).
+    una) o un número suelto. La aplicación verifica que esa fórmula cubra
+    exactamente las filas del grupo, la corrige si no, y guarda la fórmula
+    junto con su resultado en caché, en la celda combinada que abarca el
+    grupo (Anexo C.7). **Si el grupo se va a escribir, el total queda
+    siempre como fórmula con su resultado en caché, aunque la celda ya
+    tuviera el número correcto escrito como valor**: un total congelado
+    deja de responder cuando alguien cambia una cuota a mano. Un grupo que
+    no se escribe no se toca, ni su total ni sus celdas.
 6.  Escribe los valores con la precisión exacta del Consolidado 1 y no
     cambia ningún formato de celda.
 7.  Si una fila de póliza de la PLANILLA no encuentra su dato en la BASE, si un

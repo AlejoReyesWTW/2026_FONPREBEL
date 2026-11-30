@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Windows.Media;
 using FonPrebel.Domain.Enums;
 
 namespace FonPrebel.Presentation.ViewModels.Execution;
@@ -33,6 +34,9 @@ internal static class ExecutionLabels
     /// <summary>Color de una fase fallida.</summary>
     internal const string FailedColor = "#C42B1C";
 
+    /// <summary>El mismo color de error de la aplicación, listo para dibujar: §2.25.6 lo reserva al rojo de la fase en problemas.</summary>
+    internal static Color FailedRingColor => (Color)ColorConverter.ConvertFromString(FailedColor)!;
+
     /// <summary>Color de una fase cancelada.</summary>
     internal const string CancelledColor = "#6B6B6B";
 
@@ -44,6 +48,29 @@ internal static class ExecutionLabels
         "Envío por correo",
         "Informe de notificaciones",
     };
+
+    /// <summary>
+    /// §2.25.6: la rampa del anillo, gris → rojo vino → rojo → naranja → ámbar → verde claro → verde oscuro.
+    /// <b>La muestra aprobada por el analista es el criterio de aceptación de estos colores</b>: si un valor
+    /// de acá y la muestra no coinciden, gana la muestra y esta tabla se corrige, no al revés.
+    /// </summary>
+    private static readonly (double Stop, Color Color)[] ProgressRamp =
+    [
+        (0.0, Color.FromRgb(0xD9, 0xD9, 0xD9)),
+        (0.1, Color.FromRgb(0xA6, 0x1E, 0x24)),
+        (0.2, Color.FromRgb(0xC1, 0x27, 0x2D)),
+        (0.3, Color.FromRgb(0xD1, 0x46, 0x2B)),
+        (0.4, Color.FromRgb(0xE8, 0x7A, 0x30)),
+        (0.5, Color.FromRgb(0xEF, 0xC2, 0x4E)),
+        (0.6, Color.FromRgb(0xC7, 0xD6, 0x4B)),
+        (0.7, Color.FromRgb(0x8F, 0xC6, 0x3F)),
+        (0.8, Color.FromRgb(0x45, 0xA6, 0x49)),
+        (0.9, Color.FromRgb(0x1C, 0x7A, 0x3D)),
+        (1.0, Color.FromRgb(0x0E, 0x5A, 0x32)),
+    ];
+
+    /// <summary>§2.25.6: el ámbar de la muestra con el que se marcan las partes cerradas por omisión.</summary>
+    internal static Color OmittedRingColor => ProgressRamp[5].Color;
 
     private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-CO");
 
@@ -124,4 +151,54 @@ internal static class ExecutionLabels
 
     /// <summary>Porcentaje redondeado sin decimales, para "42 %".</summary>
     internal static string Percentage(double value) => Math.Round(value).ToString("0", Spanish) + " %";
+
+    /// <summary>
+    /// §2.25.6: el color del anillo y del número para el avance de la fase, interpolado en línea recta entre
+    /// los topes de la muestra. Por debajo del primer rojo se camina desde el gris y por encima del último
+    /// verde hasta el verde oscuro. Un avance que no es un número se lee gris en lugar de romper el anillo.
+    /// </summary>
+    internal static Color ProgressColor(double? fraction)
+    {
+        Color gray = ProgressRamp[0].Color;
+
+        if (fraction is not double value || !double.IsFinite(value))
+        {
+            return gray;
+        }
+
+        double clamped = Math.Clamp(value, 0d, 1d);
+
+        for (int index = 0; index < ProgressRamp.Length - 1; index++)
+        {
+            (double stop, Color from) = ProgressRamp[index];
+            (double next, Color to) = ProgressRamp[index + 1];
+
+            if (clamped <= next)
+            {
+                return Blend(from, to, (clamped - stop) / (next - stop));
+            }
+        }
+
+        return ProgressRamp[^1].Color;
+    }
+
+    /// <summary>
+    /// §2.25.3: el porcentaje del centro del anillo en texto español, con coma decimal y sin el símbolo:
+    /// "12,5". Recibe la fracción y no las partes cerradas, porque el número sube con el llenado.
+    /// </summary>
+    internal static string PercentText(double fraction)
+    {
+        double value = double.IsFinite(fraction) ? Math.Clamp(fraction, 0d, 1d) : 0d;
+
+        return Math.Round(value * 100d, 1).ToString("0.#", Spanish);
+    }
+
+    private static Color Blend(Color from, Color to, double amount) =>
+        Color.FromRgb(
+            Channel(from.R, to.R, amount),
+            Channel(from.G, to.G, amount),
+            Channel(from.B, to.B, amount));
+
+    private static byte Channel(byte from, byte to, double amount) =>
+        (byte)Math.Round(from + ((to - from) * amount), MidpointRounding.AwayFromZero);
 }

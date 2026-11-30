@@ -55,7 +55,7 @@
                     <ProgressBar Margin="0,6,0,0"
                                  Height="8"
                                  Maximum="100"
-                                 Value="{Binding ProgressValue}"
+                                 Value="{Binding ProgressValue, Mode=OneWay}"
                                  Foreground="{Binding StatusColor}"
                                  Visibility="{Binding HasKnownTotal, Converter={StaticResource BooleanToVisibility}}" />
                 </StackPanel>

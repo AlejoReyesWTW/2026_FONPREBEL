@@ -1,11 +1,17 @@
 <UserControl x:Class="FonPrebel.Presentation.Views.Shared.PhaseStepIndicator"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:shared="clr-namespace:FonPrebel.Presentation.Views.Shared"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <!--
-        §2.18: indicador de las cinco fases, con una bolita por fase. La activa muestra el anillo girando,
-        las completadas van llenas y las pendientes quedan vacías. Los cinco pasos se envuelven cuando la
-        ventana es angosta (modo compacto) en lugar de encimarse.
+        §2.25: indicador de las cinco fases, con un anillo segmentado por fase —una parte por subproceso, según
+        el catálogo— y el porcentaje de la fase en el centro. El número del centro sube con el llenado y toma el
+        color de la rampa; el anillo de actividad de la fase que corre se conserva encima, como antes. Los cinco
+        pasos se envuelven cuando la ventana es angosta (modo compacto) en lugar de encimarse.
+
+        Nombres de las propiedades que la vista enlaza y que A76 reúsa sin inventar otras:
+        SegmentCount, ClosedCount, OmittedCount, Failed, y las salidas de sólo lectura AnimatedPercentText y
+        ProgressBrush.
     -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
@@ -22,19 +28,20 @@
             <DataTemplate>
                 <StackPanel Width="140" Margin="2,0,2,10" ToolTip="{Binding StatusName}">
                     <Grid Width="44" Height="44" HorizontalAlignment="Center">
-                        <Ellipse Width="44"
-                                 Height="44"
-                                 Fill="{Binding DotFill}"
-                                 Stroke="{Binding DotStroke}"
-                                 StrokeThickness="2" />
+                        <shared:SegmentedRing x:Name="PhaseRing"
+                                              HorizontalAlignment="Stretch"
+                                              VerticalAlignment="Stretch"
+                                              SegmentCount="{Binding Total}"
+                                              ClosedCount="{Binding ClosedCount}"
+                                              OmittedCount="{Binding OmittedCount}"
+                                              Failed="{Binding IsFailed}" />
 
-                        <TextBlock Text="{Binding NumberText}"
-                                   FontSize="17"
+                        <TextBlock Text="{Binding AnimatedPercentText, ElementName=PhaseRing}"
+                                   Foreground="{Binding ProgressBrush, ElementName=PhaseRing}"
+                                   FontSize="12"
                                    FontWeight="SemiBold"
                                    HorizontalAlignment="Center"
-                                   VerticalAlignment="Center"
-                                   Foreground="{Binding NumberForeground}"
-                                   Visibility="{Binding ShowsNumber, Converter={StaticResource BooleanToVisibility}}" />
+                                   VerticalAlignment="Center" />
 
                         <ui:ProgressRing Width="34"
                                          Height="34"

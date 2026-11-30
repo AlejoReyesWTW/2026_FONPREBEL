@@ -37,6 +37,7 @@ public sealed class PhaseProgress : ObservableObject
     private readonly PhaseSubprocessInfo[] _steps;
     private readonly HashSet<PhaseSubprocess> _closed = [];
     private readonly HashSet<PhaseSubprocess> _failed = [];
+    private int _omittedCount;
 
     /// <param name="phase">Número de fase del §3 del spec: 1 a 5.</param>
     public PhaseProgress(int phase)
@@ -75,6 +76,22 @@ public sealed class PhaseProgress : ObservableObject
     /// <summary>Los subprocesos que fallaron y no se volvieron a cerrar.</summary>
     public IReadOnlySet<PhaseSubprocess> Failed => _failed;
 
+    /// <summary>
+    /// §2.25.6: la fase tiene un subproceso fallido, así que su anillo va con el color de error. Es un estado
+    /// en problemas, no un avance: se apaga solo cuando esa parte se cierra.
+    /// </summary>
+    public bool IsFailed => _failed.Count > 0;
+
+    /// <summary>
+    /// §2.25.3: cuántas partes se cerraron por omisión (alerta y continuar). Cuentan para llegar al 100 %,
+    /// pero el anillo las marca en ámbar para que una fase cerrada por omisión no se lea como trabajo hecho.
+    /// </summary>
+    public int OmittedCount
+    {
+        get => _omittedCount;
+        set => SetProperty(ref _omittedCount, value);
+    }
+
     /// <summary>Regla de tres de los dos modelos: cerrados sobre el total, redondeada al entero más cercano.</summary>
     internal static int PercentOf(int closed, int total) =>
         (int)Math.Round(closed * 100.0 / total, MidpointRounding.AwayFromZero);
@@ -107,18 +124,37 @@ public sealed class PhaseProgress : ObservableObject
         Announce(before);
     }
 
+    /// <summary>
+    /// La fase no se va a ejecutar: sus partes quedan cerradas y marcadas como omitidas, para que el anillo
+    /// llegue al 100 % sin que una fase cerrada por omisión se lea como trabajo hecho.
+    /// </summary>
+    public void MarkOmitted()
+    {
+        foreach (PhaseSubprocessInfo step in _steps)
+        {
+            MarkClosed(step.Id);
+        }
+
+        OmittedCount = Total;
+    }
+
     /// <summary>Deja registrada una falla sin contarla como cerrada, para que el avance no mienta.</summary>
     /// <exception cref="ArgumentException">El subproceso no pertenece a esta fase.</exception>
     public void MarkFailed(PhaseSubprocess id)
     {
         EnsureOwnPhase(id);
 
-        if (_closed.Contains(id) || !_failed.Add(id))
+        if (_closed.Contains(id) || _failed.Contains(id))
         {
             return;
         }
 
+        Snapshot before = Capture();
+
+        _failed.Add(id);
+
         OnPropertyChanged(nameof(Failed));
+        Announce(before);
     }
 
     /// <summary>Estado del subproceso. Un subproceso no puede estar cerrado y fallido a la vez.</summary>
@@ -148,6 +184,11 @@ public sealed class PhaseProgress : ObservableObject
         if (before.ClosedCount != after.ClosedCount)
         {
             OnPropertyChanged(nameof(ClosedCount));
+        }
+
+        if (before.IsFailed != after.IsFailed)
+        {
+            OnPropertyChanged(nameof(IsFailed));
         }
 
         if (!before.Fraction.Equals(after.Fraction))
@@ -182,7 +223,7 @@ public sealed class PhaseProgress : ObservableObject
     }
 
     private Snapshot Capture() =>
-        new(ClosedCount, Fraction, Percent, PercentText, Current, Previous, Next);
+        new(ClosedCount, Fraction, Percent, PercentText, IsFailed, Current, Previous, Next);
 
     private int? IndexOfCurrent()
     {
@@ -220,6 +261,7 @@ public sealed class PhaseProgress : ObservableObject
         double Fraction,
         int Percent,
         string PercentText,
+        bool IsFailed,
         PhaseSubprocess? Current,
         PhaseSubprocess? Previous,
         PhaseSubprocess? Next);

@@ -69,10 +69,7 @@ public sealed class RunProgress : ObservableObject
     {
         PhaseProgress omitted = For(phase);
 
-        foreach (PhaseSubprocessInfo step in SubprocessCatalog.ForPhase(phase))
-        {
-            omitted.MarkClosed(step.Id);
-        }
+        omitted.MarkOmitted();
 
         if (_omitted.Add(phase))
         {

@@ -49,6 +49,12 @@ public sealed partial class ExecutionViewModel
     [ObservableProperty]
     private RunProgress _runProgress = new();
 
+    /// <summary>
+    /// Una corrida nueva reemplaza el avance, y es el único momento en que los ítems de las fases se vuelven a
+    /// crear: el anillo de cada fase puede arrancar de cero, pero un paso dentro de la misma corrida no.
+    /// </summary>
+    partial void OnRunProgressChanged(RunProgress value) => BuildPhases(_lastExecution);
+
     [ObservableProperty]
     private string _runReportText = string.Empty;
 

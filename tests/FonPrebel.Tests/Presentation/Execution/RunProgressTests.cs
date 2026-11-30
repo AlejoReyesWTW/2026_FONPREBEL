@@ -84,6 +84,7 @@ public sealed class RunProgressTests
         progress.MarkPhaseOmitted(3);
 
         Assert.Equal(5, progress.For(3).ClosedCount);
+        Assert.Equal(5, progress.For(3).OmittedCount);
         Assert.Equal(100, progress.For(3).Percent);
         Assert.Contains(3, progress.OmittedPhases);
         Assert.Equal(5, progress.ClosedCount);

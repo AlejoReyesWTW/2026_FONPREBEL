@@ -139,6 +139,9 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
     /// <summary>Las cinco fases, en el orden del §3 del spec, con su punto de estado y su barra.</summary>
     public ObservableCollection<ExecutionPhaseItem> Phases { get; } = new();
 
+    /// <summary>La última ejecución leída: se vuelve a aplicar cuando una corrida nueva reemplaza el avance.</summary>
+    private ExecutionSnapshot? _lastExecution;
+
     /// <summary>Sin lote se muestra el estado vacío en lugar del encabezado y de las barras.</summary>
     public bool ShowsEmptyState => !HasBatch;
 
@@ -293,20 +296,40 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         OnPropertyChanged(nameof(ShowsPhaseBars));
     }
 
-    /// <summary>Las cinco fases siempre se pintan; sin ejecución se leen "Sin lote".</summary>
+    /// <summary>
+    /// S64: los ítems de las cinco fases se crean una vez por corrida —cada uno con el avance vivo de su fase—
+    /// y desde ahí sólo se relee la fila persistida. Recrearlos en cada refresco reiniciaría la animación del
+    /// anillo de un paso que ya estaba lleno. Sin ejecución se leen "Sin lote".
+    /// </summary>
     private void BuildPhases(ExecutionSnapshot? execution)
     {
-        Phases.Clear();
+        _lastExecution = execution;
 
-        foreach (int number in PhaseCatalog.Numbers)
+        if (!PhasesBoundToCurrentRun())
         {
-            PhaseSnapshot? snapshot = execution?.Phases.FirstOrDefault(phase => phase.Phase == number);
+            foreach (ExecutionPhaseItem stale in Phases)
+            {
+                stale.Dispose();
+            }
 
-            Phases.Add(execution is null
-                ? ExecutionPhaseItem.WithoutBatch(number)
-                : ExecutionPhaseItem.ForPhase(number, snapshot));
+            Phases.Clear();
+
+            foreach (int number in PhaseCatalog.Numbers)
+            {
+                Phases.Add(ExecutionPhaseItem.ForPhase(number, snapshot: null, RunProgress.For(number)));
+            }
+        }
+
+        foreach (ExecutionPhaseItem item in Phases)
+        {
+            item.Update(execution);
         }
     }
+
+    /// <summary>Los ítems que hay pertenecen a la corrida en curso: su fase es la de este <see cref="RunProgress"/>.</summary>
+    private bool PhasesBoundToCurrentRun() =>
+        Phases.Count == PhaseCatalog.Numbers.Count
+        && Phases.All(item => ReferenceEquals(item.Progress, RunProgress.For(item.Number)));
 
     /// <summary>Cancela la lectura anterior antes de empezar una nueva: nunca corren dos a la vez.</summary>
     private CancellationToken BeginLoad()

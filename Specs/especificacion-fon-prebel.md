@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.18 -- Indicador de fases en anillo segmentado: una parte por subproceso**\
+**Versión 0.19 -- El lote de cada corrida, el total como fórmula y el paso que se lee completo**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.17.\
+**Documento base:** Versión 0.18.\
 **Fecha de actualización:** 30 de noviembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1468,6 +1468,10 @@ tenga que leer un log.
     buen contraste y un poco más grande. El anterior queda arriba y el
     siguiente abajo, más chicos, con menor opacidad y desenfocados, como
     si giraran fuera de foco.
+-   El nombre del paso actual se lee **completo**: si no entra en una
+    línea se parte en dos, y nunca se recorta con puntos suspensivos.
+    Los vecinos sí pueden recortarse, porque están difuminados y son
+    decorativos.
 -   Arriba y abajo de la ruleta hay un degradado que desvanece los pasos
     contra el fondo, para que los bordes no se corten en seco.
 -   La ruleta tiene principio y fin: en el primer paso no hay nada
@@ -1542,6 +1546,17 @@ porcentaje del centro toma el color de las partes cumplidas.
     para "que se mueva".
 
 ## 3. Flujo de fases
+
+Cada corrida abre **un lote, y uno solo**, después de leer y contar los dos
+insumos y antes de pedir la confirmación. El lote guarda su código, la fecha
+y hora de inicio y la huella de cada insumo —tamaño, fecha y SHA-256 del
+archivo real—, para que después se pueda probar con qué archivos se corrió.
+
+Cada fase deja su fila en ese lote con su hora de inicio, su hora de fin, su
+estado y su resultado; cuando falla, además, el motivo. Una fila de fase
+cerrada **no se reabre**: un reintento no convierte un fallo en un éxito. Si
+el lote no se pudo registrar, la corrida lo dice y no finge que quedó
+guardada.
 
 ### Fase 1: Lectura y validación de los dos insumos
 
@@ -2017,6 +2032,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.16 | Alcance de la versión 1.0.0 (apartados 1.1 y 1.2): la aplicación deja de armar el consolidado y pasa a leer dos insumos, el Consolidado 1 y el Consolidado 2, para completar en el segundo las columnas CUOTA MENSUAL y TOTAL MENSUAL POLIZA de las filas de póliza. Se reescriben la fase 1 (solo lectura y validación) y la fase 2 (cruce por cédula y póliza, asignación por orden, total calculado y celda combinada) y se elimina la ruta 2 de los archivos de pólizas. La configuración pasa a tener ruta y hoja por insumo, elegida de un desplegable. El correo y la carpeta de salida son opcionales: el botón INICIAR ya no se bloquea por su falta (Anexo D redefinido) y el proceso informa hasta dónde llegó (apartado 2.24). Se agregan la pausa por archivo bloqueado con reanudación desde el punto exacto, la barra de alerta permanente, el cronómetro por fase y la verificación posterior a la escritura. Se alinean los anexos A y B con las cabeceras reales de los archivos, se amplía el anexo C con la precisión exacta, la combinación sin descombinar y el caso de grupo con menos filas, y se agrega el anexo H con el algoritmo de lectura, cruce y escritura. Los pendientes sobre los archivos de pólizas quedan postergados (apartado 5.1). | Borrador actualizado |
 | 0.17 | Escritura por grupo y corrida completa (apartado 3, fase 2): un grupo con incongruencia se deja sin modificar y la corrida continúa; se agrega la regla de la celda en cero para filas de póliza; se documenta `inconsistencias.log` como tercer destino. No se agrega una tabla de pólizas en Configuración: el alcance lo define la hoja del mes. | Borrador actualizado |
 | 0.18 | Indicador de fases en anillo segmentado (apartado 2.25, nuevo): el avance de cada fase deja de ser una barra y pasa a ser un anillo con una parte por subproceso principal y el porcentaje en el centro, con una rampa de color de gris a verde oscuro. Se enumeran los 25 subprocesos de las cinco fases —5 en la fase 1, 8 en la fase 2, 5 en la fase 3, 4 en la fase 4 y 3 en la fase 5— como fuente de verdad de la división, se retira la barra de progreso por fase (apartado 2.18) y se cierra el pendiente de la barra de progreso general (apartado 2.16) con la misma regla de tres aplicada sobre los 25 subprocesos de la corrida. Queda escrito que las fases 3, 4 y 5 y tres subprocesos de las fases 1 y 2 todavía no están construidos, y que por eso su anillo no llega al 100 %. La versión 0.17 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.17.md`. Se agrega la ruleta de pasos debajo de cada anillo (apartado 2.25.5), sincronizada con el llenado, y se corrige el flujo de la fase 2: se retira la espera por llenado manual, porque el sistema arranca con los dos insumos ya llenos. | Borrador actualizado |
+| 0.19 | Cierre del indicador y del camino de escritura. Se escriben dos requisitos que el código ya exigía y el documento no decía: cada corrida abre **un lote** con la huella de los dos insumos y cada fase deja sus horas, su estado y su motivo de fallo, sin reabrir una fila cerrada (apartado 3); y el nombre del paso en foco se lee **completo**, partido en dos líneas y nunca recortado (apartado 2.25.5). Quedan además fijados acá: el total del grupo como fórmula cuando el grupo se escribe (fase 2), la validación del paquete escrito antes de reemplazar (Anexo H.5.6), el diámetro de 56 px con separación de un sexto y piso de 3 px (apartado 2.25.2), y la retirada del «Falta» de los tres subprocesos que ya existen. La versión 0.18 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.18.md`. | Borrador actualizado |
 
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes

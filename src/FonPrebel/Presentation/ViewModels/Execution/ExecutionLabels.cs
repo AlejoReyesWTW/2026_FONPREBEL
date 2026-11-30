@@ -19,6 +19,9 @@ internal static class ExecutionLabels
     /// <summary>Etiqueta de una fase cuando todavía no hay ninguna ejecución de la que leer su estado.</summary>
     internal const string NoBatchStatus = "Sin lote";
 
+    /// <summary>§2.25.5: lo que dice la ruleta de pasos cuando la fase no se ejecutó. No simula pasos.</summary>
+    internal const string OmittedStepText = "Omitida";
+
     /// <summary>Color de una fase pendiente: el punto va vacío, con el borde gris.</summary>
     internal const string PendingColor = "#8A8A8A";
 

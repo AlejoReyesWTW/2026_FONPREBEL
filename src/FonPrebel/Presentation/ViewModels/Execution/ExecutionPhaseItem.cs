@@ -36,6 +36,18 @@ public sealed class ExecutionPhaseItem : ObservableObject, IDisposable
         nameof(Next),
     };
 
+    /// <summary>Los avisos de la fase que cambian los tres rótulos de la ruleta (§2.25.5).</summary>
+    private static readonly HashSet<string> MovesTheRoulette = new(StringComparer.Ordinal)
+    {
+        nameof(OmittedCount),
+        nameof(Current),
+        nameof(Previous),
+        nameof(Next),
+    };
+
+    /// <summary>Los subprocesos de esta fase, en orden de ejecución: de acá salen los nombres de la ruleta.</summary>
+    private readonly IReadOnlyList<PhaseSubprocessInfo> _steps;
+
     private string _statusLabel = string.Empty;
     private string _statusName = string.Empty;
     private string _statusColor = string.Empty;
@@ -47,6 +59,9 @@ public sealed class ExecutionPhaseItem : ObservableObject, IDisposable
     private double _progressValue;
     private string _percentageText = string.Empty;
     private string _countText = string.Empty;
+    private string _currentStepText = string.Empty;
+    private string _previousStepText = string.Empty;
+    private string _nextStepText = string.Empty;
     private bool _disposed;
 
     private ExecutionPhaseItem(int number, PhaseProgress progress)
@@ -55,9 +70,11 @@ public sealed class ExecutionPhaseItem : ObservableObject, IDisposable
         NumberText = number.ToString();
         Name = ExecutionLabels.PhaseName(number);
         Progress = progress;
+        _steps = SubprocessCatalog.ForPhase(number);
         progress.PropertyChanged += OnProgressChanged;
 
         ApplyNoBatch();
+        RefreshStepTexts();
     }
 
     /// <summary>Número de la fase: 1 a 5.</summary>
@@ -98,6 +115,18 @@ public sealed class ExecutionPhaseItem : ObservableObject, IDisposable
 
     /// <summary>El subproceso siguiente al que se está haciendo; nulo en el último.</summary>
     public PhaseSubprocess? Next => Progress.Next;
+
+    /// <summary>
+    /// §2.25.5: el nombre del paso que va en el centro de la ruleta. Una fase omitida no simula pasos: dice
+    /// "Omitida".
+    /// </summary>
+    public string CurrentStepText => _currentStepText;
+
+    /// <summary>El nombre del paso de arriba; vacío en el primer paso, porque la ruleta no da vueltas en círculo.</summary>
+    public string PreviousStepText => _previousStepText;
+
+    /// <summary>El nombre del paso de abajo; vacío en el último paso, por la misma razón.</summary>
+    public string NextStepText => _nextStepText;
 
     /// <summary>Etiqueta legible del estado persistido de la fase.</summary>
     public string StatusLabel => _statusLabel;
@@ -223,10 +252,57 @@ public sealed class ExecutionPhaseItem : ObservableObject, IDisposable
     /// <summary>Cada miembro que la fase avisa se reanuncia desde el ítem; el resto no se toca.</summary>
     private void OnProgressChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName is { } name && Delegated.Contains(name))
+        if (args.PropertyName is not { } name)
+        {
+            return;
+        }
+
+        if (Delegated.Contains(name))
         {
             OnPropertyChanged(name);
         }
+
+        if (MovesTheRoulette.Contains(name))
+        {
+            RefreshStepTexts();
+        }
+    }
+
+    /// <summary>
+    /// §2.25.5: los tres rótulos de la ruleta, con el nombre que el catálogo del §2.25.1 le da a cada paso. La
+    /// fase omitida no simula pasos: dice "Omitida" en el centro y deja los vecinos vacíos. Sólo se avisa lo que
+    /// de verdad cambió, para que la ruleta no gire cuando el paso sigue siendo el mismo.
+    /// </summary>
+    private void RefreshStepTexts()
+    {
+        bool omitted = OmittedCount > 0;
+
+        Set(
+            ref _currentStepText,
+            omitted ? ExecutionLabels.OmittedStepText : StepName(Progress.Current),
+            nameof(CurrentStepText));
+
+        Set(ref _previousStepText, omitted ? string.Empty : StepName(Progress.Previous), nameof(PreviousStepText));
+        Set(ref _nextStepText, omitted ? string.Empty : StepName(Progress.Next), nameof(NextStepText));
+    }
+
+    /// <summary>El nombre del catálogo del subproceso; vacío si no hay paso, que es lo que lee la ruleta.</summary>
+    private string StepName(PhaseSubprocess? step)
+    {
+        if (step is not PhaseSubprocess id)
+        {
+            return string.Empty;
+        }
+
+        foreach (PhaseSubprocessInfo info in _steps)
+        {
+            if (info.Id == id)
+            {
+                return info.Name;
+            }
+        }
+
+        return string.Empty;
     }
 
     private void SetShowsSpinner(bool value)

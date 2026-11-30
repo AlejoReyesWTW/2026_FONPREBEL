@@ -9,9 +9,13 @@
         color de la rampa; el anillo de actividad de la fase que corre se conserva encima, como antes. Los cinco
         pasos se envuelven cuando la ventana es angosta (modo compacto) en lugar de encimarse.
 
-        Nombres de las propiedades que la vista enlaza y que A76 reúsa sin inventar otras:
-        SegmentCount, ClosedCount, OmittedCount, Failed, y las salidas de sólo lectura AnimatedPercentText y
-        ProgressBrush.
+        §2.25.5: debajo de cada anillo va la ruleta de pasos (A76), dentro de la misma plantilla para que herede
+        el ítem de la fase. La ruleta no convierte enums ni compone nombres: recibe los tres textos ya resueltos
+        y gira con el mismo tiempo y la misma curva que el anillo.
+
+        Nombres de las propiedades que la vista enlaza: del anillo, SegmentCount, ClosedCount, OmittedCount,
+        Failed y las salidas de sólo lectura AnimatedPercentText y ProgressBrush; de la ruleta, CurrentStepText,
+        PreviousStepText y NextStepText.
     -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
@@ -49,6 +53,11 @@
                                          Foreground="{Binding StatusColor}"
                                          Visibility="{Binding ShowsSpinner, Converter={StaticResource BooleanToVisibility}}" />
                     </Grid>
+
+                    <shared:StepRoulette Margin="0,6,0,0"
+                                         CurrentStepText="{Binding CurrentStepText}"
+                                         PreviousStepText="{Binding PreviousStepText}"
+                                         NextStepText="{Binding NextStepText}" />
 
                     <TextBlock Text="{Binding Label}"
                                Margin="0,8,0,0"

@@ -22,8 +22,8 @@ public sealed class OpenXmlWorkbookReader : IWorkbookReader
     /// <inheritdoc />
     public IReadOnlyList<string> ListSheets(string path)
     {
-        using SpreadsheetDocument document = Open(path);
-        WorkbookPart workbookPart = document.WorkbookPart
+        using OpenWorkbook workbook = Open(path);
+        WorkbookPart workbookPart = workbook.Document.WorkbookPart
             ?? throw new WorkbookReadException($"El archivo {path} no tiene la parte del libro: no es un libro de Excel válido.");
 
         List<string> names = [];
@@ -48,8 +48,8 @@ public sealed class OpenXmlWorkbookReader : IWorkbookReader
             throw new WorkbookReadException("No se indicó la hoja que se quiere leer.");
         }
 
-        using SpreadsheetDocument document = Open(path);
-        WorkbookPart workbookPart = document.WorkbookPart
+        using OpenWorkbook workbook = Open(path);
+        WorkbookPart workbookPart = workbook.Document.WorkbookPart
             ?? throw new WorkbookReadException($"El archivo {path} no tiene la parte del libro: no es un libro de Excel válido.");
 
         Sheet? sheet = worksheetOrEmpty(workbookPart)
@@ -198,7 +198,18 @@ public sealed class OpenXmlWorkbookReader : IWorkbookReader
         return raw;
     }
 
-    private static SpreadsheetDocument Open(string path)
+    /// <summary>
+    /// Abre el libro para lectura sobre un flujo propio con <see cref="FileShare.ReadWrite"/>.
+    /// </summary>
+    /// <remarks>
+    /// A61: el mismo aplicativo comprueba la escritura de la PLANILLA mientras este lector tiene la BASE o la
+    /// PLANILLA abierta. Con la apertura por ruta, la biblioteca de paquetes tomaba el archivo negando la
+    /// escritura, así que la comprobación del propio aplicativo fallaba con «cerrala si está abierta en Excel»
+    /// sin que hubiera nada abierto en Excel. El flujo propio deja convivir la comprobación, otra lectura y la
+    /// escritura del mismo aplicativo, y un programa que sí tenga el libro abierto en exclusiva sigue bloqueando
+    /// la lectura y se informa con ese motivo.
+    /// </remarks>
+    private static OpenWorkbook Open(string path)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -210,21 +221,48 @@ public sealed class OpenXmlWorkbookReader : IWorkbookReader
             throw new WorkbookReadException($"El archivo {path} no existe.");
         }
 
+        string fileName = Path.GetFileName(path);
+        FileStream? stream = null;
+
         try
         {
-            return SpreadsheetDocument.Open(path, false);
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+
+            return new OpenWorkbook(SpreadsheetDocument.Open(stream, false), stream);
         }
-        catch (IOException exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            stream?.Dispose();
+
             throw new WorkbookReadException(
-                $"No se pudo abrir {Path.GetFileName(path)}: puede estar en uso por otro programa.",
+                $"No se pudo abrir {fileName}: puede estar en uso por otro programa.",
                 exception);
         }
-        catch (Exception exception) when (exception is OpenXmlPackageException or InvalidDataException)
+        catch (Exception exception) when (exception is OpenXmlPackageException or FileFormatException or InvalidDataException)
         {
-            throw new WorkbookReadException(
-                $"{Path.GetFileName(path)} no es un libro de Excel válido o está dañado.",
-                exception);
+            stream?.Dispose();
+
+            throw new WorkbookReadException($"{fileName} no es un libro de Excel válido o está dañado.", exception);
+        }
+    }
+
+    /// <summary>El libro abierto y el flujo propio que lo mantiene abierto; se cierran los dos.</summary>
+    private sealed class OpenWorkbook : IDisposable
+    {
+        public OpenWorkbook(SpreadsheetDocument document, FileStream stream)
+        {
+            Document = document;
+            Stream = stream;
+        }
+
+        public SpreadsheetDocument Document { get; }
+
+        public FileStream Stream { get; }
+
+        public void Dispose()
+        {
+            Document.Dispose();
+            Stream.Dispose();
         }
     }
 }

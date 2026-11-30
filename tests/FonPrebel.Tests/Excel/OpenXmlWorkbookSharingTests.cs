@@ -17,7 +17,7 @@ namespace FonPrebel.Tests.Excel;
 ///
 /// El defecto medido: mientras <see cref="OpenXmlWorkbookReader"/> tenía el libro abierto, la comprobación de
 /// escritura de la ruta de la PLANILLA (<see cref="FileRouteValidation.ValidatePlanillaInput"/>) recibía
-/// <c>IOException 0x80070020</c> —violación de compartición— y el analista veía «cerrala si está abierta en
+/// <c>IOException 0x80070020</c> —violación de compartición— y el analista veía «ciérrala si está abierta en
 /// Excel» con el libro cerrado, sin poder guardar.
 /// </summary>
 public sealed class OpenXmlWorkbookSharingTests : IDisposable
@@ -201,7 +201,7 @@ public sealed class OpenXmlWorkbookSharingTests : IDisposable
 
         Assert.False(result.IsValid);
         Assert.Contains(FileRouteValidation.PlanillaInputParameter, result.Message, StringComparison.Ordinal);
-        Assert.Contains("cerrala si está abierta en Excel", result.Message, StringComparison.Ordinal);
+        Assert.Contains("ciérrala si está abierta en Excel", result.Message, StringComparison.Ordinal);
 
         // Tres intentos separados ~150 ms: un bloqueo real cuesta esos reintentos, no un único intento.
         Assert.True(

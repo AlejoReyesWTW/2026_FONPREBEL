@@ -52,7 +52,7 @@ public static class FileRouteValidation
 
         return CanOpenForWriting(path!.Trim())
             ? ValidationResult.Valid
-            : ValidationResult.Invalid(PlanillaInputParameter, "no se puede abrir para escribir: cerrala si está abierta en Excel.");
+            : ValidationResult.Invalid(PlanillaInputParameter, "no se puede abrir para escribir: ciérrala si está abierta en Excel.");
     }
 
     /// <summary>

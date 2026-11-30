@@ -26,7 +26,7 @@ public sealed class OutputSettingsViewModel : SettingsSectionViewModel
         Folder = AddField(
             FileRouteValidation.OutputFolderParameter,
             FileRouteValidation.ValidateOutputFolder,
-            hint: "Pegá la ruta de la carpeta, por ejemplo C:\\datos\\PDFs. Es opcional.",
+            hint: "Pega la ruta de la carpeta, por ejemplo C:\\datos\\PDFs. Es opcional.",
             isRequired: false);
     }
 

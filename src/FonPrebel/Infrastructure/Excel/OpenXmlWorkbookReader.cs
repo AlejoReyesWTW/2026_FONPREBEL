@@ -204,7 +204,7 @@ public sealed class OpenXmlWorkbookReader : IWorkbookReader
     /// <remarks>
     /// A61: el mismo aplicativo comprueba la escritura de la PLANILLA mientras este lector tiene la BASE o la
     /// PLANILLA abierta. Con la apertura por ruta, la biblioteca de paquetes tomaba el archivo negando la
-    /// escritura, así que la comprobación del propio aplicativo fallaba con «cerrala si está abierta en Excel»
+    /// escritura, así que la comprobación del propio aplicativo fallaba con «ciérrala si está abierta en Excel»
     /// sin que hubiera nada abierto en Excel. El flujo propio deja convivir la comprobación, otra lectura y la
     /// escritura del mismo aplicativo, y un programa que sí tenga el libro abierto en exclusiva sigue bloqueando
     /// la lectura y se informa con ese motivo.

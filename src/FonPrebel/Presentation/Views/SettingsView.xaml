@@ -273,7 +273,7 @@
                     <ContentControl Content="{Binding Fill}" ContentTemplate="{StaticResource SectionHeaderTemplate}" />
                     <StackPanel Visibility="{Binding Fill.IsExpanded, Converter={StaticResource FieldStateToVisibility}}">
                         <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
-                                   Text="1. Pegá la ruta del Excel de la BASE y elegí su hoja.&#x0a;2. Hacé lo mismo con la PLANILLA.&#x0a;3. Guardá y andá a Ejecución: ahí se inicia la lectura y el completado." />
+                                   Text="1. Pega la ruta del Excel de la BASE y elige su hoja.&#x0a;2. Haz lo mismo con la PLANILLA.&#x0a;3. Guarda y ve a Ejecución: ahí se inicia la lectura y el completado." />
 
                         <!--
                             A47 (S39): grilla compartida por los dos libros. Fila 0 las dos etiquetas, fila 1 el

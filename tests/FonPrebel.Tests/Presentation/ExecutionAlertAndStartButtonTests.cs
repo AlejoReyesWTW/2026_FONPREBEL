@@ -108,7 +108,7 @@ public sealed class ExecutionAlertAndStartButtonTests
         // Sin base de por medio: el gate es lo único que decide, como en la pantalla real.
         Assert.True(execution.IsMinimumConfigurationMissing);
         Assert.Equal(
-            "Falta configurar lo mínimo para empezar. Andá a Configuración → «Lectura de la BASE y completado de la PLANILLA DE COBROS» y cargá la ruta de la BASE y la de la PLANILLA.",
+            "Falta configurar lo mínimo para empezar. Ve a Configuración → «Lectura de la BASE y completado de la PLANILLA DE COBROS» y carga la ruta de la BASE y la de la PLANILLA.",
             execution.MinimumConfigurationAlertText);
 
         gate.Report(true);

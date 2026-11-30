@@ -45,7 +45,7 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
     /// nombrando la tarjeta tal como se llama en pantalla. No menciona los datos opcionales.
     /// </summary>
     public const string MinimumConfigurationAlert =
-        "Falta configurar lo mínimo para empezar. Andá a Configuración → «Lectura de la BASE y completado de la PLANILLA DE COBROS» y cargá la ruta de la BASE y la de la PLANILLA.";
+        "Falta configurar lo mínimo para empezar. Ve a Configuración → «Lectura de la BASE y completado de la PLANILLA DE COBROS» y carga la ruta de la BASE y la de la PLANILLA.";
 
     private readonly ConfigurationReadinessGate _gate;
     private readonly ExecutionStateReader? _reader;

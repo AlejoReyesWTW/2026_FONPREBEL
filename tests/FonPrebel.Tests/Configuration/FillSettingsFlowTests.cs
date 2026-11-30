@@ -93,7 +93,7 @@ public sealed class FillSettingsFlowTests : IDisposable
         Assert.True(section.CanPickConsolidatedSheet);
         Assert.Equal(2, section.ConsolidatedSheets.Count);
         Assert.True(section.HasSheetPrompt);
-        Assert.Contains("Seleccioná la hoja de la BASE", section.SheetPromptMessage);
+        Assert.Contains("Selecciona la hoja de la BASE", section.SheetPromptMessage);
     }
 
     [Fact]

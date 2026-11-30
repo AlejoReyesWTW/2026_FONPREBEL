@@ -189,8 +189,8 @@ public sealed partial class FillSettingsViewModel
     {
         SheetPromptMessage = (CanPickConsolidatedSheet, string.IsNullOrEmpty(ConsolidatedSheet), CanPickPlanillaSheet, string.IsNullOrEmpty(PlanillaSheet)) switch
         {
-            (true, true, _, _) => "Seleccioná la hoja de la BASE que querés procesar.",
-            (_, _, true, true) => "Seleccioná la hoja de la PLANILLA que querés llenar.",
+            (true, true, _, _) => "Selecciona la hoja de la BASE que quieres procesar.",
+            (_, _, true, true) => "Selecciona la hoja de la PLANILLA que quieres llenar.",
             _ => string.Empty,
         };
 

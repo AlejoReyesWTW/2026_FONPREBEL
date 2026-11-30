@@ -42,7 +42,7 @@ public sealed class ExecutionWriteSafetyNoticeTests
 
         Assert.DoesNotContain("Verificado:", detail, StringComparison.Ordinal);
         Assert.DoesNotContain("Respaldo", detail, StringComparison.Ordinal);
-        Assert.Contains("Escribí la PLANILLA", detail, StringComparison.Ordinal);
+        Assert.Contains("Escribe la PLANILLA", detail, StringComparison.Ordinal);
     }
 
     /// <summary>Antes de escribir, la confirmación avisa del respaldo y de que el original no se toca si falla.</summary>

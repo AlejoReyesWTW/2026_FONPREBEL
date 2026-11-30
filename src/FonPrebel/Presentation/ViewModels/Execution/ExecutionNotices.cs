@@ -27,18 +27,18 @@ internal static class ExecutionNotices
 
     /// <summary>Tooltip de INICIAR mientras el proceso de las fases 1 y 2 está corriendo.</summary>
     internal const string StartRunning =
-        "El proceso está corriendo. Esperá a que terminen la lectura y el completado.";
+        "El proceso está corriendo. Espera a que terminen la lectura y el completado.";
 
     /// <summary>
     /// Aviso cuando la pantalla no tiene con qué leer ni escribir: sin las piezas de trabajo no se inventa
     /// nada y se le pide al analista reintentar, sin nombrar mecanismos internos.
     /// </summary>
     internal const string RunUnavailable =
-        "No se pudo iniciar el proceso. Cerrá y abrí la aplicación y volvé a intentarlo.";
+        "No se pudo iniciar el proceso. Cierra y abre la aplicación y vuelve a intentarlo.";
 
     /// <summary>Sin ruta o sin hoja configurada no hay nada que leer: se manda a Configuración.</summary>
     internal const string RunSettingsMissing =
-        "Falta la ruta o la hoja de la BASE o de la PLANILLA. Cargalas en Configuración y guardá antes de iniciar.";
+        "Falta la ruta o la hoja de la BASE o de la PLANILLA. Cárgalas en Configuración y guarda antes de iniciar.";
 
     /// <summary>Fase 2 cuando el libro de la PLANILLA no tiene una columna obligatoria.</summary>
     internal const string MissingColumnsDetail =
@@ -122,7 +122,7 @@ internal static class ExecutionNotices
     /// quedó intacto, porque eso no se comprobó.
     /// </summary>
     internal static string RunUnexpected(string reason) =>
-        $"El proceso se detuvo: {reason}. Revisá la PLANILLA antes de volver a intentarlo.";
+        $"El proceso se detuvo: {reason}. Revisa la PLANILLA antes de volver a intentarlo.";
 
     /// <summary>
     /// S59: alerta de la pantalla Ejecución cuando la corrida dejó celdas sin completar. Son dos párrafos —qué
@@ -180,7 +180,7 @@ internal static class ExecutionNotices
         ArgumentNullException.ThrowIfNull(result);
 
         string written =
-            $"Escribí la PLANILLA: {Plural(result.Applied, "celda", "celdas")}, " +
+            $"Escribe la PLANILLA: {Plural(result.Applied, "celda", "celdas")}, " +
             $"{Plural(result.Formulae, "total", "totales")} y {Plural(result.Merged, "combinación", "combinaciones")}.";
 
         if (result.SkippedMerges.Count > 0)
@@ -244,7 +244,7 @@ internal static class ExecutionNotices
                 : validation.Reason;
 
             return (
-                $"{batch} quedó pausado por inconsistencia: {reason}. Revisá las entradas antes de volver a intentarlo.",
+                $"{batch} quedó pausado por inconsistencia: {reason}. Revisa las entradas antes de volver a intentarlo.",
                 InfoBarSeverity.Warning);
         }
 

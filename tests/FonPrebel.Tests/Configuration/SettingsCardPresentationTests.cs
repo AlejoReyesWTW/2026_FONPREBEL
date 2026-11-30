@@ -37,9 +37,9 @@ public sealed class SettingsCardPresentationTests
     /// <summary>A48: el paso a paso de la tarjeta de lectura y completado, que ahora manda a Ejecución.</summary>
     private static readonly string[] NumberedSteps =
     [
-        "1. Pegá la ruta del Excel de la BASE y elegí su hoja.",
-        "2. Hacé lo mismo con la PLANILLA.",
-        "3. Guardá y andá a Ejecución: ahí se inicia la lectura y el completado.",
+        "1. Pega la ruta del Excel de la BASE y elige su hoja.",
+        "2. Haz lo mismo con la PLANILLA.",
+        "3. Guarda y ve a Ejecución: ahí se inicia la lectura y el completado.",
     ];
 
     private const string OutputCardSentence = "Acá se guardan los PDF que se generan para cada jubilado.";

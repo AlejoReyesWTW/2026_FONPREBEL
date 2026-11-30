@@ -74,12 +74,12 @@ public sealed partial class FillSettingsViewModel : SettingsSectionViewModel
         ConsolidadoFile = AddField(
             FileRouteValidation.ConsolidadoInputParameter,
             FileRouteValidation.ValidateConsolidadoInput,
-            hint: "Pegá la ruta completa, con el nombre del archivo y su extensión (.xlsx): por ejemplo C:\\datos\\BASE ASEGURADOS 2026.xlsx");
+            hint: "Pega la ruta completa, con el nombre del archivo y su extensión (.xlsx): por ejemplo C:\\datos\\BASE ASEGURADOS 2026.xlsx");
 
         PlanillaFile = AddField(
             FileRouteValidation.PlanillaInputParameter,
             FileRouteValidation.ValidatePlanillaInput,
-            hint: "Pegá la ruta completa, con el nombre del archivo y su extensión (.xlsx); por ejemplo C:\\datos\\PLANILLA DE COBROS 2026.xlsx. Este libro se sobrescribe.");
+            hint: "Pega la ruta completa, con el nombre del archivo y su extensión (.xlsx); por ejemplo C:\\datos\\PLANILLA DE COBROS 2026.xlsx. Este libro se sobrescribe.");
 
         ConsolidadoFile.ValidationCompleted += (_, _) => _pendingSheetReload = ReloadConsolidatedSheetsAsync();
         PlanillaFile.ValidationCompleted += (_, _) => _pendingSheetReload = ReloadPlanillaSheetsAsync();

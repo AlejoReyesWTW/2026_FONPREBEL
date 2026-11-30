@@ -33,7 +33,7 @@ public sealed partial class SettingsViewModel
 
     /// <summary>S46: primera parte del aviso, igual para todos los guardados exitosos.</summary>
     public const string SavedAcknowledgeHeader =
-        "La información quedó guardada y ya podés empezar con la fase 1 desde Ejecución: leer la BASE y completar la PLANILLA DE COBROS.";
+        "La información quedó guardada y ya puedes empezar con la fase 1 desde Ejecución: leer la BASE y completar la PLANILLA DE COBROS.";
 
     /// <summary>Grupo opcional «carpeta de PDFs de salida», tal como se nombra en el aviso de S46.</summary>
     private const string PdfFolderGroup = "la carpeta de los PDFs de salida";

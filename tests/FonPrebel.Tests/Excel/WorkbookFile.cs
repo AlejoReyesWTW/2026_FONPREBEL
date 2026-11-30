@@ -21,7 +21,13 @@ internal static class WorkbookFile
     ];
 
     /// <summary>Crea el libro en la ruta indicada con las hojas y filas descritas.</summary>
-    internal static string Create(string path, params SheetPlan[] sheets)
+    internal static string Create(string path, params SheetPlan[] sheets) => Create(path, decorate: null, sheets);
+
+    /// <summary>
+    /// Crea el libro y deja que la prueba ajuste cada hoja después de armarla: sirve para los hermanos de la
+    /// hoja que van después de <c>mergeCells</c> y para dejar el elemento en el puesto equivocado a propósito.
+    /// </summary>
+    internal static string Create(string path, Action<WorkbookPart, string, Worksheet>? decorate, params SheetPlan[] sheets)
     {
         using SpreadsheetDocument document = SpreadsheetDocument.Create(path, SpreadsheetDocumentType.Workbook);
         WorkbookPart workbookPart = document.AddWorkbookPart();
@@ -56,6 +62,8 @@ internal static class WorkbookFile
 
                 worksheetPart.Worksheet.Append(merges);
             }
+
+            decorate?.Invoke(workbookPart, sheet.Name, worksheetPart.Worksheet);
 
             collection.Append(new Sheet
             {
@@ -208,6 +216,22 @@ internal static class WorkbookSnapshot
         return merges is null
             ? []
             : [.. merges.Elements<MergeCell>().Select(merge => merge.Reference!.Value!)];
+    }
+
+    /// <summary>Hijos de primer nivel de la hoja, en el orden en que quedaron escritos en el archivo.</summary>
+    internal static IReadOnlyList<string> ChildNames(string path, string sheetName)
+    {
+        using SpreadsheetDocument document = SpreadsheetDocument.Open(path, false);
+
+        return [.. WorksheetOf(document, sheetName).ChildElements.Select(child => child.LocalName)];
+    }
+
+    /// <summary>Valor del atributo <c>count</c> de <c>mergeCells</c>, o <c>null</c> cuando el elemento no lo lleva.</summary>
+    internal static string? MergeCellsCount(string path, string sheetName)
+    {
+        using SpreadsheetDocument document = SpreadsheetDocument.Open(path, false);
+
+        return WorksheetOf(document, sheetName).GetFirstChild<MergeCells>()?.Count?.InnerText;
     }
 
     /// <summary>Fórmula y resultado en caché de una celda, leídos del archivo.</summary>

@@ -14,8 +14,8 @@ namespace FonPrebel.Infrastructure.Excel;
 /// Comprueba, en este orden: que cada cuota planeada sea el valor de su celda —releída con el mismo lector que
 /// usa la aplicación y con la misma regla decimal, tolerancia de una millonésima—; que cada total sea la
 /// fórmula planeada con su resultado en caché; que cada combinación planeada exista y abarque exactamente las
-/// filas del grupo; y que ninguna otra celda, ni la hoja editada ni las demás hojas, haya cambiado respecto
-/// del original.
+/// filas del grupo; que ninguna otra celda, ni la hoja editada ni las demás hojas, haya cambiado respecto
+/// del original; y que las hojas del paquete escrito cumplan el esquema de Excel (A88).
 /// </para>
 /// <para>
 /// El mensaje de cada falla dice qué celda o combinación y en qué hoja, porque es lo que el analista necesita
@@ -68,6 +68,10 @@ public sealed class OpenXmlWorkbookWriteVerifier : IWorkbookWriteVerifier
 
         // Cuarta comprobación: nada fuera del plan haya cambiado, ni en la hoja editada ni en las demás.
         WorkbookUnchangedComparison.Verify(target, plan, planned, written, original, failures);
+
+        // Quinta comprobación (A88): el paquete escrito pasa el esquema de Excel. Un libro fuera de esquema se
+        // ve bien en las cuatro comprobaciones anteriores y Excel lo abre como «contenido dañado».
+        failures.AddRange(OpenXmlWorksheetValidation.Failures(writtenPath));
 
         return new WorkbookVerification(cells, formulae, merges, failures);
     }

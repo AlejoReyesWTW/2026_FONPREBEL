@@ -51,7 +51,9 @@ public sealed class OpenXmlWorkbookWriter : IWorkbookWriter
         WorkbookBackupResult backup = _backup.Create(path);
 
         // 2. El trabajo se hace sobre un temporal en la misma carpeta: el original no se abre para escribir y
-        //    nunca se puede observar a medio escribir.
+        //    nunca se puede observar a medio escribir. Antes de crear el temporal se recogen los que pudo dejar
+        //    una corrida que murió con el proceso cerrado a mitad de la escritura.
+        AtomicFileReplacement.TrySweepStaleTemporaries(path);
         string temporary = AtomicFileReplacement.TemporaryPathNextTo(path);
 
         try

@@ -2970,6 +2970,16 @@ grupo sin modificar, se registra el motivo con el archivo, la hoja, la fila,
 la persona, la póliza y los dos valores, y la corrida continúa con el
 siguiente grupo.
 
+**H.5.6 El paquete escrito tiene que seguir siendo un libro válido.** Antes de
+reemplazar el archivo se valida el libro temporal contra el esquema de Excel. La
+validación cubre las hojas: si una hoja queda fuera de esquema —un elemento en el
+orden que no corresponde, un contador que no coincide— la escritura se rechaza, se
+avisa con el nombre de la hoja y el original queda intacto. No se rechaza por avisos
+que el libro ya traía antes de la corrida, como los de los comentarios: un archivo
+que el analista abre sin problemas en Excel no puede quedar bloqueado por ruido del
+validador. Los avisos preexistentes se registran una vez en la bitácora para que se
+sepa que están y que no son de la escritura.
+
 **H.5.6 Filas sin correspondencia.** La planilla define **qué se procesa**:
 las cédulas y pólizas que contiene son las que se van a completar. El
 Consolidado 1 es solo la fuente de los valores.

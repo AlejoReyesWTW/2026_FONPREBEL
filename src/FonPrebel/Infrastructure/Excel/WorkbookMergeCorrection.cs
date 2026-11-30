@@ -1,5 +1,4 @@
 using System.Globalization;
-using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Spreadsheet;
 using FonPrebel.Application.Interfaces;
 
@@ -38,12 +37,22 @@ internal static class WorkbookMergeCorrection
             return false;
         }
 
-        MergeCells mergeCells = worksheet.GetFirstChild<MergeCells>() ?? CreateMergeCells(worksheet);
+        // El contenedor puede faltar —el caso normal— o venir del archivo en un puesto que el esquema no acepta:
+        // se busca sin crear y, si ya existe, se deja en su puesto aunque la combinación ya sea la correcta.
+        MergeCells? mergeCells = worksheet.GetFirstChild<MergeCells>();
+
+        if (mergeCells is not null)
+        {
+            WorksheetSchemaOrder.Place(worksheet, mergeCells);
+        }
+
         string reference = $"{column}{Text(merge.FirstRow)}:{column}{Text(merge.LastRow)}";
         bool exact = false;
         List<MergeCell> superseded = [];
 
-        foreach (MergeCell existing in mergeCells.Elements<MergeCell>())
+        IEnumerable<MergeCell> existingMerges = mergeCells is null ? [] : mergeCells.Elements<MergeCell>();
+
+        foreach (MergeCell existing in existingMerges)
         {
             if (!MergeRange.TryParse(existing.Reference?.Value, out MergeRange range))
             {
@@ -75,6 +84,8 @@ internal static class WorkbookMergeCorrection
 
         if (exact)
         {
+            RefreshCount(mergeCells!);
+
             return false;
         }
 
@@ -83,49 +94,28 @@ internal static class WorkbookMergeCorrection
             replaced.Remove();
         }
 
+        mergeCells ??= CreateMergeCells(worksheet);
         mergeCells.Append(new MergeCell { Reference = reference });
         RefreshCount(mergeCells);
 
         return true;
     }
 
-    /// <summary>Inserta el contenedor de combinaciones respetando el orden que exige el esquema de la hoja.</summary>
+    /// <summary>Crea el contenedor de combinaciones y lo deja en el puesto que exige el esquema de la hoja.</summary>
     private static MergeCells CreateMergeCells(Worksheet worksheet)
     {
         MergeCells mergeCells = new();
-        OpenXmlElement? following = worksheet.Elements<ConditionalFormatting>().FirstOrDefault();
-        following ??= worksheet.Elements<DataValidations>().FirstOrDefault();
-        following ??= worksheet.Elements<Hyperlinks>().FirstOrDefault();
-        following ??= worksheet.Elements<PrintOptions>().FirstOrDefault();
-        following ??= worksheet.Elements<PageMargins>().FirstOrDefault();
-        following ??= worksheet.Elements<PageSetup>().FirstOrDefault();
-        following ??= worksheet.Elements<HeaderFooter>().FirstOrDefault();
-
-        if (following is null)
-        {
-            worksheet.Append(mergeCells);
-        }
-        else
-        {
-            worksheet.InsertBefore(mergeCells, following);
-        }
+        WorksheetSchemaOrder.Place(worksheet, mergeCells);
 
         return mergeCells;
     }
 
     /// <summary>
-    /// Mantiene el conteo que declara Excel al día: si el archivo lo traía, se recalcula después de crear o
-    /// quitar combinaciones para no dejarle un número viejo.
+    /// Deja el conteo que declara Excel igual al número de combinaciones. No se conserva el que traía el archivo:
+    /// un número viejo o ausente —el archivo entregado no tenía ninguno— es parte de lo que Excel repara.
     /// </summary>
-    private static void RefreshCount(MergeCells mergeCells)
-    {
-        if (mergeCells.Count is null)
-        {
-            return;
-        }
-
+    private static void RefreshCount(MergeCells mergeCells) =>
         mergeCells.Count = (uint)mergeCells.Elements<MergeCell>().Count();
-    }
 
     private static string Text(int row) => row.ToString(CultureInfo.InvariantCulture);
 

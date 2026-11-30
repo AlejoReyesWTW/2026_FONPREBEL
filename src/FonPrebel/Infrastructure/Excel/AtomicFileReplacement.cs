@@ -79,6 +79,42 @@ internal static class AtomicFileReplacement
         }
     }
 
+    /// <summary>
+    /// Borra los temporales que dejó una corrida anterior sobre el mismo archivo.
+    /// </summary>
+    /// <remarks>
+    /// La escritura descarta su temporal en el <c>finally</c>, así que por el camino normal no queda ninguno. El
+    /// que sobrevive —el <c>… .escribiendo-&lt;guid&gt;.xlsx</c> que apareció junto al archivo del analista— es
+    /// el de una corrida que murió con el proceso cerrado a mitad de la escritura: ningún <c>finally</c> corre
+    /// cuando el proceso termina, y la limpieza no se puede hacer desde ahí. Lo que sí se puede es recogerlo en
+    /// la escritura siguiente, antes de crear el temporal nuevo.
+    /// </remarks>
+    internal static void TrySweepStaleTemporaries(string path)
+    {
+        string full = Path.GetFullPath(path);
+        string folder = Path.GetDirectoryName(full) ?? ".";
+        string prefix = $"{Path.GetFileNameWithoutExtension(full)}.escribiendo-";
+
+        try
+        {
+            foreach (string stale in Directory.GetFiles(folder, $"{prefix}*.xlsx"))
+            {
+                try
+                {
+                    File.Delete(stale);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    // Un temporal todavía tomado se queda; no impide la escritura que empieza.
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Sin carpeta legible no hay nada que recoger: el resto del camino informa lo que de verdad falla.
+        }
+    }
+
     private static void ReplaceOnce(string temporary, string target)
     {
         try

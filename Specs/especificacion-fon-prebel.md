@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.19 -- El lote de cada corrida, el total como fórmula y el paso que se lee completo**\
+**Versión 0.20 -- Los pasos de la fase en una tarjeta con su barra, y la ruleta se retira**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.18.\
+**Documento base:** Versión 0.19.\
 **Fecha de actualización:** 30 de noviembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1019,9 +1019,10 @@ Se mantienen los logs en archivos. **No se almacenarán logs en SQLite.**
 
 -   La aplicación debe ser muy gráfica e intuitiva.
 -   Indicador de fases visible en todo momento: un anillo segmentado por
-    fase (Fase 1 a Fase 5), con el avance de esa fase escrito en el
-    centro, y una ruleta de pasos debajo. La forma, la división, el color
-    del anillo y la ruleta están en el apartado 2.25.
+    fase (Fase 1 a Fase 5), con el avance de esa fase escrito en el centro y
+    el nombre de la fase debajo, junto al ícono de ojo que abre el detalle de
+    sus pasos. La forma, la división, el color y el detalle están en el
+    apartado 2.25.
 -   Una barra de progreso general de la corrida, al estilo de los
     instaladores de Windows o Visual Studio. No hay barra por fase: el
     avance de cada fase lo marca su anillo segmentado (apartado 2.25).
@@ -1454,65 +1455,36 @@ enteras.
     el anillo del indicador; el giro no reemplaza al porcentaje ni al
     llenado de las partes.
 
-#### 2.25.5 Ruleta de pasos debajo del anillo
+#### 2.25.5 Los pasos de la fase: tarjeta con el detalle
 
-Debajo de cada anillo hay una ruleta vertical con los pasos de la fase,
-del estilo del tambor de una máquina tragamonedas o de un selector de
-rueda. La ruleta dice en qué paso está la fase, sin que el analista
-tenga que leer un log.
+La ruleta de tres posiciones se retira. No alcanzaba: mostraba el paso en
+curso y dos vecinos, y dejaba sin respuesta las preguntas que el analista
+hace de verdad — cuántos pasos tiene la fase, cómo se llaman y cuáles
+faltan.
 
--   Cada paso de la ruleta es un subproceso de la tabla del apartado
-    2.25.1, en el mismo orden que las partes del anillo. La ruleta no
-    inventa pasos ni los abrevia.
--   Se ven tres posiciones. El paso actual va en el centro, nítido, con
-    buen contraste y un poco más grande. El anterior queda arriba y el
-    siguiente abajo, más chicos, con menor opacidad y desenfocados, como
-    si giraran fuera de foco.
--   El nombre del paso actual se lee **completo**: si no entra en una
-    línea se parte en dos, y nunca se recorta con puntos suspensivos.
-    Los vecinos sí pueden recortarse, porque están difuminados y son
-    decorativos.
--   Arriba y abajo de la ruleta hay un degradado que desvanece los pasos
-    contra el fondo, para que los bordes no se corten en seco.
--   La ruleta tiene principio y fin: en el primer paso no hay nada
-    arriba y en el último no hay nada abajo. No da vueltas en círculo.
--   La ruleta gira sólo cuando el porcentaje cruza el límite de una
-    parte del anillo. Mientras el avance se quede dentro de la misma
-    parte, la ruleta no se mueve.
-
-**Sincronía con el anillo**
-
--   El anillo y la ruleta son un solo movimiento: arrancan en el mismo
-    instante, duran lo mismo y usan la misma curva de aceleración.
--   Cuando el anillo termina de llenar una parte, el paso correspondiente
-    termina de centrarse en ese mismo instante. No hay desfase
-    perceptible en ningún sentido: ni la ruleta llega antes que el
-    anillo, ni el anillo antes que la ruleta.
--   El porcentaje del centro también sube con una transición suave y
-    acompaña el llenado: no salta de un valor al siguiente de golpe.
-
-**Animación**
-
--   Las transiciones duran entre 400 y 700 milisegundos.
--   La curva de suavizado acelera y desacelera de forma gradual —un
-    ease in out cúbico o un resorte muy amortiguado—, sin rebotes
-    exagerados y sin cambios bruscos.
--   Opacidad, tamaño y desenfoque se interpolan de forma continua
-    mientras la ruleta gira: en ningún momento un paso aparece o
-    desaparece de golpe.
--   El desenfoque crece con la distancia al centro; el paso del centro
-    siempre está enfocado.
--   Los colores son cálidos y agradables, con contraste suficiente en el
-    paso activo. El conjunto se ve limpio y fluido, no recargado.
-
-**Estados de la ruleta**
-
--   Fase omitida: la ruleta no gira ni simula pasos; muestra "Omitida"
-    en el centro.
--   Fase fallida: la ruleta se detiene en el paso donde falló, con el
-    color de error, y no avanza sola.
--   Paso que espera al analista: la ruleta se queda en ese paso hasta que
-    la espera termina. No avanza por tiempo.
+-   Debajo del anillo va el nombre de la fase y un **ícono de ojo**. Al
+    pasar el puntero sobre el ojo, o al pulsarlo, se abre la tarjeta del
+    detalle de esa fase.
+-   La tarjeta lleva el nombre de la fase, su porcentaje, y **una fila por
+    subproceso** de la fase, en el orden de ejecución del apartado 2.25.1.
+    Cada fila tiene el nombre del paso, su barra y su porcentaje.
+-   La barra de un paso está llena cuando el subproceso está cerrado y vacía
+    cuando no. Un subproceso es atómico: no hay medios pasos, así que cada
+    barra vale 0 % o 100 %. El porcentaje de la fase sigue siendo la regla de
+    tres de los cerrados sobre el total (apartado 2.25.3).
+-   La tarjeta se lee en columna: si un nombre es largo se parte en dos
+    líneas dentro de su fila, nunca se recorta. Todos los pasos se ven; si
+    no entran en la altura disponible, la tarjeta tiene su propio
+    desplazamiento.
+-   Estados de una fila: cerrado con la barra llena en el color de la rampa;
+    en curso con la barra vacía y la marca de en curso; fallido con la barra
+    vacía en rojo; omitido con la barra llena en ámbar; pendiente con la
+    barra vacía en gris.
+-   La tarjeta es de sólo lectura: desde ahí no se ejecuta ni se cambia nada.
+    Se cierra al salir o al pulsar fuera, y no tapa el anillo de la fase que
+    se está mirando.
+-   El giro del anillo no depende de la tarjeta: la tarjeta se abre cuando el
+    analista quiere, y mientras está abierta el avance sigue su curso.
 
 #### 2.25.6 Color
 
@@ -2033,6 +2005,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.17 | Escritura por grupo y corrida completa (apartado 3, fase 2): un grupo con incongruencia se deja sin modificar y la corrida continúa; se agrega la regla de la celda en cero para filas de póliza; se documenta `inconsistencias.log` como tercer destino. No se agrega una tabla de pólizas en Configuración: el alcance lo define la hoja del mes. | Borrador actualizado |
 | 0.18 | Indicador de fases en anillo segmentado (apartado 2.25, nuevo): el avance de cada fase deja de ser una barra y pasa a ser un anillo con una parte por subproceso principal y el porcentaje en el centro, con una rampa de color de gris a verde oscuro. Se enumeran los 25 subprocesos de las cinco fases —5 en la fase 1, 8 en la fase 2, 5 en la fase 3, 4 en la fase 4 y 3 en la fase 5— como fuente de verdad de la división, se retira la barra de progreso por fase (apartado 2.18) y se cierra el pendiente de la barra de progreso general (apartado 2.16) con la misma regla de tres aplicada sobre los 25 subprocesos de la corrida. Queda escrito que las fases 3, 4 y 5 y tres subprocesos de las fases 1 y 2 todavía no están construidos, y que por eso su anillo no llega al 100 %. La versión 0.17 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.17.md`. Se agrega la ruleta de pasos debajo de cada anillo (apartado 2.25.5), sincronizada con el llenado, y se corrige el flujo de la fase 2: se retira la espera por llenado manual, porque el sistema arranca con los dos insumos ya llenos. | Borrador actualizado |
 | 0.19 | Cierre del indicador y del camino de escritura. Se escriben dos requisitos que el código ya exigía y el documento no decía: cada corrida abre **un lote** con la huella de los dos insumos y cada fase deja sus horas, su estado y su motivo de fallo, sin reabrir una fila cerrada (apartado 3); y el nombre del paso en foco se lee **completo**, partido en dos líneas y nunca recortado (apartado 2.25.5). Quedan además fijados acá: el total del grupo como fórmula cuando el grupo se escribe (fase 2), la validación del paquete escrito antes de reemplazar (Anexo H.5.6), el diámetro de 56 px con separación de un sexto y piso de 3 px (apartado 2.25.2), y la retirada del «Falta» de los tres subprocesos que ya existen. La versión 0.18 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.18.md`. | Borrador actualizado |
+| 0.20 | Los pasos de la fase se ven en una **tarjeta con el detalle** (apartado 2.25.5): se retira la ruleta de tres posiciones porque sólo mostraba el paso en curso y dos vecinos, y se abre desde un ícono de ojo bajo el anillo; la tarjeta lista todos los subprocesos de la fase, en orden, con el nombre completo, su barra y su porcentaje. La 0.19 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.19.md`. | Borrador actualizado |
 
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes

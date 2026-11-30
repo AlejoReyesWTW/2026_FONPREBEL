@@ -125,10 +125,19 @@ internal static class WorkbookUnchangedComparison
     {
         foreach (string merge in before.Merges)
         {
-            if (!after.Merges.Contains(merge, StringComparer.OrdinalIgnoreCase))
+            if (after.Merges.Contains(merge, StringComparer.OrdinalIgnoreCase))
             {
-                failures.Add($"La combinación {merge} de la hoja «{sheetName}» se perdió en el archivo escrito.");
+                continue;
             }
+
+            // A79: la combinación del grupo se corrige a sus filas exactas cuando no coincidía. Una combinación
+            // reemplazada por la del plan, en la misma columna y sobre las mismas filas, no se perdió: se ajustó.
+            if (edited && SupersededByPlan(merge, target, plan))
+            {
+                continue;
+            }
+
+            failures.Add($"La combinación {merge} de la hoja «{sheetName}» se perdió en el archivo escrito.");
         }
 
         foreach (string merge in after.Merges)
@@ -146,6 +155,29 @@ internal static class WorkbookUnchangedComparison
                 failures.Add($"La hoja «{sheetName}» ganó la combinación {merge} y el plan no la incluye.");
             }
         }
+    }
+
+    /// <summary>
+    /// Indica si una combinación que desapareció fue reemplazada por la del plan: misma columna y filas que se
+    /// cruzan con las del grupo. Es cómo se corrige la combinación del grupo (A79), no una combinación perdida.
+    /// </summary>
+    private static bool SupersededByPlan(string reference, WorkbookSheet target, PlanillaFillPlan plan)
+    {
+        string[] parts = reference.Split(':');
+
+        if (parts.Length != 2)
+        {
+            return false;
+        }
+
+        string column = ColumnOf(parts[0]);
+        int first = RowOf(parts[0]);
+        int last = RowOf(parts[1]);
+
+        return plan.Merges.Any(candidate =>
+            string.Equals(target.ColumnOf(candidate.Header), column, StringComparison.OrdinalIgnoreCase) &&
+            first <= candidate.LastRow &&
+            last >= candidate.FirstRow);
     }
 
     private static string ColumnOf(string reference)

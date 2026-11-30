@@ -179,9 +179,34 @@ internal static class ExecutionNotices
     internal static string ReadFailedOutcome(string reason) =>
         $"No se pudo leer la BASE o la PLANILLA: {reason}. No se escribió nada.";
 
-    /// <summary>Resultado general cuando el archivo no se pudo escribir.</summary>
-    internal static string WriteFailedOutcome(string reason) =>
-        $"No se pudo completar la PLANILLA: {reason}. El archivo quedó como estaba.";
+    /// <summary>
+    /// Fase 2 cuando el escritor rechazó la PLANILLA —la verificación posterior no coincidió o el respaldo no se
+    /// pudo crear—: nombra el archivo y deja claro que no se escribió (A79).
+    /// </summary>
+    internal static string WriteRefusedDetail(string fileName) =>
+        $"No se escribió en {fileName}: la escritura se rechazó. El aviso explica el motivo.";
+
+    /// <summary>
+    /// A79 y §2.17: cuando la escritura se rechaza, el aviso que ve el analista nombra el archivo, dice el motivo
+    /// que informó la verificación y afirma que el original quedó intacto. Antes de A79 este rechazo llegaba
+    /// como excepción sin controlar al depurador.
+    /// </summary>
+    internal static string WriteRefusedNotice(string fileName, string reason) =>
+        $"No se pudo completar la PLANILLA {fileName}. {Sentence(reason)} " +
+        "El archivo original quedó intacto: no se reemplazó.";
+
+    /// <summary>El motivo como una frase cerrada, para que el aviso no termine en dos puntos ni sin punto.</summary>
+    private static string Sentence(string reason)
+    {
+        string text = reason.Trim();
+
+        if (text.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        return text.EndsWith('.') ? text : text + ".";
+    }
 
     /// <summary>
     /// Fase 2 con el resumen de lo que quedó escrito en la PLANILLA, la línea de la verificación posterior y el

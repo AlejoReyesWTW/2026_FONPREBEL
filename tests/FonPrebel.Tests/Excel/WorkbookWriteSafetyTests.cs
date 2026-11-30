@@ -112,12 +112,14 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
 
     /// <summary>
     /// Regla 2 y A31: si la verificación posterior no coincide con el plan, el original no se reemplaza. La
-    /// combinación planeada se superpone con una que ya existe, así que el escritor no puede crearla.
+    /// combinación ya existente abarca dos columnas sobre las filas del grupo, así que el escritor no puede
+    /// ajustarla a una sola columna sin destruir lo que el analista armó a mano: informa, no la toca y la
+    /// verificación rechaza el reemplazo.
     /// </summary>
     [Fact]
     public void The_original_is_byte_identical_when_the_verification_does_not_pass()
     {
-        string path = PlanillaSample.Create(_folder, existingMerge: "I5:I6");
+        string path = PlanillaSample.Create(_folder, existingMerge: "H5:I6");
         string hashBefore = WorkbookSnapshot.Sha256(path);
         byte[] bytesBefore = File.ReadAllBytes(path);
 

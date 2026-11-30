@@ -82,7 +82,8 @@ internal static class OpenXmlWorkbookSheetEditor
 
         foreach (PlanillaFillMerge merge in plan.Merges)
         {
-            if (!TryMerge(worksheet, target.ColumnOf(merge.Header), merge, skipped))
+            // La combinación del grupo se crea si falta y se corrige si no abarca exactamente sus filas (A79).
+            if (!WorkbookMergeCorrection.Apply(worksheet, target.ColumnOf(merge.Header), merge, skipped))
             {
                 continue;
             }
@@ -131,75 +132,6 @@ internal static class OpenXmlWorkbookSheetEditor
         return merge is null ? (total.RowNumber, total.RowNumber) : (merge.FirstRow, merge.LastRow);
     }
 
-    /// <summary>
-    /// Combina el rango solo si no existe ya y no se superpone con otra combinación. Nunca descombina:
-    /// si la celda ya está combinada de otra forma, se informa y no se toca (Anexo C.5).
-    /// </summary>
-    private static bool TryMerge(
-        Worksheet worksheet,
-        string column,
-        PlanillaFillMerge merge,
-        List<string> skipped)
-    {
-        if (column.Length == 0 || merge.FirstRow >= merge.LastRow)
-        {
-            return false;
-        }
-
-        string reference = string.Concat(
-            column,
-            merge.FirstRow.ToString(CultureInfo.InvariantCulture),
-            ":",
-            column,
-            merge.LastRow.ToString(CultureInfo.InvariantCulture));
-
-        MergeCells? mergeCells = worksheet.GetFirstChild<MergeCells>();
-
-        if (mergeCells is not null)
-        {
-            foreach (MergeCell existing in mergeCells.Elements<MergeCell>())
-            {
-                string current = existing.Reference?.Value ?? string.Empty;
-
-                if (string.Equals(current, reference, StringComparison.OrdinalIgnoreCase))
-                {
-                    return false;
-                }
-
-                if (Overlaps(current, merge.FirstRow, merge.LastRow))
-                {
-                    skipped.Add($"{reference}: ya se superpone con la combinación existente {current}.");
-                    return false;
-                }
-            }
-        }
-        else
-        {
-            mergeCells = new MergeCells();
-            InsertInSchemaOrder(worksheet, mergeCells);
-        }
-
-        mergeCells.Append(new MergeCell { Reference = reference });
-        return true;
-    }
-
-    private static bool Overlaps(string reference, int firstRow, int lastRow)
-    {
-        string[] parts = reference.Split(':');
-
-        if (parts.Length != 2)
-        {
-            return false;
-        }
-
-        int start = RowOf(parts[0]);
-        int end = RowOf(parts[1]);
-        string startColumn = ColumnOf(parts[0]);
-        string endColumn = ColumnOf(parts[1]);
-
-        return startColumn == endColumn && firstRow <= end && lastRow >= start;
-    }
-
     private static int RowOf(string reference)
     {
         string digits = new([.. reference.Where(char.IsAsciiDigit)]);
@@ -210,26 +142,6 @@ internal static class OpenXmlWorkbookSheetEditor
     {
         string letters = new([.. reference.TakeWhile(char.IsLetter)]);
         return letters.ToUpperInvariant();
-    }
-
-    /// <summary>Inserta un elemento respetando el orden que exige el esquema de la hoja.</summary>
-    private static void InsertInSchemaOrder(Worksheet worksheet, MergeCells mergeCells)
-    {
-        OpenXmlElement? following = worksheet.Elements<ConditionalFormatting>().FirstOrDefault();
-        following ??= worksheet.Elements<DataValidations>().FirstOrDefault();
-        following ??= worksheet.Elements<Hyperlinks>().FirstOrDefault();
-        following ??= worksheet.Elements<PrintOptions>().FirstOrDefault();
-        following ??= worksheet.Elements<PageMargins>().FirstOrDefault();
-        following ??= worksheet.Elements<PageSetup>().FirstOrDefault();
-        following ??= worksheet.Elements<HeaderFooter>().FirstOrDefault();
-
-        if (following is null)
-        {
-            worksheet.Append(mergeCells);
-            return;
-        }
-
-        worksheet.InsertBefore(mergeCells, following);
     }
 
     private static Dictionary<string, Cell> IndexCells(SheetData sheetData)

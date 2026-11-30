@@ -7,6 +7,7 @@ using FonPrebel.Infrastructure.Excel;
 using FonPrebel.Infrastructure.Logging;
 using FonPrebel.Presentation.ViewModels.Execution;
 using Serilog;
+using Wpf.Ui.Controls;
 
 namespace FonPrebel.Presentation.ViewModels;
 
@@ -316,9 +317,18 @@ public sealed partial class ExecutionViewModel
         }
         catch (WorkbookWriteException error)
         {
-            CompletePhase.Fail(ExecutionNotices.WriteFailedOutcome(error.Message));
-            ShowRunResult(ExecutionNotices.WriteFailedOutcome(error.Message));
-            Log.Warning("Proceso desde Ejecución: no se pudo escribir la PLANILLA — {Motivo}", error.Message);
+            // A79 y §2.17: el rechazo del escritor —la verificación posterior no coincidió o el respaldo no se
+            // pudo crear— llega como alerta con el archivo y el motivo, y queda en errors.log. Nada de
+            // excepciones sin controlar y nada de afirmar que se escribió.
+            string fileName = Path.GetFileName(settings.PlanillaPath);
+            string notice = ExecutionNotices.WriteRefusedNotice(fileName, error.Message);
+
+            CompletePhase.Fail(ExecutionNotices.WriteRefusedDetail(fileName));
+            ShowRunResult(notice);
+            ShowNotice((notice, InfoBarSeverity.Error));
+            Log.Error(
+                "Proceso desde Ejecución: la escritura de la PLANILLA se rechazó — {Motivo}",
+                error.Message);
 
             return false;
         }

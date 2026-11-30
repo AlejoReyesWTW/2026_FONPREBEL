@@ -188,10 +188,18 @@ internal sealed class FakeWorkbookWriter : IWorkbookWriter
 
     internal string? LastPath { get; private set; }
 
+    /// <summary>Falla a pedido: cubre el rechazo del escritor y el respaldo que no se pudo crear.</summary>
+    internal WorkbookWriteException? Failure { get; set; }
+
     public WorkbookWriteResult Apply(string path, WorkbookSheet target, PlanillaFillPlan plan)
     {
         ApplyCalls++;
         LastPath = path;
+
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
 
         return new WorkbookWriteResult(plan.Values.Count, plan.Totals.Count, plan.Merges.Count, []);
     }

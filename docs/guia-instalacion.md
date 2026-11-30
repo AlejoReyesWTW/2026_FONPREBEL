@@ -71,7 +71,7 @@ Notas:
 Todo queda en el perfil de Windows del usuario que ejecuta la aplicación:
 
 - Base SQLite: `%LOCALAPPDATA%\FonPrebel\Database\FonPrebel.db`
-- Logs: `%LOCALAPPDATA%\FonPrebel\Logs\<fecha>\execution.log` y `errors.log`
+- Logs: `%LOCALAPPDATA%\FonPrebel\Logs\<fecha>\execution.log`, `errors.log` e `inconsistencias.log`
 - Salida del Excel final: carpeta local `Salida/` (ubicación exacta pendiente, §5.7)
 
 **Nada de eso viaja con la aplicación.** Copiar la carpeta a otra máquina no copia la

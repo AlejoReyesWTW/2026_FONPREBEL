@@ -1,7 +1,7 @@
 # D2 + D4 — Modelo de datos, estados y recuperación
 
 Estado: diseño propuesto para aprobación. No hay base creada ni migración escrita.
-Fuente: `Specs/especificacion-fon-prebel-v0.14.md` §2.6, §2.7, §2.8, §2.9, §2.10, §2.17, §5.3, §5.4, Anexo C, Anexo F.
+Fuente: `Specs/especificacion-fon-prebel.md` §2.6, §2.7, §2.8, §2.9, §2.10, §2.17, §5.3, §5.4, Anexo C, Anexo F. Las versiones anteriores están archivadas en `Specs/historico/` con su número.
 Regla que gobierna este documento: el spec exige que el esquema se **diseñe y documente antes de implementarlo** (§2.7), y prohíbe inventar campos de negocio (§2.7, §6 regla 2). Por eso cada columna de negocio aparece con la sección que la nombra, o marcada como técnica.
 
 ## 1. Convenciones
@@ -89,7 +89,7 @@ Reanudar **no** crea un `Batch` nuevo (§2.8 regla 5); crea una fila nueva en `B
 | `FullName` | TEXT | sí | `NOMBRE ASOCIADO` (Anexo B) |
 | `Email` | TEXT | sí | `CORREO ELECTRÓNICO` (Anexo B). Nulo o vacío = no notificable (§3 fase 4) |
 | `PdfStatus` | TEXT | no | `PdfStatus` (§4.3) |
-| `PdfPath` | TEXT | sí | Ruta del PDF en la ruta 4 (servidor). Nombre del archivo **pendiente** |
+| `PdfPath` | TEXT | sí | Ruta del PDF en la carpeta de salida configurada. Nombre del archivo **pendiente** |
 | `SendStatus` | TEXT | no | `SendStatus` (§4.4) |
 | `SendAttemptCount` | INTEGER | no | Reintentos controlados (política **pendiente**, §5.2) |
 | `LastAttemptAtUtc` | TEXT | sí | |
@@ -134,20 +134,19 @@ Claves registradas (valor inicial **nulo** salvo donde el spec fija el dato):
 
 | Clave | Origen | Valor inicial |
 |---|---|---|
-| `FileServer.Route1` | §2.12 ruta 1 (consolidado anual) | nulo |
-| `FileServer.Route2` | §2.12 ruta 2 (13 archivos de póliza) | nulo |
-| `FileServer.Route3` | §2.12 ruta 3 (archivo del analista) | nulo |
-| `FileServer.Route4` | §2.12 ruta 4 (PDFs) | nulo |
+| `Inputs.ConsolidadoPath` | §2.9.1 ruta del Consolidado 1 (la BASE) | nulo |
+| `Inputs.PlanillaPath` | §2.9.1 ruta del Consolidado 2 (la PLANILLA) | nulo |
+| `Inputs.ConsolidadoSheet` | §2.9.1 hoja del Consolidado 1 | nulo |
+| `Inputs.PlanillaSheet` | §2.9.1 hoja del Consolidado 2 | nulo |
 | `Output.Folder` | §2.6 `Salida/` | `%LOCALAPPDATA%\FonPrebel\Salida` (ruta de datos local, no valor de negocio) |
+| `SharePoint.TenantId` | §2.9.1, Anexo G (registro de aplicación) | nulo |
+| `SharePoint.ClientId` | §2.9.1, Anexo G (registro de aplicación) | nulo |
 | `Connections.AutoCheckMinutes` | §2.9.1 y §2.14 | `2` — **único valor que el spec confirma** |
 | `Mail.ProxyEnabled` | §2.9.1 (proxy, interruptor) | nulo. Apagado: el campo de texto queda deshabilitado y vacío |
 | `Mail.ProxyText` | §2.9.1 (proxy, campo de texto) | nulo. Obligatorio **sólo** si el proxy está activado; el formato lo confirma TI |
 | `Mail.SendTimeoutSeconds` | §2.9.1 (tiempo máximo de espera por envío) | nulo |
-| `Connections.SlowThresholdMs` | §2.14 | nulo (umbral pendiente) |
 | `Database.BusyTimeoutMs` | §2.6, §5.4 | nulo (pendiente) |
 | `Database.WalEnabled` | §2.6 | `true` (el spec ordena activar WAL; el valor del timeout es el pendiente) |
-| `Workers.PdfCount` | §2.15 | nulo (paralelismo pendiente) |
-| `Workers.EmailCount` | §2.15 | nulo; el envío es secuencial, uno por uno |
 
 Los tres parámetros de correo que el spec ubica en `AppConfiguration` (proxy activado, texto del proxy, tiempo máximo de espera por envío) van acá y no en `EmailConfiguration`, tal como indica la tabla de §2.9.1.
 
@@ -205,7 +204,7 @@ Reglas de idempotencia, una por artefacto:
 | Artefacto | Regla |
 |---|---|
 | Hoja del mes (fase 1) | Si ya existe para el lote, no se recrea ni se duplica (§Anexo F.9) |
-| Archivo del analista (fase 2) | Se escribe sobre la ruta 3 sólo con confirmación del analista; una reanudación no reescribe valores ya completados |
+| PLANILLA (fase 2) | Antes de escribir se crea un respaldo verificado en la carpeta `Respaldo`, junto al original; se escribe sólo con confirmación del analista; un grupo con incongruencias se deja intacto y la corrida continúa con el siguiente; una reanudación no reescribe valores ya completados |
 | PDF (fase 3) | Si `PdfStatus = GENERADO` y el archivo existe, no se regenera (§2.16) |
 | Correo (fase 4) | Si `SendStatus = ENVIADO`, no se reenvía (§2.8 regla 6) |
 | Informe (fase 5) | Sólo se genera cuando las fases 2, 3 y 4 están en estado terminal |
@@ -222,7 +221,7 @@ Resultados temporales incompletos se descartan; los válidos se conservan (Anexo
 
 | Falta | Bloquea | Quién responde |
 |---|---|---|
-| Rutas reales 1–4 | poblar `AppConfiguration` | TI / analista (§5.1) |
+| Rutas reales de la BASE y de la PLANILLA | poblar `AppConfiguration` | TI / analista (§5.1) |
 | Formato del identificador de lote | `Batch.Code` | funcional (§5.3) |
 | Estados exactos de lote, ejecución, fase y destinatario | §4 completo | funcional (§5.3) |
 | Nombre del PDF y del informe de la fase 5 | `PdfPath`, salida | funcional (§3, §5.7) |

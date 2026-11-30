@@ -1,7 +1,7 @@
 # D5 — Matriz de configuración y reglas de credenciales
 
 Estado: propuesta de diseño. No hay nada implementado.
-Fuente: `Specs/especificacion-fon-prebel-v0.14.md` §2.9, §2.9.1, §2.9.2, §2.10, §2.10.1, §2.10.2, Anexo D.
+Fuente: `Specs/especificacion-fon-prebel.md` §2.9, §2.9.1, §2.9.2, §2.10, §2.10.1, §2.10.2, Anexo D. Las versiones anteriores están archivadas en `Specs/historico/` con su número.
 Regla que gobierna el documento: "**Ningún parámetro tiene un valor por defecto inventado**: los valores reales los entregan TI y el analista" (§2.9.1). Todo campo sin valor confirmado se guarda nulo y se muestra vacío.
 
 ## 1. Parámetros
@@ -22,22 +22,21 @@ La columna *Almacenamiento* respeta literalmente la tabla de §2.9.1, incluido e
 | Contraseña | `EmailConfiguration.PasswordCipher` | **depende del protocolo** | se cifra con DPAPI antes de guardar | se gestiona en la pantalla (§3) |
 | Tiempo máximo de espera por envío | `AppConfiguration` clave `Mail.SendTimeoutSeconds` | sí | entero positivo | pendiente |
 
-### 1.2 Servidor de archivos
+### 1.2 Insumos y salida
 
 | Parámetro | Almacenamiento | Obligatorio | Validación | Valor |
 |---|---|---|---|---|
-| Ruta 1 — consolidado anual | `AppConfiguration` clave `FileServer.Route1` | sí | ruta existente y alcanzable; archivo, no carpeta | pendiente |
-| Ruta 2 — 13 archivos de póliza | `AppConfiguration` clave `FileServer.Route2` | sí | carpeta alcanzable | pendiente |
-| Ruta 3 — archivo del analista | `AppConfiguration` clave `FileServer.Route3` | sí | archivo existente y escribible (la fase 2 guarda ahí) | pendiente |
-| Ruta 4 — PDFs | `AppConfiguration` clave `FileServer.Route4` | sí | carpeta alcanzable y escribible | pendiente |
+| Ruta del Consolidado 1 (la BASE) | `AppConfiguration` clave `Inputs.ConsolidadoPath` | sí | archivo existente y legible, con nombre y extensión | pendiente |
+| Hoja del Consolidado 1 | `AppConfiguration` clave `Inputs.ConsolidadoSheet` | sí | hoja existente en el libro | pendiente |
+| Ruta del Consolidado 2 (la PLANILLA) | `AppConfiguration` clave `Inputs.PlanillaPath` | sí | archivo existente y escribible: la fase 2 lo modifica | pendiente |
+| Hoja del Consolidado 2 | `AppConfiguration` clave `Inputs.PlanillaSheet` | sí | hoja existente en el libro | pendiente |
+| Carpeta de PDFs e informe | `AppConfiguration` clave `Output.Folder` | no | carpeta existente y escribible | pendiente |
 
-### 1.3 Conexiones y concurrencia
+### 1.3 Conexiones
 
 | Parámetro | Almacenamiento | Obligatorio | Validación | Valor |
 |---|---|---|---|---|
 | Intervalo de verificación automática | `AppConfiguration` clave `Connections.AutoCheckMinutes` | sí | entero positivo | **2 minutos** (§2.9.1, único valor confirmado) |
-| Umbral de conexión lenta (ms) | `AppConfiguration` clave `Connections.SlowThresholdMs` | sí | entero positivo | pendiente |
-| Trabajadores para PDFs y para correos | `AppConfiguration` claves `Workers.PdfCount` y `Workers.EmailCount` | sí | entero ≥ 1 | pendientes |
 
 ## 2. Reglas de obligatoriedad
 
@@ -93,12 +92,12 @@ Caso particular del spec: si la contraseña se cambió directamente en el correo
 
 | Operación | Requiere | No requiere |
 |---|---|---|
-| Fase 1 — Consolidación | Rutas 1 y 2, periodo | correo, proxy |
-| Fase 2 — Cruce | Ruta 3 (lectura y escritura) | correo, proxy |
-| Fase 3 — PDFs | Ruta 3, ruta 4, trabajadores de PDF | correo |
-| Fase 4 — Correo | correo completo + credencial (si el protocolo la exige) + proxy (si está activo) + tiempo de espera | rutas 1 y 2 |
+| Fase 1 — Lectura y validación de los dos insumos | Las dos rutas y las dos hojas | correo, proxy, salida |
+| Fase 2 — Cruce y llenado de la PLANILLA | Las dos rutas y las dos hojas (la PLANILLA se escribe) | correo, proxy |
+| Fase 3 — PDFs | La carpeta de salida | correo |
+| Fase 4 — Correo | correo completo + credencial (si el protocolo la exige) + proxy (si está activo) + tiempo de espera | las rutas de los dos insumos |
 | Fase 5 — Informe | `Output.Folder` | correo |
-| INICIAR (proceso completo) | todo lo anterior | — |
+| INICIAR (proceso completo) | Las dos rutas de los insumos; lo demás es opcional en esta etapa (S42) | — |
 
 Regla del spec: "No bloquear fases que no requieran esa credencial si el diseño permite ejecutarlas de forma independiente" (§2.10.2).
 
@@ -124,7 +123,5 @@ Regla del spec: "No bloquear fases que no requieran esa credencial si el diseño
 | Valores reales de correo: servidor, puerto, seguridad, remitente | La fase 4 no se puede probar de verdad |
 | Mecanismo de autenticación del banco (SMTP, relay, autenticación integrada) | Define si hay cuenta y contraseña, y si el bloque de credenciales aplica |
 | Protocolo y formato del proxy | El interruptor existe, pero el formato del campo no se puede validar |
-| Rutas 1 a 4 | Fases 1 a 3 no se pueden probar |
-| Umbral de conexión lenta en ms | El punto amarillo no tiene umbral |
-| Trabajadores de PDF y correo | Se usan valores conservadores **sólo en pruebas locales**, nunca como valor por defecto en producción |
+| Rutas reales de la BASE y de la PLANILLA | Las fases 1 y 2 no se pueden probar contra los archivos definitivos |
 | Validación del ámbito DPAPI con TI | Riesgo de credencial no recuperable en otro perfil |

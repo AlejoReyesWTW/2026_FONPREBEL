@@ -1,7 +1,7 @@
 # D3 — Diseño de pantallas
 
 Estado: propuesta de diseño. No hay XAML escrito.
-Fuente: `Specs/especificacion-fon-prebel-v0.14.md` §2.14, §2.17, §2.18, §2.19, §2.20, §2.21, §2.22, Anexo D, Anexo E.
+Fuente: `Specs/especificacion-fon-prebel.md` §2.14, §2.17, §2.18, §2.19, §2.20, §2.21, §2.22, Anexo D, Anexo E. Las versiones anteriores están archivadas en `Specs/historico/` con su número.
 Stack visual: WPF + **WPF-UI de Lepoco** (Fluent), MVVM con CommunityToolkit.Mvvm, .NET 8. Un único proyecto; las vistas viven en `Presentation/Views`.
 
 ## A. Principios visuales (§2.20)
@@ -22,7 +22,7 @@ Mapa de controles por patrón:
 | Modal y confirmaciones | `ContentDialog` |
 | Progreso con porcentaje | `ProgressBar` + `TextBlock` |
 | Actividad indeterminada | `ProgressRing` |
-| Punto de estado de conexión | `Ellipse` de 10 px, verde/amarillo/rojo |
+| Punto de estado de conexión | `Ellipse` de 10 px: verde, rojo o gris |
 | Aviso efímero al terminar una fase | `Snackbar` (toast, abajo a la derecha) |
 | Campos y validación | `TextBox` + `ProgressRing` de 12 px a la derecha + borde verde/rojo |
 
@@ -48,10 +48,10 @@ Orden obligatorio de la barra lateral:
 |---|---|---|---|---|
 | V1 | Ejecución | Ejecución | Operar el lote: iniciar, reanudar, seguir el avance | diseñada |
 | V2 | Historial | Historial | Consultar lotes anteriores, ejecuciones y resultados | diseñada |
-| V3 | Logs | Logs | Leer `execution.log` y `errors.log` sin salir de la app | diseñada |
+| V3 | Logs | Logs | Leer `execution.log`, `errors.log` e `inconsistencias.log` sin salir de la app | diseñada |
 | V4 | Configuración | Configuración | Editar y validar todos los parámetros | diseñada |
 | V5 | Métricas | Métricas | Indicadores acumulados calculados desde SQLite | pendiente de indicadores definitivos (§2.22) |
-| V6 | Conexiones | Conexiones | Probar servidor de archivos y correo | diseñada |
+| V6 | Conexiones | Conexiones | Probar el acceso a los archivos y al correo | diseñada |
 | V7 | Inicio de sesión | Inicio de sesión | Placeholder de la etapa final | no funcional a propósito |
 | V8 | Seguimiento en vivo | Modal | Detalle por jubilado de las fases 2-4 | propuesta a validar |
 | V9 | Alerta crítica | Modal | Detener y explicar un fallo bloqueante | diseñada |
@@ -107,9 +107,9 @@ Orden obligatorio de la barra lateral:
 
 ### V3 — Logs
 
-**Propósito.** Ver las dos bitácoras dentro de la aplicación (§2.17).
+**Propósito.** Ver las tres bitácoras dentro de la aplicación (§2.17).
 
-**Layout.** Dos paneles lado a lado: `execution.log` y `errors.log`. Barra superior con fecha (carpeta `YYYY-MM-DD`), filtro por nivel, búsqueda de texto y botón de refresco. Cada línea muestra fecha/hora, nivel, lote, ejecución, fase y resultado.
+**Layout.** Tres paneles lado a lado: `execution.log`, `errors.log` e `inconsistencias.log`. Barra superior con fecha (carpeta `YYYY-MM-DD`), filtro por nivel, búsqueda de texto y botón de refresco. Cada línea muestra fecha/hora, nivel, lote, ejecución, fase y resultado.
 
 **Estados.** *Vacío* (día sin actividad), *cargando*, *error de lectura* (archivo bloqueado), *auto-refresco activo*.
 
@@ -119,9 +119,9 @@ Orden obligatorio de la barra lateral:
 
 **Propósito.** Editar todos los parámetros y credenciales; es la condición para habilitar INICIAR (§2.9, Anexo D).
 
-**Layout.** Secciones colapsables: Correo · Proxy · Rutas del servidor de archivos · Intervalos y umbrales · Credenciales. Cada campo con su etiqueta del spec y **vacío** hasta que exista un valor confirmado.
+**Layout.** Secciones colapsables: Correo · SharePoint · Lectura de la BASE y completado de la PLANILLA DE COBROS · Salida · Intervalos. Cada campo con su etiqueta del spec y **vacío** hasta que exista un valor confirmado.
 
-**Controles.** Correo: servidor, puerto, seguridad, remitente, cuenta. Proxy: interruptor + tipo + host + puerto. Rutas: ruta 1 a ruta 4 con botón de examinar. Intervalos: verificación automática (`2` minutos, único valor que el spec confirma), umbral de conexión lenta (vacío), workers (vacío). Credenciales: contraseña enmascarada, botón de ojo, lápiz para editar con anterior + nueva + confirmación (§2.10.1).
+**Controles.** Correo: servidor, puerto, seguridad, remitente, cuenta, y el proxy (interruptor + campo de texto) dentro de la misma tarjeta. Insumos: la ruta de la BASE y la de la PLANILLA, cada una con el desplegable de su hoja al lado. Salida: la carpeta de PDFs e informe. Intervalos: verificación automática (`2` minutos, único valor que el spec confirma). Los datos de acceso de SharePoint (tenant ID y client ID) son opcionales hasta que TI los entregue.
 
 **Estados.** *Sin configurar* (primera ejecución: aviso de configuración inicial pendiente), *parcial*, *validando* (spinner por campo), *válido* (borde verde), *inválido* (borde rojo y mensaje concreto), *secreto expuesto* (si el perfil de Windows cambió y DPAPI no puede descifrar, la credencial debe reingresarse).
 
@@ -139,9 +139,9 @@ Orden obligatorio de la barra lateral:
 
 **Propósito.** Probar la infraestructura antes de arrancar (§2.14).
 
-**Layout.** Dos tarjetas: *Servidor de archivos* y *Correo*, cada una con `Comprobar conexión`, su punto de estado y su mini-log. Abajo, el estado del rechequeo automático.
+**Layout.** Dos tarjetas: *Archivos alojados en: local* (o *…: SharePoint*) y *Correo*, cada una con `Comprobar conexión`, su punto de estado y su mini-log. Abajo, el estado del rechequeo automático.
 
-**Estados.** Verde (responde), amarillo (lento), rojo (no responde), y *comprobando*. Rechequeo automático **cada 2 minutos** en segundo plano, sin congelar la UI. El umbral en milisegundos para "lento" **está pendiente** (§2.14).
+**Estados.** Verde (responde), rojo (no responde), gris (todavía sin comprobar) y *comprobando*. No hay umbral ni clasificación de lentitud: una respuesta lenta se informa como *Responde* (§2.14). Rechequeo automático **cada 2 minutos** en segundo plano, sin congelar la UI.
 
 ### V7 — Inicio de sesión
 
@@ -211,7 +211,6 @@ Aviso literal, en tono suave amarillo/naranja:
 | Pendiente | Sección | Impacto en la UI |
 |---|---|---|
 | Nombre y formato del archivo del logo | §2.20, §5.6 | Se usa el PNG del repo; el definitivo no está definido |
-| Umbral de conexión lenta en ms | §2.14, §5.6, §5.7 | El punto amarillo no tiene umbral hasta que se defina |
 | Indicadores, filtros y gráficos de métricas | §2.22, §5.6 | V5 queda como marco con indicadores vacíos |
 | Fórmula del progreso general | §2.16, §5.6 | La barra global muestra "pendiente de fórmula" en vez de un porcentaje inventado |
 | Detalles visuales de Historial y Configuración | §5.6 | Se implementa la estructura propuesta |

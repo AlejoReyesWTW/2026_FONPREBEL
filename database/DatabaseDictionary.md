@@ -163,20 +163,24 @@ es la que las crea con estos valores iniciales.
 
 | Clave | Valor inicial documentado | Uso actual |
 |---|---|---|
-| `FileServer.Route1` | nulo | Ruta del consolidado anual (§2.12) |
-| `FileServer.Route2` | nulo | Ruta de los 16 archivos de póliza |
-| `FileServer.Route3` | nulo | Ruta del archivo del analista |
-| `FileServer.Route4` | nulo | Ruta de los PDFs |
+| `Inputs.ConsolidadoPath` | nulo | Ruta del Consolidado 1, la BASE (§2.9.1) |
+| `Inputs.PlanillaPath` | nulo | Ruta del Consolidado 2, la PLANILLA (§2.9.1) |
+| `Inputs.ConsolidadoSheet` | nulo | Hoja del Consolidado 1 que se lee |
+| `Inputs.PlanillaSheet` | nulo | Hoja del Consolidado 2 que se llena |
 | `Output.Folder` | `%LOCALAPPDATA%\FonPrebel\Salida` | Carpeta de informes (§2.6) |
+| `SharePoint.TenantId` | nulo | Tenant ID del registro de aplicación (§2.10.3, Anexo G) |
+| `SharePoint.ClientId` | nulo | Client ID del mismo registro (§2.10.3, Anexo G) |
 | `Connections.AutoCheckMinutes` | `2` | Único valor que el spec confirma |
 | `Mail.ProxyEnabled` | nulo | Interruptor de proxy (§2.9.1) |
 | `Mail.ProxyText` | nulo | Texto del proxy; obligatorio sólo si el proxy está activado |
 | `Mail.SendTimeoutSeconds` | nulo | Tiempo máximo de espera por envío (§2.9.1) |
-| `Connections.SlowThresholdMs` | nulo | Umbral de conexión lenta (§2.14) |
 | `Database.BusyTimeoutMs` | nulo | Tiempo de espera ante bloqueo (§5.4). **Leído hoy**, ver §2 |
 | `Database.WalEnabled` | `true` | Modo WAL (§2.6). **Leído hoy**: si la clave no existe se asume `true` |
-| `Workers.PdfCount` | nulo | Paralelismo de PDFs (§2.15) |
-| `Workers.EmailCount` | nulo | Paralelismo de correo; el envío es secuencial |
+
+Las claves `FileServer.Route1` a `FileServer.Route4`, `Connections.SlowThresholdMs`, `Workers.PdfCount` y
+`Workers.EmailCount` **ya no existen**: las versiones 0.15 y 0.16 retiraron el servidor de archivos, el umbral
+de conexión lenta y los dos contadores de trabajadores (S31, S32, S35 y S36). Los dos insumos se guardan en
+las claves `Inputs.*`.
 
 ## 11. `ExecutionInputFingerprint` — huellas de archivos de entrada
 
@@ -225,6 +229,8 @@ del spec. `ESPERANDO_CONFIRMACION` y `ENVIANDO` son propuestas de diseño señal
 - `DatabaseStartupService` aplica las migraciones pendientes una sola vez al iniciar, con la bitácora
   ya abierta. Si falla, el error queda en `errors.log`, la aplicación muestra el detalle al analista y
   la base **no se borra ni se recrea**.
+- Las incongruencias de datos no son fallas de la aplicación: se registran en `inconsistencias.log` con el
+  archivo, la hoja, la fila, la persona y el motivo, y no en `errors.log` (§2.17).
 - El manifiesto local `.config/dotnet-tools.json` fija `dotnet-ef` 8.0.33. Una migración nueva se genera
   con:
 

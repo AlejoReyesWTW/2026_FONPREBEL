@@ -1,0 +1,152 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                    xmlns:execution="clr-namespace:FonPrebel.Presentation.ViewModels.Execution">
+
+    <BooleanToVisibilityConverter x:Key="RunPhaseVisibility" />
+
+    <!--
+        S51 (A59): una de las dos fases que la pantalla corre desde INICIAR. El punto va vacío con el color
+        de su estado, el número se ve mientras la fase espera y el anillo de actividad ocupa su lugar cuando
+        está en curso; debajo, la línea con lo que pasó en esa fase. El anillo es el mismo de la pantalla.
+    -->
+    <DataTemplate x:Key="RunPhaseRowTemplate" DataType="{x:Type execution:RunPhaseItem}">
+        <Grid Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Grid Grid.Column="0" Width="28" Height="28" VerticalAlignment="Top">
+                <Ellipse Width="28"
+                         Height="28"
+                         Fill="Transparent"
+                         Stroke="{Binding StatusColor}"
+                         StrokeThickness="2" />
+                <TextBlock Text="{Binding Number}"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Foreground="{Binding StatusColor}"
+                           Visibility="{Binding ShowsNumber, Converter={StaticResource RunPhaseVisibility}}" />
+                <ui:ProgressRing Width="22"
+                                 Height="22"
+                                 IsIndeterminate="True"
+                                 Foreground="{Binding StatusColor}"
+                                 Visibility="{Binding ShowsSpinner, Converter={StaticResource RunPhaseVisibility}}" />
+            </Grid>
+
+            <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                <WrapPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding Label}"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding StateLabel}"
+                               Margin="10,0,0,0"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Foreground="{Binding StatusColor}" />
+                </WrapPanel>
+                <TextBlock Text="{Binding Detail}"
+                           Margin="0,4,0,0"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           Opacity="0.8"
+                           Visibility="{Binding HasDetail, Converter={StaticResource RunPhaseVisibility}}" />
+            </StackPanel>
+        </Grid>
+    </DataTemplate>
+
+    <!--
+        Paleta ámbar única de la pantalla: la comparten la barra de configuración mínima (S48) y la alerta de
+        celdas sin completar (S59). El fondo claro con texto oscuro se lee igual en tema claro y en tema oscuro.
+    -->
+    <SolidColorBrush x:Key="AmberAlertSurface" Color="#FFF3CD" />
+    <SolidColorBrush x:Key="AmberAlertEdge" Color="#9D5D00" />
+    <SolidColorBrush x:Key="AmberAlertInk" Color="#6B3F00" />
+
+    <!--
+        S48: barra amarilla permanente de la pantalla Ejecución.
+
+        No se cierra: aparece mientras falte la configuración mínima y se va sola cuando está completa, así
+        el analista nunca pierde el camino a Configuración.
+    -->
+    <Style x:Key="MinimumConfigurationAlert" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource AmberAlertSurface}" />
+        <Setter Property="BorderBrush" Value="{StaticResource AmberAlertEdge}" />
+        <Setter Property="BorderThickness" Value="4,0,0,0" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Padding" Value="16,12" />
+        <Setter Property="TextElement.Foreground" Value="{StaticResource AmberAlertInk}" />
+        <Setter Property="Visibility" Value="Collapsed" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsMinimumConfigurationMissing}" Value="True">
+                <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!--
+        S59 (A68): alerta de celdas sin completar. Sale de la paleta ámbar de arriba, no tiene botón de cierre y
+        sólo se muestra cuando la última corrida dejó grupos sin tocar y escribió el resto: al empezar otra
+        corrida se apaga sola.
+    -->
+    <Style x:Key="IncompleteCellsAlert" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource AmberAlertSurface}" />
+        <Setter Property="BorderBrush" Value="{StaticResource AmberAlertEdge}" />
+        <Setter Property="BorderThickness" Value="4,0,0,0" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Padding" Value="16,12" />
+        <Setter Property="TextElement.Foreground" Value="{StaticResource AmberAlertInk}" />
+        <Setter Property="Visibility" Value="Collapsed" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding HasIncompleteCellsAlert}" Value="True">
+                <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!--
+        S49 y §2.18: el botón INICIAR comunica su estado con el color. Habilitado va en verde vivo; inactivo
+        va en un verde apagado, con el texto oscuro y legible, nunca con el acento vivo. La plantilla es
+        propia porque WPF-UI pinta "Primary" con el acento de Windows —rojo en el equipo del analista— y
+        declara el inactivo con el gris genérico, que aquí no dice nada del estado del proceso.
+    -->
+    <Style x:Key="StartActionButton" TargetType="ui:Button">
+        <Setter Property="Foreground" Value="#FFFFFF" />
+        <Setter Property="Padding" Value="16,7" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ui:Button">
+                    <Border x:Name="Surface"
+                            Padding="{TemplateBinding Padding}"
+                            Background="#107C10"
+                            CornerRadius="36"
+                            BorderThickness="2"
+                            BorderBrush="Transparent">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="#0E6B0E" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="#0A5A0A" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Surface" Property="Background" Value="#A9C3A9" />
+                            <Setter Property="Foreground" Value="#334433" />
+                        </Trigger>
+                        <!-- Accesibilidad: el botón es sólo un ícono, así que el foco de teclado se ve en el aro. -->
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Surface" Property="BorderBrush" Value="#FFFFFF" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

@@ -11,28 +11,34 @@
         las tarjetas, que son las que llevan el texto.
     -->
     <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/FonPrebel;component/Presentation/Resources/ExecutionStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
 
-        <!-- Rótulo chico que precede a un dato: número grande, etiqueta chica (§2.18: muy gráfico). -->
-        <Style x:Key="EyebrowText" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="11" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Opacity" Value="0.65" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
+            <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
 
-        <Style x:Key="FieldValueText" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="Margin" Value="0,4,0,0" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
+            <!-- Rótulo chico que precede a un dato: número grande, etiqueta chica (§2.18: muy gráfico). -->
+            <Style x:Key="EyebrowText" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Opacity" Value="0.65" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
 
-        <Style x:Key="BlockTitleText" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Opacity" Value="0.8" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
+            <Style x:Key="FieldValueText" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="Margin" Value="0,4,0,0" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+
+            <Style x:Key="BlockTitleText" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Opacity" Value="0.8" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+        </ResourceDictionary>
     </UserControl.Resources>
 
     <Grid>
@@ -65,13 +71,77 @@
                                    Opacity="0.7" />
                     </StackPanel>
 
-                    <!-- Anexo D: aviso literal en tono suave mientras falte configuración obligatoria. -->
-                    <ui:InfoBar Margin="0,16,0,0"
-                                Severity="Warning"
-                                IsClosable="False"
-                                IsOpen="{Binding ShowsIncompleteConfigurationWarning, Mode=OneWay}"
-                                Title="Configuración incompleta"
-                                Message="{Binding IncompleteConfigurationWarningText, Mode=OneWay}" />
+                    <!--
+                        S48: barra amarilla permanente. Mientras falte la configuración mínima dice qué falta
+                        y por dónde se completa, y se va sola cuando está completa: no se cierra ni se
+                        descarta. Reemplaza al aviso suelto del Anexo D, que queda en el tooltip de INICIAR.
+                    -->
+                    <Border x:Name="MinimumConfigurationAlertBar"
+                            Margin="0,16,0,0"
+                            Style="{StaticResource MinimumConfigurationAlert}"
+                            AutomationProperties.Name="Alerta de configuración mínima pendiente">
+                        <!-- Grid y no StackPanel horizontal: un panel horizontal da ancho infinito a sus
+                             hijos, así que el TextWrapping no envuelve y el mensaje se corta. -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <ui:SymbolIcon Grid.Column="0"
+                                           Symbol="Warning24"
+                                           FontSize="20"
+                                           Margin="0,0,12,0"
+                                           VerticalAlignment="Top"
+                                           Foreground="#9D5D00"
+                                           Focusable="False" />
+
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding MinimumConfigurationAlertText, Mode=OneWay}"
+                                       FontSize="13"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+
+                    <!--
+                        S59 (A68): alerta amarilla de celdas sin completar. Aparece sólo después de una corrida
+                        que dejó grupos sin tocar y escribió el resto, y el detalle queda en la bitácora de
+                        incongruencias. No tiene botón de cierre: se apaga al empezar otra corrida. Misma paleta
+                        ámbar que la barra de configuración mínima.
+                    -->
+                    <Border x:Name="IncompleteCellsAlertBar"
+                            Margin="0,16,0,0"
+                            Style="{StaticResource IncompleteCellsAlert}"
+                            AutomationProperties.Name="Alerta de celdas sin completar">
+                        <!-- Grid y no StackPanel horizontal: un panel horizontal da ancho infinito a sus hijos, así
+                             que el texto no envuelve y el mensaje se corta. -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <ui:SymbolIcon Grid.Column="0"
+                                           Symbol="Warning24"
+                                           FontSize="20"
+                                           Margin="0,0,12,0"
+                                           VerticalAlignment="Top"
+                                           Foreground="#9D5D00"
+                                           Focusable="False" />
+
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{Binding IncompleteCellsAlertText, Mode=OneWay}"
+                                           FontSize="13"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding IncompleteCellsCountText, Mode=OneWay}"
+                                           Margin="0,8,0,0"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
 
                     <!-- Lote activo: código, periodo, estado y fecha de inicio (§2.18). -->
                     <ui:Card Margin="0,20,0,0"
@@ -126,12 +196,24 @@
                              Padding="24,20"
                              Visibility="{Binding ShowsEmptyState, Converter={StaticResource BooleanToVisibility}}">
                         <StackPanel MaxWidth="520" HorizontalAlignment="Center">
-                            <!-- El glifo del icono sale del vocabulario de WPF-UI; Play24 es el mismo de la
-                                 sección en la barra lateral y anuncia que acá se inicia el proceso. -->
-                            <ui:SymbolIcon Symbol="Play24"
-                                           FontSize="28"
-                                           HorizontalAlignment="Center"
-                                           Opacity="0.5" />
+                            <!-- S49: el play del estado vacío ES el botón de iniciar: verde opaco mientras
+                                 falte la configuración mínima y verde vivo cuando está completa. -->
+                            <ui:Button x:Name="StartButton"
+                                       Style="{StaticResource StartActionButton}"
+                                       Width="72"
+                                       Height="72"
+                                       HorizontalAlignment="Center"
+                                       Padding="0"
+                                       Command="{Binding StartCommand}"
+                                       IsEnabled="{Binding CanStart}"
+                                       ToolTip="{Binding StartToolTip}"
+                                       ToolTipService.ShowOnDisabled="True"
+                                       AutomationProperties.Name="Iniciar el proceso">
+                                <ui:SymbolIcon Symbol="Play24"
+                                               FontSize="30"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+                            </ui:Button>
                             <TextBlock Text="{Binding EmptyStateTitle}"
                                        Margin="0,10,0,0"
                                        FontSize="17"
@@ -147,13 +229,38 @@
                         </StackPanel>
                     </ui:Card>
 
-                    <!-- Indicador de las cinco fases: siempre visible, con el punto de estado de cada una. -->
-                    <ui:Card Margin="0,16,0,0" Padding="20,16,20,8">
+                    <!-- S51 (A59): el resultado de la corrida vive en la tarjeta de fases de arriba; acá ya
+                         no hay una tarjeta aparte de pasos, que era redundante con las cinco fases. -->
+
+                    <!-- Indicador de las cinco fases: siempre visible, con el punto de estado de cada una.
+                         Acá vive el avance del proceso; no hay una tarjeta aparte de pasos. -->
+                    <ui:Card Margin="0,16,0,0" Padding="20,16,20,12">
                         <StackPanel>
                             <TextBlock Text="Fases del proceso"
                                        Style="{StaticResource BlockTitleText}"
                                        Margin="0,0,0,12" />
                             <shared:PhaseStepIndicator />
+
+                            <TextBlock Text="{Binding RunResultText, Mode=OneWay}"
+                                       Margin="0,12,0,0"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       TextWrapping="Wrap"
+                                       Visibility="{Binding HasRunResult, Converter={StaticResource BooleanToVisibility}}" />
+
+                            <Border Margin="0,12,0,0"
+                                    Padding="12,10"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    BorderBrush="#1A000000"
+                                    Visibility="{Binding HasRunReport, Converter={StaticResource BooleanToVisibility}}">
+                                <!-- A62: el informe se puede seleccionar y copiar por línea, no sólo entero. -->
+                                <shared:CopyableTextView x:Name="RunReportView"
+                                                         Text="{Binding RunReportText, Mode=OneWay}"
+                                                         Wrapping="Wrap"
+                                                         MaxHeight="220"
+                                                         AutomationProperties.Name="Informe de la lectura y el llenado" />
+                            </Border>
                         </StackPanel>
                     </ui:Card>
 
@@ -182,7 +289,7 @@
 
         <!--
             Pie anclado: las acciones del analista no se van con el desplazamiento, así INICIAR queda a la
-            vista siempre. Ninguna arranca el proceso todavía: eso es el bloque B.
+            vista siempre. INICIAR corre las fases 1 y 2 (S51) y queda deshabilitado mientras trabajan.
         -->
         <Border Grid.Row="1"
                 BorderThickness="0,1,0,0"
@@ -195,16 +302,6 @@
                 <StackPanel>
                     <!-- Envolvente: en modo compacto los botones se envuelven en dos líneas en lugar de encimarse. -->
                     <WrapPanel Orientation="Horizontal">
-                        <ui:Button Content="INICIAR"
-                                   Appearance="Primary"
-                                   MinWidth="120"
-                                   Margin="0,0,8,4"
-                                   Command="{Binding StartCommand}"
-                                   IsEnabled="{Binding CanStart}"
-                                   ToolTip="{Binding StartToolTip}"
-                                   ToolTipService.ShowOnDisabled="True"
-                                   AutomationProperties.Name="Iniciar el proceso" />
-
                         <ui:Button Content="REANUDAR"
                                    Appearance="Secondary"
                                    MinWidth="120"
@@ -226,13 +323,6 @@
                                    ToolTipService.ShowOnDisabled="True"
                                    AutomationProperties.Name="Cancelar el lote en ejecución"
                                    Visibility="{Binding IsBatchRunning, Converter={StaticResource BooleanToVisibility}}" />
-
-                        <ui:Button Content="Actualizar estado"
-                                   Appearance="Secondary"
-                                   Margin="0,0,8,4"
-                                   Command="{Binding RefreshCommand}"
-                                   ToolTip="Vuelve a leer el estado del lote desde la base local."
-                                   AutomationProperties.Name="Actualizar el estado del lote" />
 
                         <ui:ProgressRing Width="18"
                                          Height="18"

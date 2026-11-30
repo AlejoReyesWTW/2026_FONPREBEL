@@ -25,9 +25,123 @@ internal static class ExecutionNotices
     internal const string GlobalProgressPending =
         "La fórmula del progreso general todavía no está definida en la especificación (§2.16, §5.6), así que no se muestra un porcentaje global: el avance real se lee en las cinco barras por fase.";
 
-    /// <summary>Aviso al pulsar INICIAR: el arranque del pipeline es la tarea B7.</summary>
-    internal const string StartPending =
-        "El arranque del lote todavía no está implementado: las fases 1 a 5 llegan con el bloque B. Esta pantalla ya muestra el estado persistido y se refresca sin bloquear la interfaz.";
+    /// <summary>Tooltip de INICIAR mientras el proceso de las fases 1 y 2 está corriendo.</summary>
+    internal const string StartRunning =
+        "El proceso está corriendo. Esperá a que terminen la lectura y el completado.";
+
+    /// <summary>
+    /// Aviso cuando la pantalla no tiene con qué leer ni escribir: sin las piezas de trabajo no se inventa
+    /// nada y se le pide al analista reintentar, sin nombrar mecanismos internos.
+    /// </summary>
+    internal const string RunUnavailable =
+        "No se pudo iniciar el proceso. Cerrá y abrí la aplicación y volvé a intentarlo.";
+
+    /// <summary>Sin ruta o sin hoja configurada no hay nada que leer: se manda a Configuración.</summary>
+    internal const string RunSettingsMissing =
+        "Falta la ruta o la hoja de la BASE o de la PLANILLA. Cargalas en Configuración y guardá antes de iniciar.";
+
+    /// <summary>Fase 2 cuando el libro de la PLANILLA no tiene una columna obligatoria.</summary>
+    internal const string MissingColumnsDetail =
+        "Faltan columnas obligatorias en la PLANILLA: no se escribió nada.";
+
+    /// <summary>Resultado general cuando el plan quedó bloqueado por columnas faltantes.</summary>
+    internal const string MissingColumnsOutcome =
+        "No se escribió nada. Faltan columnas obligatorias en la PLANILLA; el informe dice cuáles.";
+
+    /// <summary>
+    /// Fase 2 cuando ningún grupo de la PLANILLA se pudo completar: no se escribe nada y el motivo queda en el
+    /// informe (S55).
+    /// </summary>
+    internal static string NothingCompletedDetail(int untouched) =>
+        $"No se escribió nada: {Plural(untouched, "grupo", "grupos")} sin completar. El informe dice el motivo de cada uno.";
+
+    /// <summary>Resultado general cuando ningún grupo se pudo completar.</summary>
+    internal static string NothingCompletedOutcome(int untouched) =>
+        $"No se escribió nada: {Plural(untouched, "grupo", "grupos")} sin completar. Revise el apartado de Logs para ver el motivo.";
+
+    /// <summary>
+    /// Resultado general cuando los grupos sanos se escribieron y otros quedaron sin tocar (S55): «La PLANILLA
+    /// quedó completa en 114 de 117 grupos. 3 grupos no se tocaron: revise el apartado de Logs.»
+    /// </summary>
+    internal static string PartiallyCompletedOutcome(PlanillaFillPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        int untouched = plan.UntouchedGroups.Count;
+        string verb = untouched == 1 ? "se tocó" : "se tocaron";
+
+        return $"La PLANILLA quedó completa en {ExecutionLabels.Count(plan.CompletedGroups)} de " +
+               $"{ExecutionLabels.Count(plan.Groups)} grupos. {Plural(untouched, "grupo", "grupos")} no {verb}: " +
+               "revise el apartado de Logs.";
+    }
+
+    /// <summary>
+    /// Línea de la confirmación previa con los grupos que se completan y los que quedan sin tocar (S55). Queda
+    /// vacía cuando el plan no informa grupos, para no inventar cifras.
+    /// </summary>
+    internal static string ConfirmationGroups(PlanillaFillPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        if (plan.Groups == 0)
+        {
+            return string.Empty;
+        }
+
+        string line =
+            $"Grupos que se completan: {ExecutionLabels.Count(plan.CompletedGroups)} de {ExecutionLabels.Count(plan.Groups)}.\n";
+
+        return plan.UntouchedGroups.Count == 0
+            ? line
+            : line + $"Grupos que quedan sin tocar: {ExecutionLabels.Count(plan.UntouchedGroups.Count)}.\n";
+    }
+
+    /// <summary>Fase 2 cuando la PLANILLA ya tiene todo lo que la BASE aporta.</summary>
+    internal const string NothingToCompleteDetail =
+        "No había nada que completar: la PLANILLA ya tiene los valores de la BASE.";
+
+    /// <summary>Resultado general cuando no había trabajo por hacer.</summary>
+    internal const string NothingToCompleteOutcome =
+        "No se escribió nada: la PLANILLA ya estaba completa.";
+
+    /// <summary>Fase 2 cuando el analista no confirma la escritura.</summary>
+    internal const string WriteDeclinedDetail = "No se confirmó la escritura: no se escribió nada.";
+
+    /// <summary>Resultado general cuando el analista no confirma: no se toca el archivo.</summary>
+    internal const string WriteDeclinedOutcome = "No se escribió nada: no se confirmó la escritura.";
+
+    /// <summary>
+    /// Resultado general después de escribir: el archivo se sobrescribió en su lugar, con respaldo previo y
+    /// verificación posterior.
+    /// </summary>
+    internal const string RunCompletedOutcome =
+        "Listo: la PLANILLA quedó completa. El archivo se guardó en su lugar y antes se guardó una copia de respaldo verificada.";
+
+    /// <summary>
+    /// Resultado general cuando el proceso se detuvo por algo que no se esperaba: no se afirma que el archivo
+    /// quedó intacto, porque eso no se comprobó.
+    /// </summary>
+    internal static string RunUnexpected(string reason) =>
+        $"El proceso se detuvo: {reason}. Revisá la PLANILLA antes de volver a intentarlo.";
+
+    /// <summary>
+    /// S59: alerta de la pantalla Ejecución cuando la corrida dejó celdas sin completar. Son dos párrafos —qué
+    /// pasó y qué sí quedó completo, y dónde está el detalle— sin tecnicismos y en español neutro. El texto es
+    /// el acordado y no se reescribe en la vista.
+    /// </summary>
+    internal const string IncompleteCellsAlert =
+        "Una o varias celdas no se pudieron completar ni calcular porque hay incongruencias entre la BASE y la " +
+        "PLANILLA. El resto del archivo se completó correctamente.\n\n" +
+        "Revise el apartado de Logs: allí encontrará el detalle de cuáles filas no se pudieron llenar, para " +
+        "tomar acción.";
+
+    /// <summary>
+    /// Conteo de la alerta: «3 grupos sin completar de 117.» y «1 grupo sin completar de 117.» cuando queda uno
+    /// solo, para no leer nunca «1 grupos».
+    /// </summary>
+    internal static string IncompleteCellsCount(int untouched, int groups) =>
+        (untouched == 1 ? "1 grupo" : $"{ExecutionLabels.Count(untouched)} grupos") +
+        $" sin completar de {ExecutionLabels.Count(groups)}.";
 
     /// <summary>Aviso al pulsar CANCELAR: la cancelación del pipeline es la tarea B7.</summary>
     internal const string CancelPending =
@@ -39,7 +153,58 @@ internal static class ExecutionNotices
 
     /// <summary>Tooltip de INICIAR cuando el gate del Anexo D está abierto.</summary>
     internal const string StartReady =
-        "Abre un lote nuevo para el periodo en curso. El arranque del proceso llega con el bloque B.";
+        "Lee la BASE y la PLANILLA y completa la PLANILLA DE COBROS. Antes de escribir te pide confirmación.";
+
+    /// <summary>Fase 1 con lo que se leyó de cada libro, en palabras del analista (S51).</summary>
+    internal static string ReadDone(WorkbookSheet source, WorkbookSheet target) =>
+        $"De la BASE leí la hoja «{source.SheetName}»: {RunReport.Rows(source.Count)}. " +
+        $"De la PLANILLA leí la hoja «{target.SheetName}»: {RunReport.Rows(target.Count)}.";
+
+    /// <summary>Fase 1 cuando un libro no se puede abrir o no tiene la hoja configurada.</summary>
+    internal static string ReadFailed(string reason) => $"No se pudo leer el libro: {reason}.";
+
+    /// <summary>Resultado general cuando la lectura se detuvo: no se escribe nada.</summary>
+    internal static string ReadFailedOutcome(string reason) =>
+        $"No se pudo leer la BASE o la PLANILLA: {reason}. No se escribió nada.";
+
+    /// <summary>Resultado general cuando el archivo no se pudo escribir.</summary>
+    internal static string WriteFailedOutcome(string reason) =>
+        $"No se pudo completar la PLANILLA: {reason}. El archivo quedó como estaba.";
+
+    /// <summary>
+    /// Fase 2 con el resumen de lo que quedó escrito en la PLANILLA, la línea de la verificación posterior y el
+    /// nombre del respaldo. Si la escritura no informó verificación ni respaldo, no se inventa ninguno.
+    /// </summary>
+    internal static string Written(WorkbookWriteResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        string written =
+            $"Escribí la PLANILLA: {Plural(result.Applied, "celda", "celdas")}, " +
+            $"{Plural(result.Formulae, "total", "totales")} y {Plural(result.Merged, "combinación", "combinaciones")}.";
+
+        if (result.SkippedMerges.Count > 0)
+        {
+            written +=
+                $" {Plural(result.SkippedMerges.Count, "combinación", "combinaciones")} ya estaban hechas y no se tocaron.";
+        }
+
+        if (result.Verification is { Succeeded: true } verification)
+        {
+            written += " " + verification.Summary;
+        }
+
+        if (result.Backup is { } backup)
+        {
+            written += $" Respaldo verificado: {backup.FileName}.";
+        }
+
+        return written;
+    }
+
+    /// <summary>Cantidad con su palabra en singular o plural, para no leer "1 filas".</summary>
+    private static string Plural(int count, string singular, string plural) =>
+        $"{ExecutionLabels.Count(count)} {(count == 1 ? singular : plural)}";
 
     /// <summary>Tooltip de REANUDAR cuando hay un lote interrumpido.</summary>
     internal const string ResumeExplanation =

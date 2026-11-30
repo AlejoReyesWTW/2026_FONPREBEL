@@ -40,6 +40,13 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
     public const string IncompleteConfigurationWarning =
         "Completa todos los campos obligatorios de Configuración para habilitar el inicio del proceso.";
 
+    /// <summary>
+    /// S48: texto de la barra amarilla permanente de la pantalla. Dice qué falta y por dónde se completa,
+    /// nombrando la tarjeta tal como se llama en pantalla. No menciona los datos opcionales.
+    /// </summary>
+    public const string MinimumConfigurationAlert =
+        "Falta configurar lo mínimo para empezar. Andá a Configuración → «Lectura de la BASE y completado de la PLANILLA DE COBROS» y cargá la ruta de la BASE y la de la PLANILLA.";
+
     private readonly ConfigurationReadinessGate _gate;
     private readonly ExecutionStateReader? _reader;
 
@@ -104,7 +111,12 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
     public ExecutionViewModel(
         ConfigurationReadinessGate gate,
         IBatchStateQuery? stateQuery = null,
-        IBatchResumeService? resumeService = null)
+        IBatchResumeService? resumeService = null,
+        IAppConfigurationStore? configurationStore = null,
+        IWorkbookReader? workbookReader = null,
+        IPlanillaFillCalculator? fillCalculator = null,
+        IWorkbookWriter? workbookWriter = null,
+        IConfirmationDialog? confirmationDialog = null)
         : base(
             "execution",
             "Ejecución",
@@ -114,6 +126,11 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
 
         _gate = gate;
         _reader = stateQuery is null ? null : new ExecutionStateReader(stateQuery, resumeService);
+        _configuration = configurationStore;
+        _workbooks = workbookReader;
+        _calculator = fillCalculator;
+        _writer = workbookWriter;
+        _confirmationDialog = confirmationDialog;
         _gate.Changed += OnReadinessChanged;
 
         BuildPhases(execution: null);
@@ -138,13 +155,25 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
     public string GlobalProgressNotice => ExecutionNotices.GlobalProgressPending;
 
     /// <summary>
-    /// S18 y Anexo D: el botón INICIAR sólo se habilita con toda la configuración obligatoria válida y
-    /// sin lote en ejecución.
+    /// S18 y Anexo D: el botón INICIAR sólo se habilita con toda la configuración obligatoria válida, sin
+    /// lote en ejecución y con el proceso de las fases 1 y 2 detenido (S51).
     /// </summary>
-    public bool CanStart => _gate.IsConfigurationComplete && !IsBatchRunning;
+    public bool CanStart => _gate.IsConfigurationComplete && !IsBatchRunning && !IsRunning;
+
+    /// <summary>Texto acordado de la alerta de celdas sin completar (S59), con sus dos párrafos.</summary>
+    public string IncompleteCellsAlertText => ExecutionNotices.IncompleteCellsAlert;
 
     /// <summary>Anexo D: el aviso amarillo aparece mientras falte configuración obligatoria.</summary>
     public bool ShowsIncompleteConfigurationWarning => !_gate.IsConfigurationComplete;
+
+    /// <summary>
+    /// S48: la barra amarilla permanente de la pantalla se muestra mientras falte la configuración mínima
+    /// —la ruta de la BASE y la de la PLANILLA— y se va sola cuando esa configuración está completa.
+    /// </summary>
+    public bool IsMinimumConfigurationMissing => !_gate.IsConfigurationComplete;
+
+    /// <summary>Texto de la barra amarilla permanente (S48).</summary>
+    public string MinimumConfigurationAlertText => MinimumConfigurationAlert;
 
     /// <summary>Texto literal del aviso del Anexo D, para enlazarlo en la vista.</summary>
     public string IncompleteConfigurationWarningText => IncompleteConfigurationWarning;
@@ -303,7 +332,9 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
     {
         OnPropertyChanged(nameof(CanStart));
         OnPropertyChanged(nameof(ShowsIncompleteConfigurationWarning));
+        OnPropertyChanged(nameof(IsMinimumConfigurationMissing));
         OnPropertyChanged(nameof(StartToolTip));
+        StartCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnIsBatchRunningChanged(bool value)
@@ -312,6 +343,7 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         OnPropertyChanged(nameof(StartToolTip));
         OnPropertyChanged(nameof(CanCancel));
         OnPropertyChanged(nameof(CancelToolTip));
+        StartCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnIsResumeAvailableChanged(bool value)

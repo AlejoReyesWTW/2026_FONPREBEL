@@ -1,8 +1,9 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.17 -- Alcance 1.0.0: dos insumos, llenado del Consolidado 2 y etapas de PDF y correo opcionales**\
+**Versión 0.18 -- Indicador de fases en anillo segmentado: una parte por subproceso**\
 **Estado:** Borrador en construcción.\
-**Fecha de actualización:** 29 de noviembre de 2026.
+**Documento base:** Versión 0.17.\
+**Fecha de actualización:** 30 de noviembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
 > incorpora las decisiones acordadas durante la revisión. Los puntos no
@@ -956,10 +957,18 @@ Reglas obligatorias:
     simultáneamente. No debe mostrar una fase como finalizada mientras
     existan trabajos pendientes o en ejecución de esa fase.
 
-**Pendiente:** definir la fórmula exacta de la barra de progreso general
-cuando varias fases procesan elementos simultáneamente. La barra de progreso
-de la fase activa debe mostrar el avance de los pasos o elementos de esa
-fase y reiniciarse al comenzar una nueva fase seleccionada como principal.
+La barra de progreso general mide los subprocesos cerrados de la
+corrida completa, sin mirar qué fase los cerró: es la misma regla de
+tres del apartado 2.25.3, aplicada sobre las 26 partes de las cinco
+fases. Con 6 subprocesos cerrados la barra marca 23 % (6 de 26). La
+barra no se reinicia al cambiar de fase, no le importa que varias fases
+corran a la vez, nunca retrocede y sólo llega al 100 % cuando el último
+subproceso de la última fase está cerrado.
+
+-   Una fase omitida cuenta como cerrada: sus partes se cierran y la
+    barra general avanza.
+-   Una fase fallida deja sus partes sin cerrar: la barra general no
+    llega al 100 % y el estado final lo dice.
 
 ### 2.17 Logs
 
@@ -1009,11 +1018,13 @@ Se mantienen los logs en archivos. **No se almacenarán logs en SQLite.**
 ### 2.18 Interfaz y experiencia de usuario
 
 -   La aplicación debe ser muy gráfica e intuitiva.
--   Indicador de fases visible en todo momento, con una bolita por fase
-    (Fase 1 a Fase 5). La fase activa muestra un spinner o animación que
-    indica que está trabajando o a la espera.
--   Una barra de progreso por cada fase y una barra de progreso general,
-    al estilo de los instaladores de Windows o Visual Studio.
+-   Indicador de fases visible en todo momento: un anillo segmentado por
+    fase (Fase 1 a Fase 5), con el avance de esa fase escrito en el
+    centro. La forma, la división y el color del anillo están en el
+    apartado 2.25.
+-   Una barra de progreso general de la corrida, al estilo de los
+    instaladores de Windows o Visual Studio. No hay barra por fase: el
+    avance de cada fase lo marca su anillo segmentado (apartado 2.25).
 -   Botón de inicio para arrancar el proceso y botón de inicio (play)
     para arrancar cada fase que requiere confirmación del analista.
 -   Alertas y mensajes claros cuando una fase termina o cuando se
@@ -1290,6 +1301,189 @@ ejecutaron y las que se omitieron, con su motivo.
 -   La interfaz no bloquea al analista: puede seguir navegando por la
     aplicación o usar otras aplicaciones del sistema mientras el proceso
     corre.
+
+### 2.25 Indicador de fase: anillo segmentado
+
+El indicador de fases deja de ser una bolita y pasa a ser un anillo
+partido en tantas partes como subprocesos tenga cada fase, con el avance
+de esa fase escrito en el centro. La forma, la división y el color son
+requisitos, no una sugerencia de estilo.
+
+#### 2.25.1 Subprocesos por fase: la fuente de verdad de la división
+
+Un **subproceso principal** es un paso que el analista reconoce como
+paso: algo que la aplicación hace a la vista y que termina o falla por
+su cuenta. Abrir una hoja, leer una fila o escribir una celda no son
+subprocesos: son partes de un subproceso.
+
+La tabla siguiente es el insumo del anillo y de la barra general. Si un
+subproceso se agrega, se quita o cambia de orden, cambia la cantidad de
+partes del anillo y la tabla se actualiza en la misma versión de este
+documento: no se deja para después.
+
+| Fase | Subprocesos | Partes del anillo | Valor de cada parte |
+| --- | --- | --- | --- |
+| 1. Lectura y validación de los dos insumos | 5 | 5 | 20 % |
+| 2. Cruce y llenado del Consolidado 2 | 9 | 9 | 11,1 % |
+| 3. Generación de PDFs | 5 | 5 | 20 % |
+| 4. Envío por correo | 4 | 4 | 25 % |
+| 5. Informe de notificaciones | 3 | 3 | 33,3 % |
+| **Corrida completa** | **26** | — | 3,8 % cada uno |
+
+La lista de cada fase, en orden de ejecución. Un subproceso marcado
+como **falta** es parte de la fase según esta especificación, pero la
+aplicación todavía no lo ejecuta: su parte del anillo queda vacía y la
+fase no puede llegar al 100 % hasta que exista.
+
+**Fase 1 -- Lectura y validación de los dos insumos (5 partes)**
+
+1.  Revisa la BASE: la abre, comprueba que la hoja elegida exista y que
+tenga las columnas que necesita.
+2.  Revisa la PLANILLA: lo mismo con el Consolidado 2.
+3.  Cuenta las filas de cada hoja y deja dicho cuántas trae cada archivo
+para la fase 2.
+4.  **Falta:** comprueba que el Consolidado 2 no esté abierto en otro
+programa. Si está tomado, deja la fase en pausa con el nombre del
+archivo y espera a que el analista lo cierre.
+5.  **Falta:** deja registrado en el lote lo que se leyó y las horas de
+la fase.
+
+**Fase 2 -- Cruce y llenado del Consolidado 2 (9 partes)**
+
+1.  **Falta:** espera a que el analista llene a mano los rubros que no
+son póliza. Hoy un solo botón de inicio corre las fases 1 y 2.
+2.  Cruza los dos archivos y arma el llenado en memoria: índice por
+cédula y póliza, grupos, cuota mensual y total del grupo.
+3.  Aparta los grupos con incongruencia, los deja intactos y los anota
+con archivo, hoja, fila, cédula, póliza y motivo.
+4.  Pide confirmación antes de escribir: ruta, grupos, cuotas, totales
+y combinaciones.
+5.  Guarda un respaldo del libro, verificado por tamaño y hash.
+6.  Escribe las cuotas, los totales y las combinaciones sobre una copia
+temporal.
+7.  Comprueba lo que quedó escrito: valores, totales, combinaciones y
+que nada más cambió.
+8.  Reemplaza el archivo del analista en un solo paso, con reintentos.
+9.  **Falta:** deja registrado el estado y las horas de la fase.
+
+**Fase 3 -- Generación de PDFs (5 partes). Nueva sin construir.**
+
+1.  Comprueba si hay carpeta de salida; si no hay, la fase se omite y se
+informa el motivo.
+2.  Genera un PDF por jubilado, con sus rubros en dos tablas.
+3.  Protege cada PDF con la cédula del jubilado.
+4.  Guarda cada PDF en la carpeta de salida.
+5.  Deja registrado el resultado de cada jubilado.
+
+**Fase 4 -- Envío por correo (4 partes). Nueva sin construir.**
+
+1.  Prepara la lista de correos disponibles: deja fuera a quien no tiene
+correo, lo registra y no lo cuenta como envío.
+2.  Envía los correos, uno por uno, sin congelar la ventana.
+3.  Deja registrado el estado de cada envío: enviado, fallido, pendiente
+o incierto.
+4.  Al reanudar, no reenvía lo ya confirmado.
+
+**Fase 5 -- Informe de notificaciones (3 partes). Nueva sin construir.**
+
+1.  Arma las dos tablas del informe: notificados y no notificados con su
+motivo, con el lote y las fases omitidas.
+2.  Escribe el Excel en la carpeta de salida; si no hay carpeta, lo
+muestra en pantalla y queda en el historial.
+3.  Cierra el lote como terminado con este informe.
+
+Hoy el anillo no puede llegar al 100 % en las fases 1 y 2, porque les
+faltan subprocesos que esta especificación exige. Que el anillo se
+detenga es el dato correcto, no un defecto: marca la brecha entre lo
+especificado y lo construido, y se cierra construyendo los subprocesos
+que faltan.
+
+#### 2.25.2 Forma, medidas y lectura
+
+-   Anillo, no disco: el centro queda libre para el porcentaje.
+-   Los cinco anillos comparten el mismo diámetro exterior, el del
+    indicador actual (44 px como referencia), para que la fila no salte
+    de tamaño al cambiar de fase.
+-   Con hasta diez partes el diámetro no cambia; con más de diez el
+    anillo crece hasta que cada parte tenga al menos 4 px de ancho, para
+    que las partes sigan contándose en lugar de fundirse.
+-   El anillo se corta en partes iguales con una separación visible
+    entre ellas. La separación es lo que permite contar el avance de un
+    vistazo: dos partes contiguas sin corte se leen como una sola.
+-   Las partes ya cumplidas se pintan llenas; las que faltan quedan en
+    gris neutro.
+-   En el centro va el porcentaje de la fase, con el mismo color de las
+    partes cumplidas. El número de la fase y su nombre siguen debajo del
+    anillo, sin cambiar de lugar.
+-   El color nunca es la única señal: el porcentaje siempre está escrito
+    y la etiqueta de estado sigue nombrando el estado con palabras.
+
+#### 2.25.3 División y porcentaje: regla de tres
+
+-   La cantidad de partes no es fija ni igual entre fases: es la
+    cantidad de subprocesos principales de esa fase, según el apartado
+    2.25.1.
+-   Todas las partes valen lo mismo. El porcentaje de la fase es la
+    regla de tres directa: partes cumplidas sobre partes totales,
+    multiplicado por cien.
+-   Con las nueve partes de la fase 2 cada una vale 11,1 %: el
+    indicador muestra 0, 11,1, 22,2, 33,3 y así hasta 100. Cuando la
+    parte no da un número entero el porcentaje se escribe con un
+decimal. No se muestran valores que no se puedan alcanzar con partes
+enteras.
+-   Una parte se cierra sólo cuando la aplicación puede probar que el
+    subproceso terminó. Que el proceso siga vivo no cierra nada.
+-   Un subproceso que falla deja su parte marcada como fallida: no se
+    pinta como cumplida ni se borra del anillo.
+-   Un subproceso omitido (alerta y continuar, apartado 2.24.4) cierra
+    su parte con la marca de omitido y cuenta para llegar al 100 %: la
+    fase termina, pero lo dice.
+-   El porcentaje de una fase nunca retrocede mientras la fase corre.
+
+#### 2.25.4 Orden de llenado y fase activa
+
+-   Las partes se llenan en el sentido de las agujas del reloj, desde
+    las doce en punto, y en el orden de ejecución: el primer subproceso
+    es la primera parte.
+-   No se saltea una parte: si un subproceso posterior termina, no pinta
+    el hueco que dejó uno anterior.
+-   La parte del subproceso que está corriendo se distingue del resto
+    sin cortarla a la mitad: se marca como en curso con una animación
+    suave, y recién pasa a llena cuando el subproceso cierra.
+-   Mientras la fase corre, el anillo conserva el giro que ya tiene hoy
+    el anillo del indicador; el giro no reemplaza al porcentaje ni al
+    llenado de las partes.
+
+#### 2.25.5 Color
+
+El anillo recorre una sola rampa de color a medida que avanza, y el
+porcentaje del centro toma el color de las partes cumplidas.
+
+| Avance de la fase | Color de referencia |
+| --- | --- |
+| 0 % | Gris neutro en todo el anillo y en el número |
+| Primer tramo | Rojo vino a rojo |
+| Tramo medio | Naranja a ámbar |
+| Tramo alto | Amarillo verdoso a verde claro |
+| 100 % | Verde oscuro, todas las partes llenas y sin gris |
+
+-   La muestra aprobada por el analista es el criterio de aceptación del
+    color; si el valor implementado no coincide con ella, gana la
+    muestra.
+-   El rojo se reserva para la fase que arrancó y está en problemas: una
+    fase fallida o con alerta bloqueante pinta su anillo en rojo, con el
+    mismo color de error que ya usa la aplicación.
+-   Una fase terminada con avisos cierra en verde oscuro, con las partes
+    omitidas marcadas en ámbar: terminó, y se ve que no terminó limpia.
+
+#### 2.25.6 Lo que el anillo no hace
+
+-   No inventa avance: si la aplicación no puede probar que un
+    subproceso terminó, el anillo se queda donde estaba.
+-   No reemplaza a la barra de progreso general del apartado 2.16: el
+    anillo mide una fase, la barra general mide la corrida completa.
+-   No muestra fracciones de parte ni porcentajes intermedios inventados
+    para "que se mueva".
 
 ## 3. Flujo de fases
 
@@ -1762,6 +1956,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.15 | Insumos y resultados en SharePoint (apartado 2.12 y Anexo G). Se descarta el servidor de archivos y se descarta usar el enlace compartido con token, porque ese token es un permiso de la cuenta de una persona y vence. La aplicación accede con un registro de aplicación de Entra ID, autenticación solo aplicación con certificado y el permiso mínimo `Sites.Selected` sobre un único sitio. Se agregan los campos de SharePoint en Configuración (apartado 2.9), el apartado 2.10.3 para el certificado y el apartado 5.9 para los pendientes con TI. Las rutas 1 a 4 pasan a ser carpetas del sitio; la ruta 2 se organiza en subcarpetas por tipo de póliza y la ruta 4 recibe también el informe de la fase 5, que deja de tener a `Salida/` como destino final. Se actualizan validaciones (2.13), conexiones (2.14), concurrencia (2.15), la interfaz (2.19), las cinco fases, la sección 4 y los anexos A, B, D y E. **No se implementa nada por esta versión:** define el comportamiento esperado y espera orden explícita. No se modifica ninguna decisión de la versión 0.14 sobre el correo. Además, se fija SHA-256 como único algoritmo de huella de insumos (Anexo F.4), se prohíben MD5 y SHA-1 en esa función, y se define el almacenamiento de contraseñas de usuario (apartado 2.23.5) con derivación lenta (Argon2id o PBKDF2-HMAC-SHA256 con 600.000 iteraciones como mínimo), sal por usuario y prohibición de hash rápido y de cifrado reversible. | Borrador actualizado |
 | 0.16 | Alcance de la versión 1.0.0 (apartados 1.1 y 1.2): la aplicación deja de armar el consolidado y pasa a leer dos insumos, el Consolidado 1 y el Consolidado 2, para completar en el segundo las columnas CUOTA MENSUAL y TOTAL MENSUAL POLIZA de las filas de póliza. Se reescriben la fase 1 (solo lectura y validación) y la fase 2 (cruce por cédula y póliza, asignación por orden, total calculado y celda combinada) y se elimina la ruta 2 de los archivos de pólizas. La configuración pasa a tener ruta y hoja por insumo, elegida de un desplegable. El correo y la carpeta de salida son opcionales: el botón INICIAR ya no se bloquea por su falta (Anexo D redefinido) y el proceso informa hasta dónde llegó (apartado 2.24). Se agregan la pausa por archivo bloqueado con reanudación desde el punto exacto, la barra de alerta permanente, el cronómetro por fase y la verificación posterior a la escritura. Se alinean los anexos A y B con las cabeceras reales de los archivos, se amplía el anexo C con la precisión exacta, la combinación sin descombinar y el caso de grupo con menos filas, y se agrega el anexo H con el algoritmo de lectura, cruce y escritura. Los pendientes sobre los archivos de pólizas quedan postergados (apartado 5.1). | Borrador actualizado |
 | 0.17 | Escritura por grupo y corrida completa (apartado 3, fase 2): un grupo con incongruencia se deja sin modificar y la corrida continúa; se agrega la regla de la celda en cero para filas de póliza; se documenta `inconsistencias.log` como tercer destino. No se agrega una tabla de pólizas en Configuración: el alcance lo define la hoja del mes. | Borrador actualizado |
+| 0.18 | Indicador de fases en anillo segmentado (apartado 2.25, nuevo): el avance de cada fase deja de ser una barra y pasa a ser un anillo con una parte por subproceso principal y el porcentaje en el centro, con una rampa de color de gris a verde oscuro. Se enumeran los 26 subprocesos de las cinco fases —5 en la fase 1, 9 en la fase 2, 5 en la fase 3, 4 en la fase 4 y 3 en la fase 5— como fuente de verdad de la división, se retira la barra de progreso por fase (apartado 2.18) y se cierra el pendiente de la barra de progreso general (apartado 2.16) con la misma regla de tres aplicada sobre los 26 subprocesos de la corrida. Queda escrito que las fases 3, 4 y 5 y cuatro subprocesos de las fases 1 y 2 todavía no están construidos, y que por eso su anillo no llega al 100 %. La versión 0.17 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.17.md`. | Borrador actualizado |
 
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes

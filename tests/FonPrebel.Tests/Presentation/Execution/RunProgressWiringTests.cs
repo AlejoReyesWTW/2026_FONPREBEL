@@ -7,17 +7,18 @@ using FonPrebel.Tests.Presentation;
 namespace FonPrebel.Tests.Presentation.Execution;
 
 /// <summary>
-/// A74: la corrida marca los subprocesos que de verdad hace. Los tres que la aplicación todavía no hace
+/// A74: la corrida marca los subprocesos que de verdad hace. Los dos que la aplicación todavía no hace
 /// (A77) quedan pendientes, y eso es la señal que el anillo muestra.
 /// </summary>
 public sealed class RunProgressWiringTests
 {
-    /// <summary>Los diez que una corrida completa de las fases 1 y 2 cierra.</summary>
+    /// <summary>Los once que una corrida completa de las fases 1 y 2 cierra.</summary>
     private static readonly PhaseSubprocess[] ExpectedClosed =
     [
         PhaseSubprocess.Phase1ReadsBase,
         PhaseSubprocess.Phase1ReadsPlanilla,
         PhaseSubprocess.Phase1CountsRows,
+        PhaseSubprocess.Phase1ChecksDestinationNotLocked,
         PhaseSubprocess.Phase2BuildsIndex,
         PhaseSubprocess.Phase2SetsAsideInconsistencies,
         PhaseSubprocess.Phase2ConfirmsWrite,
@@ -27,16 +28,15 @@ public sealed class RunProgressWiringTests
         PhaseSubprocess.Phase2ReplacesWorkbook,
     ];
 
-    /// <summary>Los tres que la aplicación todavía no hace: quedan en A77.</summary>
+    /// <summary>Los dos que la aplicación todavía no hace: quedan en A77.</summary>
     private static readonly PhaseSubprocess[] ExpectedPending =
     [
-        PhaseSubprocess.Phase1ChecksDestinationNotLocked,
         PhaseSubprocess.Phase1RecordsBatch,
         PhaseSubprocess.Phase2RecordsBatch,
     ];
 
     [Fact]
-    public async Task After_a_full_run_of_the_first_two_phases_ten_subprocesses_are_closed_and_three_stay_pending()
+    public async Task After_a_full_run_of_the_first_two_phases_eleven_subprocesses_are_closed_and_two_stay_pending()
     {
         using RunFixture fixture = new();
         fixture.Gate.Report(true);
@@ -52,9 +52,9 @@ public sealed class RunProgressWiringTests
 
         RunProgress progress = fixture.Execution.RunProgress;
 
-        Assert.Equal(10, progress.ClosedCount);
-        Assert.Equal(40, progress.Percent);
-        Assert.Equal(3, progress.For(1).ClosedCount);
+        Assert.Equal(11, progress.ClosedCount);
+        Assert.Equal(44, progress.Percent);
+        Assert.Equal(4, progress.For(1).ClosedCount);
         Assert.Equal(7, progress.For(2).ClosedCount);
 
         Assert.All(
@@ -69,10 +69,10 @@ public sealed class RunProgressWiringTests
         // espera detrás de la comprobación del archivo.
         Assert.Equal(
             SubprocessState.Current,
-            progress.For(1).StateOf(PhaseSubprocess.Phase1ChecksDestinationNotLocked));
-        Assert.Equal(
-            SubprocessState.Pending,
             progress.For(1).StateOf(PhaseSubprocess.Phase1RecordsBatch));
+        Assert.Equal(
+            SubprocessState.Closed,
+            progress.For(1).StateOf(PhaseSubprocess.Phase1ChecksDestinationNotLocked));
         Assert.Equal(
             SubprocessState.Current,
             progress.For(2).StateOf(PhaseSubprocess.Phase2RecordsBatch));

@@ -1,7 +1,9 @@
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FonPrebel.Application.Execution;
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Infrastructure.Excel;
 using FonPrebel.Infrastructure.Logging;
 using FonPrebel.Presentation.ViewModels.Execution;
 using Serilog;
@@ -175,11 +177,29 @@ public sealed partial class ExecutionViewModel
         }
 
         // El conteo de filas lo hace el lector al abrir la hoja: con las dos hojas leídas, ya está hecho.
-        RunProgress.For(1).MarkClosed(PhaseSubprocess.Phase1CountsRows);
+        PhaseProgress reading = RunProgress.For(1);
+        reading.MarkClosed(PhaseSubprocess.Phase1CountsRows);
+
+        // Fase 1, paso 4 (§3): antes de respaldar y de escribir se comprueba que la PLANILLA no esté abierta en
+        // otro programa. Si lo está, la fase se detiene con el nombre del archivo y el original queda intacto.
+        if (!WorkbookWriteAvailability.CanOpenForWriting(settings.PlanillaPath))
+        {
+            string fileName = Path.GetFileName(settings.PlanillaPath);
+
+            ReadPhase.Fail(ExecutionNotices.DestinationLockedDetail(fileName));
+            ShowRunResult(ExecutionNotices.DestinationLockedOutcome(fileName));
+            Log.Warning(
+                "Proceso desde Ejecución: la PLANILLA está abierta en otro programa — {Archivo}; no se escribió nada",
+                fileName);
+
+            return false;
+        }
+
+        reading.MarkClosed(PhaseSubprocess.Phase1ChecksDestinationNotLocked);
 
         // A81: con las dos hojas leídas y contadas, la fase 1 terminó: la ruleta deja en el centro el último
         // paso cerrado en vez de quedarse esperando el que la aplicación no hace.
-        RunProgress.For(1).MarkFinished();
+        reading.MarkFinished();
 
         ReadPhase.Complete(ExecutionNotices.ReadDone(source, target));
         Log.Information(

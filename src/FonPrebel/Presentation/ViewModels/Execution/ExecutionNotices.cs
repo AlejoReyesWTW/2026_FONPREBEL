@@ -163,6 +163,18 @@ internal static class ExecutionNotices
     /// <summary>Fase 1 cuando un libro no se puede abrir o no tiene la hoja configurada.</summary>
     internal static string ReadFailed(string reason) => $"No se pudo leer el libro: {reason}.";
 
+    /// <summary>
+    /// §3 fase 1 paso 4: la PLANILLA está abierta en otro programa, así que la fase se detiene con el nombre
+    /// del archivo y con lo que el analista tiene que hacer.
+    /// </summary>
+    internal static string DestinationLockedDetail(string fileName) =>
+        $"La PLANILLA está abierta en otro programa: cierra {fileName} y vuelve a presionar play. No se escribió nada.";
+
+    /// <summary>Resultado general cuando la PLANILLA está tomada: no se escribió nada y se pide reintentar.</summary>
+    internal static string DestinationLockedOutcome(string fileName) =>
+        $"No se escribió nada: la PLANILLA {fileName} está abierta en otro programa. " +
+        "Ciérrala y vuelve a presionar play para reintentar.";
+
     /// <summary>Resultado general cuando la lectura se detuvo: no se escribe nada.</summary>
     internal static string ReadFailedOutcome(string reason) =>
         $"No se pudo leer la BASE o la PLANILLA: {reason}. No se escribió nada.";

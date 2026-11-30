@@ -21,7 +21,7 @@ namespace FonPrebel.Presentation.ViewModels.Execution;
 /// <see cref="Update"/> sin recrear el ítem: es otra lectura de lo mismo, no el avance vivo del anillo.
 /// </para>
 /// </remarks>
-public sealed class ExecutionPhaseItem : ObservableObject, IDisposable
+public sealed partial class ExecutionPhaseItem : ObservableObject, IDisposable
 {
     /// <summary>Los miembros que el ítem delega en su fase; se avisan cuando la fase los avisa.</summary>
     private static readonly HashSet<string> Delegated = new(StringComparer.Ordinal)
@@ -36,21 +36,6 @@ public sealed class ExecutionPhaseItem : ObservableObject, IDisposable
         nameof(Next),
     };
 
-    /// <summary>Los avisos de la fase que cambian los tres rótulos de la ruleta (§2.25.5).</summary>
-    private static readonly HashSet<string> MovesTheRoulette = new(StringComparer.Ordinal)
-    {
-        nameof(OmittedCount),
-        nameof(Current),
-        nameof(Previous),
-        nameof(Next),
-
-        // A81: al terminar la fase el centro pasa al último paso cerrado, así que el aviso también la mueve.
-        nameof(PhaseProgress.IsFinished),
-    };
-
-    /// <summary>Los subprocesos de esta fase, en orden de ejecución: de acá salen los nombres de la ruleta.</summary>
-    private readonly IReadOnlyList<PhaseSubprocessInfo> _steps;
-
     private string _statusLabel = string.Empty;
     private string _statusName = string.Empty;
     private string _statusColor = string.Empty;
@@ -62,9 +47,6 @@ public sealed class ExecutionPhaseItem : ObservableObject, IDisposable
     private double _progressValue;
     private string _percentageText = string.Empty;
     private string _countText = string.Empty;
-    private string _currentStepText = string.Empty;
-    private string _previousStepText = string.Empty;
-    private string _nextStepText = string.Empty;
     private bool _disposed;
 
     private ExecutionPhaseItem(int number, PhaseProgress progress)
@@ -73,11 +55,10 @@ public sealed class ExecutionPhaseItem : ObservableObject, IDisposable
         NumberText = number.ToString();
         Name = ExecutionLabels.PhaseName(number);
         Progress = progress;
-        _steps = SubprocessCatalog.ForPhase(number);
+        LoadSteps(number);
         progress.PropertyChanged += OnProgressChanged;
 
         ApplyNoBatch();
-        RefreshStepTexts();
     }
 
     /// <summary>Número de la fase: 1 a 5.</summary>
@@ -92,7 +73,7 @@ public sealed class ExecutionPhaseItem : ObservableObject, IDisposable
     /// <summary>Rótulo de la barra: "Fase 1 · Consolidación".</summary>
     public string Label => $"Fase {Number} · {Name}";
 
-    /// <summary>El avance vivo de la fase: la fuente del anillo segmentado y de la ruleta de pasos (A76).</summary>
+    /// <summary>El avance vivo de la fase: la fuente del anillo segmentado y de la tarjeta del detalle (A93).</summary>
     public PhaseProgress Progress { get; }
 
     /// <summary>Partes del anillo: los subprocesos de la fase, según el catálogo del §2.25.1.</summary>
@@ -110,7 +91,7 @@ public sealed class ExecutionPhaseItem : ObservableObject, IDisposable
     /// <summary>El porcentaje de la fase en texto español, con coma decimal y sin el símbolo: "12,5".</summary>
     public string PercentText => Progress.PercentText;
 
-    /// <summary>El subproceso que se está haciendo, para la ruleta de pasos.</summary>
+    /// <summary>El subproceso que se está haciendo: el primero de la fase que todavía no está cerrado.</summary>
     public PhaseSubprocess? Current => Progress.Current;
 
     /// <summary>El subproceso anterior al que se está haciendo; nulo en el primero.</summary>
@@ -118,18 +99,6 @@ public sealed class ExecutionPhaseItem : ObservableObject, IDisposable
 
     /// <summary>El subproceso siguiente al que se está haciendo; nulo en el último.</summary>
     public PhaseSubprocess? Next => Progress.Next;
-
-    /// <summary>
-    /// §2.25.5: el nombre del paso que va en el centro de la ruleta. Una fase omitida no simula pasos: dice
-    /// "Omitida".
-    /// </summary>
-    public string CurrentStepText => _currentStepText;
-
-    /// <summary>El nombre del paso de arriba; vacío en el primer paso, porque la ruleta no da vueltas en círculo.</summary>
-    public string PreviousStepText => _previousStepText;
-
-    /// <summary>El nombre del paso de abajo; vacío en el último paso, por la misma razón.</summary>
-    public string NextStepText => _nextStepText;
 
     /// <summary>Etiqueta legible del estado persistido de la fase.</summary>
     public string StatusLabel => _statusLabel;
@@ -223,6 +192,7 @@ public sealed class ExecutionPhaseItem : ObservableObject, IDisposable
         Set(ref _progressValue, 0d, nameof(ProgressValue));
         Set(ref _percentageText, "—", nameof(PercentageText));
         Set(ref _countText, "—", nameof(CountText));
+        SetIsWorking(false);
     }
 
     /// <summary>La fila persistida de una fase dentro de una ejecución. Sin fila se lee como pendiente.</summary>
@@ -250,6 +220,7 @@ public sealed class ExecutionPhaseItem : ObservableObject, IDisposable
         Set(ref _progressValue, progress, nameof(ProgressValue));
         Set(ref _percentageText, percentage, nameof(PercentageText));
         Set(ref _countText, count, nameof(CountText));
+        SetIsWorking(status is PhaseStatus.EN_EJECUCION or PhaseStatus.ESPERANDO_CONFIRMACION);
     }
 
     /// <summary>Cada miembro que la fase avisa se reanuncia desde el ítem; el resto no se toca.</summary>
@@ -265,77 +236,7 @@ public sealed class ExecutionPhaseItem : ObservableObject, IDisposable
             OnPropertyChanged(name);
         }
 
-        if (MovesTheRoulette.Contains(name))
-        {
-            RefreshStepTexts();
-        }
-    }
-
-    /// <summary>
-    /// §2.25.5 / A81: los tres rótulos de la ruleta, con el nombre que el catálogo del §2.25.1 le da a cada paso,
-    /// en este orden: una fase omitida dice "Omitida" y no simula pasos; una fase terminada deja en el centro el
-    /// último paso cerrado, con el anterior arriba y nada abajo; mientras corre, el centro es el primer paso sin
-    /// cerrar. Sólo se avisa lo que de verdad cambió, para que la ruleta no gire cuando el paso es el mismo.
-    /// </summary>
-    private void RefreshStepTexts()
-    {
-        if (OmittedCount > 0)
-        {
-            Set(ref _currentStepText, ExecutionLabels.OmittedStepText, nameof(CurrentStepText));
-            Set(ref _previousStepText, string.Empty, nameof(PreviousStepText));
-            Set(ref _nextStepText, string.Empty, nameof(NextStepText));
-
-            return;
-        }
-
-        if (Progress.IsFinished)
-        {
-            PhaseSubprocess? lastClosed = Progress.LastClosed;
-
-            ShowSteps(StepBefore(lastClosed), lastClosed, next: null);
-
-            return;
-        }
-
-        ShowSteps(Progress.Previous, Progress.Current, Progress.Next);
-    }
-
-    /// <summary>Los tres rótulos de la ruleta, cada uno con el nombre del paso que le toca.</summary>
-    private void ShowSteps(PhaseSubprocess? previous, PhaseSubprocess? current, PhaseSubprocess? next)
-    {
-        Set(ref _currentStepText, StepName(current), nameof(CurrentStepText));
-        Set(ref _previousStepText, StepName(previous), nameof(PreviousStepText));
-        Set(ref _nextStepText, StepName(next), nameof(NextStepText));
-    }
-
-    /// <summary>El nombre del catálogo del subproceso; vacío si no hay paso, que es lo que lee la ruleta.</summary>
-    private string StepName(PhaseSubprocess? step)
-    {
-        int index = step is PhaseSubprocess id ? IndexOf(id) : -1;
-
-        return index >= 0 ? _steps[index].Name : string.Empty;
-    }
-
-    /// <summary>El subproceso anterior a uno de esta fase: es el vecino de arriba del último paso cerrado.</summary>
-    private PhaseSubprocess? StepBefore(PhaseSubprocess? step)
-    {
-        int index = step is PhaseSubprocess id ? IndexOf(id) : -1;
-
-        return index > 0 ? _steps[index - 1].Id : null;
-    }
-
-    /// <summary>El lugar de un subproceso en el orden de ejecución de la fase; -1 si no es de esta fase.</summary>
-    private int IndexOf(PhaseSubprocess step)
-    {
-        for (int index = 0; index < _steps.Count; index++)
-        {
-            if (_steps[index].Id == step)
-            {
-                return index;
-            }
-        }
-
-        return -1;
+        OnStepOfProgressChanged(name);
     }
 
     private void SetShowsSpinner(bool value)

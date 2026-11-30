@@ -9,13 +9,18 @@
         color de la rampa; el anillo de actividad de la fase que corre se conserva encima, como antes. Los cinco
         pasos se envuelven cuando la ventana es angosta (modo compacto) en lugar de encimarse.
 
-        §2.25.5: debajo de cada anillo va la ruleta de pasos (A76), dentro de la misma plantilla para que herede
-        el ítem de la fase. La ruleta no convierte enums ni compone nombres: recibe los tres textos ya resueltos
-        y gira con el mismo tiempo y la misma curva que el anillo.
+        §2.25.5 / A93: debajo del anillo van el ojo y el nombre de la fase. Al pasar el puntero sobre el ojo, o al
+        pulsarlo, se abre la tarjeta con el detalle de esa fase: una fila por subproceso, con el nombre completo,
+        su barra y su porcentaje. La ruleta de tres posiciones se retiró con su control y sus pruebas porque el
+        analista la descartó: no decía cuántos pasos tiene la fase, cómo se llaman ni cuáles faltan.
+
+        El ojo va en una columna de ancho fijo y el nombre en la que sobra, no en un panel horizontal: un panel
+        horizontal daría ancho infinito al nombre y el texto no envolvería. La tarjeta se abre debajo del ojo, así
+        que nunca tapa el anillo de la fase que se está mirando, y no detiene el anillo: el avance sigue.
 
         Nombres de las propiedades que la vista enlaza: del anillo, SegmentCount, ClosedCount, OmittedCount,
-        Failed y las salidas de sólo lectura AnimatedPercentText y ProgressBrush; de la ruleta, CurrentStepText,
-        PreviousStepText y NextStepText.
+        Failed y las salidas de sólo lectura AnimatedPercentText y ProgressBrush; de la tarjeta, Name, PercentText
+        y el estado de apertura IsCardOpen, que es el mismo del ítem de la fase.
     -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
@@ -59,17 +64,46 @@
                                          Visibility="{Binding ShowsSpinner, Converter={StaticResource BooleanToVisibility}}" />
                     </Grid>
 
-                    <shared:StepRoulette Margin="0,6,0,0"
-                                         CurrentStepText="{Binding CurrentStepText}"
-                                         PreviousStepText="{Binding PreviousStepText}"
-                                         NextStepText="{Binding NextStepText}" />
+                    <!-- El ojo abre la tarjeta del detalle: al pasar el puntero o al pulsarlo. -->
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
 
-                    <TextBlock Text="{Binding Label}"
-                               Margin="0,8,0,0"
-                               FontSize="11"
-                               FontWeight="SemiBold"
-                               TextWrapping="Wrap"
-                               TextAlignment="Center" />
+                        <ui:Button x:Name="StepsEye"
+                                   Grid.Column="0"
+                                   Width="18"
+                                   Height="18"
+                                   Padding="0"
+                                   VerticalAlignment="Top"
+                                   Appearance="Transparent"
+                                   Background="Transparent"
+                                   ToolTip="Ver los pasos de la fase"
+                                   AutomationProperties.Name="Ver los pasos de la fase"
+                                   MouseEnter="OnStepsEyeEnter"
+                                   Click="OnStepsEyeClick">
+                            <ui:SymbolIcon Symbol="Eye24" FontSize="12" />
+                        </ui:Button>
+
+                        <TextBlock Text="{Binding Label}"
+                                   Grid.Column="1"
+                                   Margin="4,0,0,0"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Center" />
+                    </Grid>
+
+                    <Popup IsOpen="{Binding IsCardOpen, Mode=TwoWay}"
+                           StaysOpen="False"
+                           Placement="Bottom"
+                           PlacementTarget="{Binding ElementName=StepsEye}"
+                           HorizontalOffset="-100"
+                           AllowsTransparency="True"
+                           PopupAnimation="Fade">
+                        <shared:PhaseStepsCard />
+                    </Popup>
 
                     <TextBlock Text="{Binding StatusLabel}"
                                Margin="0,4,0,0"

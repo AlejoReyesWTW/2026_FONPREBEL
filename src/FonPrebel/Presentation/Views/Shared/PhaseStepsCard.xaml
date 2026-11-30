@@ -1,0 +1,95 @@
+<UserControl x:Class="FonPrebel.Presentation.Views.Shared.PhaseStepsCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <!--
+        §2.25.5 / A93: la tarjeta con el detalle de una fase. Reemplaza la ruleta, que mostraba el paso en curso
+        y dos vecinos y dejaba sin respuesta cuántos pasos tiene la fase, cómo se llaman y cuáles faltan.
+
+        La tarjeta es de sólo lectura: no tiene botones ni comandos y no toca el anillo, así que el avance sigue
+        su curso mientras está abierta. Recibe del ítem de la fase las filas ya resueltas —nombre, estado,
+        porcentaje y color— y no convierte enums ni calcula porcentajes por su cuenta.
+
+        La columna del nombre mide 192 px y el texto envuelve sin recortarse: un nombre largo se parte en dos
+        renglones dentro de su fila. Si las filas no entran en los 220 px de alto, la tarjeta se desplaza sola.
+    -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
+    </UserControl.Resources>
+
+    <Border Width="360"
+            Padding="14"
+            CornerRadius="8"
+            Background="{DynamicResource ApplicationBackgroundBrush}"
+            BorderThickness="1"
+            BorderBrush="#22000000">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.18" />
+        </Border.Effect>
+
+        <StackPanel>
+            <TextBlock Text="{Binding Name}"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap"
+                       TextTrimming="None" />
+
+            <TextBlock Text="{Binding PercentText, StringFormat={}{0} %}"
+                       Margin="0,2,0,0"
+                       FontSize="12"
+                       Foreground="{Binding StatusColor}" />
+
+            <ScrollViewer MaxHeight="220"
+                          Margin="0,8,0,0"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Steps}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,3" ToolTip="{Binding StateLabel}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="14" />
+                                    <ColumnDefinition Width="192" />
+                                    <ColumnDefinition Width="80" />
+                                    <ColumnDefinition Width="44" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- La marca de en curso: el paso que se está haciendo, y sólo ése. -->
+                                <ui:SymbolIcon Grid.Column="0"
+                                               Symbol="Play16"
+                                               FontSize="10"
+                                               VerticalAlignment="Center"
+                                               Foreground="{Binding BarColor}"
+                                               Visibility="{Binding ShowsProgressMark, Converter={StaticResource BooleanToVisibility}}" />
+
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding Name}"
+                                           FontSize="12"
+                                           TextWrapping="Wrap"
+                                           TextTrimming="None"
+                                           VerticalAlignment="Center" />
+
+                                <!-- Barra: el borde lleva el color del estado y el relleno sólo aparece lleno. -->
+                                <Grid Grid.Column="2" Height="6" Margin="4,0" VerticalAlignment="Center">
+                                    <Border Background="Transparent"
+                                            BorderThickness="1"
+                                            CornerRadius="3"
+                                            BorderBrush="{Binding BarColor}" />
+                                    <Border Background="{Binding BarColor}"
+                                            CornerRadius="3"
+                                            Visibility="{Binding IsBarFull, Converter={StaticResource BooleanToVisibility}}" />
+                                </Grid>
+
+                                <TextBlock Grid.Column="3"
+                                           Text="{Binding PercentText}"
+                                           FontSize="11"
+                                           TextAlignment="Right"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </StackPanel>
+    </Border>
+</UserControl>

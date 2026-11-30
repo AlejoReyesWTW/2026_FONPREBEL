@@ -155,7 +155,6 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
     public string EmptyStateDetailText => ExecutionNotices.EmptyStateDetail;
 
     /// <summary>§2.16 y §5.6: la fórmula del progreso general está pendiente, así que no se inventa.</summary>
-    public string GlobalProgressNotice => ExecutionNotices.GlobalProgressPending;
 
     /// <summary>
     /// S18 y Anexo D: el botón INICIAR sólo se habilita con toda la configuración obligatoria válida, sin

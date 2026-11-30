@@ -21,10 +21,6 @@ internal static class ExecutionNotices
     internal const string EmptyStateDetail =
         "Cuando inicies el proceso vas a ver el lote activo, el avance de las cinco fases con sus cifras reales y el resultado de cada una.";
 
-    /// <summary>§2.16 y §5.6: la fórmula del progreso general no está definida en el spec.</summary>
-    internal const string GlobalProgressPending =
-        "La fórmula del progreso general todavía no está definida en la especificación (§2.16, §5.6), así que no se muestra un porcentaje global: el avance real se lee en las cinco barras por fase.";
-
     /// <summary>Tooltip de INICIAR mientras el proceso de las fases 1 y 2 está corriendo.</summary>
     internal const string StartRunning =
         "El proceso está corriendo. Espera a que terminen la lectura y el completado.";

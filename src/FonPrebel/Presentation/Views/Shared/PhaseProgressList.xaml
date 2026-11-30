@@ -46,18 +46,6 @@
                                    TextAlignment="Right"
                                    Foreground="{Binding StatusColor}" />
                     </Grid>
-
-                    <!--
-                        WPF-UI 4.3.0 no expone un ProgressBar propio: se usa el ProgressBar de WPF, que
-                        queda con el estilo Fluent del temas del ControlsDictionary, y así se respeta el
-                        "aspecto Fluent" sin inventar un control a mano.
-                    -->
-                    <ProgressBar Margin="0,6,0,0"
-                                 Height="8"
-                                 Maximum="100"
-                                 Value="{Binding ProgressValue, Mode=OneWay}"
-                                 Foreground="{Binding StatusColor}"
-                                 Visibility="{Binding HasKnownTotal, Converter={StaticResource BooleanToVisibility}}" />
                 </StackPanel>
             </DataTemplate>
         </ItemsControl.ItemTemplate>

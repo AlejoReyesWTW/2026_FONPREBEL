@@ -309,7 +309,7 @@ Estados posibles: `hecho` · `hecho (parcial)` · `hecho` · `pendiente` · `en 
 | A77 | Subprocesos que la fase exige y el código no hace: comprobar que el Consolidado 2 no esté abierto en otro programa (F1-4) y registrar en el lote lo leído y las horas de la fase (F1-5 y F2-9) | S64 | worker | pendiente | sin esto los anillos de las fases 1 y 2 no pueden llegar al 100 % |
 
 
-| A78 | Retirar la barra de progreso por fase de la tarjeta de progreso: §2.25 retira la barra por fase y el anillo ya muestra ese avance, así que `PhaseProgressList` deja de mostrar el `ProgressBar` y conserva el nombre, el conteo y el porcentaje | S64 | inline | pendiente | queda un `ProgressBar` por fase en `ExecutionView.xaml:275` → `PhaseProgressList.xaml:55`; es una contradicción entre la spec 0.18 y el código, no una decisión nueva |
+| A78 | Retirar la barra de progreso por fase de la tarjeta de progreso: §2.25 retira la barra por fase y el anillo ya muestra ese avance, así que `PhaseProgressList` deja de mostrar el `ProgressBar` y conserva el nombre, el conteo y el porcentaje | S64 | inline | hecho | `PhaseProgressList.xaml` perdió el `ProgressBar` por fase y conserva nombre, conteo y porcentaje; no queda ningún `ProgressBar` en la interfaz; 530 pruebas |
 
 ## Entrega y cortes de PR
 

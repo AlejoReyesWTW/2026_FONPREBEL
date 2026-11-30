@@ -9,8 +9,9 @@ using Serilog.Events;
 namespace FonPrebel.Infrastructure.Logging;
 
 /// <summary>
-/// Composición única de las bitácoras (S17): todo va a <c>execution.log</c> y sólo los errores y
-/// fatales van a <c>errors.log</c>, ambos por día en <c>Logs\YYYY-MM-DD\</c>.
+/// Composición única de las bitácoras (S17 y S57): todo va a <c>execution.log</c>, sólo los errores y los
+/// fatales van a <c>errors.log</c> y sólo las incongruencias de datos van a <c>inconsistencias.log</c>, las tres
+/// por día en <c>Logs\YYYY-MM-DD\</c>.
 /// </summary>
 /// <remarks>
 /// Nunca se registran contraseñas, credenciales ni datos sensibles (S7, S17): la bitácora recibe
@@ -24,21 +25,32 @@ namespace FonPrebel.Infrastructure.Logging;
 /// </remarks>
 public static class FonPrebelLogging
 {
-    /// <summary>Configuración de Serilog con los dos destinos de archivo.</summary>
+    /// <summary>Configuración de Serilog con los tres destinos de archivo.</summary>
     public static LoggerConfiguration CreateConfiguration(AppPaths paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
 
         FonPrebelLogLineFormatter formatter = new();
 
+        // S57: la bitácora de incongruencias se arma con su propio destino diario y una marca en el evento, así
+        // que en ella sólo entra una incongruencia y nunca el resto del recorrido. La misma línea ya está en
+        // execution.log como aviso, en el orden de la corrida.
+        FilteredLogEventSink inconsistencias = new(
+            new DailyFileSink(paths.InconsistencyLogPath, formatter),
+            InconsistencyLog.IsInconsistency);
+
         return new LoggerConfiguration()
             .MinimumLevel.Information()
             // Ruido de infraestructura en inglés: EF Core (SQL, conexiones, comandos) y el host.
             .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
             .MinimumLevel.Override("System", LogEventLevel.Warning)
+            // S17: una advertencia de EF Core en inglés («compiling a query which loads related
+            // collection») no le sirve a nadie y tapa los mensajes propios en execution.log.
+            .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Error)
             .Enrich.FromLogContext()
             .WriteTo.Sink(new DailyFileSink(paths.ExecutionLogPath, formatter))
-            .WriteTo.Sink(new DailyFileSink(paths.ErrorLogPath, formatter), restrictedToMinimumLevel: LogEventLevel.Error);
+            .WriteTo.Sink(new DailyFileSink(paths.ErrorLogPath, formatter), restrictedToMinimumLevel: LogEventLevel.Error)
+            .WriteTo.Sink(inconsistencias, restrictedToMinimumLevel: LogEventLevel.Warning);
     }
 
     /// <summary>

@@ -48,6 +48,36 @@ public sealed class PhaseStepIndicatorRingTests
     }
 
     [Fact]
+    public void The_slot_of_the_ring_holds_the_fifty_six_pixel_diameter()
+    {
+        string xaml = ReadIndicator();
+
+        int ring = xaml.IndexOf("<shared:SegmentedRing", StringComparison.Ordinal);
+        int slot = xaml.LastIndexOf("<Grid", ring, StringComparison.Ordinal);
+
+        Assert.True(ring >= 0 && slot >= 0, "El anillo quedó fuera de su contenedor.");
+
+        string container = xaml[slot..ring];
+
+        Assert.Contains("Width=\"56\"", container, StringComparison.Ordinal);
+        Assert.Contains("Height=\"56\"", container, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_percentage_of_the_centre_grows_with_the_new_diameter()
+    {
+        string xaml = ReadIndicator();
+
+        int percentage = xaml.IndexOf("AnimatedPercentText", StringComparison.Ordinal);
+        int fontSize = xaml.IndexOf("FontSize=\"15\"", StringComparison.Ordinal);
+
+        Assert.True(percentage >= 0, "El porcentaje del centro no está enlazado al anillo.");
+        Assert.True(
+            fontSize > percentage,
+            "El porcentaje del centro conserva el tamaño viejo y se pierde dentro del anillo de 56 px.");
+    }
+
+    [Fact]
     public void The_turning_ring_of_the_running_phase_stays_as_it_is_today()
     {
         string xaml = ReadIndicator();

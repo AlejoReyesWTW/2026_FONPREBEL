@@ -1399,15 +1399,17 @@ que faltan.
 #### 2.25.2 Forma, medidas y lectura
 
 -   Anillo, no disco: el centro queda libre para el porcentaje.
--   Los cinco anillos comparten el mismo diámetro exterior, el del
-    indicador actual (44 px como referencia), para que la fila no salte
-    de tamaño al cambiar de fase.
+-   Los cinco anillos comparten el mismo diámetro exterior, 56 px, para
+    que la fila no salte de tamaño al cambiar de fase. A 44 px la
+    separación entre partes medía entre 1,3 y 2 px y el ojo leía un
+    anillo continuo: el diámetro subió para que las partes se cuenten.
+-   La separación entre dos partes es un sexto del arco de la parte y
+    nunca baja de 3 px de ancho visible: la separación es lo que permite
+    contar el avance de un vistazo, y dos partes contiguas sin corte se
+    leen como una sola.
 -   Con hasta diez partes el diámetro no cambia; con más de diez el
-    anillo crece hasta que cada parte tenga al menos 4 px de ancho, para
+    anillo crece hasta que cada parte tenga al menos 4 px de arco, para
     que las partes sigan contándose en lugar de fundirse.
--   El anillo se corta en partes iguales con una separación visible
-    entre ellas. La separación es lo que permite contar el avance de un
-    vistazo: dos partes contiguas sin corte se leen como una sola.
 -   Las partes ya cumplidas se pintan llenas; las que faltan quedan en
     gris neutro.
 -   En el centro va el porcentaje de la fase, con el mismo color de las

@@ -31,7 +31,7 @@
         <ItemsControl.ItemTemplate>
             <DataTemplate>
                 <StackPanel Width="140" Margin="2,0,2,10" ToolTip="{Binding StatusName}">
-                    <Grid Width="44" Height="44" HorizontalAlignment="Center">
+                    <Grid Width="56" Height="56" HorizontalAlignment="Center">
                         <shared:SegmentedRing x:Name="PhaseRing"
                                               HorizontalAlignment="Stretch"
                                               VerticalAlignment="Stretch"
@@ -42,7 +42,7 @@
 
                         <TextBlock Text="{Binding AnimatedPercentText, ElementName=PhaseRing}"
                                    Foreground="{Binding ProgressBrush, ElementName=PhaseRing}"
-                                   FontSize="12"
+                                   FontSize="15"
                                    FontWeight="SemiBold"
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center" />

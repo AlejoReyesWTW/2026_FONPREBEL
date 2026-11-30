@@ -13,7 +13,7 @@ namespace FonPrebel.Presentation.Views.Shared;
 /// <remarks>
 /// <para>
 /// Se dibuja a mano en <see cref="OnRender"/>: un arco por parte con <see cref="DrawingContext"/>, que es más
-/// corto y más legible que acomodar un control de gráficas a una tarea de 44 px.
+/// corto y más legible que acomodar un control de gráficas a una tarea de 56 px.
 /// </para>
 /// <para>
 /// El relleno se anima sobre el conteo de partes cumplidas con el tiempo compartido del §2.25.5, así que la
@@ -25,12 +25,6 @@ namespace FonPrebel.Presentation.Views.Shared;
 /// </remarks>
 public sealed class SegmentedRing : FrameworkElement
 {
-    /// <summary>§2.25.2: el diámetro exterior de referencia, el del indicador de 44 px.</summary>
-    private const double ReferenceDiameter = 44d;
-
-    /// <summary>Grosor del trazo por omisión.</summary>
-    private const double DefaultThickness = 5d;
-
     /// <summary>Las partes que faltan cumplir: gris neutro, el mismo tope inicial de la rampa.</summary>
     private static readonly Brush PendingBrush = FrozenBrush(ExecutionLabels.ProgressColor(0d));
 
@@ -70,14 +64,6 @@ public sealed class SegmentedRing : FrameworkElement
         typeof(bool),
         typeof(SegmentedRing),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
-
-    /// <summary>Grosor del trazo del anillo, en píxeles.</summary>
-    public static readonly DependencyProperty ThicknessProperty = DependencyProperty.Register(
-        nameof(Thickness),
-        typeof(double),
-        typeof(SegmentedRing),
-        new FrameworkPropertyMetadata(DefaultThickness, FrameworkPropertyMetadataOptions.AffectsRender),
-        value => (double)value > 0d);
 
     /// <summary>El conteo animado: es lo que crece y lo que se dibuja, no el conteo que llega por enlace.</summary>
     private static readonly DependencyProperty AnimatedClosedProperty = DependencyProperty.Register(
@@ -135,13 +121,6 @@ public sealed class SegmentedRing : FrameworkElement
         set => SetValue(FailedProperty, value);
     }
 
-    /// <summary>Grosor del trazo.</summary>
-    public double Thickness
-    {
-        get => (double)GetValue(ThicknessProperty);
-        set => SetValue(ThicknessProperty, value);
-    }
-
     /// <summary>El porcentaje del centro en texto español, sin el símbolo y con coma decimal: sube con el llenado.</summary>
     public string AnimatedPercentText => (string)GetValue(AnimatedPercentTextProperty);
 
@@ -153,8 +132,8 @@ public sealed class SegmentedRing : FrameworkElement
     /// <summary>Sin tamaño impuesto el anillo se queda con el diámetro de referencia (§2.25.2).</summary>
     protected override Size MeasureOverride(Size availableSize) =>
         new(
-            double.IsInfinity(availableSize.Width) ? ReferenceDiameter : availableSize.Width,
-            double.IsInfinity(availableSize.Height) ? ReferenceDiameter : availableSize.Height);
+            double.IsInfinity(availableSize.Width) ? SegmentedRingGeometry.ReferenceDiameter : availableSize.Width,
+            double.IsInfinity(availableSize.Height) ? SegmentedRingGeometry.ReferenceDiameter : availableSize.Height);
 
     /// <summary>Dibuja el gris de todas las partes y, encima, lo cumplido: primero en el orden de ejecución.</summary>
     protected override void OnRender(DrawingContext drawingContext)
@@ -170,9 +149,10 @@ public sealed class SegmentedRing : FrameworkElement
         }
 
         double center = size / 2d;
-        double radius = SegmentedRingGeometry.RadiusFor(segments, (size - Thickness) / 2d);
+        double stroke = SegmentedRingGeometry.StrokeThicknessFor(size);
+        double radius = SegmentedRingGeometry.RadiusFor(segments, (size - stroke) / 2d);
         double sweep = SegmentedRingGeometry.SweepDegrees(segments);
-        double gap = SegmentedRingGeometry.GapDegrees(segments);
+        double gap = SegmentedRingGeometry.GapDegrees(segments, radius);
         double filled = Math.Clamp(AnimatedClosed, 0d, segments);
 
         for (int index = 0; index < segments; index++)
@@ -180,7 +160,7 @@ public sealed class SegmentedRing : FrameworkElement
             double start = index * sweep;
             double end = ((index + 1) * sweep) - gap;
 
-            DrawPart(drawingContext, PendingBrush, center, radius, start, end);
+            DrawPart(drawingContext, PendingBrush, center, radius, stroke, start, end);
         }
 
         Brush progressBrush = FrozenBrush(ExecutionLabels.ProgressColor(filled / segments));
@@ -193,7 +173,7 @@ public sealed class SegmentedRing : FrameworkElement
 
             if (end > start)
             {
-                DrawPart(drawingContext, BrushFor(index, progressBrush), center, radius, start, end);
+                DrawPart(drawingContext, BrushFor(index, progressBrush), center, radius, stroke, start, end);
             }
         }
     }
@@ -212,7 +192,14 @@ public sealed class SegmentedRing : FrameworkElement
     }
 
     /// <summary>Un arco del círculo con puntas redondeadas, que es lo que deja ver la separación entre partes.</summary>
-    private void DrawPart(DrawingContext drawingContext, Brush brush, double center, double radius, double from, double to)
+    private static void DrawPart(
+        DrawingContext drawingContext,
+        Brush brush,
+        double center,
+        double radius,
+        double stroke,
+        double from,
+        double to)
     {
         Point start = SegmentedRingGeometry.PointAt(center, center, radius, from);
         Point end = SegmentedRingGeometry.PointAt(center, center, radius, to);
@@ -234,7 +221,7 @@ public sealed class SegmentedRing : FrameworkElement
 
         arc.Freeze();
 
-        drawingContext.DrawGeometry(null, new Pen(brush, Thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, arc);
+        drawingContext.DrawGeometry(null, new Pen(brush, stroke) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, arc);
     }
 
     /// <summary>Un conteo nuevo se anima desde donde está: la parte nueva crece, no aparece de golpe.</summary>

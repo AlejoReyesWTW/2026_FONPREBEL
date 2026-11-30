@@ -1,6 +1,10 @@
 # D3 — Diseño de pantallas
 
-Estado: propuesta de diseño. No hay XAML escrito.
+> Jerarquía documental y punto de entrada: [`docs/00-mapa-de-la-documentacion.md`](../00-mapa-de-la-documentacion.md). Este documento describe **cómo se decidió hacerlo**; los requisitos están en la spec.
+
+Estado: las pantallas V1 a V7 están escritas en `Presentation/Views` y funcionan; V5 tiene el marco con
+los indicadores que el spec todavía no define, y V8 sigue siendo propuesta a validar. Lo que falta de
+cada una se marca en su ficha.
 Fuente: `Specs/especificacion-fon-prebel.md` §2.14, §2.17, §2.18, §2.19, §2.20, §2.21, §2.22, Anexo D, Anexo E. Las versiones anteriores están archivadas en `Specs/historico/` con su número.
 Stack visual: WPF + **WPF-UI de Lepoco** (Fluent), MVVM con CommunityToolkit.Mvvm, .NET 8. Un único proyecto; las vistas viven en `Presentation/Views`.
 
@@ -117,15 +121,15 @@ Orden obligatorio de la barra lateral:
 
 ### V4 — Configuración
 
-**Propósito.** Editar todos los parámetros y credenciales; es la condición para habilitar INICIAR (§2.9, Anexo D).
+**Propósito.** Editar y validar los parámetros; es la condición para habilitar INICIAR (§2.9, Anexo D). La tarjeta **Credenciales** se retiró en la versión 0.17 (S35): los datos de acceso que se editan en pantalla son el **Tenant ID** y el **Client ID**, dentro de la tarjeta SharePoint.
 
 **Layout.** Secciones colapsables: Correo · SharePoint · Lectura de la BASE y completado de la PLANILLA DE COBROS · Salida · Intervalos. Cada campo con su etiqueta del spec y **vacío** hasta que exista un valor confirmado.
 
 **Controles.** Correo: servidor, puerto, seguridad, remitente, cuenta, y el proxy (interruptor + campo de texto) dentro de la misma tarjeta. Insumos: la ruta de la BASE y la de la PLANILLA, cada una con el desplegable de su hoja al lado. Salida: la carpeta de PDFs e informe. Intervalos: verificación automática (`2` minutos, único valor que el spec confirma). Los datos de acceso de SharePoint (tenant ID y client ID) son opcionales hasta que TI los entregue.
 
-**Estados.** *Sin configurar* (primera ejecución: aviso de configuración inicial pendiente), *parcial*, *validando* (spinner por campo), *válido* (borde verde), *inválido* (borde rojo y mensaje concreto), *secreto expuesto* (si el perfil de Windows cambió y DPAPI no puede descifrar, la credencial debe reingresarse).
+**Estados.** *Sin configurar* (primera ejecución: aviso de configuración inicial pendiente), *parcial*, *validando* (spinner por campo), *válido* (borde verde), *inválido* (borde rojo y mensaje concreto). El estado *secreto expuesto* de la antigua tarjeta Credenciales se retiró con ella en la versión 0.17 (S35).
 
-**Reglas visibles.** La contraseña guardada nunca se muestra (§2.10.1). Ningún parámetro aparece con un valor inventado. Cambiar un valor invalida el gate de INICIAR hasta revalidar (Anexo D).
+**Reglas visibles.** Ningún parámetro aparece con un valor inventado. Cambiar un valor invalida el gate de INICIAR hasta revalidar (Anexo D).
 
 ### V5 — Métricas
 

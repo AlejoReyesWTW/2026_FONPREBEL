@@ -2,8 +2,7 @@
 
 **Versión 0.17 -- Alcance 1.0.0: dos insumos, llenado del Consolidado 2 y etapas de PDF y correo opcionales**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.16.\
-**Fecha de actualización:** 25 de noviembre de 2026.
+**Fecha de actualización:** 29 de noviembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
 > incorpora las decisiones acordadas durante la revisión. Los puntos no
@@ -461,13 +460,13 @@ la sección **Configuración** de la interfaz y se guarda en SQLite.
 
 Razones de la decisión:
 
--   Un solo lugar para todo: el analista cambia la configuración y la
-    credencial en la misma pantalla, sin editar archivos de texto.
+-   Un solo lugar para todo: el analista cambia la configuración en la
+    misma pantalla, sin editar archivos de texto.
 -   La aplicación valida los valores y puede probar la conexión al
     guardar, lo que evita que un error de tipeo en un archivo detenga el
     envío.
--   Es coherente con la gestión de credenciales (apartado 2.10.1), que
-    ya vive en esa misma sección.
+-   Es coherente con los datos de acceso de SharePoint (apartado 2.10.3),
+    que viven en esa misma sección.
 -   Hay un solo analista y una sola máquina; no existe un entorno de
     despliegue que justifique archivos de configuración externos.
 -   Un `.env` incluido en el compilado no sería editable sin recompilar,
@@ -490,7 +489,7 @@ definen al diseñar el modelo de datos.
 | Correo | Proxy (campo de texto) | `AppConfiguration` | Obligatorio solo si el proxy está activado; formato por confirmar con TI |
 | Correo | Cuenta (usuario) | `EmailConfiguration` | Referencia en el apartado 2.10.1; validar con TI |
 | Correo | Remitente | `EmailConfiguration` | Por confirmar |
-| Correo | Contraseña | `EmailConfiguration`, cifrada con DPAPI | Se gestiona según el apartado 2.10.1 |
+| Correo | Contraseña | `EmailConfiguration`, cifrada con DPAPI | **Retirada de la pantalla en la versión 0.17:** la tarjeta Credenciales ya no existe; los datos de acceso que se editan son el Tenant ID y el Client ID de la tarjeta SharePoint (S35) |
 | Correo | Tiempo máximo de espera por envío | `AppConfiguration` | Valor pendiente |
 | Insumos | Ruta del Consolidado 1 | `AppConfiguration` | Obligatoria; archivo completo con nombre y extensión. En la 1.0.0 la ruta es local |
 | Insumos | Hoja del Consolidado 1 | `AppConfiguration` | Obligatoria; se elige de un desplegable después de validar la ruta |
@@ -572,8 +571,9 @@ Lo que **no** es configuración editable:
     campo tiene un ícono de **lápiz** que habilita su edición; mientras no
     se habilite, el campo no se puede editar y no cuenta como cambio para
     el punto 10. Un campo en edición que se cancela vuelve al valor
-    almacenado. Los interruptores (como el del proxy) y las acciones de
-    credenciales conservan su comportamiento propio.
+    almacenado. Los interruptores (como el del proxy) conservan su
+    comportamiento propio; la tarjeta Credenciales se retiró en la versión
+    0.17 (S35).
 15. Al editar un campo de **ruta**, la aplicación comprueba en el acto que
     exista y que se pueda leer o escribir según corresponda, y muestra un
     **indicador de progreso (spinner) dentro del mismo campo** mientras la
@@ -637,6 +637,12 @@ Decisión acordada:
     viven en la base central de SQL Server (apartado 2.23).
 
 #### 2.10.1 Interfaz de configuración de credenciales
+
+**Retirado de la pantalla en la versión 0.17 (S35):** la tarjeta
+**Credenciales** ya no existe en Configuración y los datos de acceso que se
+editan en pantalla son el **Tenant ID** y el **Client ID**, dentro de la
+tarjeta SharePoint. Lo que sigue se conserva como historia y como referencia
+si el banco exigiera más adelante una contraseña editable del correo.
 
 Debe existir una sección de configuración donde el analista pueda
 registrar y actualizar las credenciales necesarias.
@@ -1037,8 +1043,8 @@ estas secciones:
 -   **Configuración:** servidor de correo, puerto y seguridad, cuenta y
     remitente, registro de aplicación (Tenant ID, Client ID y huella del
     certificado), sitio y rutas de SharePoint, intervalos y demás
-    parámetros editables (apartado 2.9), además de las credenciales
-    protegidas (apartado 2.10.1).
+    parámetros editables (apartado 2.9). La tarjeta Credenciales se retiró en
+    la versión 0.17 (S35).
 -   **Métricas:** sección aparte, porque su contenido es distinto al de
     la operación diaria (ver apartado 2.22).
 -   **Conexiones:** pruebas de SharePoint y del servidor de correo (ver
@@ -1480,6 +1486,10 @@ identifica el que corresponde a cada tipo— **no aplican a la versión
 1.0.0**. La aplicación no los lee. Se conservan aquí porque la automatización
 de esos archivos vuelve a necesitarlos más adelante.
 
+**La ruta 2 quedó retirada en la versión 0.16 (S32):** era la carpeta con los
+archivos de pólizas y la aplicación ya no la lee ni la configura. La reemplazan
+los dos insumos: el Consolidado 1 (la BASE) y el Consolidado 2 (la PLANILLA).
+
 Los pendientes que sí aplican a la 1.0.0 son los nombres y extensiones de
 los dos consolidados y todo lo que depende de ellos.
 
@@ -1560,7 +1570,9 @@ los dos consolidados y todo lo que depende de ellos.
 -   Confirmar el contenido definitivo de `DatabaseDictionary.md`.
 -   Definir cómo se distribuyen las migraciones con la aplicación (se
     aplican al iniciar) y si se exportan scripts SQL para TI.
--   Confirmar la versión de .NET y de EF Core.
+-   La versión de .NET quedó cerrada en **.NET 8 LTS** (`net8.0-windows`, decisión
+    D-01, es la que está en `global.json` y en los `.csproj`); con ella se alineó EF
+    Core en 8.x. Queda pendiente con TI la política de actualización de plataforma.
 -   Definir el tiempo de espera ante bloqueo y la configuración del
     modo WAL de SQLite.
 
@@ -1583,7 +1595,8 @@ los dos consolidados y todo lo que depende de ellos.
 -   Nombre y formato del archivo del logo para la marca de agua (se
     entrega en la raíz del proyecto y se mueve a `Assets/`).
 -   Umbral en milisegundos para considerar lenta una conexión (punto
-    amarillo).
+    amarillo). **Retirado en la versión 0.17:** la pantalla ya no lo muestra y
+    la conexión sólo informa verde, rojo o gris (S44).
 -   Confirmar los indicadores, filtros y gráficos definitivos del
     tablero de métricas.
 -   Definir si las métricas incluyen el cumplimiento del plazo del 1 al
@@ -2078,8 +2091,9 @@ entregable principal:
 
 -   Correo: servidor, puerto, seguridad, cuenta, remitente y contraseña.
 -   Carpeta de salida de PDFs e informe.
--   Proxy, intervalos, umbrales y cantidad de trabajadores, que tienen
-    valores por defecto del propio sistema.
+-   Proxy e intervalos, que tienen valores del propio sistema. El umbral de
+    conexión lenta y la cantidad de trabajadores se retiraron en la versión
+    0.17 (S35 y S44).
 
 Ningún campo opcional falta se completa con un valor inventado: se informa
 en la barra de alerta y en el indicador de fases (apartado 2.24). No se
@@ -2225,8 +2239,9 @@ cumplan simultáneamente todas estas condiciones:
 3. Todas las validaciones terminaron satisfactoriamente.
 4. El correo y su servicio de envío superaron las comprobaciones
    aplicables.
-5. Las cuatro rutas requeridas y los archivos o carpetas asociados
-   existen y tienen los permisos necesarios.
+5. La ruta de la BASE y la ruta de la PLANILLA existen y tienen los
+   permisos necesarios (lectura para la BASE, lectura y escritura para la
+   PLANILLA). La carpeta de PDFs es opcional y no bloquea el inicio.
 6. No hay validaciones pendientes ni errores de configuración.
 
 Mientras haya un spinner activo, una validación pendiente o un error,
@@ -2374,8 +2389,9 @@ verifican, como mínimo, estos escenarios:
    falla, se informa el motivo e INICIAR permanece deshabilitado.
 2. Se escribe una ruta válida y accesible: aparece el spinner, la
    validación termina satisfactoriamente y se refleja el estado válido.
-3. Se completan los campos, pero el servidor de correo o sus
-   credenciales son incorrectos: INICIAR permanece deshabilitado.
+3. Se completan los campos, pero los datos del correo son incorrectos:
+   INICIAR sigue habilitado, porque el correo es opcional; el envío
+   informará el problema cuando llegue la fase 4.
 4. Todos los campos y recursos superan sus validaciones: INICIAR se
    habilita.
 5. Después de validar una ruta, se elimina o renombra el archivo:

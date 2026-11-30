@@ -1,6 +1,10 @@
 # D2 + D4 — Modelo de datos, estados y recuperación
 
-Estado: diseño propuesto para aprobación. No hay base creada ni migración escrita.
+> Jerarquía documental y punto de entrada: [`docs/00-mapa-de-la-documentacion.md`](../00-mapa-de-la-documentacion.md). Este documento describe **cómo se decidió hacerlo**; los requisitos están en la spec.
+
+Estado: implementado. La primera migración (`InitialCreate`) está escrita y se aplica al iniciar; el
+esquema real se documenta en `database/DatabaseDictionary.md`. Los valores marcados como pendientes en
+este documento siguen pendientes y no se completaron con valores inventados.
 Fuente: `Specs/especificacion-fon-prebel.md` §2.6, §2.7, §2.8, §2.9, §2.10, §2.17, §5.3, §5.4, Anexo C, Anexo F. Las versiones anteriores están archivadas en `Specs/historico/` con su número.
 Regla que gobierna este documento: el spec exige que el esquema se **diseñe y documente antes de implementarlo** (§2.7), y prohíbe inventar campos de negocio (§2.7, §6 regla 2). Por eso cada columna de negocio aparece con la sección que la nombra, o marcada como técnica.
 
@@ -160,7 +164,7 @@ Tabla no incluida en la lista candidata del spec, que es explícitamente prelimi
 |---|---|---|---|
 | `Id` | INTEGER | no | PK |
 | `BatchExecutionId` | INTEGER | no | FK → `BatchExecution` |
-| `Role` | TEXT | no | Papel del archivo (`Consolidated`, `AnalystFile`, `PolicySource`) |
+| `Role` | TEXT | no | Papel del archivo: `Consolidated` (la BASE) o `AnalystFile` (la PLANILLA). `PolicySource` corresponde a la ruta 2, **retirada en la versión 0.16** (S32): el código todavía declara el valor en `InputFileRole` por compatibilidad, pero la versión 1.0.0 no lo registra |
 | `FilePath` | TEXT | no | Ruta completa usada en la ejecución |
 | `FileSizeBytes` | INTEGER | no | |
 | `FileModifiedAtUtc` | TEXT | no | |
@@ -195,7 +199,7 @@ Al abrir la aplicación:
 1. Buscar el último `BatchExecution` con estado en `{EJECUTANDO, PAUSADO_POR_INCONSISTENCIA, LISTO_PARA_REANUDAR}`.
 2. Pasar ese lote a `VALIDANDO_RECUPERACION`.
 3. Recalcular `Sha256` de cada archivo registrado en `ExecutionInputFingerprint` y comparar tamaño y fecha.
-4. Si alguna huella difiere: `PAUSADO_POR_INCONSISTENCIA`, registrarlo en `errors.log` y mostrar la alerta crítica del Anexo E. **No se reanuda automáticamente** y no se reescribe el archivo del analista.
+4. Si alguna huella difiere: `PAUSADO_POR_INCONSISTENCIA`, registrarlo en `inconsistencias.log` y mostrar la alerta crítica del Anexo E. **No se reanuda automáticamente** y no se reescribe el archivo del analista. Una huella que no coincide es una incongruencia de datos, no una falla de la aplicación: `errors.log` queda reservado a las fallas de la aplicación (S57).
 5. Si todas coinciden: `LISTO_PARA_REANUDAR` y la UI ofrece continuar el mismo lote (§2.8 regla 4).
 6. Al reanudar se crea una `BatchExecution` nueva con `ResumedFromExecutionId`, no un lote nuevo (§2.8 regla 5).
 
@@ -217,7 +221,7 @@ Resultados temporales incompletos se descartan; los válidos se conservan (Anexo
 - Cada confirmación de un destinatario es una transacción corta: una fila, no un lote de filas. Así una caída pierde como máximo el trabajo de un jubilado y no obliga a repetir todo.
 - WAL y *busy timeout* evitan bloqueos entre escrituras concurrentes. Sus valores se configuran en `AppConfiguration` y hoy están pendientes.
 
-## 7. Lo que falta para poder escribir la primera migración
+## 7. Lo que falta para confirmar el esquema
 
 | Falta | Bloquea | Quién responde |
 |---|---|---|
@@ -228,4 +232,6 @@ Resultados temporales incompletos se descartan; los válidos se conservan (Anexo
 | Formato de la cédula como contraseña (con o sin puntos) | `BatchRecipient.Cedula` normalizada | funcional / banco (§2.11) |
 | Valores de WAL y *busy timeout* | §6 | TI (§5.4) |
 
-Nada de esto impide implementar las entidades, sus configuraciones Fluent y la primera migración: las columnas ya están definidas y los valores nulos son válidos. Lo que no se puede hacer es **confirmar** el esquema hasta que el funcional y TI respondan.
+Las entidades, sus configuraciones Fluent y la primera migración (`InitialCreate`) ya están escritas, y las
+columnas definidas admiten los valores nulos. Lo que no se puede hacer es **confirmar** el esquema hasta
+que el funcional y TI respondan; el esquema tal como quedó está en `database/DatabaseDictionary.md`.

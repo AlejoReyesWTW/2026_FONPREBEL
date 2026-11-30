@@ -1,6 +1,11 @@
 # D1 — Arquitectura y decisiones técnicas
 
-Estado: decisiones D-01 a D-04 cerradas por el usuario el 2026-11-06. Nada aquí está implementado.
+> Jerarquía documental y punto de entrada: [`docs/00-mapa-de-la-documentacion.md`](../00-mapa-de-la-documentacion.md). Este documento describe **cómo se decidió hacerlo**; los requisitos están en la spec.
+
+Estado: decisiones D-01 a D-04 cerradas por el usuario el 2026-11-06. La plataforma, la estructura de la
+solución, el esquema, las pantallas y las fases 1 y 2 están construidos; los paquetes de PDF y de correo
+siguen siendo propuesta hasta que se implementen las fases 3 y 4. El estado detallado del trabajo vive en
+`odd/tasks/fonprebel-app.md`.
 Fuente: `Specs/especificacion-fon-prebel.md` §2.1–§2.7, §5.4, §5.5 y Anexo F. Las versiones anteriores de la especificación están archivadas en `Specs/historico/` con su número.
 
 ## 1. Plataforma objetivo
@@ -43,9 +48,11 @@ Diferencias que **no** se copian:
 
 - BBVA partió la solución en cuatro proyectos (Contratos, Panel, Servicio, Pruebas). FONPREBEL exige un único `FonPrebel.csproj` con carpetas por capa (§2.2), así que acá va un proyecto de producción más un proyecto de pruebas.
 - BBVA incluye un servicio de Windows y Named Pipes. FONPREBEL es una aplicación de escritorio operada por un analista, sin servicio (§1).
-- BBVA todavía no incorporó bibliotecas de Excel, PDF ni correo (versión 0.4.0), así que **no hay precedente** para ClosedXML, PDFsharp ni MailKit: esa parte se valida en B1, B4 y B5.
+- BBVA todavía no incorporó bibliotecas de Excel, PDF ni correo (versión 0.4.0), así que **no hay precedente** para OpenXml, PDFsharp ni MailKit: esa parte se valida en B1, B4 y B5.
 
-`§5.4` deja la versión de .NET "pendiente". Se propone .NET 10 LTS y se registra como decisión D-01.
+La versión de .NET quedó cerrada en D-01: **.NET 8 LTS** (`net8.0-windows`), que es la que declaran
+`global.json` y los `.csproj` del repositorio. La §5.4 de la spec todavía lista la versión de .NET como
+pendiente; el pendiente real que queda ahí es la versión de EF Core, ya alineada en 8.x por D-01.
 
 ## 2. Estructura de la solución (según §2.2, literal)
 
@@ -72,7 +79,7 @@ database/
 
 Un único proyecto de producción porque §2.2 muestra `FonPrebel.csproj` con carpetas, no varios `.csproj`. Las capas se respetan por convención de carpetas y revisión, no por compilación separada: crear proyectos por capa sería la sobreingeniería que §2.4 prohíbe.
 
-## 3. Paquetes propuestos
+## 3. Paquetes
 
 | Función | Paquete | Licencia | Nota |
 |---|---|---|---|
@@ -80,21 +87,21 @@ Un único proyecto de producción porque §2.2 muestra `FonPrebel.csproj` con ca
 | MVVM | `CommunityToolkit.Mvvm` | MIT | source generators, menos código |
 | DI / hosting | `Microsoft.Extensions.Hosting` | MIT | composición única en `App.xaml.cs` |
 | Base local | `Microsoft.EntityFrameworkCore.Sqlite` **8.x** | MIT | §2.1, §2.7. La versión mayor se alinea con .NET 8 de D-01 |
-| Excel lectura/escritura | `ClosedXML` | MIT | lee y escribe `.xlsx`, soporta celdas combinadas (Anexo C) |
+| Excel lectura/escritura | `DocumentFormat.OpenXml` **3.3.0** | MIT | **La decisión cambió:** el diseño partió de `ClosedXML` y se descartó en la versión 0.16 tras la prueba de fidelidad del Anexo H.2 (perdía 227 de 410 reglas de formato condicional, los resultados en caché de 5.480 fórmulas y recortaba la precisión a 15 dígitos). Hoy el repositorio usa el SDK de OpenXml, aislado detrás de `Infrastructure/Excel` |
 | PDF con cifrado | `PDFsharp` + `MigraDoc` **6.x** | MIT | **decidido (D-02)**: contraseña de apertura, comunidad amplia, documentación y mantenimiento activo. QuestPDF no cifra; iText es AGPL/comercial |
 | Correo | `MailKit` | MIT | SMTP, autenticación, y soporte de proxy HTTP/SOCKS que §5.2 exige |
 | Logs | `Serilog` + sinks de archivo | Apache 2.0 | tres archivos por día: ejecución, errores e inconsistencias (§2.17) |
 | Cifrado de secretos | `System.Security.Cryptography.ProtectedData` (DPAPI) | BCL | §2.10 |
 | Pruebas | `xUnit` | Apache 2.0 | runner `dotnet test` |
 
-Ninguno de estos paquetes está nombrado en el spec. El único con consecuencia legal es el de PDF y ya está decidido en D-02: PDFsharp (MIT). Los demás son estándar del ecosistema y de licencia permisiva; si alguna versión no soporta `net8.0-windows` se ajusta la versión, no el paquete.
+El spec nombra explícitamente la librería de Excel (OpenXml SDK, §2.1), WPF-UI, EF Core y DPAPI; el resto se elige en este documento. El único paquete con consecuencia legal es el de PDF y ya está decidido en D-02: PDFsharp (MIT). Los demás son estándar del ecosistema y de licencia permisiva; si alguna versión no soporta `net8.0-windows` se ajusta la versión, no el paquete.
 
 ## 4. Estrategia de rutas y datos (§2.6, §5.4)
 
 - Raíz única resuelta en tiempo de ejecución: `%LOCALAPPDATA%\FonPrebel\`.
 - `Database/FonPrebel.db`, `Logs/YYYY-MM-DD/{execution.log,errors.log,inconsistencias.log}`, `Salida/`.
 - Ninguna ruta absoluta en el código ni en la configuración inicial; las dos rutas de los insumos —la BASE y la PLANILLA— son parámetros editables que se cargan en la pantalla Configuración y, en la versión 1.0.0, son locales. Las rutas y los datos de acceso de SharePoint llegan cuando TI los entregue (§2.12, §5.1).
-- La base nunca vive junto al ejecutable ni en el servidor compartido.
+- La base nunca vive junto al ejecutable ni en una carpeta de red o de SharePoint.
 - SQLite: WAL activado y *busy timeout* parametrizado. Los valores concretos están pendientes (`§2.6`, `§5.4`): se exponen como parámetros, con valor marcado como pendiente, sin inventar.
 
 ## 5. Portabilidad: probar acá, usar en el trabajo
@@ -103,8 +110,8 @@ El requisito del usuario es que se pruebe en su máquina personal y funcione en 
 
 1. **Se compila acá, se ejecuta allá.** El paquete se publica autocontenido (`dotnet publish -c Release -r win-x64 --self-contained true`), así que la máquina destino no necesita SDK ni Visual Studio. Esto desacopla la versión de VS de la del runtime.
 2. **También se puede compilar en el trabajo**: con D-01 (.NET 8) el proyecto abre y compila tanto en VS 2022 como en VS 2026, así que no hay que elegir una sola máquina de desarrollo.
-3. **DPAPI con ámbito `CurrentUser`** implica que los secretos guardados en una máquina no se leen en otra. Al mover la base o el perfil, las credenciales deben reingresarse. Es coherente con §2.10 ("descifrar bajo demanda") y evita llevar secretos entre equipos.
-4. **Sin estado en el código**: base SQLite local por equipo, archivos en el servidor compartido, `Salida/` local. Mover la app no mueve datos.
+3. **DPAPI con ámbito `CurrentUser`** implica que los secretos guardados en una máquina no se leen en otra. Al mover la base o el perfil, el secreto guardado deja de poder descifrarse (§2.10). Es coherente con §2.10 ("descifrar bajo demanda") y evita llevar secretos entre equipos.
+4. **Sin estado en el código**: base SQLite local por equipo, archivos en su carpeta local o en SharePoint, `Salida/` local. Mover la app no mueve datos.
 5. **Migraciones al iniciar**: la app aplica migraciones pendientes al arrancar (§2.7), de modo que una versión nueva funciona sobre una base existente sin intervención manual.
 
 ## 6. Composición y arranque

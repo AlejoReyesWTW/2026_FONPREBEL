@@ -1,5 +1,7 @@
 # Diccionario de la base de datos local
 
+> Jerarquía documental y punto de entrada: [`docs/00-mapa-de-la-documentacion.md`](../docs/00-mapa-de-la-documentacion.md). Este documento describe **cómo es el esquema real** y debe coincidir con las entidades de `src/FonPrebel/Domain/Entities` y con `AppConfigurationKeys`.
+
 Estado: primera migración implementada (`InitialCreate`). Fuente: `docs/diseno/02-modelo-datos.md` §1–§4 y
 §7. Este documento describe lo que existe en la base, no lo que falta: los valores marcados como
 pendientes en el diseño siguen pendientes y no se completaron con valores inventados.
@@ -158,8 +160,10 @@ Modelo clave/valor a propósito: la lista de parámetros está **pendiente de co
 | `UpdatedAtUtc` | TEXT | no | Última actualización |
 | `UpdatedBy` | TEXT | sí | Usuario que actualizó el parámetro |
 
-Claves que el diseño registra en §3.6. La tabla arranca **sin filas**: la pantalla Configuración (A5)
-es la que las crea con estos valores iniciales.
+Claves que el diseño registra en §3.6 y que `AppConfigurationKeys` declara como únicas admitidas. La tabla no
+arranca vacía: al iniciar, `AppConfigurationStore.EnsureDefaultsAsync` siembra las 13 claves registradas si
+faltan, sin duplicar las que ya existen y sin tocar su valor. Las únicas dos que se siembran con valor son las
+que el spec confirma (`Connections.AutoCheckMinutes` y `Database.WalEnabled`); el resto queda nulo.
 
 | Clave | Valor inicial documentado | Uso actual |
 |---|---|---|
@@ -191,7 +195,7 @@ Anexo F.4 necesita para comparar las entradas al reanudar.
 |---|---|---|---|
 | `Id` | INTEGER | no | Clave primaria técnica |
 | `BatchExecutionId` | INTEGER | no | FK → `BatchExecution.Id` |
-| `Role` | TEXT | no | Papel del archivo: `Consolidated`, `AnalystFile` o `PolicySource` |
+| `Role` | TEXT | no | Papel del archivo: `Consolidated` (la BASE) o `AnalystFile` (la PLANILLA). `PolicySource` sigue declarado en `InputFileRole` pero corresponde a la ruta 2, **retirada en la versión 0.16** (S32): la versión 1.0.0 no lo registra |
 | `FilePath` | TEXT | no | Ruta completa usada en la ejecución |
 | `FileSizeBytes` | INTEGER | no | Tamaño en bytes |
 | `FileModifiedAtUtc` | TEXT | no | Última modificación del archivo |

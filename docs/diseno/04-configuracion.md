@@ -1,6 +1,10 @@
 # D5 — Matriz de configuración y reglas de credenciales
 
-Estado: propuesta de diseño. No hay nada implementado.
+> Jerarquía documental y punto de entrada: [`docs/00-mapa-de-la-documentacion.md`](../00-mapa-de-la-documentacion.md). Este documento describe **cómo se decidió hacerlo**; los requisitos están en la spec.
+
+Estado: implementado en la pantalla Configuración, con validación por campo y gate de INICIAR. Las reglas
+de credenciales del §3 quedaron **retiradas de la pantalla** en la versión 0.17 (S35) y se conservan como
+historia.
 Fuente: `Specs/especificacion-fon-prebel.md` §2.9, §2.9.1, §2.9.2, §2.10, §2.10.1, §2.10.2, Anexo D. Las versiones anteriores están archivadas en `Specs/historico/` con su número.
 Regla que gobierna el documento: "**Ningún parámetro tiene un valor por defecto inventado**: los valores reales los entregan TI y el analista" (§2.9.1). Todo campo sin valor confirmado se guarda nulo y se muestra vacío.
 
@@ -19,7 +23,7 @@ La columna *Almacenamiento* respeta literalmente la tabla de §2.9.1, incluido e
 | Proxy (campo de texto) | `AppConfiguration` clave `Mail.ProxyText` | **sólo si el proxy está activado** | formato **por confirmar con TI** | por confirmar |
 | Cuenta (usuario) | `EmailConfiguration.Account` | **depende del protocolo** | texto; sólo si hay autenticación con usuario | por confirmar |
 | Remitente | `EmailConfiguration.SenderAddress` | sí | dirección de correo válida | por confirmar |
-| Contraseña | `EmailConfiguration.PasswordCipher` | **depende del protocolo** | se cifra con DPAPI antes de guardar | se gestiona en la pantalla (§3) |
+| Contraseña | `EmailConfiguration.PasswordCipher` | **depende del protocolo** | se cifra con DPAPI antes de guardar | **no se edita en pantalla**: la tarjeta Credenciales se retiró en la 0.17 (S35); los datos de acceso en pantalla son el Tenant ID y el Client ID de la tarjeta SharePoint |
 | Tiempo máximo de espera por envío | `AppConfiguration` clave `Mail.SendTimeoutSeconds` | sí | entero positivo | pendiente |
 
 ### 1.2 Insumos y salida
@@ -49,7 +53,12 @@ La columna *Almacenamiento* respeta literalmente la tabla de §2.9.1, incluido e
 7. Los parámetros que no son secretos se guardan sin cifrar. Sólo la contraseña se cifra con DPAPI (§2.9.2 r3, §2.10).
 8. Los logs no registran contraseñas ni secretos al guardar o validar la configuración (§2.9.2 r6).
 
-## 3. Credenciales (§2.10.1)
+## 3. Credenciales (§2.10.1) — retiradas de la pantalla en la 0.17
+
+**Estado: retirado.** La tarjeta **Credenciales** ya no existe en Configuración (S35, versión 0.17). En su
+lugar se editan los datos de acceso de SharePoint —**Tenant ID** y **Client ID**— dentro de la tarjeta
+SharePoint. Lo que sigue es el diseño que se había acordado para esa tarjeta, conservado como historia y
+como referencia si el banco exigiera más adelante una contraseña de correo editable:
 
 ### 3.1 Estado normal
 
@@ -121,7 +130,7 @@ Regla del spec: "No bloquear fases que no requieran esa credencial si el diseño
 | Pendiente | Consecuencia |
 |---|---|
 | Valores reales de correo: servidor, puerto, seguridad, remitente | La fase 4 no se puede probar de verdad |
-| Mecanismo de autenticación del banco (SMTP, relay, autenticación integrada) | Define si hay cuenta y contraseña, y si el bloque de credenciales aplica |
+| Mecanismo de autenticación del banco (SMTP, relay, autenticación integrada) | Define si hay cuenta, y si el secreto de correo sigue siendo necesario ahora que la tarjeta Credenciales está retirada (S35) |
 | Protocolo y formato del proxy | El interruptor existe, pero el formato del campo no se puede validar |
 | Rutas reales de la BASE y de la PLANILLA | Las fases 1 y 2 no se pueden probar contra los archivos definitivos |
 | Validación del ámbito DPAPI con TI | Riesgo de credencial no recuperable en otro perfil |

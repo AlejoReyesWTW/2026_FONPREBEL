@@ -1342,11 +1342,10 @@ tenga las columnas que necesita.
 2.  Revisa la PLANILLA: lo mismo con el Consolidado 2.
 3.  Cuenta las filas de cada hoja y deja dicho cuántas trae cada archivo
 para la fase 2.
-4.  **Falta:** comprueba que el Consolidado 2 no esté abierto en otro
-programa. Si está tomado, deja la fase en pausa con el nombre del
-archivo y espera a que el analista lo cierre.
-5.  **Falta:** deja registrado en el lote lo que se leyó y las horas de
-la fase.
+4.  Comprueba que la PLANILLA esté cerrada: abre el archivo destino para
+escribir y, si otro programa lo tiene tomado, deja la fase en pausa con el
+nombre del archivo y espera a que el analista lo cierre.
+5.  Deja registrado en el lote lo que se leyó y las horas de la fase.
 
 **Fase 2 -- Cruce y llenado del Consolidado 2 (8 partes)**
 
@@ -1362,7 +1361,7 @@ temporal.
 6.  Comprueba lo que quedó escrito: valores, totales, combinaciones y
 que nada más cambió.
 7.  Reemplaza el archivo del analista en un solo paso, con reintentos.
-8.  **Falta:** deja registrado el estado y las horas de la fase.
+8.  Deja registrado el estado y las horas de la fase.
 
 **Fase 3 -- Generación de PDFs (5 partes). Nueva sin construir.**
 
@@ -1390,11 +1389,12 @@ motivo, con el lote y las fases omitidas.
 muestra en pantalla y queda en el historial.
 3.  Cierra el lote como terminado con este informe.
 
-Hoy el anillo no puede llegar al 100 % en las fases 1 y 2, porque les
-faltan subprocesos que esta especificación exige. Que el anillo se
-detenga es el dato correcto, no un defecto: marca la brecha entre lo
-especificado y lo construido, y se cierra construyendo los subprocesos
-que faltan.
+Hoy las fases 1 y 2 llegan al 100 %: sus trece subprocesos existen y se
+cierran. Las fases 3, 4 y 5 no están construidas, así que sus anillos
+quedan en 0 % y la barra general de la corrida no puede pasar del 52 %
+(13 de 25) hasta que se construyan. Que un anillo se detenga es el dato
+correcto, no un defecto: marca la brecha entre lo especificado y lo
+construido.
 
 #### 2.25.2 Forma, medidas y lectura
 

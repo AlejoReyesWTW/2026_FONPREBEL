@@ -13,11 +13,12 @@
     </UserControl.Resources>
 
     <!--
-        S25: columna centrada de 1200 con relleno de 40: es una vista de paneles que reparten el ancho entre
-        tres bitácoras, así que necesita más ancho que un formulario y algo más de aire lateral.
-        BodyMode=Fill porque los tres paneles reparten el alto de la pantalla; en ventana angosta
-        ResponsiveColumnsPanel los apila y cada uno conserva un alto acotado (StackedItemHeight) con
-        desplazamiento propio, para que no crezcan con todo el texto de la bitácora.
+        S25: columna centrada de 1200 con relleno de 40: es una vista de paneles que ocupan el ancho completo
+        de la tarjeta, así que necesita más ancho que un formulario y algo más de aire lateral.
+        A89: las tres bitácoras se apilan una debajo de la otra, cada una a todo el ancho, y se reparten el
+        alto visible en tres partes iguales: así el analista lee varias líneas de cada una sin arrastrar la
+        página. BodyMode=Fill porque las filas reparten el alto de la pantalla; en ventana angosta las tres
+        filas se achican juntas en lugar de desbordar.
     -->
     <layout:PageLayout HeaderTitle="{Binding Title}"
                        HeaderSubtitle="{Binding Description}"
@@ -26,8 +27,8 @@
                        BodyMode="Fill">
         <Grid>
             <!--
-                Las cuatro filas son explícitas y la de los paneles es la que sobra: los tres paneles reparten
-                el alto disponible, y si se apilan en ventana angosta el Grid crece y la página se desplaza.
+                Las cuatro filas son explícitas y la de los paneles es la que sobra: las tres bitácoras se
+                reparten el alto disponible en partes iguales.
             -->
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -118,13 +119,26 @@
                 </TextBlock.Style>
             </TextBlock>
 
-            <!-- Tres paneles de igual ancho: una bitácora por panel, sólo lectura (S57). -->
-            <layout:ResponsiveColumnsPanel Grid.Row="3"
-                                           Margin="0,12,0,0"
-                                           ColumnPattern="*,*,*"
-                                           Spacing="16"
-                                           StackedItemHeight="180">
-                <ui:Card Padding="16" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch">
+            <!--
+                A89: una bitácora debajo de la otra, las tres a todo el ancho. Cada fila toma un tercio del
+                alto visible —unos 190 píxeles en 1366x768, que son unas trece líneas de la bitácora— y por eso
+                el analista lee el registro en lugar de ver una tira de tres palabras. El orden es el de
+                siempre: ejecución, errores, incongruencias (S57).
+            -->
+            <Grid Grid.Row="3" Margin="0,12,0,0">
+                <!-- Los renglones de 8 son el aire entre bitácoras: así las tres filas de panel miden
+                     exactamente lo mismo y ninguna queda más alta que las otras. -->
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="8" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="8" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <ui:Card Grid.Row="0"
+                         Padding="16"
+                         VerticalContentAlignment="Stretch">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -155,7 +169,9 @@
                     </Grid>
                 </ui:Card>
 
-                <ui:Card Padding="16" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch">
+                <ui:Card Grid.Row="2"
+                         Padding="16"
+                         VerticalContentAlignment="Stretch">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -184,7 +200,9 @@
                     </Grid>
                 </ui:Card>
 
-                <ui:Card Padding="16" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch">
+                <ui:Card Grid.Row="4"
+                         Padding="16"
+                         VerticalContentAlignment="Stretch">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -214,7 +232,7 @@
                                                  AutomationProperties.Name="Registro de incongruencias" />
                     </Grid>
                 </ui:Card>
-            </layout:ResponsiveColumnsPanel>
+            </Grid>
         </Grid>
     </layout:PageLayout>
 </UserControl>

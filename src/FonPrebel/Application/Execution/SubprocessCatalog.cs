@@ -16,7 +16,7 @@ public static class SubprocessCatalog
         new(PhaseSubprocess.Phase1ReadsBase, 1, "Revisa la BASE"),
         new(PhaseSubprocess.Phase1ReadsPlanilla, 1, "Revisa la PLANILLA"),
         new(PhaseSubprocess.Phase1CountsRows, 1, "Cuenta las filas de cada hoja"),
-        new(PhaseSubprocess.Phase1ChecksDestinationNotLocked, 1, "Comprueba que el Consolidado 2 no esté abierto"),
+        new(PhaseSubprocess.Phase1ChecksDestinationNotLocked, 1, "Comprueba que la PLANILLA esté cerrada"),
         new(PhaseSubprocess.Phase1RecordsBatch, 1, "Deja registrado el lote y las horas"),
 
         new(PhaseSubprocess.Phase2BuildsIndex, 2, "Cruza los dos archivos y arma el llenado"),

@@ -11,6 +11,9 @@ internal static class StaTest
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
+    /// <summary>El turno de las ejecuciones: una sola a la vez.</summary>
+    private static readonly object Gate = new();
+
     public static void Run(Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
@@ -26,6 +29,16 @@ internal static class StaTest
     {
         ArgumentNullException.ThrowIfNull(function);
 
+        // Cargar el mismo recurso compilado (BAML) desde dos hilos a la vez tropieza con una carrera dentro
+        // de System.IO.Packaging y la vista no se puede construir: las ejecuciones van de a una por vez.
+        lock (Gate)
+        {
+            return RunOnce(function);
+        }
+    }
+
+    private static T RunOnce<T>(Func<T> function)
+    {
         T result = default!;
         ExceptionDispatchInfo? failure = null;
 

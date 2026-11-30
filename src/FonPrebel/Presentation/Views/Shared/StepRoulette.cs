@@ -23,11 +23,26 @@ namespace FonPrebel.Presentation.Views.Shared;
 /// Con el mismo texto no hay giro: la ruleta sólo se mueve cuando una parte del anillo se cierra. Si la sacan
 /// de pantalla a mitad del giro, el tambor vuelve a su lugar de reposo en vez de quedar a medio camino.
 /// </para>
+/// <para>
+/// A91: el paso del centro se lee completo, en dos renglones y sin puntos suspensivos; los vecinos siguen en
+/// una sola línea recortada, porque son decorativos. Las tres filas miden lo mismo para que el giro siga
+/// siendo un solo desplazamiento.
+/// </para>
 /// </remarks>
 public sealed class StepRoulette : UserControl
 {
-    /// <summary>§2.25.5: la altura de una fila del tambor. Tres filas dan la altura del control.</summary>
-    internal const double RowHeight = 18d;
+    /// <summary>
+    /// A91: la altura de una fila del tambor. Tres filas dan la altura del control, y cada fila tiene el alto
+    /// de dos renglones de <see cref="StepFontSize"/> (33,3 px), para que el paso del centro se lea completo
+    /// sin recortarlo.
+    /// </summary>
+    internal const double RowHeight = 36d;
+
+    /// <summary>
+    /// A91: el tamaño del texto de los pasos. Doce y medio es el número más chico de la banda cómoda que
+    /// todavía deja los 25 nombres del catálogo en dos renglones dentro de la columna de fase.
+    /// </summary>
+    internal const double StepFontSize = 12.5d;
 
     /// <summary>Los pasos que se ven a la vez: el anterior, el actual y el siguiente.</summary>
     private const int RowCount = 3;
@@ -239,11 +254,17 @@ public sealed class StepRoulette : UserControl
         ScaleTransform scale = new();
         BlurEffect blur = new();
 
+        // A91: el paso que se está haciendo se lee en voz alta completo, así que envuelve en dos renglones y
+        // no lleva puntos suspensivos. Los vecinos son decorativos: una sola línea, recortada con puntos.
+        bool focused = distance == 0;
+
         TextBlock label = new()
         {
-            FontSize = 12d,
+            FontSize = StepFontSize,
             TextAlignment = TextAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis,
+            TextWrapping = focused ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            TextTrimming = focused ? TextTrimming.None : TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
             RenderTransformOrigin = new Point(0.5d, 0.5d),
             RenderTransform = scale,
             Effect = blur,

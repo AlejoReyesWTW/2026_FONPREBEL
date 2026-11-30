@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FonPrebel.Application.Execution;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Infrastructure.Logging;
 using FonPrebel.Presentation.ViewModels.Execution;
@@ -24,6 +25,11 @@ namespace FonPrebel.Presentation.ViewModels;
 /// ejecución por lote es otra unidad de trabajo, así que el estado de las dos fases vive en memoria y se
 /// pierde al cerrar la aplicación.
 /// </para>
+/// <para>
+/// S64: además de esas dos filas, la corrida marca en <see cref="RunProgress"/> cada subproceso que de verdad
+/// hace, y sólo los que hace: los que la aplicación todavía no ejecuta —comprobar que el archivo no esté
+/// abierto y dejar registrado el lote y las horas— quedan pendientes a propósito.
+/// </para>
 /// </remarks>
 public sealed partial class ExecutionViewModel
 {
@@ -35,6 +41,13 @@ public sealed partial class ExecutionViewModel
 
     [ObservableProperty]
     private bool _isRunning;
+
+    /// <summary>
+    /// S64: el avance de los 25 subprocesos de la corrida. El anillo de cada fase y la barra general se
+    /// alimentan de acá, y se reemplaza al iniciar otra corrida para que vuelvan a cero.
+    /// </summary>
+    [ObservableProperty]
+    private RunProgress _runProgress = new();
 
     [ObservableProperty]
     private string _runReportText = string.Empty;
@@ -126,29 +139,37 @@ public sealed partial class ExecutionViewModel
 
     /// <summary>
     /// Fase 1: abre la hoja configurada de cada libro y deja a la vista qué se leyó. Un libro que no se puede
-    /// abrir detiene el proceso con el motivo y sin escribir nada.
+    /// abrir detiene el proceso con el motivo y sin escribir nada. Cada hoja revisada cierra su subproceso
+    /// (S64), y con las dos leídas queda hecho el conteo de filas.
     /// </summary>
     private async Task<bool> ReadInputsAsync(RunTools tools, RunSettings settings)
     {
         ReadPhase.Begin();
 
-        WorkbookSheet source;
-        WorkbookSheet target;
+        WorkbookSheet? source = await ReadInputSheetAsync(
+            tools,
+            settings.BasePath,
+            settings.BaseSheet,
+            PhaseSubprocess.Phase1ReadsBase).ConfigureAwait(true);
 
-        try
+        if (source is null)
         {
-            (source, target) = await Task.Run(() => (
-                tools.Workbooks.ReadSheet(settings.BasePath, settings.BaseSheet),
-                tools.Workbooks.ReadSheet(settings.PlanillaPath, settings.PlanillaSheet))).ConfigureAwait(true);
-        }
-        catch (WorkbookReadException error)
-        {
-            ReadPhase.Fail(ExecutionNotices.ReadFailed(error.Message));
-            ShowRunResult(ExecutionNotices.ReadFailedOutcome(error.Message));
-            Log.Warning("Proceso desde Ejecución: no se pudo leer un libro — {Motivo}", error.Message);
-
             return false;
         }
+
+        WorkbookSheet? target = await ReadInputSheetAsync(
+            tools,
+            settings.PlanillaPath,
+            settings.PlanillaSheet,
+            PhaseSubprocess.Phase1ReadsPlanilla).ConfigureAwait(true);
+
+        if (target is null)
+        {
+            return false;
+        }
+
+        // El conteo de filas lo hace el lector al abrir la hoja: con las dos hojas leídas, ya está hecho.
+        RunProgress.For(1).MarkClosed(PhaseSubprocess.Phase1CountsRows);
 
         ReadPhase.Complete(ExecutionNotices.ReadDone(source, target));
         Log.Information(
@@ -157,6 +178,36 @@ public sealed partial class ExecutionViewModel
             target.Count);
 
         return await CompleteSheetAsync(tools, settings, source, target).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Abre una hoja de la fase 1 y cierra el subproceso que la da por revisada. Un libro que no se puede abrir
+    /// detiene la fase con el motivo: el subproceso queda sin cerrar y no se escribe nada.
+    /// </summary>
+    private async Task<WorkbookSheet?> ReadInputSheetAsync(
+        RunTools tools,
+        string path,
+        string sheetName,
+        PhaseSubprocess reviewed)
+    {
+        try
+        {
+            WorkbookSheet sheet = await Task
+                .Run(() => tools.Workbooks.ReadSheet(path, sheetName))
+                .ConfigureAwait(true);
+
+            RunProgress.For(1).MarkClosed(reviewed);
+
+            return sheet;
+        }
+        catch (WorkbookReadException error)
+        {
+            ReadPhase.Fail(ExecutionNotices.ReadFailed(error.Message));
+            ShowRunResult(ExecutionNotices.ReadFailedOutcome(error.Message));
+            Log.Warning("Proceso desde Ejecución: no se pudo leer un libro — {Motivo}", error.Message);
+
+            return null;
+        }
     }
 
     /// <summary>
@@ -173,7 +224,13 @@ public sealed partial class ExecutionViewModel
     {
         CompletePhase.Begin();
 
+        PhaseProgress completing = RunProgress.For(2);
         PlanillaFillPlan plan = tools.Calculator.Build(source, target);
+
+        // El cálculo cruza los dos archivos y aparta los grupos incongruentes en la misma pasada (S55): las
+        // dos partes del anillo quedan cerradas juntas, en el orden en que el cálculo las hizo.
+        completing.MarkClosed(PhaseSubprocess.Phase2BuildsIndex);
+        completing.MarkClosed(PhaseSubprocess.Phase2SetsAsideInconsistencies);
 
         RunReportText = RunReport.Build(source, target, plan);
         HasRunReport = true;
@@ -219,6 +276,8 @@ public sealed partial class ExecutionViewModel
             return false;
         }
 
+        completing.MarkClosed(PhaseSubprocess.Phase2ConfirmsWrite);
+
         WorkbookWriteResult result;
 
         try
@@ -233,6 +292,14 @@ public sealed partial class ExecutionViewModel
 
             return false;
         }
+
+        // El respaldo verificado, la escritura, la verificación posterior y el reemplazo en un solo paso
+        // ocurren dentro de Apply y en ese orden: el escritor lanza si alguno falla, así que llegar hasta acá
+        // es la prueba de que las cuatro partes se cerraron (S62, A31, A32).
+        completing.MarkClosed(PhaseSubprocess.Phase2BacksUpWorkbook);
+        completing.MarkClosed(PhaseSubprocess.Phase2WritesValues);
+        completing.MarkClosed(PhaseSubprocess.Phase2VerifiesWrite);
+        completing.MarkClosed(PhaseSubprocess.Phase2ReplacesWorkbook);
 
         CompletePhase.Complete(ExecutionNotices.Written(result));
         ShowRunResult(plan.UntouchedGroups.Count > 0
@@ -249,60 +316,6 @@ public sealed partial class ExecutionViewModel
         return true;
     }
 
-    /// <summary>La escritura nunca arranca sola: el analista ve la ruta y los conteos antes de confirmar.</summary>
-    private static bool ConfirmWrite(IConfirmationDialog dialog, string planillaPath, PlanillaFillPlan plan)
-    {
-        string message =
-            $"Se va a escribir en este archivo:\n\n{planillaPath}\n\n" +
-            ExecutionNotices.ConfirmationGroups(plan) +
-            $"Cuotas a completar: {plan.Values.Count}.\n" +
-            $"Totales por grupo: {plan.Totals.Count}.\n" +
-            $"Celdas a combinar: {RunReport.Combinations(plan)}.\n\n" +
-            "Antes de escribir se guarda una copia de respaldo del archivo, junto a él, en la carpeta Respaldo. " +
-            "Si algo falla, el archivo original no se toca.\n\n" +
-            "El archivo se sobrescribe en el lugar y no se puede deshacer. ¿Escribir?";
-
-        return dialog.Confirm("Escribir la PLANILLA", message);
-    }
-
-    /// <summary>Las piezas del proceso; sin todas ellas la pantalla no lee ni escribe nada.</summary>
-    private RunTools? ResolveTools() =>
-        _configuration is null || _workbooks is null || _calculator is null || _writer is null || _confirmationDialog is null
-            ? null
-            : new RunTools(_configuration, _workbooks, _calculator, _writer, _confirmationDialog);
-
-    /// <summary>Lee las cuatro claves del proceso; si falta alguna no hay nada que leer (S42).</summary>
-    private static async Task<RunSettings?> ReadRunSettingsAsync(RunTools tools)
-    {
-        string? basePath = await ReadTextAsync(tools, AppConfigurationKeys.ConsolidadoPath).ConfigureAwait(true);
-        string? planillaPath = await ReadTextAsync(tools, AppConfigurationKeys.PlanillaPath).ConfigureAwait(true);
-        string? baseSheet = await ReadTextAsync(tools, AppConfigurationKeys.ConsolidatedSheet).ConfigureAwait(true);
-        string? planillaSheet = await ReadTextAsync(tools, AppConfigurationKeys.PlanillaSheet).ConfigureAwait(true);
-
-        if (string.IsNullOrWhiteSpace(basePath)
-            || string.IsNullOrWhiteSpace(planillaPath)
-            || string.IsNullOrWhiteSpace(baseSheet)
-            || string.IsNullOrWhiteSpace(planillaSheet))
-        {
-            return null;
-        }
-
-        return new RunSettings(basePath, baseSheet, planillaPath, planillaSheet);
-    }
-
-    /// <summary>
-    /// S57: cada grupo que quedó sin tocar se escribe como aviso —queda en <c>execution.log</c> en el orden de la
-    /// corrida— y, por la marca del evento, también en <c>inconsistencias.log</c>, que es la que se revisa para
-    /// decidir qué corregir. <c>errors.log</c> no recibe nada de esto.
-    /// </summary>
-    private static void LogInconsistencies(WorkbookSheet target, PlanillaFillPlan plan)
-    {
-        foreach (string line in InconsistencyLines.From(target.SheetName, plan))
-        {
-            InconsistencyLog.Write(Log.Logger, line);
-        }
-    }
-
     /// <summary>
     /// S59: la alerta amarilla aparece cuando la corrida escribió el resto y dejó grupos sin completar; cuando
     /// dejó todo completo se apaga, y al empezar otra corrida la apaga <see cref="ResetRun"/>.
@@ -315,18 +328,12 @@ public sealed partial class ExecutionViewModel
             : string.Empty;
     }
 
-    private static async Task<string?> ReadTextAsync(RunTools tools, string key)
-    {
-        ConfigurationReadResult<string> read = await tools.Configuration.ReadTextAsync(key).ConfigureAwait(true);
-
-        return read.Succeeded ? read.Value : null;
-    }
-
     /// <summary>Deja la pantalla como al abrir la sección: dos fases pendientes, sin informe ni resultado.</summary>
     private void ResetRun()
     {
         ReadPhase.Reset();
         CompletePhase.Reset();
+        RunProgress = new RunProgress();
         RunReportText = string.Empty;
         HasRunReport = false;
         RunResultText = string.Empty;
@@ -351,15 +358,4 @@ public sealed partial class ExecutionViewModel
         OnPropertyChanged(nameof(StartToolTip));
         StartCommand.NotifyCanExecuteChanged();
     }
-
-    /// <summary>Rutas y hojas tal como quedaron guardadas en Configuración al pulsar INICIAR.</summary>
-    private sealed record RunSettings(string BasePath, string BaseSheet, string PlanillaPath, string PlanillaSheet);
-
-    /// <summary>Lo que la pantalla necesita para leer, calcular y escribir la PLANILLA.</summary>
-    private sealed record RunTools(
-        IAppConfigurationStore Configuration,
-        IWorkbookReader Workbooks,
-        IPlanillaFillCalculator Calculator,
-        IWorkbookWriter Writer,
-        IConfirmationDialog ConfirmationDialog);
 }

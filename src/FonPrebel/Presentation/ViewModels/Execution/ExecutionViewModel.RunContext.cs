@@ -104,9 +104,8 @@ public sealed partial class ExecutionViewModel
     {
         OnPropertyChanged(nameof(CanStart));
         OnPropertyChanged(nameof(StartToolTip));
-        OnPropertyChanged(nameof(ShowsStartButton));
-        OnPropertyChanged(nameof(ShowsPauseButton));
         OnPropertyChanged(nameof(CanRequestStop));
+        NotifyPrimaryActionChanged();
         StartCommand.NotifyCanExecuteChanged();
         PrimaryIdleCommand.NotifyCanExecuteChanged();
         RequestStopCommand.NotifyCanExecuteChanged();
@@ -122,17 +121,106 @@ public sealed partial class ExecutionViewModel
     [NotifyCanExecuteChangedFor(nameof(RequestStopCommand))]
     private bool _isStopRequested;
 
-    /// <summary>Rótulo de la acción principal con el proceso detenido: iniciar o reanudar.</summary>
-    public string PrimaryActionLabel => IsResumeAvailable ? "REANUDAR" : "INICIAR";
+    /// <summary>La pausa pedida cambia el tooltip y el habilitado de la misma acción principal.</summary>
+    partial void OnIsStopRequestedChanged(bool value) => NotifyPrimaryActionChanged();
+
+    /// <summary>
+    /// A95: los cuatro estados visuales de la única acción principal de la pantalla. Las palabras son las del
+    /// analista: sin configurar, listo para dar play, detenido en pausa —y se puede continuar— y corriendo.
+    /// </summary>
+    public enum PrimaryActionState
+    {
+        /// <summary>Falta la configuración mínima: verde opaco y deshabilitado (S49).</summary>
+        NotConfigured,
+
+        /// <summary>Se puede dar play: la configuración mínima está completa y no hay nada corriendo.</summary>
+        Ready,
+
+        /// <summary>
+        /// La corrida quedó detenida en un punto de control y el lote se puede continuar: amarillo con el play,
+        /// porque pulsar es justamente continuar.
+        /// </summary>
+        Paused,
+
+        /// <summary>El proceso corre sin pausa pedida: el ícono es la pausa.</summary>
+        Running,
+    }
+
+    /// <summary>
+    /// A95: el estado de la acción principal es la única fuente de sus cuatro caras —ícono, tooltip, habilitado
+    /// y color—, así ninguna puede quedar diciendo algo distinto de las otras.
+    /// </summary>
+    public PrimaryActionState ActionState => IsRunning
+        ? PrimaryActionState.Running
+        : !_gate.IsConfigurationComplete
+            ? PrimaryActionState.NotConfigured
+            : IsResumeAvailable
+                ? PrimaryActionState.Paused
+                : PrimaryActionState.Ready;
+
+    /// <summary>Play para iniciar, reanudar y continuar; pausa mientras el proceso corre.</summary>
+    public SymbolRegular PrimaryActionSymbol => ActionState == PrimaryActionState.Running
+        ? SymbolRegular.Pause24
+        : SymbolRegular.Play24;
 
     /// <summary>Tooltip de la acción principal con el proceso detenido; con un lote interrumpido habla de reanudar.</summary>
     public string PrimaryIdleToolTip => IsResumeAvailable ? ExecutionNotices.ResumeExplanation : StartToolTip;
 
-    /// <summary>La acción principal muestra el play mientras el proceso está detenido.</summary>
-    public bool ShowsStartButton => !IsRunning;
+    /// <summary>
+    /// A95: el tooltip del único botón. Con el proceso en marcha explica la pausa; detenido, iniciar o reanudar.
+    /// </summary>
+    public string PrimaryActionToolTip => ActionState == PrimaryActionState.Running
+        ? PauseToolTip
+        : PrimaryIdleToolTip;
 
-    /// <summary>La acción principal muestra la pausa mientras el proceso corre.</summary>
-    public bool ShowsPauseButton => IsRunning;
+    /// <summary>
+    /// A95: el botón se habilita cuando la acción tiene algo que hacer: mientras corre, pedir la pausa; detenido,
+    /// iniciar o reanudar con la configuración mínima completa.
+    /// </summary>
+    public bool PrimaryActionIsEnabled => ActionState == PrimaryActionState.Running
+        ? CanRequestStop
+        : CanStart;
+
+    /// <summary>Nombre accesible del botón: es sólo un ícono, así que el lector de pantalla lee esto.</summary>
+    public string PrimaryActionAutomationName => ActionState switch
+    {
+        PrimaryActionState.Running => "Pedir que el proceso se detenga",
+        PrimaryActionState.Paused => "Reanudar el proceso",
+        _ => "Iniciar el proceso",
+    };
+
+    /// <summary>
+    /// A95: la única acción de la pantalla. Detenido, inicia o reanuda según haya un lote a medias; mientras
+    /// corre, sólo pide la pausa. La vista no decide nada: pulsa esta misma acción en los cuatro estados.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(PrimaryActionIsEnabled))]
+    private async Task PrimaryActionAsync()
+    {
+        if (!PrimaryActionIsEnabled)
+        {
+            return;
+        }
+
+        if (ActionState == PrimaryActionState.Running)
+        {
+            RequestStop();
+
+            return;
+        }
+
+        await PrimaryIdleAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>Avisa a la vista que la acción principal cambió, con todo lo que sale de su estado.</summary>
+    private void NotifyPrimaryActionChanged()
+    {
+        OnPropertyChanged(nameof(ActionState));
+        OnPropertyChanged(nameof(PrimaryActionSymbol));
+        OnPropertyChanged(nameof(PrimaryActionToolTip));
+        OnPropertyChanged(nameof(PrimaryActionIsEnabled));
+        OnPropertyChanged(nameof(PrimaryActionAutomationName));
+        PrimaryActionCommand.NotifyCanExecuteChanged();
+    }
 
     /// <summary>La pausa se puede pedir mientras corre y todavía no se pidió.</summary>
     public bool CanRequestStop => IsRunning && !IsStopRequested;

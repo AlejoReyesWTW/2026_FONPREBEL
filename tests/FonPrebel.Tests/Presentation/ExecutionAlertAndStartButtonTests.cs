@@ -15,8 +15,8 @@ namespace FonPrebel.Tests.Presentation;
 /// <remarks>
 /// El color del botón es una decisión visual, así que acá no se mide un píxel: se comprueba la estructura
 /// que la sostiene —que el estilo declare los dos estados sobre el mismo estado de habilitación que usa el
-/// comando— y que la vista use ese estilo y enlace la habilitación a <c>CanStart</c>. La barra amarilla se
-/// verifica igual: su visibilidad cuelga del estado de configuración mínima del ViewModel.
+/// comando— y que la vista use ese estilo y enlace la habilitación al estado de la acción principal. La barra
+/// amarilla se verifica igual: su visibilidad cuelga del estado de configuración mínima del ViewModel.
 /// </remarks>
 public sealed class ExecutionAlertAndStartButtonTests
 {
@@ -62,7 +62,7 @@ public sealed class ExecutionAlertAndStartButtonTests
             Border surface = Assert.IsType<Border>(template.LoadContent());
             Assert.Equal(StartEnabled, ColorOf(surface.Background));
 
-            // El estado deshabilitado cuelga del mismo IsEnabled que enlaza la vista con CanStart.
+            // El estado deshabilitado cuelga del mismo IsEnabled que enlaza la vista con el estado de la acción.
             Trigger disabled = Assert.Single(
                 template.Triggers.OfType<Trigger>(),
                 trigger => trigger.Property == UIElement.IsEnabledProperty && Equals(trigger.Value, false));
@@ -94,8 +94,29 @@ public sealed class ExecutionAlertAndStartButtonTests
 
             Assert.Equal(StartEnabled, ColorOf(surface.Background));
             Assert.Equal(
-                nameof(ExecutionViewModel.CanStart),
+                nameof(ExecutionViewModel.PrimaryActionIsEnabled),
                 System.Windows.Data.BindingOperations.GetBinding(start, UIElement.IsEnabledProperty)?.Path.Path);
+
+            // A95: el gate cambió de nombre porque ahora responde «¿puedo actuar?» y no sólo «¿puedo iniciar?».
+            // La protección es la misma, así que se mide sobre el estado y no sobre el nombre del enlace.
+            ConfigurationReadinessGate gate = new();
+            using ExecutionViewModel execution = new(gate);
+            ExecutionView bound = new() { DataContext = execution };
+            VisualTreeSearch.Realize(bound);
+
+            Button boundStart = Assert.IsAssignableFrom<Button>(bound.FindName("StartButton"));
+
+            // Sin la configuración mínima el botón está deshabilitado y la acción que dispara tampoco se puede
+            // ejecutar: el botón y su comando son la misma acción y comparten el mismo gate.
+            Assert.Same(execution.PrimaryActionCommand, boundStart.Command);
+            Assert.False(execution.PrimaryActionCommand.CanExecute(null));
+            Assert.False(boundStart.IsEnabled);
+
+            gate.Report(true);
+
+            // Con la configuración mínima completa se habilitan juntos, sin que el botón abra nada por su cuenta.
+            Assert.True(execution.PrimaryActionCommand.CanExecute(null));
+            Assert.True(boundStart.IsEnabled);
         });
     }
 

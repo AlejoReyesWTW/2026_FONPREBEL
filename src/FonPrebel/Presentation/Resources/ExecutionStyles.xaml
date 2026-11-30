@@ -109,14 +109,32 @@
     </Style>
 
     <!--
+        A95: el amarillo del botón detenido en pausa. Es un cambio de color, no un degradado ni una animación:
+        amarillo quiere decir «quedaste detenido y puedes continuar», así que no comparte el verde del inicio ni
+        el opaco del «todavía no puedes».
+    -->
+    <SolidColorBrush x:Key="PausedActionSurface" Color="#FFB900" />
+    <SolidColorBrush x:Key="PausedActionInk" Color="#1F1F1F" />
+
+    <!--
         S49 y §2.18: el botón INICIAR comunica su estado con el color. Habilitado va en verde vivo; inactivo
         va en un verde apagado, con el texto oscuro y legible, nunca con el acento vivo. La plantilla es
         propia porque WPF-UI pinta "Primary" con el acento de Windows —rojo en el equipo del analista— y
         declara el inactivo con el gris genérico, que aquí no dice nada del estado del proceso.
+
+        A95: el mismo botón redondo tiene cuatro caras y las cuatro salen del estado que expone el ViewModel
+        (NotConfigured, Ready, Paused, Running):
+          · verde vivo   — se puede dar play: la configuración mínima está completa y nada corre;
+          · verde opaco  — falta la configuración mínima: lo pone el disparador de IsEnabled, abajo;
+          · amarillo     — la corrida quedó en pausa y el lote se puede continuar; el ícono vuelve a play;
+          · corriendo    — se queda en verde vivo y el ícono pasa a pausa: el ícono ya distingue el estado, así
+                           que el amarillo queda reservado para «quedaste detenido y puedes seguir».
+        El amarillo va después de los disparadores del puntero para que sea el color del estado y no se tiña al
+        pasar por encima; deshabilitado gana igual, porque va último.
     -->
     <Style x:Key="StartActionButton" TargetType="ui:Button">
         <Setter Property="Foreground" Value="#FFFFFF" />
-        <Setter Property="Padding" Value="16,7" />
+        <Setter Property="Padding" Value="0" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ui:Button">
@@ -135,6 +153,10 @@
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="Surface" Property="Background" Value="#0A5A0A" />
                         </Trigger>
+                        <DataTrigger Binding="{Binding ActionState}" Value="Paused">
+                            <Setter TargetName="Surface" Property="Background" Value="{StaticResource PausedActionSurface}" />
+                            <Setter Property="Foreground" Value="{StaticResource PausedActionInk}" />
+                        </DataTrigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Surface" Property="Background" Value="#A9C3A9" />
                             <Setter Property="Foreground" Value="#334433" />

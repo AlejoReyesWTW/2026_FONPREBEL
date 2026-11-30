@@ -6,9 +6,10 @@
     <!--
         Ficha V1 del diseño (§2.18): la pantalla donde el analista opera el lote. El contenido vive en un
         contenedor centrado de ancho máximo 960, con márgenes de 32 por lado y bloques separados por 16 a 24
-        de aire, para que no quede pegado a los bordes ni amontonado. Las acciones quedan ancladas al pie
-        para que INICIAR esté siempre a la vista, y la marca de agua del logo de la ventana queda detrás de
-        las tarjetas, que son las que llevan el texto.
+        de aire, para que no quede pegado a los bordes ni amontonado. La única acción —el botón redondo— vive
+        arriba, dentro del contenido, para que esté a la vista con y sin lote; el pie anclado no tiene botones
+        y sólo lleva las notas de estado. La marca de agua del logo de la ventana queda detrás de las tarjetas,
+        que son las que llevan el texto.
     -->
     <UserControl.Resources>
         <ResourceDictionary>
@@ -71,6 +72,31 @@
                                    TextWrapping="Wrap"
                                    Opacity="0.7" />
                     </StackPanel>
+
+                    <!--
+                        A95: la única acción principal de la pantalla. Es redonda —72x72, sólo el ícono y
+                        centrada— y vive arriba, dentro del contenido, no en el pie: así está a la vista haya
+                        o no un lote y no desaparece cuando la corrida abre el suyo. El ícono, el tooltip, el
+                        habilitado y el color salen todos del estado que expone el ViewModel; la vista no
+                        decide ninguno de los cuatro.
+                    -->
+                    <ui:Button x:Name="StartButton"
+                               Style="{StaticResource StartActionButton}"
+                               Margin="0,20,0,0"
+                               Width="72"
+                               Height="72"
+                               HorizontalAlignment="Center"
+                               Padding="0"
+                               Command="{Binding PrimaryActionCommand}"
+                               IsEnabled="{Binding PrimaryActionIsEnabled}"
+                               ToolTip="{Binding PrimaryActionToolTip}"
+                               ToolTipService.ShowOnDisabled="True"
+                               AutomationProperties.Name="{Binding PrimaryActionAutomationName}">
+                        <ui:SymbolIcon Symbol="{Binding PrimaryActionSymbol}"
+                                       FontSize="30"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                    </ui:Button>
 
                     <!--
                         S48: barra amarilla permanente. Mientras falte la configuración mínima dice qué falta
@@ -193,8 +219,10 @@
                     </ui:Card>
 
                     <!-- Estado vacío: sin lote no hay datos que mostrar y no se inventa ninguno. La acción de
-                         iniciar ya no vive acá: es la del pie, para que no desaparezca cuando hay un lote. -->
-                    <ui:Card Margin="0,20,0,0"
+                         iniciar no vive acá: está arriba, en el contenido, para que no desaparezca cuando la
+                         corrida abre su lote. -->
+                    <ui:Card x:Name="EmptyStateCard"
+                             Margin="0,20,0,0"
                              Padding="24,20"
                              Visibility="{Binding ShowsEmptyState, Converter={StaticResource BooleanToVisibility}}">
                         <StackPanel MaxWidth="520" HorizontalAlignment="Center">
@@ -278,9 +306,10 @@
         </ScrollViewer>
 
         <!--
-            Pie anclado (A95): una sola acción principal, la misma para iniciar y para reanudar —play, con el
-            rótulo y el tooltip según la situación— y pausa mientras el proceso corre. No hay cuadrado de
-            detener: cancelar el lote es la tarea B7. La nota de la recuperación y el resultado quedan al lado.
+            Pie anclado (A95): sin un solo botón. La única acción principal vive arriba, en el contenido, así
+            que acá quedan sólo los textos de estado —el indicador de trabajo, la última actualización, la nota
+            de la recuperación y el resultado de la última acción—. No hay cuadrado de detener: cancelar el lote
+            es la tarea B7.
         -->
         <Border Grid.Row="1"
                 x:Name="FooterActions"
@@ -292,44 +321,8 @@
                   Margin="32,0,32,0"
                   HorizontalAlignment="Center">
                 <StackPanel>
-                    <!-- Envolvente: en modo compacto los botones se envuelven en dos líneas en lugar de encimarse. -->
+                    <!-- Envolvente: en modo compacto los textos se envuelven en dos líneas en lugar de encimarse. -->
                     <WrapPanel Orientation="Horizontal">
-                        <ui:Button x:Name="StartButton"
-                                   Style="{StaticResource StartActionButton}"
-                                   Margin="0,0,8,4"
-                                   Command="{Binding PrimaryIdleCommand}"
-                                   IsEnabled="{Binding CanStart}"
-                                   ToolTip="{Binding PrimaryIdleToolTip}"
-                                   ToolTipService.ShowOnDisabled="True"
-                                   AutomationProperties.Name="Iniciar o reanudar el proceso"
-                                   Visibility="{Binding ShowsStartButton, Converter={StaticResource BooleanToVisibility}}">
-                            <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon Symbol="Play24" FontSize="18" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding PrimaryActionLabel}"
-                                           Margin="8,0,0,0"
-                                           FontWeight="SemiBold"
-                                           VerticalAlignment="Center" />
-                            </StackPanel>
-                        </ui:Button>
-
-                        <ui:Button x:Name="PauseButton"
-                                   Style="{StaticResource StartActionButton}"
-                                   Margin="0,0,8,4"
-                                   Command="{Binding RequestStopCommand}"
-                                   IsEnabled="{Binding CanRequestStop}"
-                                   ToolTip="{Binding PauseToolTip}"
-                                   ToolTipService.ShowOnDisabled="True"
-                                   AutomationProperties.Name="Pedir que el proceso se detenga"
-                                   Visibility="{Binding ShowsPauseButton, Converter={StaticResource BooleanToVisibility}}">
-                            <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon Symbol="Pause24" FontSize="18" VerticalAlignment="Center" />
-                                <TextBlock Text="PAUSAR"
-                                           Margin="8,0,0,0"
-                                           FontWeight="SemiBold"
-                                           VerticalAlignment="Center" />
-                            </StackPanel>
-                        </ui:Button>
-
                         <ui:ProgressRing Width="18"
                                          Height="18"
                                          Margin="4,0,8,4"

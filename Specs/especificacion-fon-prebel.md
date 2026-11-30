@@ -959,8 +959,8 @@ Reglas obligatorias:
 
 La barra de progreso general mide los subprocesos cerrados de la
 corrida completa, sin mirar qué fase los cerró: es la misma regla de
-tres del apartado 2.25.3, aplicada sobre las 26 partes de las cinco
-fases. Con 6 subprocesos cerrados la barra marca 23 % (6 de 26). La
+tres del apartado 2.25.3, aplicada sobre las 25 partes de las cinco
+fases. Con 6 subprocesos cerrados la barra marca 24 % (6 de 25). La
 barra no se reinicia al cambiar de fase, no le importa que varias fases
 corran a la vez, nunca retrocede y sólo llega al 100 % cuando el último
 subproceso de la última fase está cerrado.
@@ -1020,8 +1020,8 @@ Se mantienen los logs en archivos. **No se almacenarán logs en SQLite.**
 -   La aplicación debe ser muy gráfica e intuitiva.
 -   Indicador de fases visible en todo momento: un anillo segmentado por
     fase (Fase 1 a Fase 5), con el avance de esa fase escrito en el
-    centro. La forma, la división y el color del anillo están en el
-    apartado 2.25.
+    centro, y una ruleta de pasos debajo. La forma, la división, el color
+    del anillo y la ruleta están en el apartado 2.25.
 -   Una barra de progreso general de la corrida, al estilo de los
     instaladores de Windows o Visual Studio. No hay barra por fase: el
     avance de cada fase lo marca su anillo segmentado (apartado 2.25).
@@ -1324,11 +1324,11 @@ documento: no se deja para después.
 | Fase | Subprocesos | Partes del anillo | Valor de cada parte |
 | --- | --- | --- | --- |
 | 1. Lectura y validación de los dos insumos | 5 | 5 | 20 % |
-| 2. Cruce y llenado del Consolidado 2 | 9 | 9 | 11,1 % |
+| 2. Cruce y llenado del Consolidado 2 | 8 | 8 | 12,5 % |
 | 3. Generación de PDFs | 5 | 5 | 20 % |
 | 4. Envío por correo | 4 | 4 | 25 % |
 | 5. Informe de notificaciones | 3 | 3 | 33,3 % |
-| **Corrida completa** | **26** | — | 3,8 % cada uno |
+| **Corrida completa** | **25** | — | 4 % cada uno |
 
 La lista de cada fase, en orden de ejecución. Un subproceso marcado
 como **falta** es parte de la fase según esta especificación, pero la
@@ -1348,23 +1348,21 @@ archivo y espera a que el analista lo cierre.
 5.  **Falta:** deja registrado en el lote lo que se leyó y las horas de
 la fase.
 
-**Fase 2 -- Cruce y llenado del Consolidado 2 (9 partes)**
+**Fase 2 -- Cruce y llenado del Consolidado 2 (8 partes)**
 
-1.  **Falta:** espera a que el analista llene a mano los rubros que no
-son póliza. Hoy un solo botón de inicio corre las fases 1 y 2.
-2.  Cruza los dos archivos y arma el llenado en memoria: índice por
+1.  Cruza los dos archivos y arma el llenado en memoria: índice por
 cédula y póliza, grupos, cuota mensual y total del grupo.
-3.  Aparta los grupos con incongruencia, los deja intactos y los anota
+2.  Aparta los grupos con incongruencia, los deja intactos y los anota
 con archivo, hoja, fila, cédula, póliza y motivo.
-4.  Pide confirmación antes de escribir: ruta, grupos, cuotas, totales
+3.  Pide confirmación antes de escribir: ruta, grupos, cuotas, totales
 y combinaciones.
-5.  Guarda un respaldo del libro, verificado por tamaño y hash.
-6.  Escribe las cuotas, los totales y las combinaciones sobre una copia
+4.  Guarda un respaldo del libro, verificado por tamaño y hash.
+5.  Escribe las cuotas, los totales y las combinaciones sobre una copia
 temporal.
-7.  Comprueba lo que quedó escrito: valores, totales, combinaciones y
+6.  Comprueba lo que quedó escrito: valores, totales, combinaciones y
 que nada más cambió.
-8.  Reemplaza el archivo del analista en un solo paso, con reintentos.
-9.  **Falta:** deja registrado el estado y las horas de la fase.
+7.  Reemplaza el archivo del analista en un solo paso, con reintentos.
+8.  **Falta:** deja registrado el estado y las horas de la fase.
 
 **Fase 3 -- Generación de PDFs (5 partes). Nueva sin construir.**
 
@@ -1426,8 +1424,8 @@ que faltan.
 -   Todas las partes valen lo mismo. El porcentaje de la fase es la
     regla de tres directa: partes cumplidas sobre partes totales,
     multiplicado por cien.
--   Con las nueve partes de la fase 2 cada una vale 11,1 %: el
-    indicador muestra 0, 11,1, 22,2, 33,3 y así hasta 100. Cuando la
+-   Con las ocho partes de la fase 2 cada una vale 12,5 %: el
+    indicador muestra 0, 12,5, 25, 37,5 y así hasta 100. Cuando la
     parte no da un número entero el porcentaje se escribe con un
 decimal. No se muestran valores que no se puedan alcanzar con partes
 enteras.
@@ -1454,7 +1452,63 @@ enteras.
     el anillo del indicador; el giro no reemplaza al porcentaje ni al
     llenado de las partes.
 
-#### 2.25.5 Color
+#### 2.25.5 Ruleta de pasos debajo del anillo
+
+Debajo de cada anillo hay una ruleta vertical con los pasos de la fase,
+del estilo del tambor de una máquina tragamonedas o de un selector de
+rueda. La ruleta dice en qué paso está la fase, sin que el analista
+tenga que leer un log.
+
+-   Cada paso de la ruleta es un subproceso de la tabla del apartado
+    2.25.1, en el mismo orden que las partes del anillo. La ruleta no
+    inventa pasos ni los abrevia.
+-   Se ven tres posiciones. El paso actual va en el centro, nítido, con
+    buen contraste y un poco más grande. El anterior queda arriba y el
+    siguiente abajo, más chicos, con menor opacidad y desenfocados, como
+    si giraran fuera de foco.
+-   Arriba y abajo de la ruleta hay un degradado que desvanece los pasos
+    contra el fondo, para que los bordes no se corten en seco.
+-   La ruleta tiene principio y fin: en el primer paso no hay nada
+    arriba y en el último no hay nada abajo. No da vueltas en círculo.
+-   La ruleta gira sólo cuando el porcentaje cruza el límite de una
+    parte del anillo. Mientras el avance se quede dentro de la misma
+    parte, la ruleta no se mueve.
+
+**Sincronía con el anillo**
+
+-   El anillo y la ruleta son un solo movimiento: arrancan en el mismo
+    instante, duran lo mismo y usan la misma curva de aceleración.
+-   Cuando el anillo termina de llenar una parte, el paso correspondiente
+    termina de centrarse en ese mismo instante. No hay desfase
+    perceptible en ningún sentido: ni la ruleta llega antes que el
+    anillo, ni el anillo antes que la ruleta.
+-   El porcentaje del centro también sube con una transición suave y
+    acompaña el llenado: no salta de un valor al siguiente de golpe.
+
+**Animación**
+
+-   Las transiciones duran entre 400 y 700 milisegundos.
+-   La curva de suavizado acelera y desacelera de forma gradual —un
+    ease in out cúbico o un resorte muy amortiguado—, sin rebotes
+    exagerados y sin cambios bruscos.
+-   Opacidad, tamaño y desenfoque se interpolan de forma continua
+    mientras la ruleta gira: en ningún momento un paso aparece o
+    desaparece de golpe.
+-   El desenfoque crece con la distancia al centro; el paso del centro
+    siempre está enfocado.
+-   Los colores son cálidos y agradables, con contraste suficiente en el
+    paso activo. El conjunto se ve limpio y fluido, no recargado.
+
+**Estados de la ruleta**
+
+-   Fase omitida: la ruleta no gira ni simula pasos; muestra "Omitida"
+    en el centro.
+-   Fase fallida: la ruleta se detiene en el paso donde falló, con el
+    color de error, y no avanza sola.
+-   Paso que espera al analista: la ruleta se queda en ese paso hasta que
+    la espera termina. No avanza por tiempo.
+
+#### 2.25.6 Color
 
 El anillo recorre una sola rampa de color a medida que avanza, y el
 porcentaje del centro toma el color de las partes cumplidas.
@@ -1476,7 +1530,7 @@ porcentaje del centro toma el color de las partes cumplidas.
 -   Una fase terminada con avisos cierra en verde oscuro, con las partes
     omitidas marcadas en ámbar: terminó, y se ve que no terminó limpia.
 
-#### 2.25.6 Lo que el anillo no hace
+#### 2.25.7 Lo que el anillo no hace
 
 -   No inventa avance: si la aplicación no puede probar que un
     subproceso terminó, el anillo se queda donde estaba.
@@ -1509,27 +1563,27 @@ la operación (apartados 1.1 y 1.2).
 
 ### Fase 2: Cruce y llenado del Consolidado 2
 
-1.  El analista llena manualmente en el Consolidado 2 los rubros que no son
-    pólizas y confirma. Si aún no está listo, la aplicación espera.
-2.  El analista pulsa el botón para iniciar la fase 2.
-3.  La aplicación lee las dos hojas **una sola vez** y arma en memoria un
+1.  El analista pulsa el botón para iniciar la fase 2. El sistema arranca con
+    los dos insumos ya llenos y listos: no hay ninguna espera por llenado
+    manual dentro de la fase.
+2.  La aplicación lee las dos hojas **una sola vez** y arma en memoria un
     índice por cédula y número de póliza. No aplica filtros de Excel ni
     depende de que el analista los tenga puestos (Anexo H.4).
-4.  Recorre el Consolidado 2 por bloques de cédula, en el orden del
+3.  Recorre el Consolidado 2 por bloques de cédula, en el orden del
     archivo. Dentro de cada bloque agrupa por número de póliza.
-5.  Para cada grupo toma los valores de CUOTA MENSUAL del Consolidado 1 en
+4.  Para cada grupo toma los valores de CUOTA MENSUAL del Consolidado 1 en
     el orden de aparición y los escribe en las filas de póliza del
     Consolidado 2. **Las filas que no son póliza no se tocan**: se
     reconocen porque el número de póliza trae texto.
-6.  Asegura el TOTAL MENSUAL POLIZA del grupo: la columna ya trae una
+5.  Asegura el TOTAL MENSUAL POLIZA del grupo: la columna ya trae una
     fórmula (`=(H5+H6+H7)` en un grupo de tres filas, `=+H5` en uno de
     una). La aplicación verifica que esa fórmula cubra exactamente las
     filas del grupo, la corrige si no, y guarda la fórmula junto con su
     resultado en caché, en la celda combinada que abarca el grupo
     (Anexo C.7).
-7.  Escribe los valores con la precisión exacta del Consolidado 1 y no
+6.  Escribe los valores con la precisión exacta del Consolidado 1 y no
     cambia ningún formato de celda.
-8.  Si una fila de póliza de la PLANILLA no encuentra su dato en la BASE, si un
+7.  Si una fila de póliza de la PLANILLA no encuentra su dato en la BASE, si un
     grupo tiene distinta cantidad de filas entre los dos archivos, o si encuentra
     un conflicto de valor, **la corrida no se detiene**: se deja ese grupo sin
     modificar, se registra el motivo con el archivo, la hoja, la fila y la
@@ -1543,10 +1597,10 @@ la operación (apartados 1.1 y 1.2).
     filas en los dos archivos. Una celda con cualquier otro valor distinto de
     cero es un dato del analista: se informa y no se sobrescribe. Las filas de
     concepto nunca se completan, aunque estén vacías o en cero.
-9.  Al terminar, reemplaza el archivo del Consolidado 2 en un solo paso,
+8.  Al terminar, reemplaza el archivo del Consolidado 2 en un solo paso,
     desde lo calculado en memoria. El archivo original no se toca hasta
     ese momento.
-10. El estado y el resultado se registran en SQLite, con la hora de inicio
+9.  El estado y el resultado se registran en SQLite, con la hora de inicio
     y de fin.
 
 La llave del cruce queda definida: **cédula + número de póliza**, y dentro
@@ -1956,7 +2010,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.15 | Insumos y resultados en SharePoint (apartado 2.12 y Anexo G). Se descarta el servidor de archivos y se descarta usar el enlace compartido con token, porque ese token es un permiso de la cuenta de una persona y vence. La aplicación accede con un registro de aplicación de Entra ID, autenticación solo aplicación con certificado y el permiso mínimo `Sites.Selected` sobre un único sitio. Se agregan los campos de SharePoint en Configuración (apartado 2.9), el apartado 2.10.3 para el certificado y el apartado 5.9 para los pendientes con TI. Las rutas 1 a 4 pasan a ser carpetas del sitio; la ruta 2 se organiza en subcarpetas por tipo de póliza y la ruta 4 recibe también el informe de la fase 5, que deja de tener a `Salida/` como destino final. Se actualizan validaciones (2.13), conexiones (2.14), concurrencia (2.15), la interfaz (2.19), las cinco fases, la sección 4 y los anexos A, B, D y E. **No se implementa nada por esta versión:** define el comportamiento esperado y espera orden explícita. No se modifica ninguna decisión de la versión 0.14 sobre el correo. Además, se fija SHA-256 como único algoritmo de huella de insumos (Anexo F.4), se prohíben MD5 y SHA-1 en esa función, y se define el almacenamiento de contraseñas de usuario (apartado 2.23.5) con derivación lenta (Argon2id o PBKDF2-HMAC-SHA256 con 600.000 iteraciones como mínimo), sal por usuario y prohibición de hash rápido y de cifrado reversible. | Borrador actualizado |
 | 0.16 | Alcance de la versión 1.0.0 (apartados 1.1 y 1.2): la aplicación deja de armar el consolidado y pasa a leer dos insumos, el Consolidado 1 y el Consolidado 2, para completar en el segundo las columnas CUOTA MENSUAL y TOTAL MENSUAL POLIZA de las filas de póliza. Se reescriben la fase 1 (solo lectura y validación) y la fase 2 (cruce por cédula y póliza, asignación por orden, total calculado y celda combinada) y se elimina la ruta 2 de los archivos de pólizas. La configuración pasa a tener ruta y hoja por insumo, elegida de un desplegable. El correo y la carpeta de salida son opcionales: el botón INICIAR ya no se bloquea por su falta (Anexo D redefinido) y el proceso informa hasta dónde llegó (apartado 2.24). Se agregan la pausa por archivo bloqueado con reanudación desde el punto exacto, la barra de alerta permanente, el cronómetro por fase y la verificación posterior a la escritura. Se alinean los anexos A y B con las cabeceras reales de los archivos, se amplía el anexo C con la precisión exacta, la combinación sin descombinar y el caso de grupo con menos filas, y se agrega el anexo H con el algoritmo de lectura, cruce y escritura. Los pendientes sobre los archivos de pólizas quedan postergados (apartado 5.1). | Borrador actualizado |
 | 0.17 | Escritura por grupo y corrida completa (apartado 3, fase 2): un grupo con incongruencia se deja sin modificar y la corrida continúa; se agrega la regla de la celda en cero para filas de póliza; se documenta `inconsistencias.log` como tercer destino. No se agrega una tabla de pólizas en Configuración: el alcance lo define la hoja del mes. | Borrador actualizado |
-| 0.18 | Indicador de fases en anillo segmentado (apartado 2.25, nuevo): el avance de cada fase deja de ser una barra y pasa a ser un anillo con una parte por subproceso principal y el porcentaje en el centro, con una rampa de color de gris a verde oscuro. Se enumeran los 26 subprocesos de las cinco fases —5 en la fase 1, 9 en la fase 2, 5 en la fase 3, 4 en la fase 4 y 3 en la fase 5— como fuente de verdad de la división, se retira la barra de progreso por fase (apartado 2.18) y se cierra el pendiente de la barra de progreso general (apartado 2.16) con la misma regla de tres aplicada sobre los 26 subprocesos de la corrida. Queda escrito que las fases 3, 4 y 5 y cuatro subprocesos de las fases 1 y 2 todavía no están construidos, y que por eso su anillo no llega al 100 %. La versión 0.17 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.17.md`. | Borrador actualizado |
+| 0.18 | Indicador de fases en anillo segmentado (apartado 2.25, nuevo): el avance de cada fase deja de ser una barra y pasa a ser un anillo con una parte por subproceso principal y el porcentaje en el centro, con una rampa de color de gris a verde oscuro. Se enumeran los 25 subprocesos de las cinco fases —5 en la fase 1, 8 en la fase 2, 5 en la fase 3, 4 en la fase 4 y 3 en la fase 5— como fuente de verdad de la división, se retira la barra de progreso por fase (apartado 2.18) y se cierra el pendiente de la barra de progreso general (apartado 2.16) con la misma regla de tres aplicada sobre los 25 subprocesos de la corrida. Queda escrito que las fases 3, 4 y 5 y tres subprocesos de las fases 1 y 2 todavía no están construidos, y que por eso su anillo no llega al 100 %. La versión 0.17 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.17.md`. Se agrega la ruleta de pasos debajo de cada anillo (apartado 2.25.5), sincronizada con el llenado, y se corrige el flujo de la fase 2: se retira la espera por llenado manual, porque el sistema arranca con los dos insumos ya llenos. | Borrador actualizado |
 
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
@@ -2904,7 +2958,7 @@ decidir. Se registra en la bitácora cuando difiere, y nada más.
 
 **H.5.5 Conflictos.** Una celda de póliza vacía o en cero se completa con el
 valor del Consolidado 1, siempre que el grupo tenga la misma cantidad de filas
-en los dos archivos (Fase 2, paso 8). Si la celda ya tiene un valor distinto
+en los dos archivos (Fase 2, paso 7). Si la celda ya tiene un valor distinto
 de cero y no coincide con el del Consolidado 1, no se sobrescribe: se deja ese
 grupo sin modificar, se registra el motivo con el archivo, la hoja, la fila,
 la persona, la póliza y los dos valores, y la corrida continúa con el

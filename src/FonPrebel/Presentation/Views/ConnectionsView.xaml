@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:layout="clr-namespace:FonPrebel.Presentation.Views.Layout"
+             xmlns:shared="clr-namespace:FonPrebel.Presentation.Views.Shared"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <UserControl.Resources>
         <ResourceDictionary>
@@ -19,7 +20,7 @@
                        HeaderSubtitle="{Binding Description}"
                        ContentMaxWidth="1100">
         <layout:SpacedStackPanel>
-            <!-- Barra superior: rechequeo automático, intervalo vigente y umbral de lentitud. -->
+            <!-- Barra superior: rechequeo automático e intervalo vigente. -->
             <ui:Card Padding="16">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -31,9 +32,6 @@
                         <TextBlock Text="{Binding AutoCheckText}"
                                    FontWeight="SemiBold"
                                    TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding SlowThresholdText}"
-                                   TextWrapping="Wrap"
-                                   Opacity="0.8" />
                         <TextBlock Text="{Binding LastReviewText}"
                                    TextWrapping="Wrap"
                                    Opacity="0.8" />
@@ -52,7 +50,7 @@
                 </Grid>
             </ui:Card>
 
-            <!-- Dos tarjetas: servidor de archivos y correo, cada una con su punto, su mini-log y su botón. -->
+            <!-- Dos tarjetas: archivos y correo, cada una con su punto, su mini-log y su botón. -->
             <ItemsControl ItemsSource="{Binding Targets}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -68,7 +66,51 @@
                                              Height="14"
                                              VerticalAlignment="Center"
                                              Fill="{Binding StatusBrush}" />
-                                    <TextBlock Text="{Binding TargetName}"
+
+                                    <!--
+                                        S52: el ícono dice dónde están alojados los archivos —carpeta si son
+                                        locales, nube si están en SharePoint—. Se dibuja con la fuente de
+                                        íconos de Windows (Segoe MDL2 Assets), que siempre trae ambos glifos;
+                                        la de WPF-UI no los incluía y dejaba el lugar vacío sin error.
+                                        Lo decide la vista a partir de los booleanos del ViewModel.
+                                    -->
+                                    <TextBlock Text="&#xE8B7;"
+                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="16"
+                                               Margin="8,0,0,0"
+                                               VerticalAlignment="Center"
+                                               ToolTip="Archivos en el equipo">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsLocalHosted}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+
+                                    <TextBlock Text="&#xE753;"
+                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="16"
+                                               Margin="8,0,0,0"
+                                               VerticalAlignment="Center"
+                                               ToolTip="Archivos en SharePoint">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSharePointHosted}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+
+                                    <TextBlock Text="{Binding Title}"
                                                Margin="8,0,0,0"
                                                FontSize="16"
                                                FontWeight="SemiBold"
@@ -128,40 +170,18 @@
                                            Margin="0,16,0,0"
                                            FontWeight="SemiBold" />
 
-                                <!-- Mini-log con alto acotado y desplazamiento propio: no empuja la tarjeta. -->
+                                <!-- Mini-log con alto acotado y desplazamiento propio: no empuja la tarjeta. El
+                                     texto va en el control copiable para poder seleccionar una línea (A62). -->
                                 <Border Margin="0,8,0,0"
                                         Padding="8"
                                         Height="180"
                                         CornerRadius="4"
                                         Background="#08000000">
-                                    <Grid>
-                                        <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                                      HorizontalScrollBarVisibility="Disabled">
-                                            <ItemsControl ItemsSource="{Binding LogLines}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <TextBlock Text="{Binding}"
-                                                                   FontFamily="Consolas"
-                                                                   FontSize="12"
-                                                                   TextWrapping="Wrap" />
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </ScrollViewer>
-                                        <TextBlock Text="{Binding EmptyLogText}"
-                                                   Opacity="0.6">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding LogLines.Count}" Value="0">
-                                                            <Setter Property="Visibility" Value="Visible" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </Grid>
+                                    <shared:CopyableTextView Text="{Binding MiniLogText, Mode=OneWay}"
+                                                             EmptyText="{Binding EmptyLogText, Mode=OneWay}"
+                                                             IsMonospaced="True"
+                                                             Wrapping="Wrap"
+                                                             AutomationProperties.Name="Historial de intentos de la conexión" />
                                 </Border>
                             </StackPanel>
                         </ui:Card>

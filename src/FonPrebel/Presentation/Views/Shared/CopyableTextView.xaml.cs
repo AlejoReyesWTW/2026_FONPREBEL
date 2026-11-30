@@ -1,0 +1,170 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace FonPrebel.Presentation.Views.Shared;
+
+/// <summary>
+/// Texto de sólo lectura que el analista puede seleccionar y copiar, con su propio botón de copiar.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Reemplaza a los <see cref="TextBlock"/> y a las cajas de texto con manejadores de copia propios: la copia
+/// —la selección si hay una, si no todo el texto— está implementada una sola vez, aquí.
+/// </para>
+/// <para>
+/// Un portapapeles tomado por otro programa no rompe la pantalla: la copia se pierde y nada más.
+/// </para>
+/// </remarks>
+public partial class CopyableTextView : UserControl
+{
+    /// <summary>Texto exacto del tooltip del botón de copiar.</summary>
+    public const string CopyToolTip = "Copia la selección. Si no hay ninguna, copia todo.";
+
+    /// <summary>Nombre accesible por omisión cuando la pantalla no fija uno.</summary>
+    public const string DefaultAccessibleName = "Texto copiable";
+
+    private static readonly FontFamily MonospaceFont = new("Consolas");
+    private static readonly FontFamily ProportionalFont = new("Segoe UI");
+
+    public static readonly DependencyProperty TextProperty = DependencyProperty.Register(
+        nameof(Text),
+        typeof(string),
+        typeof(CopyableTextView),
+        new PropertyMetadata(string.Empty, OnTextChanged));
+
+    public static readonly DependencyProperty EmptyTextProperty = DependencyProperty.Register(
+        nameof(EmptyText),
+        typeof(string),
+        typeof(CopyableTextView),
+        new PropertyMetadata(string.Empty));
+
+    public static readonly DependencyProperty IsMonospacedProperty = DependencyProperty.Register(
+        nameof(IsMonospaced),
+        typeof(bool),
+        typeof(CopyableTextView),
+        new PropertyMetadata(false, OnIsMonospacedChanged));
+
+    public static readonly DependencyProperty WrappingProperty = DependencyProperty.Register(
+        nameof(Wrapping),
+        typeof(TextWrapping),
+        typeof(CopyableTextView),
+        new PropertyMetadata(TextWrapping.NoWrap, OnWrappingChanged));
+
+    public CopyableTextView()
+    {
+        InitializeComponent();
+
+        CopyButton.ToolTip = CopyToolTip;
+
+        if (string.IsNullOrWhiteSpace(AutomationProperties.GetName(this)))
+        {
+            AutomationProperties.SetName(this, DefaultAccessibleName);
+        }
+
+        ApplyMonospace(IsMonospaced);
+        ApplyWrapping(Wrapping);
+        UpdateEmptyText();
+    }
+
+    /// <summary>Texto que se muestra.</summary>
+    public string Text
+    {
+        get => (string)GetValue(TextProperty);
+        set => SetValue(TextProperty, value);
+    }
+
+    /// <summary>Mensaje que se ve mientras no hay texto.</summary>
+    public string EmptyText
+    {
+        get => (string)GetValue(EmptyTextProperty);
+        set => SetValue(EmptyTextProperty, value);
+    }
+
+    /// <summary>Verdadero para mostrar el texto con una tipografía de ancho fijo.</summary>
+    public bool IsMonospaced
+    {
+        get => (bool)GetValue(IsMonospacedProperty);
+        set => SetValue(IsMonospacedProperty, value);
+    }
+
+    /// <summary>Modo de ajuste de línea del texto.</summary>
+    public TextWrapping Wrapping
+    {
+        get => (TextWrapping)GetValue(WrappingProperty);
+        set => SetValue(WrappingProperty, value);
+    }
+
+    /// <summary>El texto que se llevaría el portapapeles: la selección, o todo si no hay ninguna.</summary>
+    public string TextToCopy => TextView.SelectionLength > 0
+        ? TextView.SelectedText
+        : Text ?? string.Empty;
+
+    /// <summary>Lleva la vista al final del texto, como hace la pantalla de Logs con el último registro.</summary>
+    public void ScrollToEnd() => TextView.ScrollToEnd();
+
+    /// <summary>
+    /// Copia la selección del analista, o el texto completo cuando no eligió nada. Devuelve si se copió
+    /// algo; sin texto no hay nada que copiar y no se llama al portapapeles.
+    /// </summary>
+    public bool CopyToClipboard()
+    {
+        string text = TextToCopy;
+
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        try
+        {
+            return ClipboardWriter(text);
+        }
+        catch (COMException)
+        {
+            // Otro programa tiene tomado el portapapeles: se pierde la copia, no la pantalla.
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Escritura del portapapeles. Las pruebas la reemplazan para no depender del portapapeles real de la
+    /// máquina, que puede estar tomado por otro programa.
+    /// </summary>
+    internal Func<string, bool> ClipboardWriter { get; set; } = WriteToSystemClipboard;
+
+    private static bool WriteToSystemClipboard(string text)
+    {
+        Clipboard.SetText(text);
+
+        return true;
+    }
+
+    private void OnCopyClick(object sender, RoutedEventArgs eventArgs) => CopyToClipboard();
+
+    private static void OnTextChanged(DependencyObject sender, DependencyPropertyChangedEventArgs eventArgs) =>
+        ((CopyableTextView)sender).UpdateEmptyText();
+
+    private static void OnIsMonospacedChanged(DependencyObject sender, DependencyPropertyChangedEventArgs eventArgs) =>
+        ((CopyableTextView)sender).ApplyMonospace((bool)eventArgs.NewValue);
+
+    private static void OnWrappingChanged(DependencyObject sender, DependencyPropertyChangedEventArgs eventArgs) =>
+        ((CopyableTextView)sender).ApplyWrapping((TextWrapping)eventArgs.NewValue);
+
+    private void ApplyMonospace(bool monospaced) => TextView.FontFamily = monospaced ? MonospaceFont : ProportionalFont;
+
+    private void ApplyWrapping(TextWrapping wrapping)
+    {
+        TextView.TextWrapping = wrapping;
+
+        // Con el texto ajustado no hay líneas largas que recorrer: la barra horizontal no tiene sentido.
+        TextView.HorizontalScrollBarVisibility = wrapping == TextWrapping.NoWrap
+            ? ScrollBarVisibility.Auto
+            : ScrollBarVisibility.Disabled;
+    }
+
+    private void UpdateEmptyText() =>
+        EmptyTextBlock.Visibility = string.IsNullOrEmpty(Text) ? Visibility.Visible : Visibility.Collapsed;
+}

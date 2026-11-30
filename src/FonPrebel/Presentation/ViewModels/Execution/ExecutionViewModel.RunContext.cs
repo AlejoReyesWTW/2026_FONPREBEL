@@ -58,6 +58,18 @@ public sealed partial class ExecutionViewModel
     }
 
     /// <summary>
+    /// S59: la alerta amarilla aparece cuando la corrida escribió el resto y dejó grupos sin completar; cuando
+    /// dejó todo completo se apaga, y al empezar otra corrida la apaga <see cref="ResetRun"/>.
+    /// </summary>
+    private void ShowIncompleteCellsAlert(PlanillaFillPlan plan)
+    {
+        HasIncompleteCellsAlert = plan.UntouchedGroups.Count > 0;
+        IncompleteCellsCountText = HasIncompleteCellsAlert
+            ? ExecutionNotices.IncompleteCellsCount(plan.UntouchedGroups.Count, plan.Groups)
+            : string.Empty;
+    }
+
+    /// <summary>
     /// S57: cada grupo que quedó sin tocar se escribe como aviso —queda en <c>execution.log</c> en el orden de la
     /// corrida— y, por la marca del evento, también en <c>inconsistencias.log</c>, que es la que se revisa para
     /// decidir qué corregir. <c>errors.log</c> no recibe nada de esto.

@@ -350,18 +350,6 @@ public sealed partial class ExecutionViewModel
         return true;
     }
 
-    /// <summary>
-    /// S59: la alerta amarilla aparece cuando la corrida escribió el resto y dejó grupos sin completar; cuando
-    /// dejó todo completo se apaga, y al empezar otra corrida la apaga <see cref="ResetRun"/>.
-    /// </summary>
-    private void ShowIncompleteCellsAlert(PlanillaFillPlan plan)
-    {
-        HasIncompleteCellsAlert = plan.UntouchedGroups.Count > 0;
-        IncompleteCellsCountText = HasIncompleteCellsAlert
-            ? ExecutionNotices.IncompleteCellsCount(plan.UntouchedGroups.Count, plan.Groups)
-            : string.Empty;
-    }
-
     /// <summary>Deja la pantalla como al abrir la sección: dos fases pendientes, sin informe ni resultado.</summary>
     private void ResetRun()
     {

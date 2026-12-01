@@ -1579,9 +1579,10 @@ Mientras una ejecución está en curso, Ejecución ofrece el botón de **cancela
 ejecución**. La palabra «abortar» no se usa en la interfaz.
 
 1.  Al pulsarlo se abre un **modal de confirmación** que dice, con estas ideas y
-    en lenguaje llano, qué se está por hacer: que **la planilla ya quedó escrita**,
-    que **los PDFs ya generados no se tendrán en cuenta para el envío de correos**
-    y que **este lote se descarta**.
+    en lenguaje llano, qué se está por hacer: que **la PLANILLA vuelve a como
+    estaba antes de la corrida**, que **los PDFs ya generados se mueven a la
+    carpeta de descartados y no se tendrán en cuenta para el envío de correos** y
+    que **este lote se descarta**.
 2.  Si el analista confirma, la corrida se detiene y el lote queda en el estado
     **`CANCELADO_POR_ANALISTA`**. Es distinto de `CANCELADO`, que cubre la
     ejecución interrumpida que se cancela al abrir la aplicación (Anexo F.10).

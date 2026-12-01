@@ -1,7 +1,7 @@
 ﻿# Fon Prebel — Aplicativo de escritorio de pólizas de jubilados
 
 Objetivo: aplicación WPF de escritorio que automatice el procesamiento mensual de pólizas en 5 fases, operada por un analista que confirma entre fases.
-Spec fuente: **`Specs/especificacion-fon-prebel.md`** (versión 0.17, la única vigente; se lee siempre con ese nombre). Las versiones anteriores viven en `Specs/historico/` con su número. Regla de trabajo: al actualizar, la vigente se mueve al histórico, se copia afuera y se edita la copia.
+Spec fuente: **`Specs/especificacion-fon-prebel.md`** (versión 0.24, la única vigente; se lee siempre con ese nombre). Las versiones anteriores viven en `Specs/historico/` con su número. Regla de trabajo: al actualizar, la vigente se mueve al histórico, se copia afuera y se edita la copia.
 Rama: `feature/fonprebel-app` (creada). Entrega: **`feature-branch-chain`** (decidido por el usuario el 2026-11-06). Runner: `dotnet test` (xUnit).
 Cortes de PR, con los commits reales:
 **1)** D1-D5 + A1 → `77d446c`, `325d364`, `2169a73`.
@@ -11,6 +11,20 @@ Cortes de PR, con los commits reales:
 El conteo acumulado ronda las 4600 líneas autoradas contando el spec original de 1935 líneas que ya estaba en el repo; el código y la documentación propios son unas 2600.
 
 ---
+
+## Regla de trabajo: la spec no se toca sin permiso
+
+Antes de crear una spec nueva o subir de version `Specs/especificacion-fon-prebel.md`:
+
+1. Avisar al analista que hace falta una spec nueva y **por que**.
+2. Detallarle **que va a decir**, punto por punto, con el numero de version y el apartado que se toca.
+3. **Preguntarle si esta de acuerdo y esperar la respuesta.**
+
+Solo entonces se escribe: se sube la version, se congela la anterior en `Specs/historico/` extraida del
+historial de git (no copiada en el momento) y se agrega su fila al historial de versiones.
+
+**Ningun worker escribe la spec como parte de otra tarea.** Si una tarea necesita un cambio de spec, lo
+pide al padre y el padre se lo consulta al analista.
 
 ## Specs
 

@@ -30,7 +30,7 @@ internal static class PdfReportPageWriter
     internal const double MinimumRowHeight = 16;
 
     /// <summary>Ancho del logo del encabezado, en puntos.</summary>
-    internal const double LogoWidth = 96;
+    internal const double LogoWidth = 72;
 
     /// <summary>Alto de la fila de encabezados de la tabla, en puntos.</summary>
     internal const double HeaderRowHeight = 16;
@@ -60,11 +60,13 @@ internal static class PdfReportPageWriter
     internal static double DrawTitle(XGraphics graphics, PdfLayout layout, XImage? logo, XFont titleFont)
     {
         double y = Margin;
+        double logoBottom = y;
 
         if (logo is not null)
         {
             double logoHeight = logo.PixelHeight * (LogoWidth / logo.PixelWidth);
             graphics.DrawImage(logo, new XRect(PageWidth - Margin - LogoWidth, y, LogoWidth, logoHeight));
+            logoBottom = y + logoHeight;
         }
 
         double titleTop = y + 6;
@@ -76,10 +78,16 @@ internal static class PdfReportPageWriter
             new XRect(Margin, titleTop, ContentWidth, 20),
             XStringFormats.TopCenter);
 
-        return titleTop + 28;
+        // El bloque de identificación empieza debajo del logo: si arrancara antes, el logo le comería la
+        // celda del nombre, que es la más larga de las tres.
+        return Math.Max(titleTop + 28, logoBottom + 10);
     }
 
     /// <summary>Dibuja el bloque MES / CÉDULA ASOCIADO / NOMBRE ASOCIADO, con rótulos y valores.</summary>
+    /// <remarks>
+    /// La fila de valores reparte el texto en las líneas que hagan falta: un nombre completo no entra en un
+    /// tercio del ancho, y cortarlo o dejarlo salirse de la celda es perder el dato del asociado.
+    /// </remarks>
     internal static double DrawIdentification(
         XGraphics graphics,
         PdfLayout layout,
@@ -92,12 +100,19 @@ internal static class PdfReportPageWriter
         string[] headers = [PdfReportLayout.MonthHeader, PdfReportLayout.CedulaHeader, PdfReportLayout.NameHeader];
         string[] values = [layout.MonthLabel, layout.CedulaLabel, layout.NameLabel];
 
+        List<List<string>> wrapped = [.. values.Select(value =>
+            Wrap(graphics, value, valueFont, columnWidth - (2 * CellPadding)))];
+
+        double valueHeight = Math.Max(
+            IdentificationRowHeight,
+            (wrapped.Max(lines => lines.Count) * LineHeight(valueFont)) + (2 * CellPadding));
+
         for (int column = 0; column < 3; column++)
         {
             double x = Margin + (column * columnWidth);
 
             graphics.DrawRectangle(border, x, y, columnWidth, IdentificationRowHeight);
-            graphics.DrawRectangle(border, x, y + IdentificationRowHeight, columnWidth, IdentificationRowHeight);
+            graphics.DrawRectangle(border, x, y + IdentificationRowHeight, columnWidth, valueHeight);
 
             graphics.DrawString(
                 headers[column],
@@ -106,15 +121,21 @@ internal static class PdfReportPageWriter
                 new XRect(x + CellPadding, y, columnWidth - (2 * CellPadding), IdentificationRowHeight),
                 XStringFormats.CenterLeft);
 
-            graphics.DrawString(
-                values[column],
-                valueFont,
-                XBrushes.Black,
-                new XRect(x + CellPadding, y + IdentificationRowHeight, columnWidth - (2 * CellPadding), IdentificationRowHeight),
-                XStringFormats.CenterLeft);
+            double lineHeight = LineHeight(valueFont);
+            double textTop = y + IdentificationRowHeight + ((valueHeight - (wrapped[column].Count * lineHeight)) / 2);
+
+            for (int index = 0; index < wrapped[column].Count; index++)
+            {
+                graphics.DrawString(
+                    wrapped[column][index],
+                    valueFont,
+                    XBrushes.Black,
+                    new XRect(x + CellPadding, textTop + (index * lineHeight), columnWidth - (2 * CellPadding), lineHeight),
+                    XStringFormats.CenterLeft);
+            }
         }
 
-        return y + (2 * IdentificationRowHeight) + 12;
+        return y + IdentificationRowHeight + valueHeight + 12;
     }
 
     /// <summary>Dibuja la fila de encabezados de la tabla de detalle.</summary>

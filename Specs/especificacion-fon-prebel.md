@@ -1662,7 +1662,11 @@ una cosa y a veces otra.
     salida, dentro de la carpeta local de la aplicación. Nunca se dejan los descartados
     mezclados con los válidos.
 13. **Las fases 4 y 5 todavía no están construidas** (B5, B6, B7). Mientras no lo estén,
-14. **El objetivo de esta entrega es que un lote nunca deje la pantalla trabada.** Las fases 4 y 5 quedan fuera de alcance hasta que se construyan.
+15. **El objetivo de esta entrega es que un lote nunca deje la pantalla trabada y que la lectura, el copiado, el llenado, el cálculo de totales y la generación de PDFs queden sin errores.** Las fases 4 y 5 quedan fuera de alcance hasta que se construyan.
+14. **Mientras las fases 4 y 5 no estén construidas, el lote se cierra `COMPLETADO` al
+    terminar la fase 3.** No queda abierto esperando un permiso que todavía no existe: un
+    lote que terminó lo que sabe hacer no puede aparecer como interrumpido al abrir la
+    aplicación. Cuando el envío se construya, el lote queda abierto esperando ese permiso.
     el botón de esos pasos **lo dice con un texto claro** en vez de fingir que hace algo.
 
 ## 3. Flujo de fases

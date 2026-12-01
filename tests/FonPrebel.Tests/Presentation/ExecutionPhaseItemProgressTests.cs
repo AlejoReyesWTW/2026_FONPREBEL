@@ -74,7 +74,7 @@ public sealed class ExecutionPhaseItemProgressTests
     }
 
     [Fact]
-    public void The_persisted_view_of_the_phase_keeps_its_meaning_next_to_the_live_ring()
+    public void The_persisted_row_still_decides_the_status_next_to_the_live_ring()
     {
         PhaseProgress progress = new(2);
         ExecutionPhaseItem item = ExecutionPhaseItem.ForPhase(
@@ -82,11 +82,8 @@ public sealed class ExecutionPhaseItemProgressTests
             new PhaseSnapshot(2, PhaseStatus.COMPLETADA, ProcessedCount: 4, TotalCount: 8),
             progress);
 
-        Assert.True(item.HasKnownTotal);
-        Assert.Equal(50d, item.ProgressValue);
-        Assert.Contains("50", item.PercentageText, StringComparison.Ordinal);
-        Assert.Contains("4 de 8", item.CountText, StringComparison.Ordinal);
         Assert.Equal("Completada", item.StatusLabel);
+        Assert.False(item.ShowsSpinner);
         Assert.Equal(0, item.ClosedCount);
     }
 
@@ -95,8 +92,6 @@ public sealed class ExecutionPhaseItemProgressTests
     {
         ExecutionPhaseItem item = ExecutionPhaseItem.WithoutBatch(2);
 
-        Assert.False(item.HasKnownTotal);
-        Assert.Equal("—", item.PercentageText);
         Assert.Contains("Fase 2", item.Label, StringComparison.Ordinal);
         Assert.Equal(8, item.Total);
     }

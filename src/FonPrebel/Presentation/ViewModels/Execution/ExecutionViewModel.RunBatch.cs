@@ -83,7 +83,6 @@ public sealed partial class ExecutionViewModel
         HasBatch = true;
 
         OnPropertyChanged(nameof(ShowsEmptyState));
-        OnPropertyChanged(nameof(ShowsPhaseBars));
     }
 
     /// <summary>Una corrida nueva vuelve a la pantalla sin lote y sin registro: el anterior no se reusa.</summary>
@@ -99,7 +98,6 @@ public sealed partial class ExecutionViewModel
         HasBatch = false;
 
         OnPropertyChanged(nameof(ShowsEmptyState));
-        OnPropertyChanged(nameof(ShowsPhaseBars));
     }
 
     /// <summary>Arranca la fila de la fase con su universo; sin lote abierto no hace nada.</summary>

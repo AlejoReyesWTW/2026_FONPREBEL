@@ -148,11 +148,8 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
     /// <summary>La última ejecución leída: se vuelve a aplicar cuando una corrida nueva reemplaza el avance.</summary>
     private ExecutionSnapshot? _lastExecution;
 
-    /// <summary>Sin lote se muestra el estado vacío en lugar del encabezado y de las barras.</summary>
+    /// <summary>Sin lote se muestra el estado vacío en lugar del encabezado del lote.</summary>
     public bool ShowsEmptyState => !HasBatch;
-
-    /// <summary>Las barras por fase sólo existen cuando hay una ejecución de la que leer cifras.</summary>
-    public bool ShowsPhaseBars => HasBatch;
 
     /// <summary>Estado vacío: no hay lote del que leer nada.</summary>
     public string EmptyStateTitle => ExecutionNotices.EmptyStateTitle;
@@ -302,7 +299,6 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         ApplyProgressSource();
 
         OnPropertyChanged(nameof(ShowsEmptyState));
-        OnPropertyChanged(nameof(ShowsPhaseBars));
     }
 
     /// <summary>

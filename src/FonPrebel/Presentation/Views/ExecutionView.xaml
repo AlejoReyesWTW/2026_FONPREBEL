@@ -276,17 +276,9 @@
                         </StackPanel>
                     </ui:Card>
 
-                    <!-- Una barra por fase, con su porcentaje y su contador real. -->
-                    <ui:Card Margin="0,16,0,0"
-                             Padding="20,16"
-                             Visibility="{Binding ShowsPhaseBars, Converter={StaticResource BooleanToVisibility}}">
-                        <StackPanel>
-                            <TextBlock Text="Avance por fase"
-                                       Style="{StaticResource BlockTitleText}"
-                                       Margin="0,0,0,12" />
-                            <shared:PhaseProgressList Margin="0,0,0,-16" />
-                        </StackPanel>
-                    </ui:Card>
+                    <!-- A105: acá estaba la tarjeta con una barra por fase. Se retiró porque repetía el porcentaje
+                         del anillo, el detalle de cada paso y los logs, y encima contaba grupos donde el anillo cuenta
+                         subprocesos: la misma fase se leía 94 % y 100 % a la vez. No vuelve. -->
 
                     <!-- §2.16: la barra general mide los subprocesos cerrados de la corrida sobre los 25 de las cinco fases. -->
                     <ui:Card Margin="0,16,0,0" Padding="20,16">

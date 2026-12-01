@@ -147,6 +147,14 @@ public sealed partial class FillSettingsViewModel
     private string _storedPlanillaSheet = string.Empty;
 
     /// <summary>
+    /// A101: la tarjeta de lectura pide las dos rutas <em>y</em> las dos hojas, así que está completa cuando las
+    /// rutas quedaron escritas y comprobadas y las dos hojas están elegidas. Sólo con las rutas todavía no lo
+    /// está: la tarjeta sigue pidiendo algo.
+    /// </summary>
+    public override bool IsComplete =>
+        base.IsComplete && !string.IsNullOrEmpty(ConsolidatedSheet) && !string.IsNullOrEmpty(PlanillaSheet);
+
+    /// <summary>
     /// §2.9.2 r10 y §2.9.1: la hoja elegida es parte de la configuración, así que cambiarla cuenta como
     /// un cambio y habilita Guardar aunque la ruta no se haya tocado.
     /// </summary>
@@ -177,12 +185,14 @@ public sealed partial class FillSettingsViewModel
     {
         UpdateSheetPrompt();
         OnPropertyChanged(nameof(HasSelectionChanges));
+        OnPropertyChanged(nameof(IsComplete));
     }
 
     partial void OnPlanillaSheetChanged(string? value)
     {
         UpdateSheetPrompt();
         OnPropertyChanged(nameof(HasSelectionChanges));
+        OnPropertyChanged(nameof(IsComplete));
     }
 
     private void UpdateSheetPrompt()

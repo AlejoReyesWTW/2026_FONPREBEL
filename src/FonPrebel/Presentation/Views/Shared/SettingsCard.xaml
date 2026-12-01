@@ -1,0 +1,86 @@
+<UserControl x:Class="FonPrebel.Presentation.Views.Shared.SettingsCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:shared="clr-namespace:FonPrebel.Presentation.Views.Shared"
+             xmlns:config="clr-namespace:FonPrebel.Presentation.ViewModels.Config">
+    <!--
+        A99-A101: una tarjeta de Configuración. Reúne lo que todas comparten —la cabecera con su título y su
+        plegado (S38), la marca roja de obligatoria (A100) y el borde verde tenue de la completa (A101)— y deja
+        el cuerpo a la pantalla, que es la única que sabe qué campos muestra cada tarjeta.
+
+        La tarjeta en sí sigue siendo la de WPF-UI, sin estilo propio: no se toca su aspecto (S38) y el brillo
+        se aplica sobre su propiedad Effect, no encima de la plantilla.
+    -->
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/FonPrebel;component/Presentation/Views/Layout/PageLayout.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <BooleanToVisibilityConverter x:Key="CardStateToVisibility" />
+
+            <!--
+                S38 y A46: la cabecera es el título de siempre con el control de plegado a la derecha, así se ve
+                igual plegada que desplegada.
+            -->
+            <DataTemplate x:Key="SettingsCardHeaderTemplate" DataType="{x:Type config:SettingsSectionViewModel}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Style="{StaticResource PageSectionTitle}" Text="{Binding Title}" />
+                    <ui:Button Grid.Column="1" VerticalAlignment="Top"
+                               ToolTip="Mostrar u ocultar esta sección"
+                               Command="{Binding ToggleExpandedCommand}">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon>
+                                <ui:SymbolIcon.Style>
+                                    <Style TargetType="ui:SymbolIcon">
+                                        <Setter Property="Symbol" Value="ChevronDown24" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsExpanded}" Value="True"><Setter Property="Symbol" Value="ChevronUp24" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:SymbolIcon.Style>
+                            </ui:SymbolIcon>
+                        </ui:Button.Icon>
+                    </ui:Button>
+                </Grid>
+            </DataTemplate>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <ui:Card x:Name="Card" Padding="20">
+        <StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!--
+                    A100: el asterisco rojo de las tarjetas obligatorias. Va en su propia columna —colapsado ocupa
+                    cero— así el título de todas las tarjetas arranca en la misma coordenada.
+                -->
+                <TextBlock Grid.Column="0"
+                           Text="*"
+                           Margin="0,0,4,0"
+                           FontSize="17"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Top"
+                           Foreground="#C42B1C"
+                           AutomationProperties.Name="Obligatoria para iniciar"
+                           Visibility="{Binding IsMandatory, RelativeSource={RelativeSource AncestorType=shared:SettingsCard}, Converter={StaticResource CardStateToVisibility}}" />
+
+                <ContentControl Grid.Column="1"
+                                Content="{Binding Section, RelativeSource={RelativeSource AncestorType=shared:SettingsCard}}"
+                                ContentTemplate="{StaticResource SettingsCardHeaderTemplate}" />
+            </Grid>
+
+            <!-- El cuerpo de la tarjeta: lo escribe la pantalla y se pliega con la cabecera (S38). -->
+            <ContentPresenter
+                Content="{Binding Body, RelativeSource={RelativeSource AncestorType=shared:SettingsCard}}"
+                Visibility="{Binding Section.IsExpanded, RelativeSource={RelativeSource AncestorType=shared:SettingsCard}, Converter={StaticResource CardStateToVisibility}}" />
+        </StackPanel>
+    </ui:Card>
+</UserControl>

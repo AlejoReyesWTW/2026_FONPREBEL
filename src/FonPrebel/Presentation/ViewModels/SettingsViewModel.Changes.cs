@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using FonPrebel.Presentation.ViewModels.Config;
+using Microsoft.Extensions.Logging;
 
 namespace FonPrebel.Presentation.ViewModels;
 
@@ -103,6 +105,16 @@ public sealed partial class SettingsViewModel
     public bool CanSave => HasChanges && !IsBusy;
 
     /// <summary>
+    /// A99: se puede descartar lo editado mientras haya un cambio real y la pantalla no esté trabajando. Es la
+    /// misma condición que habilita Guardar, así los dos botones cuentan la misma historia (§2.9.2 r10).
+    /// </summary>
+    public bool CanCancel => HasChanges && !IsBusy;
+
+    /// <summary>A99: estado informado cuando el analista descarta lo editado.</summary>
+    public const string CancelledMessage =
+        "Se descartaron los cambios. La configuración quedó como estaba guardada.";
+
+    /// <summary>
     /// S18, S34 y §2.9.2 r12: la configuración alcanza para operar sólo con todos los campos obligatorios
     /// válidos y completados. Es el mismo estado que gobierna el botón INICIAR. Un obligatorio vacío ya es
     /// inválido para su propia regla, así que el inicio queda cerrado aunque el guardado parcial sí se
@@ -115,6 +127,54 @@ public sealed partial class SettingsViewModel
     private bool IsConfigurationCompleteForOperation =>
         !HasStorageError
         && RequiredFields.All(field => field.IsValid && !field.IsValidating);
+
+    /// <summary>
+    /// A100 y A101: campos que muestra la tarjeta «Correo», que son los suyos más los del proxy, porque desde
+    /// S37 el proxy vive adentro de esa tarjeta y no es tarjeta propia.
+    /// </summary>
+    private IReadOnlyList<ValidatedFieldViewModel> EmailCardFields =>
+        Email.Fields.Concat(Proxy.Fields).ToArray();
+
+    /// <summary>A100: la tarjeta «Correo» es obligatoria cuando el texto del proxy, que vive adentro, lo es.</summary>
+    public bool IsEmailCardMandatory => SettingsSectionViewModel.IsCardMandatory(EmailCardFields);
+
+    /// <summary>A101: la tarjeta «Correo» está completa cuando lo están sus campos y también los del proxy.</summary>
+    public bool IsEmailCardComplete => SettingsSectionViewModel.IsCardComplete(EmailCardFields);
+
+    /// <summary>
+    /// A99: descarta <em>todo</em> lo editado en todas las tarjetas y vuelve a lo que está guardado.
+    /// </summary>
+    /// <remarks>
+    /// Vuelve a leer la configuración de la base en vez de guardar una copia paralela que se pueda desviar
+    /// (r3), y no pide confirmación porque no destruye nada guardado (r2). Al volver, Guardar queda inactivo
+    /// porque no hay nada pendiente y las marcas de validación de lo que se estaba editando quedan limpias (r4).
+    /// </remarks>
+    public async Task CancelAsync(CancellationToken cancellationToken = default)
+    {
+        if (!HasChanges)
+        {
+            return;
+        }
+
+        await LoadAsync(cancellationToken).ConfigureAwait(true);
+
+        foreach (SettingsSectionViewModel section in Sections)
+        {
+            section.ClearIndicators();
+        }
+
+        if (HasStorageError)
+        {
+            return;
+        }
+
+        SetStatus(CancelledMessage, isError: false);
+        _logger.LogInformation("Configuración descartada: la pantalla volvió a los valores guardados");
+    }
+
+    /// <summary>Descarta lo editado desde la pantalla (A99); sólo se puede pulsar con algo pendiente.</summary>
+    [RelayCommand(CanExecute = nameof(CanCancel))]
+    private Task Cancel() => CancelAsync();
 
     /// <summary>
     /// §2.9.2 r17: mensaje que nombra cada campo con un valor escrito que impide guardar, con el motivo de
@@ -151,7 +211,19 @@ public sealed partial class SettingsViewModel
     {
         OnPropertyChanged(nameof(HasChanges));
         OnPropertyChanged(nameof(CanSave));
+        OnPropertyChanged(nameof(CanCancel));
         SaveCommand.NotifyCanExecuteChanged();
+        CancelCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>
+    /// A100 y A101: la tarjeta «Correo» junta sus campos con los del proxy, así que sus dos estados se vuelven a
+    /// resolver cuando cambia cualquiera de los dos grupos.
+    /// </summary>
+    private void NotifyCardStateChanged()
+    {
+        OnPropertyChanged(nameof(IsEmailCardMandatory));
+        OnPropertyChanged(nameof(IsEmailCardComplete));
     }
 
     private void OnFieldValueChanged(object? sender, PropertyChangedEventArgs e)
@@ -160,6 +232,15 @@ public sealed partial class SettingsViewModel
             or nameof(ValidatedFieldViewModel.HasValueChanged))
         {
             NotifySaveStateChanged();
+        }
+
+        if (e.PropertyName is nameof(ValidatedFieldViewModel.IsValid)
+            or nameof(ValidatedFieldViewModel.IsValidating)
+            or nameof(ValidatedFieldViewModel.IsFilled)
+            or nameof(ValidatedFieldViewModel.IsEnabled)
+            or nameof(ValidatedFieldViewModel.Value))
+        {
+            NotifyCardStateChanged();
         }
     }
 
@@ -170,5 +251,7 @@ public sealed partial class SettingsViewModel
         {
             NotifySaveStateChanged();
         }
+
+        NotifyCardStateChanged();
     }
 }

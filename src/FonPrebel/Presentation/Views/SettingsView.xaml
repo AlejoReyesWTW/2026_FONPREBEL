@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:layout="clr-namespace:FonPrebel.Presentation.Views.Layout"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:shared="clr-namespace:FonPrebel.Presentation.Views.Shared"
              xmlns:config="clr-namespace:FonPrebel.Presentation.ViewModels.Config">
     <UserControl.Resources>
         <ResourceDictionary>
@@ -141,35 +142,6 @@
                 </layout:ResponsiveColumnsPanel>
             </DataTemplate>
 
-            <!--
-                A46 (S38): la cabecera de cada tarjeta es su título —el mismo estilo de siempre— con un control
-                de plegado a la derecha. Plegada, la tarjeta muestra sólo esta fila.
-            -->
-            <DataTemplate x:Key="SectionHeaderTemplate" DataType="{x:Type config:SettingsSectionViewModel}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Style="{StaticResource PageSectionTitle}" Text="{Binding Title}" />
-                    <ui:Button Grid.Column="1" VerticalAlignment="Top"
-                               ToolTip="Mostrar u ocultar esta sección"
-                               Command="{Binding ToggleExpandedCommand}">
-                        <ui:Button.Icon>
-                            <ui:SymbolIcon>
-                                <ui:SymbolIcon.Style>
-                                    <Style TargetType="ui:SymbolIcon">
-                                        <Setter Property="Symbol" Value="ChevronDown24" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsExpanded}" Value="True"><Setter Property="Symbol" Value="ChevronUp24" /></DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </ui:SymbolIcon.Style>
-                            </ui:SymbolIcon>
-                        </ui:Button.Icon>
-                    </ui:Button>
-                </Grid>
-            </DataTemplate>
-
             <Style x:Key="StatusText" TargetType="TextBlock">
                 <Setter Property="TextWrapping" Value="Wrap" /><Setter Property="Foreground" Value="#0F7B0F" />
                 <Style.Triggers>
@@ -220,7 +192,15 @@
                                Style="{StaticResource StatusText}" Text="{Binding StatusMessage}" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <ui:ProgressRing Width="18" Height="18" Style="{StaticResource BusyProgressRing}" />
-                        <ui:Button Margin="12,0,0,0" Content="Guardar" MinWidth="120"
+                        <!--
+                            A99: Cancelar acompaña a Guardar sólo mientras hay algo que descartar, y descarta lo
+                            editado en todas las tarjetas de una vez, sin confirmación: no destruye nada guardado.
+                        -->
+                        <ui:Button Margin="12,0,0,0" Content="Cancelar" MinWidth="120"
+                                   ToolTip="Descarta lo editado y vuelve a lo guardado"
+                                   Command="{Binding CancelCommand}"
+                                   Visibility="{Binding HasChanges, Converter={StaticResource FieldStateToVisibility}}" />
+                        <ui:Button Margin="8,0,0,0" Content="Guardar" MinWidth="120"
                                    Style="{StaticResource PrimaryActionButton}" Command="{Binding SaveCommand}" />
                     </StackPanel>
                 </Grid>
@@ -237,147 +217,142 @@
                         IsOpen="{Binding HasStorageError, Mode=OneWay}" />
 
             <!-- Correo: todos los valores están pendientes de confirmar con TI. A45: el proxy va al final. -->
-            <ui:Card Padding="20">
+            <shared:SettingsCard Section="{Binding Email}"
+                                 IsMandatory="{Binding IsEmailCardMandatory}"
+                                 IsComplete="{Binding IsEmailCardComplete}">
                 <StackPanel>
-                    <ContentControl Content="{Binding Email}" ContentTemplate="{StaticResource SectionHeaderTemplate}" />
-                    <StackPanel Visibility="{Binding Email.IsExpanded, Converter={StaticResource FieldStateToVisibility}}">
-                        <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
-                                   Text="Opcional. Sólo se usa para enviar los PDF por correo." />
-                        <ItemsControl ItemsSource="{Binding Email.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
+                    <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
+                               Text="Opcional. Sólo se usa para enviar los PDF por correo." />
+                    <ItemsControl ItemsSource="{Binding Email.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
 
-                        <!-- A45 (S37): el interruptor del proxy y su texto, opcionales, al final de «Correo». -->
-                        <layout:ResponsiveColumnsPanel Style="{StaticResource PageFormRow}">
-                            <TextBlock Style="{StaticResource PageFormLabel}" Text="Usar proxy" />
-                            <ui:ToggleSwitch IsChecked="{Binding Proxy.IsProxyEnabled, UpdateSourceTrigger=PropertyChanged}" />
-                        </layout:ResponsiveColumnsPanel>
-                        <ItemsControl ItemsSource="{Binding Proxy.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
-                    </StackPanel>
+                    <!-- A45 (S37): el interruptor del proxy y su texto, opcionales, al final de «Correo». -->
+                    <layout:ResponsiveColumnsPanel Style="{StaticResource PageFormRow}">
+                        <TextBlock Style="{StaticResource PageFormLabel}" Text="Usar proxy" />
+                        <ui:ToggleSwitch IsChecked="{Binding Proxy.IsProxyEnabled, UpdateSourceTrigger=PropertyChanged}" />
+                    </layout:ResponsiveColumnsPanel>
+                    <ItemsControl ItemsSource="{Binding Proxy.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
                 </StackPanel>
-            </ui:Card>
+            </shared:SettingsCard>
 
             <!-- S31 y S35: datos de acceso de SharePoint, opcionales hasta la etapa de SharePoint (S42). -->
-            <ui:Card Padding="20">
+            <shared:SettingsCard Section="{Binding SharePoint}"
+                                 IsMandatory="{Binding SharePoint.IsMandatoryCard}"
+                                 IsComplete="{Binding SharePoint.IsComplete}">
                 <StackPanel>
-                    <ContentControl Content="{Binding SharePoint}" ContentTemplate="{StaticResource SectionHeaderTemplate}" />
-                    <StackPanel Visibility="{Binding SharePoint.IsExpanded, Converter={StaticResource FieldStateToVisibility}}">
-                        <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
-                                   Text="Opcional por ahora: SharePoint se conecta más adelante. Los datos los entrega TI." />
-                        <ItemsControl ItemsSource="{Binding SharePoint.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
-                    </StackPanel>
+                    <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
+                               Text="Opcional por ahora: SharePoint se conecta más adelante. Los datos los entrega TI." />
+                    <ItemsControl ItemsSource="{Binding SharePoint.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
                 </StackPanel>
-            </ui:Card>
+            </shared:SettingsCard>
 
             <!-- S31, S33, S36 y S39: cada libro con su ruta y su hoja al frente, en una grilla explícita. -->
-            <ui:Card Padding="20">
+            <shared:SettingsCard Section="{Binding Fill}"
+                                 IsMandatory="{Binding Fill.IsMandatoryCard}"
+                                 IsComplete="{Binding Fill.IsComplete}">
                 <StackPanel>
-                    <ContentControl Content="{Binding Fill}" ContentTemplate="{StaticResource SectionHeaderTemplate}" />
-                    <StackPanel Visibility="{Binding Fill.IsExpanded, Converter={StaticResource FieldStateToVisibility}}">
-                        <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
-                                   Text="1. Pega la ruta del Excel de la BASE y elige su hoja.&#x0a;2. Haz lo mismo con la PLANILLA.&#x0a;3. Guarda y ve a Ejecución: ahí se inicia la lectura y el completado." />
+                    <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
+                               Text="1. Pega la ruta del Excel de la BASE y elige su hoja.&#x0a;2. Haz lo mismo con la PLANILLA.&#x0a;3. Guarda y ve a Ejecución: ahí se inicia la lectura y el completado." />
 
-                        <!--
-                            A47 (S39): grilla compartida por los dos libros. Fila 0 las dos etiquetas, fila 1 el
-                            campo y su desplegable —280 fijos— y fila 2 el mensaje sólo en la columna del campo.
-                            Columnas elástica y fija, nunca porcentajes: mover la ventana no las desalinea.
-                        -->
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" /><ColumnDefinition Width="296" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
+                    <!--
+                        A47 (S39): grilla compartida por los dos libros. Fila 0 las dos etiquetas, fila 1 el
+                        campo y su desplegable —280 fijos— y fila 2 el mensaje sólo en la columna del campo.
+                        Columnas elástica y fija, nunca porcentajes: mover la ventana no las desalinea.
+                    -->
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" /><ColumnDefinition Width="296" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Bottom" Style="{StaticResource PageFormLabel}" Text="{Binding Fill.ConsolidadoFile.Label}" />
-                            <TextBlock Grid.Row="0" Grid.Column="1" VerticalAlignment="Bottom" Margin="16,0,0,0" Style="{StaticResource PageFormLabel}" Text="Hoja de la BASE" />
+                        <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Bottom" Style="{StaticResource PageFormLabel}" Text="{Binding Fill.ConsolidadoFile.Label}" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" VerticalAlignment="Bottom" Margin="16,0,0,0" Style="{StaticResource PageFormLabel}" Text="Hoja de la BASE" />
 
-                            <ContentControl Grid.Row="1" Grid.Column="0" Margin="0,4,0,0" VerticalAlignment="Top"
-                                            Content="{Binding Fill.ConsolidadoFile}"
-                                            ContentTemplate="{StaticResource FieldInputTemplate}" />
-                            <ComboBox Grid.Row="1" Grid.Column="1" Width="280" Margin="16,8,0,0" VerticalAlignment="Top"
-                                      IsEnabled="{Binding Fill.CanPickConsolidatedSheet}"
-                                      ItemsSource="{Binding Fill.ConsolidatedSheets}"
-                                      SelectedItem="{Binding Fill.ConsolidatedSheet, Mode=TwoWay}" />
+                        <ContentControl Grid.Row="1" Grid.Column="0" Margin="0,4,0,0" VerticalAlignment="Top"
+                                        Content="{Binding Fill.ConsolidadoFile}"
+                                        ContentTemplate="{StaticResource FieldInputTemplate}" />
+                        <ComboBox Grid.Row="1" Grid.Column="1" Width="280" Margin="16,8,0,0" VerticalAlignment="Top"
+                                  IsEnabled="{Binding Fill.CanPickConsolidatedSheet}"
+                                  ItemsSource="{Binding Fill.ConsolidatedSheets}"
+                                  SelectedItem="{Binding Fill.ConsolidatedSheet, Mode=TwoWay}" />
 
-                            <StackPanel Grid.Row="2" Grid.Column="0">
-                                <TextBlock Style="{StaticResource PageFormHint}" Text="{Binding Fill.ConsolidadoFile.Hint}" />
-                                <TextBlock Style="{StaticResource PageFormMessage}"
-                                           Text="{Binding Fill.ConsolidatedSheetsText, Mode=OneWay}"
-                                           Visibility="{Binding Fill.HasConsolidatedSheetsText, Converter={StaticResource FieldStateToVisibility}}" />
-                                <ContentControl Content="{Binding Fill.ConsolidadoFile}"
-                                                ContentTemplate="{StaticResource FieldMessageTemplate}" />
-                            </StackPanel>
-                        </Grid>
+                        <StackPanel Grid.Row="2" Grid.Column="0">
+                            <TextBlock Style="{StaticResource PageFormHint}" Text="{Binding Fill.ConsolidadoFile.Hint}" />
+                            <TextBlock Style="{StaticResource PageFormMessage}"
+                                       Text="{Binding Fill.ConsolidatedSheetsText, Mode=OneWay}"
+                                       Visibility="{Binding Fill.HasConsolidatedSheetsText, Converter={StaticResource FieldStateToVisibility}}" />
+                            <ContentControl Content="{Binding Fill.ConsolidadoFile}"
+                                            ContentTemplate="{StaticResource FieldMessageTemplate}" />
+                        </StackPanel>
+                    </Grid>
 
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" /><ColumnDefinition Width="296" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" /><ColumnDefinition Width="296" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Bottom" Style="{StaticResource PageFormLabel}" Text="{Binding Fill.PlanillaFile.Label}" />
-                            <TextBlock Grid.Row="0" Grid.Column="1" VerticalAlignment="Bottom" Margin="16,0,0,0" Style="{StaticResource PageFormLabel}" Text="Hoja de la PLANILLA" />
+                        <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Bottom" Style="{StaticResource PageFormLabel}" Text="{Binding Fill.PlanillaFile.Label}" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" VerticalAlignment="Bottom" Margin="16,0,0,0" Style="{StaticResource PageFormLabel}" Text="Hoja de la PLANILLA" />
 
-                            <ContentControl Grid.Row="1" Grid.Column="0" Margin="0,4,0,0" VerticalAlignment="Top"
-                                            Content="{Binding Fill.PlanillaFile}"
-                                            ContentTemplate="{StaticResource FieldInputTemplate}" />
-                            <ComboBox Grid.Row="1" Grid.Column="1" Width="280" Margin="16,8,0,0" VerticalAlignment="Top"
-                                      IsEnabled="{Binding Fill.CanPickPlanillaSheet}"
-                                      ItemsSource="{Binding Fill.PlanillaSheets}"
-                                      SelectedItem="{Binding Fill.PlanillaSheet, Mode=TwoWay}" />
+                        <ContentControl Grid.Row="1" Grid.Column="0" Margin="0,4,0,0" VerticalAlignment="Top"
+                                        Content="{Binding Fill.PlanillaFile}"
+                                        ContentTemplate="{StaticResource FieldInputTemplate}" />
+                        <ComboBox Grid.Row="1" Grid.Column="1" Width="280" Margin="16,8,0,0" VerticalAlignment="Top"
+                                  IsEnabled="{Binding Fill.CanPickPlanillaSheet}"
+                                  ItemsSource="{Binding Fill.PlanillaSheets}"
+                                  SelectedItem="{Binding Fill.PlanillaSheet, Mode=TwoWay}" />
 
-                            <StackPanel Grid.Row="2" Grid.Column="0">
-                                <TextBlock Style="{StaticResource PageFormHint}" Text="{Binding Fill.PlanillaFile.Hint}" />
-                                <TextBlock Style="{StaticResource PageFormMessage}"
-                                           Text="{Binding Fill.PlanillaSheetsText, Mode=OneWay}"
-                                           Visibility="{Binding Fill.HasPlanillaSheetsText, Converter={StaticResource FieldStateToVisibility}}" />
-                                <ContentControl Content="{Binding Fill.PlanillaFile}"
-                                                ContentTemplate="{StaticResource FieldMessageTemplate}" />
-                            </StackPanel>
-                        </Grid>
+                        <StackPanel Grid.Row="2" Grid.Column="0">
+                            <TextBlock Style="{StaticResource PageFormHint}" Text="{Binding Fill.PlanillaFile.Hint}" />
+                            <TextBlock Style="{StaticResource PageFormMessage}"
+                                       Text="{Binding Fill.PlanillaSheetsText, Mode=OneWay}"
+                                       Visibility="{Binding Fill.HasPlanillaSheetsText, Converter={StaticResource FieldStateToVisibility}}" />
+                            <ContentControl Content="{Binding Fill.PlanillaFile}"
+                                            ContentTemplate="{StaticResource FieldMessageTemplate}" />
+                        </StackPanel>
+                    </Grid>
 
-                        <TextBlock Text="{Binding Fill.SheetPromptMessage}" TextWrapping="Wrap" Margin="0,0,0,12">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource PageFormMessage}">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Fill.HasSheetPrompt}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                    <TextBlock Text="{Binding Fill.SheetPromptMessage}" TextWrapping="Wrap" Margin="0,0,0,12">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource PageFormMessage}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Fill.HasSheetPrompt}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
 
-                        <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap" Text="{Binding Fill.StatusMessage}" />
-                    </StackPanel>
+                    <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap" Text="{Binding Fill.StatusMessage}" />
                 </StackPanel>
-            </ui:Card>
+            </shared:SettingsCard>
 
             <!-- S41 (A49): la tarjeta dice con todas las letras dónde quedan los PDF de cada jubilado. -->
-            <ui:Card Padding="20">
+            <shared:SettingsCard Section="{Binding Output}"
+                                 IsMandatory="{Binding Output.IsMandatoryCard}"
+                                 IsComplete="{Binding Output.IsComplete}">
                 <StackPanel>
-                    <ContentControl Content="{Binding Output}" ContentTemplate="{StaticResource SectionHeaderTemplate}" />
-                    <StackPanel Visibility="{Binding Output.IsExpanded, Converter={StaticResource FieldStateToVisibility}}">
-                        <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
-                                   Text="Acá se guardan los PDF que se generan para cada jubilado." />
-                        <ItemsControl ItemsSource="{Binding Output.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
-                    </StackPanel>
+                    <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
+                               Text="Acá se guardan los PDF que se generan para cada jubilado." />
+                    <ItemsControl ItemsSource="{Binding Output.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
                 </StackPanel>
-            </ui:Card>
+            </shared:SettingsCard>
 
             <!-- Intervalos y concurrencia: sólo la verificación automática trae valor confirmado. -->
-            <ui:Card Padding="20">
+            <shared:SettingsCard Section="{Binding Intervals}"
+                                 IsMandatory="{Binding Intervals.IsMandatoryCard}"
+                                 IsComplete="{Binding Intervals.IsComplete}">
                 <StackPanel>
-                    <ContentControl Content="{Binding Intervals}" ContentTemplate="{StaticResource SectionHeaderTemplate}" />
-                    <StackPanel Visibility="{Binding Intervals.IsExpanded, Converter={StaticResource FieldStateToVisibility}}">
-                        <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
-                                   Text="La verificación automática corre cada 2 minutos." />
-                        <ItemsControl ItemsSource="{Binding Intervals.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
-                    </StackPanel>
+                    <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
+                               Text="La verificación automática corre cada 2 minutos." />
+                    <ItemsControl ItemsSource="{Binding Intervals.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
                 </StackPanel>
-            </ui:Card>
+            </shared:SettingsCard>
         </layout:SpacedStackPanel>
     </layout:PageLayout>
 </UserControl>

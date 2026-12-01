@@ -47,6 +47,43 @@ public abstract partial class SettingsSectionViewModel : ObservableObject
     /// <summary>Indica si todos los campos de la sección están validados y son válidos.</summary>
     public bool IsValid => _fields.All(field => field.IsValid && !field.IsValidating);
 
+    /// <summary>
+    /// A100: la tarjeta es obligatoria para el funcionamiento mínimo porque algún campo que muestra exige hoy
+    /// un valor válido. Sale de la misma declaración que lee la compuerta de INICIAR
+    /// (<see cref="ValidatedFieldViewModel.IsRequirementActive"/>), no de una lista escrita aparte.
+    /// </summary>
+    public bool IsMandatoryCard => IsCardMandatory(_fields);
+
+    /// <summary>
+    /// A101: la tarjeta está completa por dentro: pide al menos un valor y todos los que pide están escritos y
+    /// comprobados. No se mide por lo que bloquea el inicio —un campo opcional no bloquea y aun así cuenta—
+    /// sino por lo que la tarjeta pide.
+    /// </summary>
+    public virtual bool IsComplete => IsCardComplete(_fields);
+
+    /// <summary>A100: una tarjeta es obligatoria si algún campo que muestra lo es en este momento.</summary>
+    /// <param name="cardFields">Campos que la tarjeta muestra dentro.</param>
+    public static bool IsCardMandatory(IEnumerable<ValidatedFieldViewModel> cardFields)
+    {
+        ArgumentNullException.ThrowIfNull(cardFields);
+
+        return cardFields.Any(field => field.IsRequirementActive);
+    }
+
+    /// <summary>
+    /// A101: una tarjeta está completa cuando pide al menos un valor y todos los que pide —los campos
+    /// habilitados— están escritos, comprobados y fuera de comprobación. Un campo deshabilitado no pide nada.
+    /// </summary>
+    /// <param name="cardFields">Campos que la tarjeta muestra dentro.</param>
+    public static bool IsCardComplete(IEnumerable<ValidatedFieldViewModel> cardFields)
+    {
+        ArgumentNullException.ThrowIfNull(cardFields);
+
+        ValidatedFieldViewModel[] asked = cardFields.Where(field => field.IsEnabled).ToArray();
+
+        return asked.Length > 0 && asked.All(field => field.IsFilled && field.IsValid && !field.IsValidating);
+    }
+
     /// <summary>A46: el control de la cabecera pliega o despliega esta tarjeta y sólo esta.</summary>
     [RelayCommand]
     private void ToggleExpanded() => IsExpanded = !IsExpanded;
@@ -102,18 +139,34 @@ public abstract partial class SettingsSectionViewModel : ObservableObject
         ValidatedFieldViewModel field = new(label, validate, isEnabled, hint, _minimumIndicatorDuration, isRequired);
 
         field.ValidationCompleted += (_, _) => FieldStateChanged?.Invoke(this, EventArgs.Empty);
-        field.PropertyChanged += (_, args) =>
-        {
-            if (args.PropertyName is nameof(ValidatedFieldViewModel.IsValid)
-                or nameof(ValidatedFieldViewModel.IsValidating))
-            {
-                FieldStateChanged?.Invoke(this, EventArgs.Empty);
-            }
-        };
+        field.PropertyChanged += (_, args) => OnFieldPropertyChanged(args.PropertyName);
 
         _fields.Add(field);
 
         return field;
+    }
+
+    /// <summary>
+    /// Un campo cambió: la tarjeta vuelve a resolver si es obligatoria (A100) y si está completa (A101), y la
+    /// pantalla se entera cuando el cambio toca la validación, que es lo que mueve la compuerta de INICIAR.
+    /// </summary>
+    private void OnFieldPropertyChanged(string? propertyName)
+    {
+        if (propertyName is nameof(ValidatedFieldViewModel.IsValid)
+            or nameof(ValidatedFieldViewModel.IsValidating))
+        {
+            FieldStateChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        if (propertyName is nameof(ValidatedFieldViewModel.IsValid)
+            or nameof(ValidatedFieldViewModel.IsValidating)
+            or nameof(ValidatedFieldViewModel.IsFilled)
+            or nameof(ValidatedFieldViewModel.IsEnabled)
+            or nameof(ValidatedFieldViewModel.Value))
+        {
+            OnPropertyChanged(nameof(IsComplete));
+            OnPropertyChanged(nameof(IsMandatoryCard));
+        }
     }
 
     /// <summary>Texto del campo a partir de un entero guardado; vacío cuando el parámetro está pendiente.</summary>

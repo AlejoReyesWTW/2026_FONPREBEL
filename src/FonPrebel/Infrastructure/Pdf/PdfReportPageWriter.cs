@@ -148,24 +148,24 @@ internal static class PdfReportPageWriter
         double[] columnWidths,
         double y)
     {
+        List<List<string>> wrapped = [.. layout.ColumnHeaders.Select((header, column) =>
+            Wrap(graphics, header, font, columnWidths[column] - (2 * CellPadding)))];
+
+        double height = Math.Max(
+            HeaderRowHeight,
+            (wrapped.Max(lines => lines.Count) * LineHeight(font)) + (2 * CellPadding));
+
         double x = Margin;
 
         for (int column = 0; column < layout.ColumnHeaders.Count; column++)
         {
-            graphics.DrawRectangle(fill, x, y, columnWidths[column], HeaderRowHeight);
-            graphics.DrawRectangle(border, x, y, columnWidths[column], HeaderRowHeight);
-
-            graphics.DrawString(
-                layout.ColumnHeaders[column],
-                font,
-                XBrushes.Black,
-                new XRect(x + CellPadding, y, columnWidths[column] - (2 * CellPadding), HeaderRowHeight),
-                XStringFormats.CenterLeft);
+            graphics.DrawRectangle(fill, x, y, columnWidths[column], height);
+            DrawCell(graphics, wrapped[column], font, border, columnWidths[column], x, y, height);
 
             x += columnWidths[column];
         }
 
-        return y + HeaderRowHeight;
+        return y + height;
     }
 
     /// <summary>Dibuja una celda con su texto ya repartido en líneas.</summary>

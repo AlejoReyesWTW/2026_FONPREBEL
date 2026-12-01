@@ -24,13 +24,15 @@ public sealed record PdfReportRow(
     decimal? Total);
 
 /// <summary>
-/// Un grupo del detalle: las filas que comparten póliza, con el total que la corrida ya escribió para
-/// ese grupo. En el documento van juntas en una sola celda combinada de la columna TOTAL (§3).
+/// Un grupo del detalle: las filas que son lo mismo, con el total que la corrida ya escribió para ese grupo.
+/// En el documento van juntas en una sola celda combinada de la columna TOTAL (§3).
 /// </summary>
-/// <param name="Poliza">Póliza que identifica al grupo; vacía cuando la fila es un concepto propio.</param>
+/// <param name="Clave">
+/// Lo que identifica al grupo: el número de póliza y, cuando la fila no trae póliza, el texto del concepto.
+/// </param>
 /// <param name="Total">Total del grupo, escrito por la corrida.</param>
 /// <param name="Rows">Filas del grupo, en el orden de la planilla.</param>
-public sealed record PdfReportGroup(string Poliza, decimal Total, IReadOnlyList<PdfReportRow> Rows);
+public sealed record PdfReportGroup(string Clave, decimal Total, IReadOnlyList<PdfReportRow> Rows);
 
 /// <summary>
 /// El documento completo de un jubilado (§3, «El documento de la fase 3»).

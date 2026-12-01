@@ -20,7 +20,7 @@ public sealed class PdfReportGroupingTests
         ]);
 
         PdfReportGroup group = Assert.Single(groups);
-        Assert.Equal("91000110359", group.Poliza);
+        Assert.Equal("91000110359", group.Clave);
         Assert.Equal(2, group.Rows.Count);
         Assert.Equal(3654736m, group.Total);
     }
@@ -32,13 +32,42 @@ public sealed class PdfReportGroupingTests
         [
             Row("91000110359", 1827368m, 3654736m),
             Row("91000110359", 1827368m, null),
-            Row(string.Empty, 148703m, 148703m),
+            Concepto("AHORRO PARA VACACIONES", 148703m, 148703m),
         ]);
 
         Assert.Equal(2, groups.Count);
         Assert.Equal(2, groups[0].Rows.Count);
-        Assert.Equal(string.Empty, groups[1].Poliza);
+        Assert.Equal("AHORRO PARA VACACIONES", groups[1].Clave);
         Assert.Equal(148703m, groups[1].Total);
+    }
+
+    [Fact]
+    public void Dos_filas_del_mismo_concepto_seguidas_se_agrupan_igual_que_una_poliza()
+    {
+        IReadOnlyList<PdfReportGroup> groups = PdfReportGrouping.Build(
+        [
+            Concepto("FONDO NAVIDEÑO", 50000m, 100000m),
+            Concepto("FONDO NAVIDEÑO", 50000m, null),
+        ]);
+
+        PdfReportGroup group = Assert.Single(groups);
+        Assert.Equal("FONDO NAVIDEÑO", group.Clave);
+        Assert.Equal(2, group.Rows.Count);
+        Assert.Equal(100000m, group.Total);
+    }
+
+    [Fact]
+    public void Dos_conceptos_distintos_seguidos_son_dos_grupos()
+    {
+        IReadOnlyList<PdfReportGroup> groups = PdfReportGrouping.Build(
+        [
+            Concepto("FONDO NAVIDEÑO", 50000m, 50000m),
+            Concepto("AHORRO PARA VACACIONES", 70000m, 70000m),
+        ]);
+
+        Assert.Equal(2, groups.Count);
+        Assert.Equal("FONDO NAVIDEÑO", groups[0].Clave);
+        Assert.Equal("AHORRO PARA VACACIONES", groups[1].Clave);
     }
 
     [Fact]
@@ -52,8 +81,8 @@ public sealed class PdfReportGroupingTests
         ]);
 
         Assert.Equal(3, groups.Count);
-        Assert.Equal("91000110359", groups[0].Poliza);
-        Assert.Equal("91000110359", groups[2].Poliza);
+        Assert.Equal("91000110359", groups[0].Clave);
+        Assert.Equal("91000110359", groups[2].Clave);
     }
 
     [Fact]
@@ -81,4 +110,7 @@ public sealed class PdfReportGroupingTests
 
     private static PdfReportRow Row(string poliza, decimal cuota, decimal? total) =>
         new("BETANCUR", "SURA", "PRIMA PÓLIZA SALUD", poliza, cuota, total);
+
+    private static PdfReportRow Concepto(string concepto, decimal cuota, decimal? total) =>
+        new("BETANCUR", "PROTECCIÓN", concepto, string.Empty, cuota, total);
 }

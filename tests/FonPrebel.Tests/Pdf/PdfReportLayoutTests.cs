@@ -32,6 +32,17 @@ public sealed class PdfReportLayoutTests
     }
 
     [Fact]
+    public void Un_concepto_muestra_su_texto_en_la_columna_de_la_poliza()
+    {
+        PdfLayout layout = PdfReportLayout.From(Document(
+            new PdfReportRow("BETANCUR", "PROTECCIÓN", "AHORRO PARA VACACIONES", string.Empty, 148703m, 148703m)));
+
+        PdfLayoutRow row = Assert.Single(layout.DetailRows);
+        Assert.Equal("AHORRO PARA VACACIONES", row.Poliza);
+        Assert.Equal("AHORRO PARA VACACIONES", row.Concepto);
+    }
+
+    [Fact]
     public void La_fila_de_cierre_suma_lo_que_muestra_el_documento()
     {
         PdfLayout layout = PdfReportLayout.From(Document(

@@ -87,7 +87,7 @@ public static class PdfReportLayout
                     row.RiesgoAsegurado,
                     row.Compania,
                     row.Concepto,
-                    row.Poliza,
+                    PolizaOrConcepto(row),
                     Money(row.CuotaMensual),
                     first ? Money(group.Total) : string.Empty));
             }
@@ -103,6 +103,14 @@ public static class PdfReportLayout
             TotalsLabel,
             Money(document.GrandTotal));
     }
+
+    /// <summary>
+    /// Lo que va en la columna <c># PÓLIZA</c>: el número cuando la fila es de póliza y, cuando es un
+    /// concepto sin póliza, el mismo texto del concepto —así lo pidió el analista, y evita una celda vacía
+    /// que parece un dato que falta—.
+    /// </summary>
+    public static string PolizaOrConcepto(PdfReportRow row) =>
+        string.IsNullOrWhiteSpace(row.Poliza) ? row.Concepto : row.Poliza;
 
     /// <summary>Nombre del mes del período en mayúsculas (§3, punto 2).</summary>
     public static string MonthLabel(int month)

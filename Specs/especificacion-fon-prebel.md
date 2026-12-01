@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.19 -- El lote de cada corrida, el total como fórmula y los pasos en una tarjeta**\
+**Versión 0.20 -- Acciones y marcas de la interfaz: un botón, cancelar, y lo que dejó de mostrarse**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.18.\
+**Documento base:** Versión 0.19.\
 **Fecha de actualización:** 30 de noviembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1026,8 +1026,8 @@ Se mantienen los logs en archivos. **No se almacenarán logs en SQLite.**
 -   Una barra de progreso general de la corrida, al estilo de los
     instaladores de Windows o Visual Studio. No hay barra por fase: el
     avance de cada fase lo marca su anillo segmentado (apartado 2.25).
--   Botón de inicio para arrancar el proceso y botón de inicio (play)
-    para arrancar cada fase que requiere confirmación del analista.
+-   Un solo botón principal para la corrida, con sus cuatro estados de
+    color e ícono: apartado 2.26.
 -   Alertas y mensajes claros cuando una fase termina o cuando se
     necesita confirmación.
 -   La interfaz debe incluir las secciones descritas en el apartado
@@ -1517,6 +1517,60 @@ porcentaje del centro toma el color de las partes cumplidas.
 -   No muestra fracciones de parte ni porcentajes intermedios inventados
     para "que se mueva".
 
+### 2.26 Acciones y marcas de la interfaz
+
+**El botón principal de Ejecución**
+
+-   Hay **un solo** botón para actuar sobre la corrida: redondo, sólo con
+    ícono, centrado **arriba** del contenido, y visible con y sin lote
+    cargado. El pie de la pantalla no tiene botones de acción.
+-   Una sola fuente decide ícono, tooltip, habilitado y color. Los cuatro
+    estados son:
+    -   **falta la configuración mínima**: verde opaco, ícono de play,
+        deshabilitado;
+    -   **se puede iniciar o reanudar**: verde vivo, ícono de play, habilitado;
+    -   **corriendo**: verde vivo, ícono de pausa, habilitado;
+    -   **en pausa pedida por el analista**: amarillo, ícono de play,
+        habilitado.
+-   La pausa **sólo se atiende entre pasos** y nunca en medio de la escritura
+    del libro: pedida mientras escribe, deja la marca y se atiende después.
+    El escritor del libro no consulta esa marca.
+-   Un lote a medias **no** pone el botón en amarillo ni lo deja inerte:
+    apretarlo inicia una corrida nueva. La continuación de un lote
+    interrumpido todavía no está implementada y el botón no la promete.
+
+**Configuración**
+
+-   Con algo editado, junto a Guardar aparece **Cancelar**. Al pulsarlo se
+    descarta **todo** lo editado, en todas las tarjetas, y la pantalla vuelve
+    a lo guardado releyéndolo del origen de datos, no de una copia paralela.
+    No pide confirmación: no destruye nada que ya estuviera guardado.
+-   El título de cada tarjeta **obligatoria para el funcionamiento mínimo**
+    empieza con un **asterisco rojo**. Cuáles son se deriva de la misma
+    declaración que decide si se puede iniciar: no existe una lista paralela
+    que pueda contradecirla.
+-   Una tarjeta **completa por dentro** lleva un **halo verde tenue y difuso**
+    en su borde; una tarjeta vacía, a medias o con un valor inválido no lo
+    lleva. El verde dice «esto está listo» y no debe leerse como aviso.
+
+**Logs**
+
+-   Los tres paneles muestran barra de desplazamiento **vertical y
+    horizontal, siempre visibles**, para poder volver atrás en la bitácora y
+    no sólo mirar el final.
+
+**Lo que la pantalla de Ejecución no muestra**
+
+-   No hay tabla de avance por fase. El avance lo dicen el anillo con su
+    porcentaje, el detalle de cada paso y los logs. Una tabla que repite lo
+    mismo con otro número es una segunda verdad, y dos verdades en la misma
+    pantalla se contradicen.
+-   Con un lote cargado y nada corriendo, el anillo, la barra general y el
+    detalle se derivan del estado guardado: una fase completada cuenta todos
+    sus subprocesos como cerrados y una pendiente ninguno. Una fase cortada a
+    la mitad **no se muestra como cero**: dice que el detalle de sus pasos no
+    se guardó.
+
 ## 3. Flujo de fases
 
 Cada corrida abre **un lote, y uno solo**, después de leer y contar los dos
@@ -2005,6 +2059,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.17 | Escritura por grupo y corrida completa (apartado 3, fase 2): un grupo con incongruencia se deja sin modificar y la corrida continúa; se agrega la regla de la celda en cero para filas de póliza; se documenta `inconsistencias.log` como tercer destino. No se agrega una tabla de pólizas en Configuración: el alcance lo define la hoja del mes. | Borrador actualizado |
 | 0.18 | Indicador de fases en anillo segmentado (apartado 2.25, nuevo): el avance de cada fase deja de ser una barra y pasa a ser un anillo con una parte por subproceso principal y el porcentaje en el centro, con una rampa de color de gris a verde oscuro. Se enumeran los 25 subprocesos de las cinco fases —5 en la fase 1, 8 en la fase 2, 5 en la fase 3, 4 en la fase 4 y 3 en la fase 5— como fuente de verdad de la división, se retira la barra de progreso por fase (apartado 2.18) y se cierra el pendiente de la barra de progreso general (apartado 2.16) con la misma regla de tres aplicada sobre los 25 subprocesos de la corrida. Queda escrito que las fases 3, 4 y 5 y tres subprocesos de las fases 1 y 2 todavía no están construidos, y que por eso su anillo no llega al 100 %. La versión 0.17 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.17.md`. Se agrega la ruleta de pasos debajo de cada anillo (apartado 2.25.5), sincronizada con el llenado, y se corrige el flujo de la fase 2: se retira la espera por llenado manual, porque el sistema arranca con los dos insumos ya llenos. | Borrador actualizado |
 | 0.19 | Cierre del indicador y del camino de escritura. **Se agregan dos requisitos que el código ya exigía y el documento no decía**: cada corrida abre **un lote, y uno solo**, con la huella de los dos insumos, y cada fase deja sus horas, su estado y su motivo de fallo sin reabrir una fila cerrada (apartado 3); y el nombre del paso en foco se lee **completo**, partido en dos líneas y nunca recortado. **Después, en la misma versión y antes de que nadie la usara, el analista miró la ruleta funcionando y la descartó**: mostraba el paso en curso y dos vecinos, así que no decía cuántos pasos tiene la fase, cómo se llaman ni cuáles faltan. La ruleta se retira con su control y sus pruebas, y en su lugar va una **tarjeta con el detalle de la fase**, una fila por subproceso con nombre completo, barra y porcentaje (apartado 2.25.5). Quedan además fijados acá: el total del grupo como fórmula cuando el grupo se escribe (fase 2), la validación del paquete escrito antes de reemplazar (Anexo H.5.6) y el diámetro de 56 px con separación de un sexto y piso de 3 px (apartado 2.25.2). La 0.18 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.18.md`; el borrador intermedio de esta versión, que llevó el número 0.20 unas horas antes de la tarjeta, vive en el commit `e25c68b` y en el `0e24666`. | Borrador actualizado |
+| 0.20 | **Acciones y marcas de la interfaz** (apartado 2.26, nuevo): el botón principal de Ejecución es uno solo, redondo, arriba y con cuatro estados de color e ícono; la pausa sólo se atiende entre pasos y nunca dentro de la escritura; un lote a medias no lo pinta de amarillo ni lo deja inerte. En Configuración aparecen **Cancelar** para descartar todo lo editado releyendo lo guardado, el **asterisco rojo** en las tarjetas obligatorias derivado de la misma declaración que la compuerta, y el **halo verde tenue** en las tarjetas completas. Los tres paneles de log llevan barra vertical y horizontal siempre visibles. Se retira la **tabla de avance por fase**, que repetía el anillo con otro número, y queda escrito que con un lote cargado el detalle se deriva del estado guardado. La 0.19 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.19.md`. | Borrador actualizado |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

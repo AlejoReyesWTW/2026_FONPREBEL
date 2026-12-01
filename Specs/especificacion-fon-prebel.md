@@ -1,9 +1,9 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.20 -- Acciones y marcas de la interfaz: un botón, cancelar, y lo que dejó de mostrarse**\
+**Versión 0.21 -- El PDF de la fase 3: el concepto en la columna de la póliza y la agrupación por concepto**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.19.\
-**Fecha de actualización:** 30 de noviembre de 2026.
+**Documento base:** Versión 0.20.\
+**Fecha de actualización:** 1 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
 > incorpora las decisiones acordadas durante la revisión. Los puntos no
@@ -1693,10 +1693,12 @@ Un PDF por jubilado, con este contenido y este orden:
     corrida dejó escritos en la planilla: el PDF no calcula nada por su
     cuenta.
 4.  **La columna `TOTAL` se agrupa con la misma regla que la planilla**: las
-    filas que comparten póliza van juntas en una sola celda combinada con su
-    suma, y las filas que son concepto propio o póliza distinta llevan su
-    total individual al frente. Es la misma agrupación del TOTAL MENSUAL
-    POLIZA, con los conceptos incluidos como filas propias.
+    filas que son lo mismo van juntas en una sola celda combinada con su suma.
+    Son «lo mismo» las filas de la misma póliza y, cuando la fila no trae
+    póliza, las del mismo concepto: dos filas de «FONDO NAVIDEÑO» seguidas se
+    combinan igual que dos filas de la misma póliza, y dos conceptos distintos
+    son dos grupos. Es la misma agrupación del TOTAL MENSUAL POLIZA, con los
+    conceptos incluidos como filas propias.
 5.  **Fila de cierre `TOTALES`** con la suma de todo lo que muestra el
     documento.
 
@@ -1710,6 +1712,9 @@ Reglas del documento:
     quedaron sin generar.
 -   Cada PDF se cifra con **la cédula del jubilado, sin puntos**, como
     contraseña de apertura.
+-   **La columna `# PÓLIZA` de una fila de concepto lleva el texto del
+    concepto**, no queda vacía: una celda en blanco se lee como un dato que
+    falta y en esa fila no falta nada.
 -   El orden de las filas es el de la planilla, para que el documento se pueda
     cotejar contra el archivo sin buscar.
 

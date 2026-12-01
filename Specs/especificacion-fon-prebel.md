@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.22 -- Cancelar una corrida: modal de confirmación, estado CANCELADO_POR_ANALISTA y lote descartado**\
+**Versión 0.23 -- El proceso y el envío son dos permisos distintos, y cancelar devuelve los insumos**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.21.\
+**Documento base:** Versión 0.22.\
 **Fecha de actualización:** 1 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1605,6 +1605,35 @@ El envío de la fase 4 no busca archivos en una carpeta: lee, jubilado por
 jubilado, la ruta del PDF que la fase 3 dejó guardada (`BatchRecipient.PdfPath`),
 junto con su estado de envío. Por eso un lote descartado no puede enviar nada: no
 es que se borren sus archivos, es que su fase 4 no corre.
+
+
+### 2.28 El proceso y el envío son dos permisos distintos
+
+El botón de la pantalla Ejecución **dice siempre qué está autorizando** el analista, con
+una leyenda de una línea. No hay un botón anónimo que a veces hace una cosa y a veces
+otra.
+
+1.  Mientras no hay nada hecho, el botón dice **«Iniciar proceso»** y ejecuta las fases 1
+    a 3: leer los insumos, cruzar y escribir la PLANILLA, y generar los PDFs.
+2.  **Terminada la fase 3 con sus PDFs, la aplicación se detiene.** No sigue sola al
+    envío. El botón vuelve, ahora diciendo **«Enviar correos»**.
+3.  El segundo botón ejecuta **sólo la fase 4**. No cruza, no escribe y no genera PDFs.
+4.  **La fase 4 no arranca si la fase 3 no está COMPLETADA en ese lote.** Si la fase 3
+    no terminó, no hay correos que enviar y se informa el motivo.
+5.  **Ninguna fase arranca si la anterior no está COMPLETADA.** La cadena es estricta:
+    se prefiere más tiempo a que una fase avance sobre una base que no terminó.
+6.  **Cancelar antes de terminar el proceso no deja rastro usable:**
+    - los **dos archivos insumos vuelven al estado que tenían** antes de la corrida,
+      restaurando el respaldo verificado que esa corrida hizo;
+    - los PDFs ya generados quedan marcados como **DESCARTADO** en el registro del
+      jubilado, para que no puedan usarse en ningún envío;
+    - el lote queda en `CANCELADO_POR_ANALISTA` y no se reanuda.
+7.  **Para poder restaurar, la corrida guarda la ruta del respaldo que usó.** Sin ese
+    dato la restauración es una adivinanza entre varios respaldos del mismo archivo.
+8.  Cancelar **durante el envío** es distinto y se dice sin adornos: los correos ya
+    confirmados quedan enviados y no se deshacen; los que faltaban no salen.
+9.  Un lote con PDFs marcados `DESCARTADO` **no se puede enviar** por más que se pulse
+    «Enviar correos».
 
 ## 3. Flujo de fases
 

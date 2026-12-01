@@ -497,6 +497,7 @@ definen al diseñar el modelo de datos.
 | Insumos | Ruta del Consolidado 2 | `AppConfiguration` | Obligatoria; archivo completo con nombre y extensión. En la 1.0.0 la ruta es local |
 | Insumos | Hoja del Consolidado 2 | `AppConfiguration` | Obligatoria; se elige de un desplegable después de validar la ruta |
 | Salida | Carpeta de PDFs e informe | `AppConfiguration` | Opcional; sin ella el proceso termina en la fase 2 (apartado 2.24) |
+| Salida | Carpeta de PDFs descartados (§2.28 r10) | `AppConfiguration` | Opcional; por omisión `Descartados` dentro de la carpeta de salida |
 | SharePoint | Tenant ID | `AppConfiguration` | Fuera de la 1.0.0. Se configura cuando TI lo entregue (Anexo G) |
 | SharePoint | Client ID | `AppConfiguration` | Fuera de la 1.0.0 (Anexo G) |
 | SharePoint | Huella del certificado (thumbprint) | `AppConfiguration` | Fuera de la 1.0.0 (apartado 2.10.3) |
@@ -1622,17 +1623,32 @@ otra.
     no terminó, no hay correos que enviar y se informa el motivo.
 5.  **Ninguna fase arranca si la anterior no está COMPLETADA.** La cadena es estricta:
     se prefiere más tiempo a que una fase avance sobre una base que no terminó.
-6.  **Cancelar antes de terminar el proceso no deja rastro usable:**
-    - los **dos archivos insumos vuelven al estado que tenían** antes de la corrida,
-      restaurando el respaldo verificado que esa corrida hizo;
-    - los PDFs ya generados quedan marcados como **DESCARTADO** en el registro del
-      jubilado, para que no puedan usarse en ningún envío;
-    - el lote queda en `CANCELADO_POR_ANALISTA` y no se reanuda.
+6.  **Cancelar antes de terminar el proceso no deja rastro usable.** La aplicación no
+    borra nada: mueve y restaura.
+    - **Los PDFs ya generados se mueven** a la **carpeta de PDFs descartados**, en una
+      subcarpeta con el código del lote. Dejan de estar en la carpeta de salida, para
+      que esa carpeta signifique «PDFs de una corrida que terminó».
+    - Cada jubilado queda con su PDF marcado **`DESCARTADO`** en la base, apuntando a
+      la ruta nueva. Un PDF `DESCARTADO` **no se puede enviar** aunque se pulse
+      «Enviar correos».
+    - **Antes de restaurar**, se guarda en esa misma carpeta una copia de la PLANILLA
+      tal como quedó escrita, con fecha y hora, como evidencia de lo que la corrida
+      hizo.
+    - **La PLANILLA vuelve al estado que tenía antes de la corrida**, restaurando el
+      respaldo verificado que esa corrida hizo.
+    - El **consolidado (BASE) no se toca nunca**: la aplicación sólo abre para escribir
+      la PLANILLA. No hay nada que restaurar ahí.
+    - El lote queda en `CANCELADO_POR_ANALISTA` y no se reanuda.
 7.  **Para poder restaurar, la corrida guarda la ruta del respaldo que usó.** Sin ese
     dato la restauración es una adivinanza entre varios respaldos del mismo archivo.
 8.  Cancelar **durante el envío** es distinto y se dice sin adornos: los correos ya
     confirmados quedan enviados y no se deshacen; los que faltaban no salen.
 9.  Un lote con PDFs marcados `DESCARTADO` **no se puede enviar** por más que se pulse
+10. **La carpeta de PDFs descartados se configura** en la misma sección de PDFs de la
+    pantalla Configuración, como un campo de texto más. Si queda vacía se usa una
+    subcarpeta `Descartados` dentro de la carpeta de salida; si tampoco hay carpeta de
+    salida, dentro de la carpeta local de la aplicación. Nunca se dejan los archivos
+    descartados mezclados con los válidos.
     «Enviar correos».
 
 ## 3. Flujo de fases

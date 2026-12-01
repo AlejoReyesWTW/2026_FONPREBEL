@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.21 -- El PDF de la fase 3: el concepto en la columna de la póliza y la agrupación por concepto**\
+**Versión 0.22 -- Cancelar una corrida: modal de confirmación, estado CANCELADO_POR_ANALISTA y lote descartado**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.20.\
+**Documento base:** Versión 0.21.\
 **Fecha de actualización:** 1 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1570,6 +1570,27 @@ porcentaje del centro toma el color de las partes cumplidas.
     sus subprocesos como cerrados y una pendiente ninguno. Una fase cortada a
     la mitad **no se muestra como cero**: dice que el detalle de sus pasos no
     se guardó.
+
+
+### 2.27 Cancelar una corrida y descartar el lote
+
+Mientras una ejecución está en curso, Ejecución ofrece el botón de **cancelar**.
+
+1.  Al pulsarlo se abre un **modal de confirmación** que dice qué se está por
+    hacer y advierte que el lote en curso queda descartado.
+2.  Si el analista confirma, la corrida se detiene y el lote queda en el estado
+    **`CANCELADO_POR_ANALISTA`**. Es distinto de `CANCELADO`, que cubre la
+    ejecución interrumpida que se cancela al abrir la aplicación (Anexo F.10).
+3.  Un lote `CANCELADO_POR_ANALISTA` **se descarta**: no se reanuda, no se
+    reprocesa y no se toca en ninguna corrida posterior. El historial lo muestra
+    con ese nombre.
+4.  La fase que estaba en curso se cierra como **cancelada**, con su motivo.
+5.  La cancelación se atiende **entre pasos**, nunca dentro de la escritura de la
+    planilla ni dentro de la escritura de un PDF: se espera a que el paso en
+    curso termine. Es la misma regla que la pausa (§2.26).
+6.  Si el analista cierra el modal sin confirmar, la corrida **sigue**.
+7.  Al terminar, al cancelar o al fallar, la pantalla vuelve a quedar disponible
+    para iniciar una corrida nueva.
 
 ## 3. Flujo de fases
 

@@ -1608,48 +1608,56 @@ junto con su estado de envío. Por eso un lote descartado no puede enviar nada: 
 es que se borren sus archivos, es que su fase 4 no corre.
 
 
-### 2.28 El proceso y el envío son dos permisos distintos
+### 2.28 Cada paso del proceso se autoriza con el botón
 
-El botón de la pantalla Ejecución **dice siempre qué está autorizando** el analista, con
-una leyenda de una línea. No hay un botón anónimo que a veces hace una cosa y a veces
-otra.
+La ejecución **no es una corrida continua que hace todo**. Cada paso pide su propio
+permiso: el botón de la pantalla **dice siempre qué está autorizando** el analista, con
+una leyenda de una línea, clara y contundente. No hay un botón anónimo que a veces hace
+una cosa y a veces otra.
 
-1.  Mientras no hay nada hecho, el botón dice **«Iniciar proceso»** y ejecuta las fases 1
-    a 3: leer los insumos, cruzar y escribir la PLANILLA, y generar los PDFs.
-2.  **Terminada la fase 3 con sus PDFs, la aplicación se detiene.** No sigue sola al
-    envío. El botón vuelve, ahora diciendo **«Enviar correos»**.
-3.  El segundo botón ejecuta **sólo la fase 4**. No cruza, no escribe y no genera PDFs.
-4.  **La fase 4 no arranca si la fase 3 no está COMPLETADA en ese lote.** Si la fase 3
-    no terminó, no hay correos que enviar y se informa el motivo.
-5.  **Ninguna fase arranca si la anterior no está COMPLETADA.** La cadena es estricta:
-    se prefiere más tiempo a que una fase avance sobre una base que no terminó.
-6.  **Cancelar antes de terminar el proceso no deja rastro usable.** La aplicación no
-    borra nada: mueve y restaura.
+1.  **«Iniciar proceso»** ejecuta las **fases 1 y 2** —leer los insumos, cruzar y
+    escribir la PLANILLA— de corrido y se detiene al terminar. Esas dos **sí van solas**;
+    no generan PDFs ni envían correos.
+2.  **«Generar PDFs»** ejecuta la **fase 3**. Requiere la fase 2 COMPLETADA.
+3.  **«Enviar correos»** ejecuta la **fase 4**. Requiere la fase 3 COMPLETADA **y al menos
+    un jubilado con su PDF en estado `GENERADO`**.
+4.  **Si todos los PDFs del lote están `DESCARTADO`, o no hay ninguno, el botón de enviar
+    no está activo.** No se muestra un botón que al pulsarlo solo puede negarse: eso es
+    un botón que miente.
+5.  **«Generar reporte»** ejecuta la **fase 5**. Requiere la fase 4 terminada o sin envíos
+    pendientes.
+6.  **Ninguna fase arranca si la anterior no está COMPLETADA.** La cadena es estricta: se
+    prefiere más tiempo a que un paso avance sobre una base que no terminó.
+7.  Cada paso, al terminar, **devuelve el botón al analista** con la leyenda del paso
+    siguiente. Nada encadena solo.
+8.  **El botón de cancelar la ejecución existe sólo mientras hay un paso en curso.**
+    Terminado el último paso del lote —o cancelado—, el botón de cancelar **desaparece** y
+    no queda ningún botón de proceso activo: el lote terminó.
+9.  **Cancelar antes de terminar no deja rastro usable.** La aplicación no borra: mueve y
+    restaura.
     - **Los PDFs ya generados se mueven** a la **carpeta de PDFs descartados**, en una
-      subcarpeta con el código del lote. Dejan de estar en la carpeta de salida, para
-      que esa carpeta signifique «PDFs de una corrida que terminó».
-    - Cada jubilado queda con su PDF marcado **`DESCARTADO`** en la base, apuntando a
-      la ruta nueva. Un PDF `DESCARTADO` **no se puede enviar** aunque se pulse
-      «Enviar correos».
-    - **Antes de restaurar**, se guarda en esa misma carpeta una copia de la PLANILLA
-      tal como quedó escrita, con fecha y hora, como evidencia de lo que la corrida
-      hizo.
+      subcarpeta con el código del lote. Dejan de estar en la carpeta de salida, para que
+      esa carpeta signifique «PDFs de una corrida que terminó».
+    - Cada jubilado queda con su PDF marcado **`DESCARTADO`** en la base, apuntando a la
+      ruta nueva.
+    - **Antes de restaurar**, se guarda en esa misma carpeta una copia de la PLANILLA tal
+      como quedó escrita, con fecha y hora, como evidencia de lo que la corrida hizo.
     - **La PLANILLA vuelve al estado que tenía antes de la corrida**, restaurando el
       respaldo verificado que esa corrida hizo.
-    - El **consolidado (BASE) no se toca nunca**: la aplicación sólo abre para escribir
-      la PLANILLA. No hay nada que restaurar ahí.
+    - El **consolidado (BASE) no se toca nunca**: la aplicación sólo abre para escribir la
+      PLANILLA.
     - El lote queda en `CANCELADO_POR_ANALISTA` y no se reanuda.
-7.  **Para poder restaurar, la corrida guarda la ruta del respaldo que usó.** Sin ese
-    dato la restauración es una adivinanza entre varios respaldos del mismo archivo.
-8.  Cancelar **durante el envío** es distinto y se dice sin adornos: los correos ya
-    confirmados quedan enviados y no se deshacen; los que faltaban no salen.
-9.  Un lote con PDFs marcados `DESCARTADO` **no se puede enviar** por más que se pulse
-10. **La carpeta de PDFs descartados se configura** en la misma sección de PDFs de la
+10. **Para poder restaurar, la corrida guarda la ruta del respaldo que usó.** Sin ese dato
+    la restauración es una adivinanza entre varios respaldos del mismo archivo.
+11. **Cancelar durante el envío** se dice sin adornos: los correos ya confirmados quedan
+    enviados y no se deshacen; los que faltaban no salen.
+12. **La carpeta de PDFs descartados se configura** en la misma sección de PDFs de la
     pantalla Configuración, como un campo de texto más. Si queda vacía se usa una
     subcarpeta `Descartados` dentro de la carpeta de salida; si tampoco hay carpeta de
-    salida, dentro de la carpeta local de la aplicación. Nunca se dejan los archivos
-    descartados mezclados con los válidos.
-    «Enviar correos».
+    salida, dentro de la carpeta local de la aplicación. Nunca se dejan los descartados
+    mezclados con los válidos.
+13. **Las fases 4 y 5 todavía no están construidas** (B5, B6, B7). Mientras no lo estén,
+    el botón de esos pasos **lo dice con un texto claro** en vez de fingir que hace algo.
 
 ## 3. Flujo de fases
 

@@ -129,6 +129,14 @@ public sealed class BatchService : IBatchService
 
         if (batch.Status != BatchStatus.LISTO_PARA_REANUDAR)
         {
+            // §2.27 regla 3: el lote que el analista canceló se descarta; reanudarlo sería reprocesarlo.
+            if (BatchStatusRules.IsDiscarded(batch.Status))
+            {
+                return Rejected(
+                    $"El lote {batch.Code} se descartó al cancelarse por el analista (CANCELADO_POR_ANALISTA): " +
+                    "no se reanuda, no se reprocesa y no se le envían correos (§2.27).");
+            }
+
             if (BatchStatusRules.IsTerminal(batch.Status))
             {
                 return Rejected(
@@ -178,11 +186,12 @@ public sealed class BatchService : IBatchService
         BatchStatus terminalStatus,
         CancellationToken cancellationToken = default)
     {
-        if (terminalStatus is not (BatchStatus.COMPLETADO or BatchStatus.CANCELADO))
+        if (!BatchStatusRules.IsTerminal(terminalStatus))
         {
             return BatchOperationResult.Failed(
                 BatchOutcome.InvalidData,
-                "Una ejecución sólo se cierra como COMPLETADO o CANCELADO (Anexo F.8).");
+                "Una ejecución sólo se cierra con un estado terminal: COMPLETADO, CANCELADO o " +
+                "CANCELADO_POR_ANALISTA (Anexo F.8 y §2.27).");
         }
 
         BatchOperationResult closed = await _store

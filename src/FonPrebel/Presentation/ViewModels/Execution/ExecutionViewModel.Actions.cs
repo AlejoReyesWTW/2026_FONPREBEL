@@ -13,8 +13,8 @@ namespace FonPrebel.Presentation.ViewModels;
 /// <para>
 /// El gate del Anexo D se decide en <see cref="ExecutionViewModel.CanStart"/>; acá sólo se traduce a texto y
 /// se atiende el clic. INICIAR corre las fases 1 y 2 desde esta pantalla (S51): está en
-/// <c>ExecutionViewModel.Run.cs</c>. CANCELAR todavía explica su estado en lugar de no hacer nada, porque la
-/// cancelación del pipeline completo es la tarea B7.
+/// <c>ExecutionViewModel.Run.cs</c>. CANCELAR pide confirmación y detiene la corrida entre pasos: está en
+/// <c>ExecutionViewModel.Cancel.cs</c> (§2.27).
 /// </para>
 /// <para>
 /// REANUDAR sí hace trabajo real: valida la recuperación del lote interrumpido con
@@ -40,18 +40,6 @@ public sealed partial class ExecutionViewModel
     public string ResumeToolTip => IsResumeAvailable
         ? ExecutionNotices.ResumeExplanation
         : ExecutionNotices.ResumeUnavailable;
-
-    /// <summary>CANCELAR sólo se muestra si hay un lote en ejecución.</summary>
-    public bool CanCancel => IsBatchRunning && !IsBusy;
-
-    /// <summary>Por qué está deshabilitado CANCELAR o qué hace cuando está habilitado.</summary>
-    public string CancelToolTip => IsBatchRunning
-        ? ExecutionNotices.CancelExplanation
-        : ExecutionNotices.CancelUnavailable;
-
-    /// <summary>CANCELAR todavía no cancela el lote: deja dicho el motivo en vez de no hacer nada.</summary>
-    [RelayCommand]
-    private void Cancel() => ShowNotice((ExecutionNotices.CancelPending, InfoBarSeverity.Warning));
 
     /// <summary>
     /// Valida la recuperación del lote interrumpido (Anexo F.7) y vuelve a leer el estado. No reanuda: la

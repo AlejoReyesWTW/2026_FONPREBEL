@@ -105,10 +105,14 @@ public sealed partial class ExecutionViewModel
         OnPropertyChanged(nameof(CanStart));
         OnPropertyChanged(nameof(StartToolTip));
         OnPropertyChanged(nameof(CanRequestStop));
+        OnPropertyChanged(nameof(ShowsCancelAction));
+        OnPropertyChanged(nameof(CanCancel));
+        OnPropertyChanged(nameof(CancelToolTip));
         NotifyPrimaryActionChanged();
         StartCommand.NotifyCanExecuteChanged();
         PrimaryIdleCommand.NotifyCanExecuteChanged();
         RequestStopCommand.NotifyCanExecuteChanged();
+        CancelCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
@@ -338,6 +342,9 @@ public sealed partial class ExecutionViewModel
         IncompleteCellsCountText = string.Empty;
         IsStopRequested = false;
         IsPausedByAnalyst = false;
+        IsCancelRequested = false;
+        _cancelHonoured = false;
+        _runningPhase = 0;
         ClearRunBatch();
     }
 

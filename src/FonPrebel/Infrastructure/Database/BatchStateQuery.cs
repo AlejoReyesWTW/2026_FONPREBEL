@@ -56,9 +56,12 @@ public sealed class BatchStateQuery : IBatchStateQuery
                 .CreateDbContextAsync(cancellationToken)
                 .ConfigureAwait(false);
 
-            // COMPLETADO y CANCELADO son los estados terminales del Anexo F.8: un lote así ya no está activo.
+            // COMPLETADO y CANCELADO son los estados terminales del Anexo F.8: un lote así ya no está activo. Un
+            // lote CANCELADO_POR_ANALISTA además se descarta (§2.27): no vuelve a aparecer como trabajo pendiente.
             Batch? batch = await WithHistory(context.Batches)
-                .Where(item => item.Status != BatchStatus.COMPLETADO && item.Status != BatchStatus.CANCELADO)
+                .Where(item => item.Status != BatchStatus.COMPLETADO
+                    && item.Status != BatchStatus.CANCELADO
+                    && item.Status != BatchStatus.CANCELADO_POR_ANALISTA)
                 .OrderByDescending(item => item.Id)
                 .FirstOrDefaultAsync(cancellationToken)
                 .ConfigureAwait(false);
@@ -124,7 +127,8 @@ public sealed class BatchStateQuery : IBatchStateQuery
                         || execution.Status == BatchStatus.LISTO_PARA_REANUDAR)
                         && execution.Batch != null
                         && execution.Batch.Status != BatchStatus.COMPLETADO
-                        && execution.Batch.Status != BatchStatus.CANCELADO)
+                        && execution.Batch.Status != BatchStatus.CANCELADO
+                        && execution.Batch.Status != BatchStatus.CANCELADO_POR_ANALISTA)
                     && !context.BatchExecutions.Any(
                         later => later.BatchId == execution.BatchId && later.Number > execution.Number))
                 .OrderByDescending(execution => execution.StartedAtUtc)

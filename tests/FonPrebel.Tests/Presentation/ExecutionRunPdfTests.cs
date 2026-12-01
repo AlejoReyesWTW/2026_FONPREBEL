@@ -1,9 +1,12 @@
 using System.IO;
 using FonPrebel.Application.Execution;
+using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Database;
 using FonPrebel.Infrastructure.Logging;
+using FonPrebel.Infrastructure.Pdf;
+using FonPrebel.Presentation.ViewModels;
 using FonPrebel.Presentation.ViewModels.Execution;
 using FonPrebel.Tests.Logging;
 using Microsoft.EntityFrameworkCore;
@@ -153,5 +156,86 @@ public sealed class ExecutionRunPdfTests
         Assert.Equal(
             SubprocessState.Closed,
             progress.For(3).StateOf(PhaseSubprocess.Phase3RecordsRecipients));
+    }
+
+    /// <summary>
+    /// §2.27 reglas 5, 7 y 8: la cancelación pedida mientras se generaba el primer PDF se atiende al terminar ese
+    /// paso, nunca dentro del archivo. La aplicación **no borra nada**: el PDF ya generado sigue en la carpeta de
+    /// salida, la fase queda cerrada como cancelada con su motivo y el lote en <c>CANCELADO_POR_ANALISTA</c>, que
+    /// no vuelve a ejecutarse y por eso no envía correos.
+    /// </summary>
+    [Fact]
+    public async Task Cancelling_between_the_pdfs_keeps_the_generated_files_and_discards_the_batch()
+    {
+        CancelAfterPdfReports reports = new();
+        using ExecutionPdfFixture fixture = new(reports: reports);
+
+        reports.AfterFirstBuild = () => fixture.Execution.CancelCommand.Execute(null);
+
+        await fixture.RunAsync();
+
+        // Regla 8: el archivo generado sigue ahí y se abre con la cédula, como cualquier otro.
+        string path = Path.Combine(fixture.OutputFolder, ExecutionPdfFixture.CompleteCedula + ".pdf");
+
+        Assert.True(File.Exists(path), $"La cancelación borró el PDF ya generado: {path}");
+
+        using (PdfDocument pdf = PdfReader.Open(
+            new MemoryStream(File.ReadAllBytes(path)),
+            ExecutionPdfFixture.CompleteCedula,
+            PdfDocumentOpenMode.ReadOnly))
+        {
+            Assert.True(pdf.PageCount >= 1);
+        }
+
+        // La PLANILLA escrita por la fase 2 tampoco se deshace ni se borra.
+        Assert.True(File.Exists(fixture.PlanillaPath), "la cancelación borró la PLANILLA escrita.");
+
+        // El modal que se mostró fue el de la cancelación, y la explicación nombra lo que de verdad pasa.
+        Assert.Equal(ExecutionNotices.CancelConfirmationTitle, fixture.Dialog.LastTitle);
+        Assert.Contains("no se tendrán en cuenta para el envío de correos", fixture.Dialog.LastMessage, StringComparison.Ordinal);
+        Assert.Contains("se descarta", fixture.Dialog.LastMessage, StringComparison.Ordinal);
+
+        // Regla 7: el botón de cancelar desapareció y el play queda disponible para una ejecución nueva.
+        Assert.False(fixture.Execution.ShowsCancelAction);
+        Assert.True(fixture.Execution.CanStart);
+        Assert.Equal(ExecutionViewModel.PrimaryActionState.Ready, fixture.Execution.ActionState);
+        Assert.Equal(RunPhaseItem.CancelledState, fixture.Execution.PdfPhase.StateLabel);
+
+        using AppDbContext context = fixture.Context();
+        Batch batch = await context.Batches.SingleAsync();
+        BatchExecution execution = await context.BatchExecutions.SingleAsync();
+
+        Assert.Equal(BatchStatus.CANCELADO_POR_ANALISTA, batch.Status);
+        Assert.Equal(BatchStatus.CANCELADO_POR_ANALISTA, execution.Status);
+
+        PhaseExecution phase = await context.PhaseExecutions
+            .SingleAsync(row => row.BatchExecutionId == execution.Id && row.Phase == 3);
+
+        Assert.Equal(PhaseStatus.CANCELADA, phase.Status);
+        Assert.Equal("CANCELADO_POR_ANALISTA", phase.LastErrorCode);
+        Assert.Equal(1, phase.ProcessedCount);
+        Assert.Equal(1, phase.TotalCount);
+    }
+}
+
+/// <summary>
+/// Generador de PDFs que deja correr el del producto y, después de generar el primer archivo, dispara lo que la
+/// prueba pida. El PDF sale de verdad: lo único que agrega es el punto de observación dentro de la fase 3.
+/// </summary>
+internal sealed class CancelAfterPdfReports : IPdfReportBuilder
+{
+    private readonly PdfReportBuilder _inner = new();
+
+    internal Action? AfterFirstBuild { get; set; }
+
+    public byte[] Build(PdfReportDocument document)
+    {
+        byte[] bytes = _inner.Build(document);
+
+        Action? hook = AfterFirstBuild;
+        AfterFirstBuild = null;
+        hook?.Invoke();
+
+        return bytes;
     }
 }

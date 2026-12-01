@@ -24,6 +24,13 @@ public enum BatchStatus
     /// <summary>Las cinco fases terminaron.</summary>
     COMPLETADO,
 
-    /// <summary>El analista canceló el lote.</summary>
+    /// <summary>La ejecución interrumpida se canceló al abrir la aplicación (Anexo F.10).</summary>
     CANCELADO,
+
+    /// <summary>
+    /// El analista canceló la corrida en curso y el lote se descarta (§2.27): no se reanuda, no se reprocesa y
+    /// no se toca en ninguna corrida posterior. Es distinto de <see cref="CANCELADO"/>, que cubre la ejecución
+    /// interrumpida que se cancela al abrir la aplicación (Anexo F.10).
+    /// </summary>
+    CANCELADO_POR_ANALISTA,
 }

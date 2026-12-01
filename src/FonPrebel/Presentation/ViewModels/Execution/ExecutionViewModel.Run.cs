@@ -131,6 +131,18 @@ public sealed partial class ExecutionViewModel
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
+            if (IsCancelRequested)
+            {
+                // §2.27: el analista pidió cancelar y el paso en curso terminó con un error. Manda la
+                // cancelación: el lote se descarta en lugar de quedar como una falla que nadie pidió.
+                Log.Warning(
+                    exception,
+                    "Proceso desde Ejecución: el paso falló después de pedir la cancelación");
+                await HonourPendingCancelAsync().ConfigureAwait(true);
+
+                return;
+            }
+
             // Nada de excepciones sin manejar en la pantalla: la fase que estaba trabajando queda con error y
             // el motivo a la vista, sin afirmar que el archivo quedó intacto.
             RunPhaseItem running = ReadPhase.StateLabel == RunPhaseItem.RunningState ? ReadPhase : CompletePhase;
@@ -143,6 +155,9 @@ public sealed partial class ExecutionViewModel
         }
         finally
         {
+            // §2.27: una cancelación confirmada cuando ya no quedaba otro punto de control se atiende acá, al
+            // terminar el último paso, para que el lote no siga diciendo que está corriendo.
+            await HonourPendingCancelAsync().ConfigureAwait(true);
             IsRunning = false;
         }
     }
@@ -155,6 +170,7 @@ public sealed partial class ExecutionViewModel
     private async Task<bool> ReadInputsAsync(RunTools tools, RunSettings settings)
     {
         ReadPhase.Begin();
+        EnterPhase(1);
 
         WorkbookSheet? source = await ReadInputSheetAsync(
             tools,
@@ -162,7 +178,7 @@ public sealed partial class ExecutionViewModel
             settings.BaseSheet,
             PhaseSubprocess.Phase1ReadsBase).ConfigureAwait(true);
 
-        if (source is null)
+        if (source is null || await StopsForCancelAsync(1).ConfigureAwait(true))
         {
             return false;
         }
@@ -178,6 +194,12 @@ public sealed partial class ExecutionViewModel
             return false;
         }
 
+        // §2.27 regla 5: con las dos hojas leídas y antes de abrir el lote, la cancelación se atiende.
+        if (await StopsForCancelAsync(1).ConfigureAwait(true))
+        {
+            return false;
+        }
+
         // El conteo de filas lo hace el lector al abrir la hoja: con las dos hojas leídas, ya está hecho.
         PhaseProgress reading = RunProgress.For(1);
         reading.MarkClosed(PhaseSubprocess.Phase1CountsRows);
@@ -188,6 +210,12 @@ public sealed partial class ExecutionViewModel
         // con las huellas de los dos archivos. Sin lote no hay dónde dejar el avance, así que la corrida se
         // detiene antes de escribir.
         if (!await OpenBatchAsync(settings, rows).ConfigureAwait(true))
+        {
+            return false;
+        }
+
+        // Con el lote ya registrado, una cancelación confirmada acá lo deja descartado (§2.27 regla 2).
+        if (await StopsForCancelAsync(1, 0, rows).ConfigureAwait(true))
         {
             return false;
         }
@@ -230,7 +258,8 @@ public sealed partial class ExecutionViewModel
             target.Count);
 
         // A95: primer punto de control, entre la lectura y el respaldo; nunca dentro de la escritura.
-        if (StopRequestedBeforeWrite())
+        // §2.27: la cancelación se atiende en el mismo punto y manda sobre la pausa.
+        if (await StopsForCancelAsync(1).ConfigureAwait(true) || StopRequestedBeforeWrite())
         {
             return false;
         }
@@ -243,151 +272,5 @@ public sealed partial class ExecutionViewModel
         }
 
         return await GeneratePdfsAsync(tools, settings).ConfigureAwait(true);
-    }
-
-    /// <summary>
-    /// Fase 2: arma el plan con la BASE y la PLANILLA leídas, muestra el informe y decide. Con columnas
-    /// faltantes informa y no escribe; sin trabajo tampoco —y si eso pasa porque ningún grupo se pudo completar,
-    /// lo dice—; con trabajo, la escritura no arranca sin la confirmación del analista. Un grupo con
-    /// incongruencia se quedó fuera del plan y no se toca (S55).
-    /// </summary>
-    private async Task<bool> CompleteSheetAsync(
-        RunTools tools,
-        RunSettings settings,
-        WorkbookSheet source,
-        WorkbookSheet target)
-    {
-        CompletePhase.Begin();
-
-        PhaseProgress completing = RunProgress.For(2);
-        PlanillaFillPlan plan = tools.Calculator.Build(source, target);
-
-        // El cálculo cruza los dos archivos y aparta los grupos incongruentes en la misma pasada (S55): las
-        // dos partes del anillo quedan cerradas juntas, en el orden en que el cálculo las hizo.
-        completing.MarkClosed(PhaseSubprocess.Phase2BuildsIndex);
-        completing.MarkClosed(PhaseSubprocess.Phase2SetsAsideInconsistencies);
-
-        // A77 (F2-9): la fase 2 arranca su fila con los grupos que va a recorrer y la cierra con lo que hizo.
-        await RecordPhaseStartedAsync(2, plan.Groups).ConfigureAwait(true);
-
-        RunReportText = RunReport.Build(source, target, plan);
-        HasRunReport = true;
-
-        // S57: las incongruencias de datos van a su propia bitácora y quedan como avisos en execution.log.
-        LogInconsistencies(target, plan);
-
-        if (plan.BlockingIssues.Count > 0)
-        {
-            CompletePhase.Fail(ExecutionNotices.MissingColumnsDetail);
-            ShowRunResult(ExecutionNotices.MissingColumnsOutcome);
-            await RecordPhaseFailedAsync(2, "COLUMNAS", ExecutionNotices.MissingColumnsDetail, plan.Groups)
-                .ConfigureAwait(true);
-            Log.Warning("Proceso desde Ejecución: faltan columnas — {Motivos}", string.Join(" | ", plan.BlockingIssues));
-
-            return false;
-        }
-
-        if (!plan.HasWork)
-        {
-            if (plan.UntouchedGroups.Count > 0)
-            {
-                int untouched = plan.UntouchedGroups.Count;
-                string detail = ExecutionNotices.NothingCompletedDetail(untouched);
-
-                CompletePhase.Fail(detail);
-                ShowRunResult(ExecutionNotices.NothingCompletedOutcome(untouched));
-                await RecordPhaseFailedAsync(2, "SIN_COMPLETAR", detail, plan.Groups).ConfigureAwait(true);
-                Log.Warning(
-                    "Proceso desde Ejecución: ningún grupo se pudo completar — {Grupos} grupo(s) sin tocar",
-                    untouched);
-
-                return false;
-            }
-
-            CompletePhase.Complete(ExecutionNotices.NothingToCompleteDetail);
-            ShowRunResult(ExecutionNotices.NothingToCompleteOutcome);
-            if (await RecordPhaseCompletedAsync(2, 0, plan.Groups).ConfigureAwait(true))
-            {
-                completing.MarkClosed(PhaseSubprocess.Phase2RecordsBatch);
-            }
-            Log.Information("Proceso desde Ejecución: no hay nada que completar");
-
-            return false;
-        }
-
-        if (!ConfirmWrite(tools.ConfirmationDialog, settings.PlanillaPath, plan))
-        {
-            CompletePhase.Complete(ExecutionNotices.WriteDeclinedDetail);
-            ShowRunResult(ExecutionNotices.WriteDeclinedOutcome);
-            await RecordPhaseCancelledAsync(
-                2,
-                "ESCRITURA_NO_CONFIRMADA",
-                ExecutionNotices.WriteDeclinedDetail,
-                0,
-                plan.Groups).ConfigureAwait(true);
-            Log.Information("Proceso desde Ejecución: la escritura no se confirmó");
-
-            return false;
-        }
-
-        completing.MarkClosed(PhaseSubprocess.Phase2ConfirmsWrite);
-
-        WorkbookWriteResult result;
-
-        try
-        {
-            result = await Task.Run(() => tools.Writer.Apply(settings.PlanillaPath, target, plan)).ConfigureAwait(true);
-        }
-        catch (WorkbookWriteException error)
-        {
-            // A79 y §2.17: el rechazo del escritor —la verificación posterior no coincidió o el respaldo no se
-            // pudo crear— llega como alerta con el archivo y el motivo, y queda en errors.log. Nada de
-            // excepciones sin controlar y nada de afirmar que se escribió.
-            string fileName = Path.GetFileName(settings.PlanillaPath);
-            string notice = ExecutionNotices.WriteRefusedNotice(fileName, error.Message);
-
-            CompletePhase.Fail(ExecutionNotices.WriteRefusedDetail(fileName));
-            ShowRunResult(notice);
-            ShowNotice((notice, InfoBarSeverity.Error));
-            await RecordPhaseFailedAsync(2, "ESCRITURA_RECHAZADA", error.Message, plan.Groups).ConfigureAwait(true);
-            Log.Error(
-                "Proceso desde Ejecución: la escritura de la PLANILLA se rechazó — {Motivo}",
-                error.Message);
-
-            return false;
-        }
-
-        // El respaldo verificado, la escritura, la verificación posterior y el reemplazo en un solo paso
-        // ocurren dentro de Apply y en ese orden: el escritor lanza si alguno falla, así que llegar hasta acá
-        // es la prueba de que las cuatro partes se cerraron (S62, A31, A32).
-        completing.MarkClosed(PhaseSubprocess.Phase2BacksUpWorkbook);
-        completing.MarkClosed(PhaseSubprocess.Phase2WritesValues);
-        completing.MarkClosed(PhaseSubprocess.Phase2VerifiesWrite);
-        completing.MarkClosed(PhaseSubprocess.Phase2ReplacesWorkbook);
-
-        // A95: segundo punto de control, después del reemplazo atómico; la escritura nunca lo consultó.
-        bool stoppedAfterWrite = ConsumeStopRequest();
-
-        // A77 (F2-9, §3 fase 2 paso 9): la fase 2 cierra con sus horas, sus grupos y su resultado; con la fila
-        // guardada, el subproceso que deja registrado el lote se cierra y la fase llega a sus ocho partes.
-        if (await RecordPhaseCompletedAsync(2, plan.CompletedGroups, plan.Groups).ConfigureAwait(true))
-        {
-            completing.MarkClosed(PhaseSubprocess.Phase2RecordsBatch);
-        }
-
-        // A81: la escritura quedó hecha y verificada, así que la fase 2 terminó: la ruleta deja en el centro el
-        // último paso cerrado y no muestra debajo un paso que nadie está haciendo.
-        completing.MarkFinished();
-
-        CompletePhase.Complete(ExecutionNotices.Written(result));
-        ShowWriteOutcome(plan, stoppedAfterWrite);
-        Log.Information(
-            "Proceso desde Ejecución: PLANILLA completada — {Resumen}; grupos completos: {Completos} de {Grupos}, sin tocar: {SinTocar}",
-            result.Summary,
-            plan.CompletedGroups,
-            plan.Groups,
-            plan.UntouchedGroups.Count);
-
-        return true;
     }
 }

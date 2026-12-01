@@ -61,8 +61,15 @@ internal sealed class ExecutionPdfFixture : IDisposable
     private readonly Serilog.ILogger _previousLogger;
     private bool _seeded;
 
-    internal ExecutionPdfFixture(bool withOutputFolder = true)
+    /// <param name="withOutputFolder">Indica si la corrida configura la carpeta de salida (§2.24.1).</param>
+    /// <param name="reports">
+    /// Generador de PDFs de la corrida. Nulo usa el del producto; una prueba puede envolverlo para observar o
+    /// disparar algo en medio de la fase 3, por ejemplo una cancelación pedida por el analista.
+    /// </param>
+    internal ExecutionPdfFixture(bool withOutputFolder = true, IPdfReportBuilder? reports = null)
     {
+        Reports = reports ?? new PdfReportBuilder();
+
         _database.Migrate();
 
         BasePath = WorkbookFile.Create(Path.Combine(_files.Path, "BASE ASEGURADOS 2026.xlsx"), BasePlan());
@@ -123,7 +130,8 @@ internal sealed class ExecutionPdfFixture : IDisposable
 
     internal OpenXmlWorkbookWriter Writer { get; } = new();
 
-    internal PdfReportBuilder Reports { get; } = new();
+    /// <summary>Generador de PDFs de la corrida: el del producto o el que la prueba haya envuelto.</summary>
+    internal IPdfReportBuilder Reports { get; }
 
     internal RunBatchConfirmation Dialog { get; } = new();
 

@@ -270,7 +270,9 @@ public sealed class BatchStore : IBatchStore
                     $"No existe la ejecución {executionId}.");
             }
 
-            if (execution.Status is BatchStatus.COMPLETADO or BatchStatus.CANCELADO)
+            if (execution.Status is BatchStatus.COMPLETADO
+                or BatchStatus.CANCELADO
+                or BatchStatus.CANCELADO_POR_ANALISTA)
             {
                 return BatchOperationResult.Failed(
                     BatchOutcome.InvalidExecutionState,

@@ -1574,23 +1574,37 @@ porcentaje del centro toma el color de las partes cumplidas.
 
 ### 2.27 Cancelar una corrida y descartar el lote
 
-Mientras una ejecución está en curso, Ejecución ofrece el botón de **cancelar**.
+Mientras una ejecución está en curso, Ejecución ofrece el botón de **cancelar la
+ejecución**. La palabra «abortar» no se usa en la interfaz.
 
-1.  Al pulsarlo se abre un **modal de confirmación** que dice qué se está por
-    hacer y advierte que el lote en curso queda descartado.
+1.  Al pulsarlo se abre un **modal de confirmación** que dice, con estas ideas y
+    en lenguaje llano, qué se está por hacer: que **la planilla ya quedó escrita**,
+    que **los PDFs ya generados no se tendrán en cuenta para el envío de correos**
+    y que **este lote se descarta**.
 2.  Si el analista confirma, la corrida se detiene y el lote queda en el estado
     **`CANCELADO_POR_ANALISTA`**. Es distinto de `CANCELADO`, que cubre la
     ejecución interrumpida que se cancela al abrir la aplicación (Anexo F.10).
 3.  Un lote `CANCELADO_POR_ANALISTA` **se descarta**: no se reanuda, no se
-    reprocesa y no se toca en ninguna corrida posterior. El historial lo muestra
-    con ese nombre.
+    reprocesa, no se le envían correos y no se toca en ninguna corrida posterior.
+    El historial lo muestra con ese nombre.
 4.  La fase que estaba en curso se cierra como **cancelada**, con su motivo.
 5.  La cancelación se atiende **entre pasos**, nunca dentro de la escritura de la
     planilla ni dentro de la escritura de un PDF: se espera a que el paso en
     curso termine. Es la misma regla que la pausa (§2.26).
 6.  Si el analista cierra el modal sin confirmar, la corrida **sigue**.
-7.  Al terminar, al cancelar o al fallar, la pantalla vuelve a quedar disponible
-    para iniciar una corrida nueva.
+7.  Al confirmar la cancelación, el **botón de cancelar desaparece** y el botón de
+    play queda disponible para iniciar una corrida nueva.
+8.  **La aplicación no borra archivos.** Los PDFs ya generados siguen en la carpeta
+    de salida y la planilla queda como quedó escrita. Lo que se descarta es el lote,
+    no el trabajo en disco; los correos de ese lote no se envían porque el lote no
+    vuelve a ejecutarse.
+
+#### De dónde sale el archivo que se envía por correo
+
+El envío de la fase 4 no busca archivos en una carpeta: lee, jubilado por
+jubilado, la ruta del PDF que la fase 3 dejó guardada (`BatchRecipient.PdfPath`),
+junto con su estado de envío. Por eso un lote descartado no puede enviar nada: no
+es que se borren sus archivos, es que su fase 4 no corre.
 
 ## 3. Flujo de fases
 
@@ -1834,6 +1848,12 @@ Reglas de negocio conocidas hasta ahora; se irán afinando.
 ------------------------------------------------------------------------
 
 ## 5. Pendientes y decisiones por confirmar
+
+-   **Registro de correos enviados.** Hoy la base guarda, por jubilado, el estado
+    del envío, el número de intentos, la fecha de confirmación y el último error.
+    No existe un registro por mensaje —asunto, plantilla, adjunto, resultado—; si
+    el analista lo necesita para auditoría, es una tabla nueva y se decide con la
+    fase 4 (§3).
 
 ### 5.1 Datos y reglas de negocio
 

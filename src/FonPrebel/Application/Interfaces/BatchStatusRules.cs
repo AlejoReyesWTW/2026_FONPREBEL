@@ -10,9 +10,10 @@ public static class BatchStatusRules
 {
     /// <summary>
     /// Indica si el estado es terminal: el lote ya no tiene trabajo en curso y no se reanuda (Anexo F.8).
+    /// <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/> también lo es, y además descarta el lote (§2.27).
     /// </summary>
     public static bool IsTerminal(BatchStatus status) =>
-        status is BatchStatus.COMPLETADO or BatchStatus.CANCELADO;
+        status is BatchStatus.COMPLETADO or BatchStatus.CANCELADO or BatchStatus.CANCELADO_POR_ANALISTA;
 
     /// <summary>
     /// Indica si una ejecución interrumpida todavía se puede reanudar (§5, paso 1):
@@ -23,4 +24,12 @@ public static class BatchStatusRules
         status is BatchStatus.EJECUTANDO
             or BatchStatus.PAUSADO_POR_INCONSISTENCIA
             or BatchStatus.LISTO_PARA_REANUDAR;
+
+    /// <summary>
+    /// §2.27 regla 3: el lote se descartó porque el analista canceló su ejecución. No se reanuda, no se
+    /// reprocesa, no se le envían correos y no se toca en ninguna ejecución posterior. La decisión se toma por
+    /// el estado del lote y nunca por los archivos: los PDFs siguen en la carpeta de salida y la PLANILLA queda
+    /// como quedó escrita (regla 8).
+    /// </summary>
+    public static bool IsDiscarded(BatchStatus status) => status == BatchStatus.CANCELADO_POR_ANALISTA;
 }

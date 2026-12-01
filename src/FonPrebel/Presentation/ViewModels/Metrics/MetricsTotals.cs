@@ -70,6 +70,7 @@ public sealed record MetricsTotals(
                     completedBatches++;
                     break;
                 case BatchStatus.CANCELADO:
+                case BatchStatus.CANCELADO_POR_ANALISTA:
                     cancelledBatches++;
                     break;
                 case BatchStatus.PAUSADO_POR_INCONSISTENCIA:

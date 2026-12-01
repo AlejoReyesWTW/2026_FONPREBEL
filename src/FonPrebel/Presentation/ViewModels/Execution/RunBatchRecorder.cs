@@ -154,6 +154,16 @@ internal sealed class RunBatchRecorder
         CancellationToken cancellationToken = default) =>
         CloseAsync(phase, PhaseStatus.FALLIDA, 0, totalCount, code, reason, cancellationToken);
 
+    /// <summary>
+    /// §2.27 regla 2: la corrida la canceló el analista, así que el lote y su ejecución quedan cerrados como
+    /// <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/>. Un lote en ese estado se descarta: no se reanuda, no se
+    /// reprocesa y no se toca en ninguna corrida posterior.
+    /// </summary>
+    internal Task<BatchOperationResult> CloseAsCancelledByAnalystAsync(CancellationToken cancellationToken = default) =>
+        ExecutionId is int executionId
+            ? _batches.CloseExecutionAsync(executionId, BatchStatus.CANCELADO_POR_ANALISTA, cancellationToken)
+            : Task.FromResult(NoBatch());
+
     private Task<BatchOperationResult> CloseAsync(
         int phase,
         PhaseStatus status,

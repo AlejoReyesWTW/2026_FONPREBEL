@@ -53,6 +53,7 @@ internal static class BatchStatusText
         BatchStatus.LISTO_PARA_REANUDAR => "Listo para reanudar",
         BatchStatus.COMPLETADO => "Completado",
         BatchStatus.CANCELADO => "Cancelado",
+        BatchStatus.CANCELADO_POR_ANALISTA => "Cancelado por el analista",
         _ => status.ToString(),
     };
 }

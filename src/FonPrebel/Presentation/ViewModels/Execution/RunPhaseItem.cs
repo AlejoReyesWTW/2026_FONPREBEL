@@ -28,6 +28,9 @@ public sealed partial class RunPhaseItem : ObservableObject
     /// <summary>La fase no se ejecutó porque falta lo que necesita; el motivo va en el detalle (§2.24.1).</summary>
     public const string OmittedState = "Omitida";
 
+    /// <summary>El analista canceló la corrida con esta fase en curso (§2.27 regla 4).</summary>
+    public const string CancelledState = "Cancelada";
+
     [ObservableProperty]
     private string _stateLabel = PendingState;
 
@@ -105,6 +108,18 @@ public sealed partial class RunPhaseItem : ObservableObject
     internal void Omit(string detail)
     {
         StateLabel = OmittedState;
+        StatusColor = ExecutionLabels.CancelledColor;
+        ShowsSpinner = false;
+        SetDetail(detail);
+    }
+
+    /// <summary>
+    /// §2.27 regla 4: el analista canceló la corrida mientras esta fase estaba en curso. Se lee «Cancelada» con
+    /// su motivo, que no es lo mismo que omitida ni que fallida.
+    /// </summary>
+    internal void Cancel(string detail)
+    {
+        StateLabel = CancelledState;
         StatusColor = ExecutionLabels.CancelledColor;
         ShowsSpinner = false;
         SetDetail(detail);

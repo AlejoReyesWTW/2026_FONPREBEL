@@ -117,6 +117,7 @@ internal static class ExecutionLabels
         BatchStatus.LISTO_PARA_REANUDAR => "Listo para reanudar",
         BatchStatus.COMPLETADO => "Completado",
         BatchStatus.CANCELADO => "Cancelado",
+        BatchStatus.CANCELADO_POR_ANALISTA => "Cancelado por el analista",
         _ => status.ToString(),
     };
 
@@ -140,6 +141,7 @@ internal static class ExecutionLabels
         BatchStatus.LISTO_PARA_REANUDAR => WaitingColor,
         BatchStatus.COMPLETADO => CompletedColor,
         BatchStatus.CANCELADO => CancelledColor,
+        BatchStatus.CANCELADO_POR_ANALISTA => CancelledColor,
         _ => RunningColor,
     };
 

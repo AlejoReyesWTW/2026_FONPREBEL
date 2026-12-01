@@ -18,6 +18,7 @@ public sealed class BatchRecoveryRegressionTests
     [Theory]
     [InlineData(BatchStatus.COMPLETADO)]
     [InlineData(BatchStatus.CANCELADO)]
+    [InlineData(BatchStatus.CANCELADO_POR_ANALISTA)]
     public async Task A_closed_batch_is_never_offered_to_resume(BatchStatus terminal)
     {
         using BatchTestContext context = new();

@@ -151,9 +151,67 @@ internal static class ExecutionNotices
         (untouched == 1 ? "1 grupo" : $"{ExecutionLabels.Count(untouched)} grupos") +
         $" sin completar de {ExecutionLabels.Count(groups)}.";
 
-    /// <summary>Aviso al pulsar CANCELAR: la cancelación del pipeline es la tarea B7.</summary>
-    internal const string CancelPending =
-        "La cancelación del lote todavía no está implementada: llega con el pipeline de las fases 1 a 5 (bloque B).";
+    /// <summary>§2.27: el botón de la pantalla dice exactamente esto; «abortar» no se usa.</summary>
+    internal const string CancelActionLabel = "Cancelar ejecución";
+
+    /// <summary>Título del modal que confirma la cancelación de una ejecución (§2.27 regla 1).</summary>
+    internal const string CancelConfirmationTitle = "Cancelar la ejecución";
+
+    /// <summary>
+    /// §2.27 regla 1: el modal dice con ideas claras qué se está por hacer —la PLANILLA ya quedó escrita, los
+    /// PDFs ya generados no cuentan para el envío de correos y este lote se descarta— y en qué momento se
+    /// atiende la cancelación.
+    /// </summary>
+    internal static string CancelConfirmation(string batchCode)
+    {
+        string batch = string.IsNullOrWhiteSpace(batchCode)
+            ? "Este lote"
+            : $"El lote {batchCode}";
+
+        return
+            "Vas a cancelar la ejecución que está en curso.\n\n" +
+            "La PLANILLA ya quedó escrita: el archivo del mes queda como está y la aplicación no lo deshace ni " +
+            "borra ningún archivo.\n\n" +
+            "Los PDFs que ya se generaron se quedan en la carpeta de salida, pero no se tendrán en cuenta para el " +
+            "envío de correos.\n\n" +
+            $"{batch} se descarta: queda como CANCELADO_POR_ANALISTA, no se reanuda, no se vuelve a procesar y no " +
+            "se le envían correos.\n\n" +
+            "La cancelación se atiende al terminar el paso que está en curso: no se interrumpe la escritura de un " +
+            "archivo.\n\n" +
+            "¿Cancelar esta ejecución?";
+    }
+
+    /// <summary>
+    /// Aviso al pedir la cancelación: el botón ya no se vuelve a pulsar, la corrida se detiene en el próximo
+    /// punto de control (§2.27 regla 5).
+    /// </summary>
+    internal const string CancelRequestedNotice =
+        "Pediste cancelar: la corrida se detendrá al terminar el paso actual, sin interrumpir la escritura del archivo.";
+
+    /// <summary>Motivo con el que se cierra la fase que estaba en curso (§2.27 regla 4).</summary>
+    internal const string CancelReason =
+        "El analista canceló la corrida: la fase quedó cerrada sin terminar y el lote se descarta.";
+
+    /// <summary>Resultado de la corrida cancelada con su lote a la vista (§2.27 reglas 2, 3, 7 y 8).</summary>
+    internal static string CancelOutcome(string batchCode) =>
+        (string.IsNullOrWhiteSpace(batchCode)
+            ? "Cancelaste la ejecución: el lote"
+            : $"Cancelaste la ejecución: el lote {batchCode}") +
+        " quedó cancelado por el analista y se descarta: no se reanuda y no se le envían correos. " +
+        "Los PDFs ya generados siguen en la carpeta de salida y la PLANILLA queda como quedó escrita. " +
+        "Ya puedes iniciar una ejecución nueva.";
+
+    /// <summary>Resultado de la corrida cancelada antes de que su lote quedara registrado.</summary>
+    internal const string CancelWithoutBatchOutcome =
+        "Cancelaste la corrida antes de que su lote quedara registrado: no se escribió nada y ya puedes iniciar una corrida nueva.";
+
+    /// <summary>
+    /// La cancelación se atendió pero el lote no se pudo guardar con su estado: la pantalla no afirma que quedó
+    /// descartado y dice el motivo.
+    /// </summary>
+    internal static string CancelNotRecorded(string batchCode, string reason) =>
+        $"Cancelaste la corrida, pero no se pudo dejar el lote {batchCode} como cancelado por el analista: " +
+        $"{reason.Trim()} Revisa el apartado de Logs.";
 
     /// <summary>Tooltip de INICIAR cuando ya hay un lote en ejecución.</summary>
     internal const string StartBlockedByRunning =
@@ -265,12 +323,13 @@ internal static class ExecutionNotices
     /// <summary>Tooltip de REANUDAR cuando no hay nada que reanudar.</summary>
     internal const string ResumeUnavailable = "No hay ningún lote interrumpido que se pueda reanudar.";
 
-    /// <summary>Tooltip de CANCELAR cuando hay un lote en ejecución.</summary>
+    /// <summary>Tooltip de CANCELAR cuando la ejecución está en curso.</summary>
     internal const string CancelExplanation =
-        "Deja el lote en un estado terminal consistente (Anexo F). La cancelación del proceso llega con el bloque B.";
+        "Detiene la ejecución al terminar el paso actual y descarta el lote: no se reanuda y no se le envían correos. " +
+        "La escritura del archivo no se interrumpe.";
 
-    /// <summary>Tooltip de CANCELAR cuando no hay nada en ejecución.</summary>
-    internal const string CancelUnavailable = "No hay ningún lote en ejecución para cancelar.";
+    /// <summary>Tooltip de CANCELAR cuando no hay ninguna ejecución en curso.</summary>
+    internal const string CancelUnavailable = "No hay ninguna ejecución en curso para cancelar.";
 
     /// <summary>
     /// Traduce el resultado de <see cref="IBatchResumeService.ValidateAsync"/> a un aviso con su tono. Leer

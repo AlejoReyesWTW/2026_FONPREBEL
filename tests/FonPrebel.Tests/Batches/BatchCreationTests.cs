@@ -118,6 +118,7 @@ public sealed class BatchCreationTests
     [Theory]
     [InlineData(BatchStatus.COMPLETADO)]
     [InlineData(BatchStatus.CANCELADO)]
+    [InlineData(BatchStatus.CANCELADO_POR_ANALISTA)]
     public async Task Close_execution_leaves_the_terminal_state_on_the_batch_and_the_execution(BatchStatus terminal)
     {
         using BatchTestContext context = new();

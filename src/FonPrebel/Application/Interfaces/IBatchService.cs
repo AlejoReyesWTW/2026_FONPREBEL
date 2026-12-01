@@ -38,8 +38,10 @@ public interface IBatchService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Cierra una ejecución con un estado terminal (<see cref="BatchStatus.COMPLETADO"/> o
-    /// <see cref="BatchStatus.CANCELADO"/>) y deja el lote en ese mismo estado.
+    /// Cierra una ejecución con un estado terminal (<see cref="BatchStatus.COMPLETADO"/>,
+    /// <see cref="BatchStatus.CANCELADO"/> o <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/>) y deja el lote en
+    /// ese mismo estado. Un lote en <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/> se descarta: no se reanuda
+    /// ni se reprocesa (§2.27).
     /// </summary>
     Task<BatchOperationResult> CloseExecutionAsync(
         int executionId,

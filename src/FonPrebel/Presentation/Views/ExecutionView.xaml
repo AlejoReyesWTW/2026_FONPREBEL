@@ -99,6 +99,25 @@
                     </ui:Button>
 
                     <!--
+                        §2.27 (T2): cancelar la ejecución en curso. Aparece sólo mientras hay una ejecución viva y
+                        desaparece al confirmar la cancelación, cuando el play queda otra vez disponible para una
+                        ejecución nueva. Pregunta primero en un modal: cerrarlo sin confirmar deja la ejecución
+                        corriendo. La cancela el ViewModel entre pasos, nunca dentro de la escritura de un archivo.
+                        Va en el contenido y no en el pie, que no tiene botones de acción (A95).
+                    -->
+                    <ui:Button x:Name="CancelButton"
+                               Margin="0,12,0,0"
+                               HorizontalAlignment="Center"
+                               Padding="16,8"
+                               Content="{Binding CancelActionText}"
+                               Command="{Binding CancelCommand}"
+                               IsEnabled="{Binding CanCancel}"
+                               ToolTip="{Binding CancelToolTip}"
+                               ToolTipService.ShowOnDisabled="True"
+                               Visibility="{Binding ShowsCancelAction, Converter={StaticResource BooleanToVisibility}}"
+                               AutomationProperties.Name="{Binding CancelActionText}" />
+
+                    <!--
                         S48: barra amarilla permanente. Mientras falte la configuración mínima dice qué falta
                         y por dónde se completa, y se va sola cuando está completa: no se cierra ni se
                         descarta. Reemplaza al aviso suelto del Anexo D, que queda en el tooltip de INICIAR.

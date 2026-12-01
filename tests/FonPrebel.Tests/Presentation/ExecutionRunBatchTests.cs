@@ -342,6 +342,8 @@ internal sealed class RunBatchConfirmation : IConfirmationDialog
 
     internal int RequestCount { get; private set; }
 
+    internal string LastTitle { get; private set; } = string.Empty;
+
     internal string LastMessage { get; private set; } = string.Empty;
 
     internal Action? WhileConfirming { get; set; }
@@ -349,6 +351,7 @@ internal sealed class RunBatchConfirmation : IConfirmationDialog
     public bool Confirm(string title, string message)
     {
         RequestCount++;
+        LastTitle = title;
         LastMessage = message;
         WhileConfirming?.Invoke();
 

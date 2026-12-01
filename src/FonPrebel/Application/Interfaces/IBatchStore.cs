@@ -76,7 +76,9 @@ public interface IBatchStateQuery
 
     /// <summary>
     /// Lote activo: el más reciente que todavía no está en estado terminal
-    /// (<see cref="BatchStatus.COMPLETADO"/> o <see cref="BatchStatus.CANCELADO"/>). Nulo si no hay ninguno.
+    /// (<see cref="BatchStatus.COMPLETADO"/>, <see cref="BatchStatus.CANCELADO"/> o
+    /// <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/>). Nulo si no hay ninguno. Un lote cancelado por el
+    /// analista se descarta (§2.27) y no vuelve a aparecer como trabajo pendiente.
     /// </summary>
     Task<BatchStateSnapshot?> GetActiveBatchAsync(CancellationToken cancellationToken = default);
 
@@ -87,8 +89,9 @@ public interface IBatchStateQuery
     /// Última ejecución en estado recuperable —<see cref="BatchStatus.EJECUTANDO"/>,
     /// <see cref="BatchStatus.PAUSADO_POR_INCONSISTENCIA"/> o <see cref="BatchStatus.LISTO_PARA_REANUDAR"/>—
     /// con el lote al que pertenece. Sólo cuenta la última ejecución de cada lote y nunca un lote en estado
-    /// terminal (<see cref="BatchStatus.COMPLETADO"/> o <see cref="BatchStatus.CANCELADO"/>). Nulo si no hay
-    /// ninguna interrumpida (Anexo F.7 y F.8).
+    /// terminal (<see cref="BatchStatus.COMPLETADO"/>, <see cref="BatchStatus.CANCELADO"/> o
+    /// <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/>). Nulo si no hay ninguna interrumpida (Anexo F.7 y
+    /// F.8, §2.27).
     /// </summary>
     Task<RecoverableExecution?> FindResumableAsync(CancellationToken cancellationToken = default);
 }

@@ -1642,8 +1642,13 @@ una cosa y a veces otra.
       ruta nueva.
     - **Antes de restaurar**, se guarda en esa misma carpeta una copia de la PLANILLA tal
       como quedó escrita, con fecha y hora, como evidencia de lo que la corrida hizo.
-    - **La PLANILLA vuelve al estado que tenía antes de la corrida**, restaurando el
-      respaldo verificado que esa corrida hizo.
+    - **La PLANILLA vuelve a su ruta y con su nombre original**, con el contenido del
+      respaldo verificado que esa corrida hizo. El respaldo se copia encima del archivo
+      original; **no se renombra ni se mueve**, y el respaldo queda donde estaba por si
+      hace falta otra vez.
+    - **Si la corrida no llegó a escribir**, no hay nada que restaurar: se informa y el
+      archivo queda como está. El respaldo se crea antes de escribir, así que la
+      ausencia de respaldo significa que el original nunca se tocó.
     - El **consolidado (BASE) no se toca nunca**: la aplicación sólo abre para escribir la
       PLANILLA.
     - El lote queda en `CANCELADO_POR_ANALISTA` y no se reanuda.
@@ -1657,6 +1662,7 @@ una cosa y a veces otra.
     salida, dentro de la carpeta local de la aplicación. Nunca se dejan los descartados
     mezclados con los válidos.
 13. **Las fases 4 y 5 todavía no están construidas** (B5, B6, B7). Mientras no lo estén,
+14. **El objetivo de esta entrega es que un lote nunca deje la pantalla trabada.** Las fases 4 y 5 quedan fuera de alcance hasta que se construyan.
     el botón de esos pasos **lo dice con un texto claro** en vez de fingir que hace algo.
 
 ## 3. Flujo de fases

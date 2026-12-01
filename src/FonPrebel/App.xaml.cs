@@ -81,6 +81,10 @@ public partial class App : System.Windows.Application
                 services.AddSingleton<IPlanillaFillCalculator, FonPrebel.Application.Services.PlanillaFillCalculator>();
                 services.AddSingleton<IWorkbookWriter, FonPrebel.Infrastructure.Excel.OpenXmlWorkbookWriter>();
 
+                // §3 y §2.11: el PDF de la fase 3 con su cifrado. PdfSharpCore es la única librería libre
+                // que cifra con contraseña (MIT); PDFsharp 6 y iText son AGPL y QuestPDF no cifra.
+                services.AddSingleton<IPdfReportBuilder, FonPrebel.Infrastructure.Pdf.PdfReportBuilder>();
+
                 services.AddSingleton<ExecutionViewModel>();
                 services.AddSingleton<HistoryViewModel>();
                 services.AddSingleton<LogsViewModel>();

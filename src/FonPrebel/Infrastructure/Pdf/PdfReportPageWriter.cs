@@ -1,0 +1,262 @@
+using FonPrebel.Application.Services;
+using PdfSharpCore.Drawing;
+
+namespace FonPrebel.Infrastructure.Pdf;
+
+/// <summary>
+/// Geometría y dibujo de las tres secciones del documento de la fase 3: el encabezado, el bloque de
+/// identificación y la tabla de detalle con su fila de cierre (§3 de la especificación).
+/// </summary>
+/// <remarks>
+/// Está separado del generador para que el generador se lea como lo que es —el recorrido de los grupos y el
+/// salto de página— y no como una lista de coordenadas. Además mantiene cada archivo por debajo del tope de
+/// 400 líneas que el proyecto se puso como regla.
+/// </remarks>
+internal static class PdfReportPageWriter
+{
+    /// <summary>Ancho de la página A4 vertical, en puntos.</summary>
+    internal const double PageWidth = 595;
+
+    /// <summary>Alto de la página A4 vertical, en puntos.</summary>
+    internal const double PageHeight = 842;
+
+    /// <summary>Margen en los cuatro lados, en puntos.</summary>
+    internal const double Margin = 40;
+
+    /// <summary>Aire entre el borde de la celda y su texto, en puntos.</summary>
+    internal const double CellPadding = 3;
+
+    /// <summary>Alto mínimo de una fila del detalle, en puntos.</summary>
+    internal const double MinimumRowHeight = 16;
+
+    /// <summary>Ancho del logo del encabezado, en puntos.</summary>
+    internal const double LogoWidth = 96;
+
+    /// <summary>Alto de la fila de encabezados de la tabla, en puntos.</summary>
+    internal const double HeaderRowHeight = 16;
+
+    /// <summary>Alto de cada una de las dos filas del bloque de identificación, en puntos.</summary>
+    internal const double IdentificationRowHeight = 18;
+
+    /// <summary>Interlineado relativo al tamaño de la fuente.</summary>
+    private const double LineSpacing = 1.35;
+
+    /// <summary>Reparto del ancho útil entre las seis columnas del detalle.</summary>
+    private static readonly double[] ColumnFractions = [0.22, 0.14, 0.24, 0.16, 0.12, 0.12];
+
+    /// <summary>Ancho útil: la página menos los dos márgenes.</summary>
+    internal static double ContentWidth => PageWidth - (2 * Margin);
+
+    /// <summary>Coordenada vertical a partir de la cual hay que pasar a otra página.</summary>
+    internal static double Bottom => PageHeight - Margin;
+
+    /// <summary>Ancho de cada una de las seis columnas del detalle.</summary>
+    internal static double[] ColumnWidths() => [.. ColumnFractions.Select(fraction => fraction * ContentWidth)];
+
+    /// <summary>Alto de una línea de texto de la fuente indicada.</summary>
+    internal static double LineHeight(XFont font) => font.Size * LineSpacing;
+
+    /// <summary>Dibuja el logo arriba a la derecha y el título centrado; devuelve dónde sigue el contenido.</summary>
+    internal static double DrawTitle(XGraphics graphics, PdfLayout layout, XImage? logo, XFont titleFont)
+    {
+        double y = Margin;
+
+        if (logo is not null)
+        {
+            double logoHeight = logo.PixelHeight * (LogoWidth / logo.PixelWidth);
+            graphics.DrawImage(logo, new XRect(PageWidth - Margin - LogoWidth, y, LogoWidth, logoHeight));
+        }
+
+        double titleTop = y + 6;
+
+        graphics.DrawString(
+            layout.Title,
+            titleFont,
+            XBrushes.Black,
+            new XRect(Margin, titleTop, ContentWidth, 20),
+            XStringFormats.TopCenter);
+
+        return titleTop + 28;
+    }
+
+    /// <summary>Dibuja el bloque MES / CÉDULA ASOCIADO / NOMBRE ASOCIADO, con rótulos y valores.</summary>
+    internal static double DrawIdentification(
+        XGraphics graphics,
+        PdfLayout layout,
+        XFont headerFont,
+        XFont valueFont,
+        XPen border,
+        double y)
+    {
+        double columnWidth = ContentWidth / 3;
+        string[] headers = [PdfReportLayout.MonthHeader, PdfReportLayout.CedulaHeader, PdfReportLayout.NameHeader];
+        string[] values = [layout.MonthLabel, layout.CedulaLabel, layout.NameLabel];
+
+        for (int column = 0; column < 3; column++)
+        {
+            double x = Margin + (column * columnWidth);
+
+            graphics.DrawRectangle(border, x, y, columnWidth, IdentificationRowHeight);
+            graphics.DrawRectangle(border, x, y + IdentificationRowHeight, columnWidth, IdentificationRowHeight);
+
+            graphics.DrawString(
+                headers[column],
+                headerFont,
+                XBrushes.Black,
+                new XRect(x + CellPadding, y, columnWidth - (2 * CellPadding), IdentificationRowHeight),
+                XStringFormats.CenterLeft);
+
+            graphics.DrawString(
+                values[column],
+                valueFont,
+                XBrushes.Black,
+                new XRect(x + CellPadding, y + IdentificationRowHeight, columnWidth - (2 * CellPadding), IdentificationRowHeight),
+                XStringFormats.CenterLeft);
+        }
+
+        return y + (2 * IdentificationRowHeight) + 12;
+    }
+
+    /// <summary>Dibuja la fila de encabezados de la tabla de detalle.</summary>
+    internal static double DrawTableHeader(
+        XGraphics graphics,
+        PdfLayout layout,
+        XFont font,
+        XBrush fill,
+        XPen border,
+        double[] columnWidths,
+        double y)
+    {
+        double x = Margin;
+
+        for (int column = 0; column < layout.ColumnHeaders.Count; column++)
+        {
+            graphics.DrawRectangle(fill, x, y, columnWidths[column], HeaderRowHeight);
+            graphics.DrawRectangle(border, x, y, columnWidths[column], HeaderRowHeight);
+
+            graphics.DrawString(
+                layout.ColumnHeaders[column],
+                font,
+                XBrushes.Black,
+                new XRect(x + CellPadding, y, columnWidths[column] - (2 * CellPadding), HeaderRowHeight),
+                XStringFormats.CenterLeft);
+
+            x += columnWidths[column];
+        }
+
+        return y + HeaderRowHeight;
+    }
+
+    /// <summary>Dibuja una celda con su texto ya repartido en líneas.</summary>
+    internal static void DrawCell(
+        XGraphics graphics,
+        IReadOnlyList<string> lines,
+        XFont font,
+        XPen border,
+        double width,
+        double x,
+        double y,
+        double height)
+    {
+        graphics.DrawRectangle(border, x, y, width, height);
+
+        double lineHeight = LineHeight(font);
+        double textTop = y + ((height - (lines.Count * lineHeight)) / 2);
+
+        for (int index = 0; index < lines.Count; index++)
+        {
+            graphics.DrawString(
+                lines[index],
+                font,
+                XBrushes.Black,
+                new XRect(x + CellPadding, textTop + (index * lineHeight), width - (2 * CellPadding), lineHeight),
+                XStringFormats.CenterLeft);
+        }
+    }
+
+    /// <summary>Dibuja una celda que puede abarcar varias filas, como la columna TOTAL de un grupo.</summary>
+    internal static void DrawSpanningCell(
+        XGraphics graphics,
+        XFont font,
+        XPen border,
+        double width,
+        double x,
+        double top,
+        double height,
+        string text)
+    {
+        graphics.DrawRectangle(border, x, top, width, height);
+        graphics.DrawString(
+            text,
+            font,
+            XBrushes.Black,
+            new XRect(x + CellPadding, top, width - (2 * CellPadding), height),
+            XStringFormats.Center);
+    }
+
+    /// <summary>Dibuja la fila de cierre: el rótulo alineado a la derecha y el total del documento.</summary>
+    internal static void DrawTotalsRow(
+        XGraphics graphics,
+        PdfLayout layout,
+        XFont font,
+        XBrush fill,
+        XPen border,
+        double[] columnWidths,
+        double y,
+        double height)
+    {
+        double labelWidth = columnWidths.Take(4).Sum();
+        double totalWidth = columnWidths[5];
+
+        graphics.DrawRectangle(fill, Margin, y, labelWidth, height);
+        graphics.DrawRectangle(border, Margin, y, labelWidth, height);
+
+        graphics.DrawString(
+            layout.TotalsLabel,
+            font,
+            XBrushes.Black,
+            new XRect(Margin + CellPadding, y, labelWidth - (2 * CellPadding), height),
+            XStringFormats.CenterRight);
+
+        DrawSpanningCell(
+            graphics,
+            font,
+            border,
+            totalWidth,
+            x: Margin + labelWidth,
+            top: y,
+            height: height,
+            text: layout.GrandTotalText);
+    }
+
+    /// <summary>Reparte un texto en las líneas que caben en el ancho indicado; nunca devuelve una lista vacía.</summary>
+    internal static List<string> Wrap(XGraphics graphics, string text, XFont font, double maximumWidth)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return [string.Empty];
+        }
+
+        List<string> lines = [];
+        string current = string.Empty;
+
+        foreach (string word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string candidate = current.Length == 0 ? word : $"{current} {word}";
+
+            if (current.Length == 0 || graphics.MeasureString(candidate, font).Width <= maximumWidth)
+            {
+                current = candidate;
+
+                continue;
+            }
+
+            lines.Add(current);
+            current = word;
+        }
+
+        lines.Add(current);
+
+        return lines;
+    }
+}

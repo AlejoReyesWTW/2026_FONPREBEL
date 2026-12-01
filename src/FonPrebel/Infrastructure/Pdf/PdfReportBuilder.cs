@@ -139,6 +139,7 @@ public sealed class PdfReportBuilder : IPdfReportBuilder
                     (2 * PdfReportPageWriter.CellPadding)));
             }
 
+            int groupStart = layoutIndex;
             layoutIndex += group.Rows.Count;
 
             double groupHeight = heights.Sum();
@@ -175,7 +176,7 @@ public sealed class PdfReportBuilder : IPdfReportBuilder
                 x: PdfReportPageWriter.Margin + style.ColumnWidths.Take(5).Sum(),
                 top: groupTop,
                 height: groupHeight,
-                text: PdfReportLayout.Money(group.Total));
+                text: layout.DetailRows[groupStart].Total);
         }
 
         return y;

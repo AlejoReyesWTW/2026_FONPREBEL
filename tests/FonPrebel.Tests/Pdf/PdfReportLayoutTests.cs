@@ -11,16 +11,14 @@ namespace FonPrebel.Tests.Pdf;
 public sealed class PdfReportLayoutTests
 {
     [Fact]
-    public void La_primera_fila_del_grupo_lleva_el_total_y_la_celda_abarca_todas_las_del_grupo()
+    public void La_primera_fila_del_grupo_lleva_el_total_y_las_demas_quedan_vacias()
     {
         PdfLayout layout = PdfReportLayout.From(Document(
             Row("91000110359", 1827368m, 3654736m),
             Row("91000110359", 1827368m, null)));
 
         Assert.Equal("$ 3.654.736", layout.DetailRows[0].Total);
-        Assert.Equal(2, layout.DetailRows[0].TotalRowSpan);
         Assert.Equal(string.Empty, layout.DetailRows[1].Total);
-        Assert.Equal(0, layout.DetailRows[1].TotalRowSpan);
     }
 
     [Fact]
@@ -31,7 +29,6 @@ public sealed class PdfReportLayoutTests
 
         PdfLayoutRow row = Assert.Single(layout.DetailRows);
         Assert.Equal("$ 148.703", row.Total);
-        Assert.Equal(1, row.TotalRowSpan);
     }
 
     [Fact]

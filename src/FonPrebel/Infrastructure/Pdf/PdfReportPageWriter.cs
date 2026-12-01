@@ -205,7 +205,7 @@ internal static class PdfReportPageWriter
         double y,
         double height)
     {
-        double labelWidth = columnWidths.Take(4).Sum();
+        double labelWidth = columnWidths.Take(5).Sum();
         double totalWidth = columnWidths[5];
 
         graphics.DrawRectangle(fill, Margin, y, labelWidth, height);

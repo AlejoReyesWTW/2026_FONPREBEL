@@ -6,18 +6,14 @@ namespace FonPrebel.Application.Services;
 /// <summary>
 /// Una fila del detalle lista para dibujar: los cinco datos de la planilla y la celda de la columna TOTAL.
 /// </summary>
-/// <param name="Total">Importe del grupo sólo en la primera fila del grupo; vacío en las que cubre la celda combinada.</param>
-/// <param name="TotalRowSpan">
-/// Cuántas filas abarca la celda combinada del TOTAL; cero cuando la fila ya está cubierta por la de arriba.
-/// </param>
+/// <param name="Total">Importe del grupo en la primera fila del grupo; vacío en las que cubre la celda combinada.</param>
 public sealed record PdfLayoutRow(
     string RiesgoAsegurado,
     string Compania,
     string Concepto,
     string Poliza,
     string CuotaMensual,
-    string Total,
-    int TotalRowSpan);
+    string Total);
 
 /// <summary>
 /// El documento ya resuelto en textos: qué dice el título, qué va en cada celda y cómo se combinan las
@@ -93,8 +89,7 @@ public static class PdfReportLayout
                     row.Concepto,
                     row.Poliza,
                     Money(row.CuotaMensual),
-                    first ? Money(group.Total) : string.Empty,
-                    first ? group.Rows.Count : 0));
+                    first ? Money(group.Total) : string.Empty));
             }
         }
 

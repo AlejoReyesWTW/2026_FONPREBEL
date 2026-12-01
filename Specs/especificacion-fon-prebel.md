@@ -1677,6 +1677,42 @@ Pendiente: confirmar si el PDF incluye solo pólizas o también otros
 conceptos como fondo navideño o ahorro de vacaciones. Los datos de cada
 jubilado disponibles están en el Anexo B.
 
+#### El documento de la fase 3
+
+Un PDF por jubilado, con este contenido y este orden:
+
+1.  **Encabezado**: el logo de Fonprebel arriba a la derecha, chico y opaco,
+    y centrado el título «REPORTE FACTURACIÓN MENSUAL FONPREBEL AÑO» seguido
+    del año del período del lote. El año no se escribe a mano.
+2.  **Bloque de identificación**, una fila de encabezados y una de valores:
+    `MES`, `CÉDULA ASOCIADO` y `NOMBRE ASOCIADO`. El mes es el del lote, en
+    mayúsculas, y el nombre es el del asociado en la planilla.
+3.  **Tabla de detalle**, una fila por cada fila del asociado en la
+    planilla: `RIESGO ASEGURADO`, `COMPAÑÍA`, `CONCEPTO`, `# PÓLIZA`,
+    `CUOTA MENSUAL` y `TOTAL`. Las cuotas y los totales son los que la
+    corrida dejó escritos en la planilla: el PDF no calcula nada por su
+    cuenta.
+4.  **La columna `TOTAL` se agrupa con la misma regla que la planilla**: las
+    filas que comparten póliza van juntas en una sola celda combinada con su
+    suma, y las filas que son concepto propio o póliza distinta llevan su
+    total individual al frente. Es la misma agrupación del TOTAL MENSUAL
+    POLIZA, con los conceptos incluidos como filas propias.
+5.  **Fila de cierre `TOTALES`** con la suma de todo lo que muestra el
+    documento.
+
+Reglas del documento:
+
+-   Los importes se escriben en formato colombiano, con separador de miles y
+    sin decimales, igual que en la planilla.
+-   **El PDF sólo se genera para un jubilado con todos sus datos completos.**
+    Si alguna de sus filas quedó sin completar por una incongruencia, no se
+    genera su documento y el motivo queda en la bitácora; se informa cuántos
+    quedaron sin generar.
+-   Cada PDF se cifra con **la cédula del jubilado, sin puntos**, como
+    contraseña de apertura.
+-   El orden de las filas es el de la planilla, para que el documento se pueda
+    cotejar contra el archivo sin buscar.
+
 ### Fase 4: Envío por correo
 
 Esta fase requiere que el correo esté configurado **y** que existan PDFs.

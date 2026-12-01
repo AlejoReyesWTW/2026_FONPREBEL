@@ -119,7 +119,9 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         IConfirmationDialog? confirmationDialog = null,
         IBatchService? batchService = null,
         IInputFingerprintService? fingerprintService = null,
-        IPhaseExecutionService? phaseExecutionService = null)
+        IPhaseExecutionService? phaseExecutionService = null,
+        IPdfReportBuilder? pdfReportBuilder = null,
+        IBatchRecipientService? recipientService = null)
         : base(
             "execution",
             "Ejecución",
@@ -137,6 +139,8 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         _batchService = batchService;
         _fingerprints = fingerprintService;
         _phaseExecutions = phaseExecutionService;
+        _pdfReports = pdfReportBuilder;
+        _recipients = recipientService;
         _gate.Changed += OnReadinessChanged;
 
         BuildPhases(execution: null);

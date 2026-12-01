@@ -260,6 +260,22 @@
                                        TextWrapping="Wrap"
                                        Visibility="{Binding HasRunResult, Converter={StaticResource BooleanToVisibility}}" />
 
+                            <!-- T1 (§3, punto 5): el avance de la fase 3 son los PDFs generados sobre el total. -->
+                            <TextBlock Text="{Binding PdfProgressText, Mode=OneWay}"
+                                       Margin="0,6,0,0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       AutomationProperties.Name="PDFs generados"
+                                       Visibility="{Binding HasPdfProgress, Converter={StaticResource BooleanToVisibility}}" />
+
+                            <!-- T1 (§3 y §2.24.1): qué pasó con la fase 3, en su propia línea. -->
+                            <TextBlock Text="{Binding PdfOutcomeText, Mode=OneWay}"
+                                       Margin="0,6,0,0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       AutomationProperties.Name="Resultado de la generación de PDFs"
+                                       Visibility="{Binding HasPdfOutcome, Converter={StaticResource BooleanToVisibility}}" />
+
                             <Border Margin="0,12,0,0"
                                     Padding="12,10"
                                     BorderThickness="1"

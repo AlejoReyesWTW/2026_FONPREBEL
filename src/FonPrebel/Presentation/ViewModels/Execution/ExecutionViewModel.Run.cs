@@ -30,7 +30,8 @@ namespace FonPrebel.Presentation.ViewModels;
 /// </para>
 /// <para>
 /// S64: además de esas dos filas, la corrida marca en <see cref="RunProgress"/> cada subproceso que de verdad
-/// hace, y sólo los que hace: los de las fases 3, 4 y 5 quedan pendientes a propósito.
+/// hace, y sólo los que hace: los de las fases 4 y 5 quedan pendientes a propósito. T1: la fase 3 corre después
+/// de la fase 2 y deja el resultado de cada jubilado en el lote.
 /// </para>
 /// </remarks>
 public sealed partial class ExecutionViewModel
@@ -86,8 +87,8 @@ public sealed partial class ExecutionViewModel
     /// <summary>Fase 2 — Completado: arma el llenado, pide confirmación y escribe la PLANILLA.</summary>
     public RunPhaseItem CompletePhase { get; } = new(2, "Completado");
 
-    /// <summary>Las dos filas de avance que muestra la pantalla, en el orden del §3 del spec.</summary>
-    public IReadOnlyList<RunPhaseItem> RunPhases => [ReadPhase, CompletePhase];
+    /// <summary>Las filas de avance de la corrida, en el orden del §3 del spec.</summary>
+    public IReadOnlyList<RunPhaseItem> RunPhases => [ReadPhase, CompletePhase, PdfPhase];
 
     /// <summary>
     /// INICIAR: corre las fases 1 y 2 sobre lo configurado. No arranca con el gate cerrado ni con el proceso
@@ -234,7 +235,14 @@ public sealed partial class ExecutionViewModel
             return false;
         }
 
-        return await CompleteSheetAsync(tools, settings, source, target).ConfigureAwait(true);
+        // T1: con la PLANILLA escrita y verificada, la fase 3 arma sus documentos desde el archivo, no desde lo
+        // que la fase 1 leyó antes de escribir.
+        if (!await CompleteSheetAsync(tools, settings, source, target).ConfigureAwait(true))
+        {
+            return false;
+        }
+
+        return await GeneratePdfsAsync(tools, settings).ConfigureAwait(true);
     }
 
     /// <summary>

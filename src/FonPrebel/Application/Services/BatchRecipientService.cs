@@ -129,6 +129,7 @@ public sealed class BatchRecipientService : IBatchRecipientService
             cedula,
             update.Status,
             Normalize(update.PdfPath),
+            Normalize(update.ErrorMessage),
             cancellationToken);
     }
 

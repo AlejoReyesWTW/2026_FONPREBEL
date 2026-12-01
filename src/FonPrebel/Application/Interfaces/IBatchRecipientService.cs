@@ -65,7 +65,19 @@ public interface IBatchRecipientService
 public sealed record RecipientRegistration(string Cedula, string? FullName = null, string? Email = null);
 
 /// <summary>Actualización del resultado del PDF de un jubilado del lote.</summary>
-public sealed record RecipientPdfUpdate(int BatchId, string Cedula, PdfStatus Status, string? PdfPath = null);
+/// <param name="BatchId">Lote del jubilado.</param>
+/// <param name="Cedula">Cédula que se normaliza antes de guardarla.</param>
+/// <param name="Status">Estado del PDF.</param>
+/// <param name="PdfPath">Ruta del archivo generado; nula cuando no hubo archivo.</param>
+/// <param name="ErrorMessage">
+/// Motivo del fallo para la interfaz y <c>errors.log</c>, sin secretos. Nunca lleva la contraseña del PDF.
+/// </param>
+public sealed record RecipientPdfUpdate(
+    int BatchId,
+    string Cedula,
+    PdfStatus Status,
+    string? PdfPath = null,
+    string? ErrorMessage = null);
 
 /// <summary>
 /// Actualización del resultado de envío de un jubilado del lote. <paramref name="ConfirmedAtUtc"/> sólo se
@@ -103,6 +115,7 @@ public interface IBatchRecipientStore
         string cedula,
         PdfStatus status,
         string? pdfPath,
+        string? errorMessage = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

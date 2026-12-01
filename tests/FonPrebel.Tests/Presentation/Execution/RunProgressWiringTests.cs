@@ -7,8 +7,9 @@ using FonPrebel.Tests.Presentation;
 namespace FonPrebel.Tests.Presentation.Execution;
 
 /// <summary>
-/// A74: la corrida marca los subprocesos que de verdad hace. Los dos que la aplicación todavía no hace
-/// (A77) quedan pendientes, y eso es la señal que el anillo muestra.
+/// A74: la corrida marca los subprocesos que de verdad hace. Los que la aplicación todavía no hace quedan
+/// pendientes —y eso es la señal que el anillo muestra—, mientras que una fase que no se ejecuta por falta de
+/// configuración se marca cerrada por omisión, como pide §2.24.1.
 /// </summary>
 public sealed class RunProgressWiringTests
 {
@@ -35,8 +36,13 @@ public sealed class RunProgressWiringTests
         PhaseSubprocess.Phase2RecordsBatch,
     ];
 
+    /// <summary>
+    /// T1: la corrida completa de las fases 1 y 2 cierra sus once subprocesos, y la fase 3 —sin carpeta de
+    /// salida configurada en esta corrida— se omite con sus cinco partes en ámbar (§2.24.1 y §2.25.3). Las
+    /// fases 4 y 5 siguen sin ejecutarse.
+    /// </summary>
     [Fact]
-    public async Task After_a_full_run_of_the_first_two_phases_eleven_subprocesses_are_closed_and_two_stay_pending()
+    public async Task After_a_full_run_the_first_two_phases_close_and_the_pdf_phase_is_omitted()
     {
         using RunFixture fixture = new();
         fixture.Gate.Report(true);
@@ -52,10 +58,17 @@ public sealed class RunProgressWiringTests
 
         RunProgress progress = fixture.Execution.RunProgress;
 
-        Assert.Equal(11, progress.ClosedCount);
-        Assert.Equal(44, progress.Percent);
+        Assert.Equal(16, progress.ClosedCount);
+        Assert.Equal(64, progress.Percent);
         Assert.Equal(4, progress.For(1).ClosedCount);
         Assert.Equal(7, progress.For(2).ClosedCount);
+
+        // Sin carpeta de salida la fase 3 no se ejecuta: sus cinco subprocesos quedan cerrados por omisión.
+        Assert.Equal(5, progress.For(3).ClosedCount);
+        Assert.Equal(5, progress.For(3).OmittedCount);
+        Assert.Contains(3, progress.OmittedPhases);
+        Assert.Equal(0, progress.For(4).ClosedCount);
+        Assert.Equal(0, progress.For(5).ClosedCount);
 
         Assert.All(
             ExpectedClosed,

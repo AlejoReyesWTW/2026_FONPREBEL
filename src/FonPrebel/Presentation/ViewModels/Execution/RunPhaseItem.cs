@@ -3,13 +3,13 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace FonPrebel.Presentation.ViewModels.Execution;
 
 /// <summary>
-/// Una de las dos fases que la pantalla Ejecución corre desde el botón INICIAR (S51): el número, el nombre,
+/// Una de las fases que la pantalla Ejecución corre desde el botón INICIAR (S51 y T1): el número, el nombre,
 /// el estado visible, el anillo de actividad y la línea con lo que pasó en esa fase.
 /// </summary>
 /// <remarks>
-/// Es estado de pantalla, no de la base: la fase 1 y la fase 2 se marcan acá mientras el proceso corre y no
-/// se guardan filas de fase en SQLite. Los cuatro estados posibles son los que el analista lee:
-/// pendiente, en curso, listo o con error.
+/// Es estado de pantalla, no de la base: las fases se marcan acá mientras el proceso corre y su estado
+/// persistido vive en <c>PhaseExecution</c>. Los cinco estados posibles son los que el analista lee:
+/// pendiente, en curso, listo, con error u omitida.
 /// </remarks>
 public sealed partial class RunPhaseItem : ObservableObject
 {
@@ -24,6 +24,9 @@ public sealed partial class RunPhaseItem : ObservableObject
 
     /// <summary>La fase terminó con un problema y no dejó seguir.</summary>
     public const string FailedState = "Con error";
+
+    /// <summary>La fase no se ejecutó porque falta lo que necesita; el motivo va en el detalle (§2.24.1).</summary>
+    public const string OmittedState = "Omitida";
 
     [ObservableProperty]
     private string _stateLabel = PendingState;
@@ -47,10 +50,10 @@ public sealed partial class RunPhaseItem : ObservableObject
         Name = name;
     }
 
-    /// <summary>Número de la fase en el orden del §3 del spec: 1 o 2.</summary>
+    /// <summary>Número de la fase en el orden del §3 del spec: 1, 2 o 3.</summary>
     public int Number { get; }
 
-    /// <summary>Nombre de la fase para el analista: «Lectura» o «Completado».</summary>
+    /// <summary>Nombre de la fase para el analista: «Lectura», «Completado» o «PDFs».</summary>
     public string Name { get; }
 
     /// <summary>Rótulo completo: "Fase 1 · Lectura".</summary>
@@ -91,6 +94,18 @@ public sealed partial class RunPhaseItem : ObservableObject
     {
         StateLabel = FailedState;
         StatusColor = ExecutionLabels.FailedColor;
+        ShowsSpinner = false;
+        SetDetail(detail);
+    }
+
+    /// <summary>
+    /// La fase no se ejecutó: no es un error de la aplicación ni un trabajo hecho, así que se lee «Omitida»
+    /// con el motivo que la dejó afuera (§2.24.1).
+    /// </summary>
+    internal void Omit(string detail)
+    {
+        StateLabel = OmittedState;
+        StatusColor = ExecutionLabels.CancelledColor;
         ShowsSpinner = false;
         SetDetail(detail);
     }

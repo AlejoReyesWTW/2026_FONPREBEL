@@ -321,7 +321,12 @@ public sealed partial class ExecutionViewModel
     {
         ReadPhase.Reset();
         CompletePhase.Reset();
+        PdfPhase.Reset();
         RunProgress = new RunProgress();
+        PdfProgressText = string.Empty;
+        HasPdfProgress = false;
+        PdfOutcomeText = string.Empty;
+        HasPdfOutcome = false;
         RunReportText = string.Empty;
         HasRunReport = false;
         RunResultText = string.Empty;

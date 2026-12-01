@@ -137,6 +137,7 @@ public sealed class BatchRecipientStore : IBatchRecipientStore
         string cedula,
         PdfStatus status,
         string? pdfPath,
+        string? errorMessage = null,
         CancellationToken cancellationToken = default)
     {
         try
@@ -165,6 +166,10 @@ public sealed class BatchRecipientStore : IBatchRecipientStore
             {
                 recipient.PdfPath = pdfPath;
             }
+
+            // El motivo de un PDF que no se pudo generar se guarda para la interfaz; el de uno generado se
+            // limpia, para que un fallo corregido no siga leyéndose como el estado de hoy (§3 fase 3 paso 6).
+            recipient.LastErrorMessage = errorMessage;
 
             recipient.UpdatedAtUtc = DateTime.UtcNow;
 

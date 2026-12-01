@@ -108,6 +108,46 @@ public sealed class BatchRecipientTests
         Assert.True(context.Policy.CanRegeneratePdf(PdfStatus.PENDIENTE));
     }
 
+    /// <summary>
+    /// T1 conserva la regla que ya tenía la actualización del PDF y le suma el motivo: una ruta nula no borra la
+    /// guardada, el motivo de un archivo que no se pudo generar queda registrado, y un PDF generado después
+    /// limpia ese motivo para que un fallo corregido no siga leyéndose como el estado de hoy.
+    /// </summary>
+    [Fact]
+    public async Task A_pdf_update_keeps_the_stored_path_and_records_or_clears_the_reason()
+    {
+        using BatchTestContext context = new();
+        BatchCreated created = await context.CreateAsync();
+        string cedula = await context.RegisterAsync(created.BatchId, "8.123.456");
+
+        await context.Recipients.UpdatePdfStatusAsync(
+            new RecipientPdfUpdate(created.BatchId, cedula, PdfStatus.GENERADO, @"C:\pdfs\8123456.pdf"));
+
+        BatchOperationResult failed = await context.Recipients.UpdatePdfStatusAsync(
+            new RecipientPdfUpdate(
+                created.BatchId,
+                cedula,
+                PdfStatus.FALLIDO,
+                PdfPath: null,
+                ErrorMessage: "La fila 5 no trae CUOTA MENSUAL"));
+
+        Assert.True(failed.Succeeded, failed.Detail);
+
+        BatchRecipient recipient = Assert.Single((await context.Recipients.ListAsync(created.BatchId)).Value!);
+
+        Assert.Equal(PdfStatus.FALLIDO, recipient.PdfStatus);
+        Assert.Equal(@"C:\pdfs\8123456.pdf", recipient.PdfPath);
+        Assert.Contains("CUOTA MENSUAL", recipient.LastErrorMessage!, StringComparison.Ordinal);
+
+        await context.Recipients.UpdatePdfStatusAsync(
+            new RecipientPdfUpdate(created.BatchId, cedula, PdfStatus.GENERADO, @"C:\pdfs\8123456.pdf"));
+
+        recipient = Assert.Single((await context.Recipients.ListAsync(created.BatchId)).Value!);
+
+        Assert.Equal(PdfStatus.GENERADO, recipient.PdfStatus);
+        Assert.Null(recipient.LastErrorMessage);
+    }
+
     [Fact]
     public async Task Sending_requires_a_confirmation_from_the_sending_mechanism()
     {

@@ -1,0 +1,224 @@
+using System.IO;
+using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Services;
+using FonPrebel.Infrastructure.Database;
+using FonPrebel.Infrastructure.Excel;
+using FonPrebel.Infrastructure.FileStorage;
+using FonPrebel.Infrastructure.Logging;
+using FonPrebel.Infrastructure.Pdf;
+using FonPrebel.Presentation.ViewModels;
+using FonPrebel.Tests.Configuration;
+using FonPrebel.Tests.Excel;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Serilog;
+
+namespace FonPrebel.Tests.Presentation;
+
+/// <summary>
+/// Corrida real de la fase 3 (T1, S12) sobre una base temporal y dos libros de Excel escritos con OpenXml:
+/// la PLANILLA arranca sin cuotas ni totales, la fase 2 la completa con la calculadora y el escritor de
+/// verdad, y la fase 3 vuelve a leerla para armar un PDF por jubilado.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Los jubilados son dos: uno completo —una póliza de dos filas y un concepto, todos con su total escrito en
+/// la hoja— y uno cuya póliza no está en la BASE, así que la fase 2 deja su cuota como estaba y la fase 3 no
+/// le genera documento. Ningún libro se abre con un doble: el lector, la calculadora, el escritor y el
+/// generador de PDF son los del producto.
+/// </para>
+/// <para>
+/// La bitácora de la aplicación es global, así que el armado la redirige a su carpeta temporal y las pruebas
+/// que la usan viven en la colección sin paralelismo (<see cref="LogCollection"/>).
+/// </para>
+/// </remarks>
+internal sealed class ExecutionPdfFixture : IDisposable
+{
+    /// <summary>Hoja de la BASE que lee la fase 1.</summary>
+    internal const string BaseSheet = "AGOSTO";
+
+    /// <summary>Hoja de la PLANILLA que la fase 2 escribe y la fase 3 vuelve a leer.</summary>
+    internal const string PlanillaSheet = "AGOSTO 2026";
+
+    /// <summary>Jubilado con todas sus filas completas: tiene documento.</summary>
+    internal const string CompleteCedula = "8123456";
+
+    /// <summary>Jubilado cuya póliza no está en la BASE: se queda sin cuota y sin documento.</summary>
+    internal const string IncompleteCedula = "7654321";
+
+    /// <summary>Póliza del jubilado completo, presente en los dos archivos.</summary>
+    internal const string Policy = "91000110359";
+
+    /// <summary>Póliza del jubilado sin datos, que la BASE no trae.</summary>
+    internal const string MissingPolicy = "555";
+
+    private readonly ServiceProvider _provider;
+    private readonly TempDirectory _files = new();
+    private readonly TempDirectory _logs = new();
+    private readonly TestDatabase _database = new();
+    private readonly Serilog.ILogger _previousLogger;
+    private bool _seeded;
+
+    internal ExecutionPdfFixture(bool withOutputFolder = true)
+    {
+        _database.Migrate();
+
+        BasePath = WorkbookFile.Create(Path.Combine(_files.Path, "BASE ASEGURADOS 2026.xlsx"), BasePlan());
+        PlanillaPath = WorkbookFile.Create(Path.Combine(_files.Path, "PLANILLA DE COBROS 2026.xlsx"), PlanillaPlan());
+        OutputFolder = Path.Combine(_files.Path, "PDFs");
+
+        Paths = new AppPaths(_logs.Path);
+        _previousLogger = Log.Logger;
+        Log.Logger = FonPrebelLogging.CreateConfiguration(Paths).CreateLogger();
+
+        ServiceCollection services = new();
+        services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Warning));
+        services.AddFonPrebelBatches();
+        services.AddSingleton<IDbContextFactory<AppDbContext>>(_database.Factory);
+
+        _provider = services.BuildServiceProvider();
+
+        Store = new AppConfigurationStore(_database.Factory, NullLogger<AppConfigurationStore>.Instance);
+
+        Execution = new ExecutionViewModel(
+            Gate,
+            configurationStore: Store,
+            workbookReader: Reader,
+            fillCalculator: Calculator,
+            workbookWriter: Writer,
+            confirmationDialog: Dialog,
+            batchService: _provider.GetRequiredService<IBatchService>(),
+            fingerprintService: _provider.GetRequiredService<IInputFingerprintService>(),
+            phaseExecutionService: _provider.GetRequiredService<IPhaseExecutionService>(),
+            pdfReportBuilder: Reports,
+            recipientService: _provider.GetRequiredService<IBatchRecipientService>());
+
+        WithOutputFolder = withOutputFolder;
+    }
+
+    /// <summary>Ruta del libro de la BASE.</summary>
+    internal string BasePath { get; }
+
+    /// <summary>Ruta del libro de la PLANILLA.</summary>
+    internal string PlanillaPath { get; }
+
+    /// <summary>Carpeta de salida configurada; la fase 3 la crea si no existe.</summary>
+    internal string OutputFolder { get; }
+
+    /// <summary>Rutas de las bitácoras de la corrida.</summary>
+    internal AppPaths Paths { get; }
+
+    /// <summary>Indica si la corrida configura la carpeta de salida (§2.24.1).</summary>
+    internal bool WithOutputFolder { get; }
+
+    internal ConfigurationReadinessGate Gate { get; } = new();
+
+    internal AppConfigurationStore Store { get; }
+
+    internal OpenXmlWorkbookReader Reader { get; } = new();
+
+    internal PlanillaFillCalculator Calculator { get; } = new();
+
+    internal OpenXmlWorkbookWriter Writer { get; } = new();
+
+    internal PdfReportBuilder Reports { get; } = new();
+
+    internal RunBatchConfirmation Dialog { get; } = new();
+
+    internal ExecutionViewModel Execution { get; }
+
+    /// <summary>Corre las fases 1, 2 y 3 como lo hace el botón INICIAR de la pantalla.</summary>
+    internal async Task RunAsync()
+    {
+        await SeedAsync();
+
+        Gate.Report(true);
+
+        await Execution.StartCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>Contexto nuevo: lo que se lee viene de la base, no de la memoria de la corrida.</summary>
+    internal AppDbContext Context() => _database.CreateContext();
+
+    public void Dispose()
+    {
+        Execution.Dispose();
+        _provider.Dispose();
+        _database.Dispose();
+
+        Log.CloseAndFlush();
+        Log.Logger = _previousLogger;
+
+        _files.Dispose();
+        _logs.Dispose();
+    }
+
+    private async Task SeedAsync()
+    {
+        if (_seeded)
+        {
+            return;
+        }
+
+        await Store.WriteTextAsync(AppConfigurationKeys.ConsolidadoPath, BasePath);
+        await Store.WriteTextAsync(AppConfigurationKeys.PlanillaPath, PlanillaPath);
+        await Store.WriteTextAsync(AppConfigurationKeys.ConsolidatedSheet, BaseSheet);
+        await Store.WriteTextAsync(AppConfigurationKeys.PlanillaSheet, PlanillaSheet);
+
+        if (WithOutputFolder)
+        {
+            await Store.WriteTextAsync(AppConfigurationKeys.OutputFolder, OutputFolder);
+        }
+
+        _seeded = true;
+    }
+
+    /// <summary>
+    /// La BASE: la póliza del jubilado completo con sus dos cuotas. El jubilado sin datos no tiene ninguna
+    /// fila acá, que es lo que deja su grupo sin tocar en la fase 2.
+    /// </summary>
+    private static SheetPlan BasePlan() => SheetPlan.With(
+        BaseSheet,
+        BaseRow(2, Policy, "1000"),
+        BaseRow(3, Policy, "2000"));
+
+    /// <summary>La PLANILLA antes de la fase 2: las cuotas y el total de la póliza están sin escribir.</summary>
+    private static SheetPlan PlanillaPlan() => SheetPlan.With(
+        PlanillaSheet,
+        PolicyRow(2, CompleteCedula, "JUBILADO COMPLETO", Policy),
+        PolicyRow(3, CompleteCedula, "JUBILADO COMPLETO", Policy),
+        ConceptRow(4, CompleteCedula, "JUBILADO COMPLETO"),
+        PolicyRow(5, IncompleteCedula, "JUBILADO SIN DATOS", MissingPolicy));
+
+    private static RowPlan BaseRow(uint row, string poliza, string cuota) => RowPlan.At(
+        row,
+        CellPlan.Text("B", CompleteCedula),
+        CellPlan.Text("C", "JUBILADO COMPLETO"),
+        CellPlan.Text("D", "PENSIÓN"),
+        CellPlan.Text("E", "SURA"),
+        CellPlan.Text("F", "PRIMA PÓLIZA SALUD"),
+        CellPlan.Text("G", poliza),
+        CellPlan.Number("H", cuota));
+
+    private static RowPlan PolicyRow(uint row, string cedula, string nombre, string poliza) => RowPlan.At(
+        row,
+        CellPlan.Text("B", cedula),
+        CellPlan.Text("C", nombre),
+        CellPlan.Text("D", "PENSIÓN"),
+        CellPlan.Text("E", "SURA"),
+        CellPlan.Text("F", "PRIMA PÓLIZA SALUD"),
+        CellPlan.Text("G", poliza));
+
+    /// <summary>Fila de concepto: no trae póliza y su total lo llena el analista, no la fase 2.</summary>
+    private static RowPlan ConceptRow(uint row, string cedula, string nombre) => RowPlan.At(
+        row,
+        CellPlan.Text("B", cedula),
+        CellPlan.Text("C", nombre),
+        CellPlan.Text("D", "PENSIÓN"),
+        CellPlan.Text("E", "SURA"),
+        CellPlan.Text("F", "FONDO NAVIDEÑO"),
+        CellPlan.Number("H", "148703"),
+        CellPlan.Number("I", "148703"));
+}

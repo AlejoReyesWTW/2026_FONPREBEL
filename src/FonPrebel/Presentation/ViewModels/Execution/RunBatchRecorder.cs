@@ -42,6 +42,12 @@ internal sealed class RunBatchRecorder
     /// <summary>Ejecución del lote de esta corrida; nula mientras no se haya podido abrir el lote.</summary>
     internal int? ExecutionId { get; private set; }
 
+    /// <summary>
+    /// Lote de esta corrida. Lo necesita la fase 3 para dejar el resultado de cada jubilado en su destinatario
+    /// (T1): sin lote no hay dónde registrarlo.
+    /// </summary>
+    internal int? BatchId { get; private set; }
+
     /// <summary>Identificador legible del lote de esta corrida.</summary>
     internal string Code { get; private set; } = string.Empty;
 
@@ -76,6 +82,7 @@ internal sealed class RunBatchRecorder
         }
 
         ExecutionId = created.Value!.ExecutionId;
+        BatchId = created.Value.BatchId;
         Code = created.Value.Code;
 
         BatchOperationResult<ExecutionAppended> started = await _batches

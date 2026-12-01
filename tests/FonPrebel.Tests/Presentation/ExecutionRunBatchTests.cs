@@ -156,8 +156,8 @@ public sealed class ExecutionRunBatchTests
 
     /// <summary>
     /// Con la corrida completa los dos subprocesos que faltaban quedan cerrados: la fase 1 llega a sus cinco
-    /// partes y la fase 2 a sus ocho. El anillo general cuenta los 25 subprocesos de las cinco fases, y las
-    /// fases 3, 4 y 5 todavía no se corren.
+    /// partes y la fase 2 a sus ocho. El anillo general cuenta los 25 subprocesos de las cinco fases; la fase 3
+    /// se omite porque esta corrida no configura carpeta de salida (T1) y las fases 4 y 5 todavía no se corren.
     /// </summary>
     [Fact]
     public async Task A_full_run_closes_the_two_record_subprocesses_and_reaches_the_whole_first_two_phases()
@@ -179,10 +179,12 @@ public sealed class ExecutionRunBatchTests
         Assert.Equal(8, progress.For(2).Total);
         Assert.Equal(100, progress.For(2).Percent);
 
-        // Los 25 del catálogo: 5 de la fase 1 más 8 de la fase 2 son los 13 que la corrida hace hoy.
+        // Los 25 del catálogo: 5 de la fase 1 más 8 de la fase 2 son 13; la fase 3 suma sus 5 cerrados por
+        // omisión, que es lo que §2.24.1 pide cuando falta la carpeta de salida.
         Assert.Equal(25, progress.Total);
-        Assert.Equal(13, progress.ClosedCount);
-        Assert.Equal(52, progress.Percent);
+        Assert.Equal(18, progress.ClosedCount);
+        Assert.Equal(72, progress.Percent);
+        Assert.Contains(3, progress.OmittedPhases);
     }
 
     /// <summary>La pantalla muestra el lote activo y su identificador mientras la corrida está en curso.</summary>

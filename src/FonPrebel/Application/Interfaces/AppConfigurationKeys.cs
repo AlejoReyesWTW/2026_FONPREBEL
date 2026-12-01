@@ -36,6 +36,13 @@ public static class AppConfigurationKeys
     public const string OutputFolder = "Output.Folder";
 
     /// <summary>
+    /// Carpeta de PDFs descartados (§2.28 regla 12): el campo de texto que vive junto a la carpeta de salida. Vacía
+    /// significa <c>Descartados</c> dentro de la carpeta de salida y, si tampoco hay carpeta de salida, dentro de
+    /// la carpeta local de la aplicación. Nunca se dejan los descartados mezclados con los válidos.
+    /// </summary>
+    public const string DiscardedFolder = "Output.DiscardedFolder";
+
+    /// <summary>
     /// Tenant ID del registro de aplicación de Entra ID con el que la aplicación accede a SharePoint
     /// (§2.10.3 y Anexo G, versión 0.15). Sin valor por defecto: lo entrega TI.
     /// </summary>
@@ -72,6 +79,7 @@ public static class AppConfigurationKeys
         ConsolidatedSheet,
         PlanillaSheet,
         OutputFolder,
+        DiscardedFolder,
         SharePointTenantId,
         SharePointClientId,
         AutoCheckMinutes,

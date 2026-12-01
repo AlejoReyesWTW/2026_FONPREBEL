@@ -33,6 +33,9 @@ public static class FileRouteValidation
     /// <summary>Nombre del parámetro de la carpeta de salida de la tarjeta «Salida» (§2.6 y §2.9.1).</summary>
     public const string OutputFolderParameter = "Carpeta de salida";
 
+    /// <summary>Nombre del parámetro de la carpeta de PDFs descartados, junto a la de salida (§2.28 regla 12).</summary>
+    public const string DiscardedFolderParameter = "Carpeta de PDFs descartados";
+
     /// <summary>Comprueba que la ruta del Consolidado 1 sea un archivo que existe. No exige permiso de escritura: ese libro sólo se lee.</summary>
     public static ValidationResult ValidateConsolidadoInput(string? path) =>
         ValidateExistingFile(ConsolidadoInputParameter, path);
@@ -75,6 +78,29 @@ public static class FileRouteValidation
         return CanCreateFile(path.Trim())
             ? ValidationResult.Valid
             : ValidationResult.Invalid(OutputFolderParameter, "no se puede escribir: revisa los permisos de la carpeta.");
+    }
+
+    /// <summary>
+    /// Comprueba la carpeta de PDFs descartados (§2.28 regla 12): es opcional igual que la de salida, así que
+    /// vacía es aceptable —significa <c>Descartados</c> dentro de la carpeta de salida— y, cuando tiene un valor,
+    /// debe existir y poder escribirse, porque ahí se mueven los PDFs de una corrida cancelada.
+    /// </summary>
+    public static ValidationResult ValidateDiscardedFolder(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return ValidationResult.Valid;
+        }
+
+        ValidationResult exists = ValidateExistingFolder(DiscardedFolderParameter, path);
+        if (!exists.IsValid)
+        {
+            return exists;
+        }
+
+        return CanCreateFile(path.Trim())
+            ? ValidationResult.Valid
+            : ValidationResult.Invalid(DiscardedFolderParameter, "no se puede escribir: revisa los permisos de la carpeta.");
     }
 
     private static ValidationResult ValidateExistingFile(string parameterName, string? path)

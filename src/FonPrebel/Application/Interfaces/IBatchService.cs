@@ -57,4 +57,15 @@ public interface IBatchService
         int executionId,
         BatchStatus status,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// §2.28 regla 10: guarda la ruta del respaldo verificado que usó la escritura de la PLANILLA de esa ejecución,
+    /// junto con la ruta original del archivo. Es el dato que permite restaurar exactamente ese respaldo al
+    /// cancelar, sin adivinar entre varios del mismo nombre.
+    /// </summary>
+    Task<BatchOperationResult> SetPlanillaRestorePointAsync(
+        int executionId,
+        string planillaPath,
+        string backupPath,
+        CancellationToken cancellationToken = default);
 }

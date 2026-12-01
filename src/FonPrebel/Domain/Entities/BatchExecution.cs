@@ -30,6 +30,18 @@ public sealed class BatchExecution
     /// <summary>Ejecución anterior, cuando esta fila es una reanudación.</summary>
     public int? ResumedFromExecutionId { get; set; }
 
+    /// <summary>
+    /// Ruta original de la PLANILLA que esta ejecución escribió, con su nombre: es el destino de la restauración
+    /// cuando el analista cancela (§2.28 regla 9). Nula mientras la ejecución no haya escrito.
+    /// </summary>
+    public string? PlanillaPath { get; set; }
+
+    /// <summary>
+    /// Ruta exacta del respaldo verificado que usó la escritura de la PLANILLA (§2.28 regla 10). Sin este dato la
+    /// restauración sería una adivinanza entre varios respaldos del mismo nombre.
+    /// </summary>
+    public string? PlanillaBackupPath { get; set; }
+
     /// <summary>Lote de la ejecución.</summary>
     public Batch? Batch { get; set; }
 

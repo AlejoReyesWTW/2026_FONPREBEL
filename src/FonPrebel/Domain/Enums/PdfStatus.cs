@@ -14,4 +14,10 @@ public enum PdfStatus
 
     /// <summary>La generación del PDF falló.</summary>
     FALLIDO,
+
+    /// <summary>
+    /// El analista canceló la corrida y el PDF se movió a la carpeta de descartados (§2.28 regla 9): ya no está
+    /// en la carpeta de salida y no se envía, ni se regenera, ni cuenta como un PDF válido del lote.
+    /// </summary>
+    DESCARTADO,
 }

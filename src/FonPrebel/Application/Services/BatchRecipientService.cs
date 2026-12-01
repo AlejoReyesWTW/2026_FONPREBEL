@@ -187,7 +187,7 @@ public sealed class BatchRecipientService : IBatchRecipientService
         }
 
         IReadOnlyList<BatchRecipient> resendable = listed.Value!
-            .Where(recipient => _policy.CanResend(recipient.SendStatus))
+            .Where(recipient => _policy.CanResend(recipient.SendStatus) && _policy.IsUsablePdf(recipient.PdfStatus))
             .ToArray();
 
         return BatchOperationResult<IReadOnlyList<BatchRecipient>>.Ok(resendable);

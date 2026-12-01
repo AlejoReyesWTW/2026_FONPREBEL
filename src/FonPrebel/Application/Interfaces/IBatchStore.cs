@@ -55,6 +55,18 @@ public interface IBatchStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Guarda la ruta del respaldo verificado que usó la escritura de la PLANILLA, junto con la ruta original del
+    /// archivo (§2.28 regla 10): sin ese dato la restauración sería una adivinanza entre varios respaldos del
+    /// mismo nombre. Escribir la PLANILLA es lo que habilita la restauración, así que esta es la marca de "esta
+    /// corrida llegó a escribir".
+    /// </summary>
+    Task<BatchOperationResult> SetPlanillaRestorePointAsync(
+        int executionId,
+        string planillaPath,
+        string backupPath,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Cambia el estado de la ejecución y el de su lote en una sola transacción. Dejar los dos en el mismo
     /// estado evita que una ejecución detenida siga figurando como <see cref="BatchStatus.EJECUTANDO"/> al
     /// recuperar el estado persistido (Anexo F.3 y F.8).
@@ -94,4 +106,13 @@ public interface IBatchStateQuery
     /// F.8, §2.27).
     /// </summary>
     Task<RecoverableExecution?> FindResumableAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Respaldo que usó la escritura de la PLANILLA de la ejecución, con la ruta original del archivo (§2.28
+    /// regla 10). Nulo cuando la ejecución no existe o cuando no llegó a escribir, que es justo el caso en que no
+    /// hay nada que restaurar.
+    /// </summary>
+    Task<PlanillaRestorePoint?> FindPlanillaRestoreAsync(
+        int executionId,
+        CancellationToken cancellationToken = default);
 }

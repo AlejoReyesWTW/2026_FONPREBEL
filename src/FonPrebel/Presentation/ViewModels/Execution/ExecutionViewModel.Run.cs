@@ -128,6 +128,11 @@ public sealed partial class ExecutionViewModel
             {
                 return;
             }
+
+            // §2.28 regla 14: mientras las fases 4 y 5 no estén construidas, la corrida que terminó la fase 3 cierra
+            // el lote COMPLETADO. Un lote que terminó lo que sabe hacer no puede aparecer como interrumpido al abrir
+            // la aplicación.
+            await CloseBatchAsCompletedAsync().ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -158,6 +163,10 @@ public sealed partial class ExecutionViewModel
             // §2.27: una cancelación confirmada cuando ya no quedaba otro punto de control se atiende acá, al
             // terminar el último paso, para que el lote no siga diciendo que está corriendo.
             await HonourPendingCancelAsync().ConfigureAwait(true);
+
+            // T3: la corrida dejó de estar viva. Si la base todavía dice EJECUTANDO, la próxima lectura la
+            // detecta como corrida interrumpida en lugar de dejar el play muerto para siempre.
+            MarkRunStopped();
             IsRunning = false;
         }
     }

@@ -5,6 +5,7 @@ using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Domain.ValueObjects;
+using FonPrebel.Infrastructure.FileStorage;
 using FonPrebel.Presentation.ViewModels.Execution;
 using Wpf.Ui.Controls;
 
@@ -121,7 +122,10 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         IInputFingerprintService? fingerprintService = null,
         IPhaseExecutionService? phaseExecutionService = null,
         IPdfReportBuilder? pdfReportBuilder = null,
-        IBatchRecipientService? recipientService = null)
+        IBatchRecipientService? recipientService = null,
+        IInterruptedExecutionService? interruptedExecutionService = null,
+        IBatchDiscardService? discardService = null,
+        AppPaths? paths = null)
         : base(
             "execution",
             "Ejecución",
@@ -130,7 +134,9 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         ArgumentNullException.ThrowIfNull(gate);
 
         _gate = gate;
-        _reader = stateQuery is null ? null : new ExecutionStateReader(stateQuery, resumeService);
+        _reader = stateQuery is null
+            ? null
+            : new ExecutionStateReader(stateQuery, resumeService, interruptedExecutionService);
         _configuration = configurationStore;
         _workbooks = workbookReader;
         _calculator = fillCalculator;
@@ -141,6 +147,9 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         _phaseExecutions = phaseExecutionService;
         _pdfReports = pdfReportBuilder;
         _recipients = recipientService;
+        _interrupted = interruptedExecutionService;
+        _discard = discardService;
+        _paths = paths;
         _gate.Changed += OnReadinessChanged;
 
         BuildPhases(execution: null);
@@ -167,7 +176,10 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
     /// S18 y Anexo D: el botón INICIAR sólo se habilita con toda la configuración obligatoria válida, sin
     /// lote en ejecución y con el proceso de las fases 1 y 2 detenido (S51).
     /// </summary>
-    public bool CanStart => _gate.IsConfigurationComplete && !IsBatchRunning && !IsRunning;
+    public bool CanStart => _gate.IsConfigurationComplete
+        && !IsBatchRunning
+        && !IsRunning
+        && !HasInterruptedExecution;
 
     /// <summary>Texto acordado de la alerta de celdas sin completar (S59), con sus dos párrafos.</summary>
     public string IncompleteCellsAlertText => ExecutionNotices.IncompleteCellsAlert;
@@ -256,90 +268,6 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         }
     }
 
-    /// <summary>Vuelca el estado leído en la pantalla. Sin lote se limpia todo y se arman las fases vacías.</summary>
-    private void Apply(ExecutionLoadResult result)
-    {
-        BatchStateSnapshot? batch = result.ActiveBatch;
-
-        HasBatch = batch is not null;
-
-        if (batch is null)
-        {
-            BatchCode = string.Empty;
-            PeriodText = string.Empty;
-            BatchStatusText = string.Empty;
-            BatchStatusColor = ExecutionLabels.RunningColor;
-            StartedAtText = string.Empty;
-            ExecutionText = string.Empty;
-            IsBatchRunning = false;
-            BuildPhases(execution: null);
-        }
-        else
-        {
-            ExecutionSnapshot? last = batch.LastExecution;
-
-            BatchCode = batch.Code;
-            PeriodText = ExecutionLabels.Period(batch.PeriodYear, batch.PeriodMonth);
-            BatchStatusText = ExecutionLabels.BatchStatusLabel(batch.Status);
-            BatchStatusColor = ExecutionLabels.BatchStatusColor(batch.Status);
-            StartedAtText = last is null
-                ? $"Lote creado el {ExecutionLabels.Date(batch.CreatedAtUtc)}"
-                : $"Inicio de la ejecución {last.Number}: {ExecutionLabels.Date(last.StartedAtUtc)}";
-            ExecutionText = last is null
-                ? "Sin ejecuciones registradas todavía."
-                : $"Ejecución {last.Number} de {batch.Executions.Count}";
-            IsBatchRunning = batch.Status == BatchStatus.EJECUTANDO
-                || last?.Status == BatchStatus.EJECUTANDO;
-            BuildPhases(last);
-        }
-
-        IsResumeAvailable = result.Resumable is not null;
-        ResumeTargetText = result.Resumable is { } resumable
-            ? $"Lote {resumable.BatchCode}, ejecución {resumable.Number}: {ExecutionLabels.BatchStatusLabel(resumable.Status)}. " +
-              "La continuación de ese lote llega con el bloque B."
-            : string.Empty;
-
-        // A92: una sola decisión de fuente; con una corrida viva no toca nada.
-        ApplyProgressSource();
-
-        OnPropertyChanged(nameof(ShowsEmptyState));
-    }
-
-    /// <summary>
-    /// S64: los ítems de las cinco fases se crean una vez por corrida —cada uno con el avance vivo de su fase—
-    /// y desde ahí sólo se relee la fila persistida. Recrearlos en cada refresco reiniciaría la animación del
-    /// anillo de un paso que ya estaba lleno. Sin ejecución se leen "Sin lote".
-    /// </summary>
-    private void BuildPhases(ExecutionSnapshot? execution)
-    {
-        _lastExecution = execution;
-
-        if (!PhasesBoundToCurrentRun())
-        {
-            foreach (ExecutionPhaseItem stale in Phases)
-            {
-                stale.Dispose();
-            }
-
-            Phases.Clear();
-
-            foreach (int number in PhaseCatalog.Numbers)
-            {
-                Phases.Add(ExecutionPhaseItem.ForPhase(number, snapshot: null, RunProgress.For(number)));
-            }
-        }
-
-        foreach (ExecutionPhaseItem item in Phases)
-        {
-            item.Update(execution);
-        }
-    }
-
-    /// <summary>Los ítems que hay pertenecen a la corrida en curso: su fase es la de este <see cref="RunProgress"/>.</summary>
-    private bool PhasesBoundToCurrentRun() =>
-        Phases.Count == PhaseCatalog.Numbers.Count
-        && Phases.All(item => ReferenceEquals(item.Progress, RunProgress.For(item.Number)));
-
     /// <summary>Cancela la lectura anterior antes de empezar una nueva: nunca corren dos a la vez.</summary>
     private CancellationToken BeginLoad()
     {
@@ -394,5 +322,9 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
     {
         OnPropertyChanged(nameof(CanResume));
         OnPropertyChanged(nameof(CanCancel));
+        OnPropertyChanged(nameof(ShowsInterruptedActions));
+        OnPropertyChanged(nameof(CanResumeInterrupted));
+        OnPropertyChanged(nameof(CanCancelInterrupted));
+        CancelInterruptedCommand.NotifyCanExecuteChanged();
     }
 }

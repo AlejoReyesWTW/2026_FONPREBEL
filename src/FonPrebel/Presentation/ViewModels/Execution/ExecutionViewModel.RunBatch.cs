@@ -64,6 +64,13 @@ public sealed partial class ExecutionViewModel
         _batch = recorder;
         ShowRunBatch(recorder);
 
+        // T3: mientras esta corrida viva, su ejecución no es una corrida interrumpida aunque la base diga
+        // EJECUTANDO (Anexo F.7).
+        if (recorder.ExecutionId is int executionId)
+        {
+            MarkRunRunning(executionId);
+        }
+
         Log.Information(
             "Proceso desde Ejecución: lote {Codigo} abierto para la corrida con las dos huellas registradas",
             recorder.Code);
@@ -153,6 +160,29 @@ public sealed partial class ExecutionViewModel
         LogPhaseFailure(phase, result);
 
         return result.Succeeded;
+    }
+
+    /// <summary>
+    /// §2.28 regla 10: guarda la ruta del respaldo que usó la escritura de la PLANILLA. Sin ese dato la
+    /// cancelación no podría devolver el archivo a su lugar sin adivinar entre varios respaldos del mismo nombre.
+    /// </summary>
+    private async Task RecordPlanillaRestorePointAsync(string planillaPath, WorkbookBackupResult? backup)
+    {
+        if (_batch is null || backup is null)
+        {
+            return;
+        }
+
+        BatchOperationResult result = await _batch
+            .RecordPlanillaRestorePointAsync(planillaPath, backup.Path)
+            .ConfigureAwait(true);
+
+        if (!result.Succeeded)
+        {
+            Log.Warning(
+                "Proceso desde Ejecución: no se pudo guardar la ruta del respaldo de la PLANILLA — {Motivo}",
+                result.Detail);
+        }
     }
 
     /// <summary>Cierra la fase como fallida, con su código y su motivo: nunca queda diciendo que salió bien.</summary>

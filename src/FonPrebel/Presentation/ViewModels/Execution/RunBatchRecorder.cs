@@ -164,6 +164,27 @@ internal sealed class RunBatchRecorder
             ? _batches.CloseExecutionAsync(executionId, BatchStatus.CANCELADO_POR_ANALISTA, cancellationToken)
             : Task.FromResult(NoBatch());
 
+    /// <summary>
+    /// §2.28 regla 14: mientras las fases 4 y 5 no estén construidas, la corrida que termina la fase 3 cierra el lote
+    /// <c>COMPLETADO</c> en lugar de dejarlo diciendo que sigue ejecutándose.
+    /// </summary>
+    internal Task<BatchOperationResult> CloseAsCompletedAsync(CancellationToken cancellationToken = default) =>
+        ExecutionId is int executionId
+            ? _batches.CloseExecutionAsync(executionId, BatchStatus.COMPLETADO, cancellationToken)
+            : Task.FromResult(NoBatch());
+
+    /// <summary>
+    /// §2.28 regla 10: guarda la ruta del respaldo que la escritura de la PLANILLA usó, con la ruta original del
+    /// archivo. Es lo que permite que la cancelación restaure ese respaldo y no uno cualquiera del mismo nombre.
+    /// </summary>
+    internal Task<BatchOperationResult> RecordPlanillaRestorePointAsync(
+        string planillaPath,
+        string backupPath,
+        CancellationToken cancellationToken = default) =>
+        ExecutionId is int executionId
+            ? _batches.SetPlanillaRestorePointAsync(executionId, planillaPath, backupPath, cancellationToken)
+            : Task.FromResult(NoBatch());
+
     private Task<BatchOperationResult> CloseAsync(
         int phase,
         PhaseStatus status,

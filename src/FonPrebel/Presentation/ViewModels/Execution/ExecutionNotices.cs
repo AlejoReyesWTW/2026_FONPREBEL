@@ -158,7 +158,7 @@ internal static class ExecutionNotices
     internal const string CancelConfirmationTitle = "Cancelar la ejecución";
 
     /// <summary>
-    /// §2.27 regla 1: el modal dice con ideas claras qué se está por hacer —la PLANILLA ya quedó escrita, los
+    /// §2.27 regla 1 y §2.28 regla 9: el modal dice con ideas claras qué se está por hacer —la PLANILLA vuelve a
     /// PDFs ya generados no cuentan para el envío de correos y este lote se descarta— y en qué momento se
     /// atiende la cancelación.
     /// </summary>
@@ -170,9 +170,9 @@ internal static class ExecutionNotices
 
         return
             "Vas a cancelar la ejecución que está en curso.\n\n" +
-            "La PLANILLA ya quedó escrita: el archivo del mes queda como está y la aplicación no lo deshace ni " +
-            "borra ningún archivo.\n\n" +
-            "Los PDFs que ya se generaron se quedan en la carpeta de salida, pero no se tendrán en cuenta para el " +
+            "La PLANILLA vuelve a como estaba antes de esta corrida: la aplicación la restaura desde el respaldo " +
+            "que guardó antes de escribir.\n\n" +
+            "Los PDFs que ya se generaron se mueven a la carpeta de descartados y no se tendrán en cuenta para el " +
             "envío de correos.\n\n" +
             $"{batch} se descarta: queda como CANCELADO_POR_ANALISTA, no se reanuda, no se vuelve a procesar y no " +
             "se le envían correos.\n\n" +
@@ -198,12 +198,20 @@ internal static class ExecutionNotices
             ? "Cancelaste la ejecución: el lote"
             : $"Cancelaste la ejecución: el lote {batchCode}") +
         " quedó cancelado por el analista y se descarta: no se reanuda y no se le envían correos. " +
-        "Los PDFs ya generados siguen en la carpeta de salida y la PLANILLA queda como quedó escrita. " +
+        "La PLANILLA volvió a como estaba y los PDFs ya generados quedaron en la carpeta de descartados. " +
         "Ya puedes iniciar una ejecución nueva.";
 
     /// <summary>Resultado de la corrida cancelada antes de que su lote quedara registrado.</summary>
     internal const string CancelWithoutBatchOutcome =
         "Cancelaste la corrida antes de que su lote quedara registrado: no se escribió nada y ya puedes iniciar una corrida nueva.";
+
+    /// <summary>
+    /// §2.28 regla 14: la corrida terminó bien pero el lote no se pudo cerrar como completado. La pantalla no afirma
+    /// que quedó cerrado y dice el motivo.
+    /// </summary>
+    internal static string BatchCloseNotRecorded(string batchCode, string? reason) =>
+        $"La corrida terminó, pero no se pudo cerrar el lote {batchCode} como completado: " +
+        $"{(string.IsNullOrWhiteSpace(reason) ? "la base local no respondió" : reason.Trim())} Revisa el apartado de Logs.";
 
     /// <summary>
     /// La cancelación se atendió pero el lote no se pudo guardar con su estado: la pantalla no afirma que quedó

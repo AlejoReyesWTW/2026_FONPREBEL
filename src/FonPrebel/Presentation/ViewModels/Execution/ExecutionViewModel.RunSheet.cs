@@ -156,6 +156,11 @@ public sealed partial class ExecutionViewModel
         completing.MarkClosed(PhaseSubprocess.Phase2VerifiesWrite);
         completing.MarkClosed(PhaseSubprocess.Phase2ReplacesWorkbook);
 
+        // §2.28 regla 10: la corrida guarda la ruta del respaldo que usó. Sin ese dato, cancelar no podría devolver
+        // la PLANILLA a su lugar sin adivinar entre varios respaldos del mismo nombre. Se guarda antes del punto de
+        // control de la cancelación, así una cancelación pedida durante la escritura también puede restaurar.
+        await RecordPlanillaRestorePointAsync(settings.PlanillaPath, result.Backup).ConfigureAwait(true);
+
         // §2.27 regla 5: la escritura terminó; una cancelación pedida mientras escribía se atiende acá y la
         // fase queda cerrada como cancelada con lo que sí quedó escrito.
         if (await StopsForCancelAsync(2, plan.CompletedGroups, plan.Groups).ConfigureAwait(true))

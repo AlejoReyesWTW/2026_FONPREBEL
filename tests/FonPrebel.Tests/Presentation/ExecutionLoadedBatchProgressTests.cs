@@ -195,5 +195,10 @@ public sealed class ExecutionLoadedBatchProgressTests
 
         public Task<RecoverableExecution?> FindResumableAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<RecoverableExecution?>(null);
+
+        public Task<PlanillaRestorePoint?> FindPlanillaRestoreAsync(
+            int executionId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<PlanillaRestorePoint?>(null);
     }
 }

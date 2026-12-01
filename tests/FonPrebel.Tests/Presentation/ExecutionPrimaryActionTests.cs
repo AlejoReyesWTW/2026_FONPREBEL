@@ -347,6 +347,11 @@ public sealed class ExecutionPrimaryActionTests
         public Task<RecoverableExecution?> FindResumableAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<RecoverableExecution?>(
                 new RecoverableExecution(1, 1, "2026-11-001", 1, BatchStatus.LISTO_PARA_REANUDAR));
+
+        public Task<PlanillaRestorePoint?> FindPlanillaRestoreAsync(
+            int executionId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<PlanillaRestorePoint?>(null);
     }
 
     /// <summary>Servicio de recuperación que sólo cuenta cuántas veces se le pidió validar el lote.</summary>

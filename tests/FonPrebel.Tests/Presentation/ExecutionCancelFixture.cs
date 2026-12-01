@@ -4,6 +4,7 @@ using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Database;
+using FonPrebel.Infrastructure.FileStorage;
 using FonPrebel.Presentation.ViewModels;
 using FonPrebel.Presentation.ViewModels.Execution;
 using FonPrebel.Tests.Configuration;
@@ -37,6 +38,7 @@ internal sealed class CancelRunFixture : IDisposable
 
         BasePath = Path.Combine(_folder.Path, BaseFileName);
         PlanillaPath = Path.Combine(_folder.Path, PlanillaFileName);
+        LocalFolder = Path.Combine(_folder.Path, "local");
 
         File.WriteAllBytes(BasePath, [0x50, 0x4B, 0x03, 0x04, 0x14, 0x00]);
         File.WriteAllBytes(PlanillaPath, PlanillaBytes);
@@ -64,12 +66,17 @@ internal sealed class CancelRunFixture : IDisposable
             confirmationDialog: Dialog,
             batchService: Batches,
             fingerprintService: _provider.GetRequiredService<IInputFingerprintService>(),
-            phaseExecutionService: _provider.GetRequiredService<IPhaseExecutionService>());
+            phaseExecutionService: _provider.GetRequiredService<IPhaseExecutionService>(),
+            discardService: _provider.GetRequiredService<IBatchDiscardService>(),
+            paths: new AppPaths(LocalFolder));
     }
 
     internal string BasePath { get; }
 
     internal string PlanillaPath { get; }
+
+    /// <summary>Carpeta local de la aplicación: el último lugar donde pueden vivir los descartados (§2.28 r12).</summary>
+    internal string LocalFolder { get; }
 
     internal ConfigurationReadinessGate Gate { get; } = new();
 
@@ -134,9 +141,9 @@ internal sealed class CancelRunFixture : IDisposable
 }
 
 /// <summary>
-/// Diálogo de prueba de la cancelación: distingue los dos modales de la corrida —escribir la PLANILLA y
-/// cancelar— y responde a cada uno lo que fija la prueba. El gancho de cada modal corre una sola vez, para que
-/// el modal de cancelar no se vuelva a disparar a sí mismo.
+/// Diálogo de prueba de la cancelación: distingue los tres modales de la pantalla —escribir la PLANILLA,
+/// cancelar una corrida viva y cancelar una corrida interrumpida— y responde a cada uno lo que fija la prueba. El
+/// gancho de cada modal corre una sola vez, para que el modal de cancelar no se vuelva a disparar a sí mismo.
 /// </summary>
 internal sealed class CancelDialog : IConfirmationDialog
 {
@@ -144,13 +151,21 @@ internal sealed class CancelDialog : IConfirmationDialog
 
     internal bool CancelResponse { get; set; }
 
+    internal bool InterruptedResponse { get; set; }
+
     internal int WriteRequests { get; private set; }
 
     internal int CancelRequests { get; private set; }
 
+    internal int InterruptedRequests { get; private set; }
+
     internal string LastCancelTitle { get; private set; } = string.Empty;
 
     internal string LastCancelMessage { get; private set; } = string.Empty;
+
+    internal string LastInterruptedTitle { get; private set; } = string.Empty;
+
+    internal string LastInterruptedMessage { get; private set; } = string.Empty;
 
     internal Action? WhileConfirmingWrite { get; set; }
 
@@ -169,6 +184,15 @@ internal sealed class CancelDialog : IConfirmationDialog
             cancel?.Invoke();
 
             return CancelResponse;
+        }
+
+        if (title == InterruptedNotices.CancelConfirmationTitle)
+        {
+            InterruptedRequests++;
+            LastInterruptedTitle = title;
+            LastInterruptedMessage = message;
+
+            return InterruptedResponse;
         }
 
         WriteRequests++;

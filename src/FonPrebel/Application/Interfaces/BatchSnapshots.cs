@@ -68,3 +68,17 @@ public sealed record ExecutionAppended(
     int ExecutionId,
     int ExecutionNumber,
     int? ResumedFromExecutionId);
+
+/// <summary>
+/// Dónde quedó el respaldo verificado que usó la escritura de la PLANILLA (§2.28 regla 10), con la ruta original
+/// del archivo para devolverla a su lugar.
+/// </summary>
+/// <param name="ExecutionId">Ejecución que escribió la PLANILLA.</param>
+/// <param name="PlanillaPath">Ruta y nombre originales del archivo escrito.</param>
+/// <param name="BackupPath">Ruta exacta del respaldo verificado de esa escritura.</param>
+public sealed record PlanillaRestorePoint(int ExecutionId, string? PlanillaPath, string? BackupPath)
+{
+    /// <summary>El respaldo tiene ruta: hay de dónde restaurar sin adivinar entre varios del mismo nombre.</summary>
+    public bool IsUsable =>
+        !string.IsNullOrWhiteSpace(PlanillaPath) && !string.IsNullOrWhiteSpace(BackupPath);
+}

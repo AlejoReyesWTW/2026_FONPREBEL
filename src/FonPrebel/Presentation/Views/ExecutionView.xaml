@@ -117,6 +117,9 @@
                                Visibility="{Binding ShowsCancelAction, Converter={StaticResource BooleanToVisibility}}"
                                AutomationProperties.Name="{Binding CancelActionText}" />
 
+                    <!-- T3 y Anexo F.10: la corrida que quedó en ejecución sin proceso vivo, con sus dos salidas. -->
+                    <shared:InterruptedRunPanel />
+
                     <!--
                         S48: barra amarilla permanente. Mientras falte la configuración mínima dice qué falta
                         y por dónde se completa, y se va sola cuando está completa: no se cierra ni se

@@ -75,6 +75,7 @@ internal sealed class ExecutionPdfFixture : IDisposable
         BasePath = WorkbookFile.Create(Path.Combine(_files.Path, "BASE ASEGURADOS 2026.xlsx"), BasePlan());
         PlanillaPath = WorkbookFile.Create(Path.Combine(_files.Path, "PLANILLA DE COBROS 2026.xlsx"), PlanillaPlan());
         OutputFolder = Path.Combine(_files.Path, "PDFs");
+        OriginalPlanillaHash = Hash(PlanillaPath);
 
         Paths = new AppPaths(_logs.Path);
         _previousLogger = Log.Logger;
@@ -89,6 +90,10 @@ internal sealed class ExecutionPdfFixture : IDisposable
 
         Store = new AppConfigurationStore(_database.Factory, NullLogger<AppConfigurationStore>.Instance);
 
+        Recipients = _provider.GetRequiredService<IBatchRecipientService>();
+        State = _provider.GetRequiredService<IBatchStateQuery>();
+        Batches = _provider.GetRequiredService<IBatchService>();
+
         Execution = new ExecutionViewModel(
             Gate,
             configurationStore: Store,
@@ -100,7 +105,9 @@ internal sealed class ExecutionPdfFixture : IDisposable
             fingerprintService: _provider.GetRequiredService<IInputFingerprintService>(),
             phaseExecutionService: _provider.GetRequiredService<IPhaseExecutionService>(),
             pdfReportBuilder: Reports,
-            recipientService: _provider.GetRequiredService<IBatchRecipientService>());
+            recipientService: _provider.GetRequiredService<IBatchRecipientService>(),
+            discardService: _provider.GetRequiredService<IBatchDiscardService>(),
+            paths: Paths);
 
         WithOutputFolder = withOutputFolder;
     }
@@ -132,6 +139,27 @@ internal sealed class ExecutionPdfFixture : IDisposable
 
     /// <summary>Generador de PDFs de la corrida: el del producto o el que la prueba haya envuelto.</summary>
     internal IPdfReportBuilder Reports { get; }
+
+    /// <summary>Destinatarios del lote con los servicios reales: es la superficie con la que se lee la base.</summary>
+    internal IBatchRecipientService Recipients { get; }
+
+    /// <summary>Consulta del estado persistido, para preguntar por la restauración guardada.</summary>
+    internal IBatchStateQuery State { get; }
+
+    /// <summary>Ciclo de vida del lote, para reanudar o cerrar en las pruebas.</summary>
+    internal IBatchService Batches { get; }
+
+    /// <summary>
+    /// Carpeta de PDFs descartados que la corrida configura (§2.28 regla 12). Nula deja el campo vacío, que es lo
+    /// que usa la subcarpeta por omisión.
+    /// </summary>
+    internal string? DiscardedFolder { get; set; }
+
+    /// <summary>Huella del archivo con el que la PLANILLA arranca: es contra ella que se mide la restauración.</summary>
+    internal string OriginalPlanillaHash { get; }
+
+    /// <summary>Nombre original de la PLANILLA: la restauración devuelve el archivo con este mismo nombre.</summary>
+    internal string OriginalPlanillaFileName => Path.GetFileName(PlanillaPath);
 
     internal RunBatchConfirmation Dialog { get; } = new();
 
@@ -180,7 +208,20 @@ internal sealed class ExecutionPdfFixture : IDisposable
             await Store.WriteTextAsync(AppConfigurationKeys.OutputFolder, OutputFolder);
         }
 
+        if (!string.IsNullOrWhiteSpace(DiscardedFolder))
+        {
+            await Store.WriteTextAsync(AppConfigurationKeys.DiscardedFolder, DiscardedFolder);
+        }
+
         _seeded = true;
+    }
+
+    /// <summary>Huella SHA-256 de un archivo: es la forma de decir «byte a byte» sin comparar contenidos a ojo.</summary>
+    internal static string Hash(string path)
+    {
+        using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
     }
 
     /// <summary>

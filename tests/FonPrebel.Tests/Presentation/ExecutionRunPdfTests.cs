@@ -1,6 +1,7 @@
 using System.IO;
 using FonPrebel.Application.Execution;
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Database;
@@ -159,13 +160,14 @@ public sealed class ExecutionRunPdfTests
     }
 
     /// <summary>
-    /// §2.27 reglas 5, 7 y 8: la cancelación pedida mientras se generaba el primer PDF se atiende al terminar ese
-    /// paso, nunca dentro del archivo. La aplicación **no borra nada**: el PDF ya generado sigue en la carpeta de
-    /// salida, la fase queda cerrada como cancelada con su motivo y el lote en <c>CANCELADO_POR_ANALISTA</c>, que
-    /// no vuelve a ejecutarse y por eso no envía correos.
+    /// §2.27 reglas 5 y 7 con §2.28 regla 9: la cancelación pedida mientras se generaba el primer PDF se atiende al
+    /// terminar ese paso, nunca dentro del archivo. La aplicación **no borra: mueve y restaura** —el PDF ya generado
+    /// queda en la carpeta de descartados del lote y deja de estar en la de salida, y la PLANILLA vuelve a su ruta—,
+    /// la fase queda cerrada como cancelada con su motivo y el lote en <c>CANCELADO_POR_ANALISTA</c>, que no vuelve a
+    /// ejecutarse y por eso no envía correos.
     /// </summary>
     [Fact]
-    public async Task Cancelling_between_the_pdfs_keeps_the_generated_files_and_discards_the_batch()
+    public async Task Cancelling_between_the_pdfs_moves_the_generated_files_and_discards_the_batch()
     {
         CancelAfterPdfReports reports = new();
         using ExecutionPdfFixture fixture = new(reports: reports);
@@ -174,10 +176,22 @@ public sealed class ExecutionRunPdfTests
 
         await fixture.RunAsync();
 
-        // Regla 8: el archivo generado sigue ahí y se abre con la cédula, como cualquier otro.
-        string path = Path.Combine(fixture.OutputFolder, ExecutionPdfFixture.CompleteCedula + ".pdf");
+        string batchCode;
 
-        Assert.True(File.Exists(path), $"La cancelación borró el PDF ya generado: {path}");
+        using (AppDbContext reading = fixture.Context())
+        {
+            batchCode = (await reading.Batches.SingleAsync()).Code;
+        }
+
+        // Regla 9: el archivo generado se movió al lote dentro de la carpeta de descartados y se abre con la cédula.
+        string path = Path.Combine(
+            fixture.OutputFolder,
+            DiscardedFolderPolicy.DefaultFolderName,
+            batchCode,
+            ExecutionPdfFixture.CompleteCedula + ".pdf");
+
+        Assert.True(File.Exists(path), $"La cancelación no dejó el PDF en la carpeta de descartados: {path}");
+        Assert.Empty(Directory.GetFiles(fixture.OutputFolder, "*.pdf"));
 
         using (PdfDocument pdf = PdfReader.Open(
             new MemoryStream(File.ReadAllBytes(path)),
@@ -187,8 +201,9 @@ public sealed class ExecutionRunPdfTests
             Assert.True(pdf.PageCount >= 1);
         }
 
-        // La PLANILLA escrita por la fase 2 tampoco se deshace ni se borra.
-        Assert.True(File.Exists(fixture.PlanillaPath), "la cancelación borró la PLANILLA escrita.");
+        // La PLANILLA vuelve a su ruta y con su nombre original, no queda la versión a medio escribir.
+        Assert.True(File.Exists(fixture.PlanillaPath), "la cancelación no devolvió la PLANILLA a su ruta.");
+        Assert.Equal(fixture.OriginalPlanillaHash, ExecutionPdfFixture.Hash(fixture.PlanillaPath));
 
         // El modal que se mostró fue el de la cancelación, y la explicación nombra lo que de verdad pasa.
         Assert.Equal(ExecutionNotices.CancelConfirmationTitle, fixture.Dialog.LastTitle);

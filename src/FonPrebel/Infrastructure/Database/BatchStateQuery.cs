@@ -161,6 +161,38 @@ public sealed class BatchStateQuery : IBatchStateQuery
         }
     }
 
+    /// <inheritdoc />
+    public async Task<PlanillaRestorePoint?> FindPlanillaRestoreAsync(
+        int executionId,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using AppDbContext context = await _contextFactory
+                .CreateDbContextAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            // §2.28 regla 10: la ruta exacta del respaldo de esa escritura, no la de un respaldo cualquiera del
+            // mismo nombre. Una ejecución que no escribió no tiene las dos rutas y devuelve null: no hay nada
+            // que restaurar y el original nunca se tocó.
+            return await context.BatchExecutions
+                .AsNoTracking()
+                .Where(execution => execution.Id == executionId)
+                .Select(execution => new PlanillaRestorePoint(
+                    execution.Id,
+                    execution.PlanillaPath,
+                    execution.PlanillaBackupPath))
+                .SingleOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogStorageFailure(exception, "leer el respaldo de la PLANILLA");
+
+            return null;
+        }
+    }
+
     /// <summary>Lote con sus ejecuciones y las fases de cada ejecución, sin arrastrar cambios al contexto.</summary>
     private static IQueryable<Batch> WithHistory(IQueryable<Batch> batches) =>
         batches

@@ -34,6 +34,13 @@ public sealed class RecipientProcessingPolicy
     public bool CanRegeneratePdf(PdfStatus status) => RegenerableStatuses.Contains(status);
 
     /// <summary>
+    /// §2.28 reglas 4 y 9: un PDF <see cref="PdfStatus.DESCARTADO"/> no es un PDF válido del lote. Se movió a la
+    /// carpeta de descartados porque el analista canceló la corrida, así que no se envía, no se regenera y no
+    /// cuenta como documento disponible para el envío.
+    /// </summary>
+    public bool IsUsablePdf(PdfStatus status) => status != PdfStatus.DESCARTADO;
+
+    /// <summary>
     /// Indica si el estado de envío ya tiene la confirmación del mecanismo de envío (§2.8 regla 12).
     /// </summary>
     public bool IsConfirmed(SendStatus status) => status == SendStatus.ENVIADO;

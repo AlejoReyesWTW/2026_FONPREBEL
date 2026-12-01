@@ -35,6 +35,15 @@ public static class BatchServiceCollectionExtensions
         services.AddSingleton<IBatchResumeService, BatchResumeService>();
         services.AddSingleton<IPhaseExecutionService, PhaseExecutionService>();
 
+        // T3 y Anexo F.7: las corridas vivas de esta sesión y la detección de la que quedó en EJECUTANDO sin
+        // ningún proceso que la esté haciendo.
+        services.AddSingleton<ILiveRunRegistry, LiveRunRegistry>();
+        services.AddSingleton<IInterruptedExecutionService, InterruptedExecutionService>();
+
+        // §2.28 regla 9: cancelar no borra, mueve y restaura. El descarte de la corrida cancelada vive en su
+        // propio servicio porque no es persistencia: mueve archivos, marca destinatarios y devuelve la PLANILLA.
+        services.AddSingleton<IBatchDiscardService, BatchDiscardService>();
+
         return services;
     }
 }

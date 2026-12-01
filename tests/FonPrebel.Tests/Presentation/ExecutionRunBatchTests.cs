@@ -46,9 +46,11 @@ public sealed class ExecutionRunBatchTests
 
         BatchExecution execution = Assert.Single(batch.Executions);
 
-        Assert.Equal(BatchStatus.EJECUTANDO, execution.Status);
+        // §2.28 regla 14: la corrida que termina la fase 3 cierra el lote COMPLETADO, con su hora de fin.
+        Assert.Equal(BatchStatus.COMPLETADO, execution.Status);
+        Assert.Equal(BatchStatus.COMPLETADO, batch.Status);
         Assert.True((DateTime.UtcNow - execution.StartedAtUtc).Duration() < TimeSpan.FromMinutes(2));
-        Assert.Null(execution.FinishedAtUtc);
+        Assert.NotNull(execution.FinishedAtUtc);
 
         List<ExecutionInputFingerprint> fingerprints = await context.ExecutionInputFingerprints
             .Where(fingerprint => fingerprint.BatchExecutionId == execution.Id)

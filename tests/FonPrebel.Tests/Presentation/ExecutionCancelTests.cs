@@ -106,7 +106,8 @@ public sealed class ExecutionCancelTests
 
         // §2.27 regla 1: el modal dice lo que de verdad pasa, en lenguaje llano y sin la palabra «abortar».
         Assert.Equal(ExecutionNotices.CancelConfirmationTitle, fixture.Dialog.LastCancelTitle);
-        Assert.Contains("PLANILLA ya quedó escrita", fixture.Dialog.LastCancelMessage, StringComparison.Ordinal);
+        Assert.Contains("vuelve a como estaba", fixture.Dialog.LastCancelMessage, StringComparison.Ordinal);
+        Assert.Contains("carpeta de descartados", fixture.Dialog.LastCancelMessage, StringComparison.Ordinal);
         Assert.Contains(
             "no se tendrán en cuenta para el envío de correos",
             fixture.Dialog.LastCancelMessage,

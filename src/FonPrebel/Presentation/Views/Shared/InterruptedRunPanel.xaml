@@ -1,0 +1,85 @@
+<UserControl x:Class="FonPrebel.Presentation.Views.Shared.InterruptedRunPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <!--
+        T3 y Anexo F.10: la corrida que quedó en EJECUTANDO sin ningún proceso vivo. Antes de esto, el lote se
+        destrababa con SQL a mano; ahora la pantalla dice qué pasó, dónde se detuvo y ofrece las dos salidas que la
+        regla ya describía: reanudar —validando las huellas de los dos insumos— o cancelar, que deja el lote
+        descartado como CANCELADO_POR_ANALISTA.
+
+        Va en su propio control para no crecer ExecutionView, que está en su límite de líneas (S2). Se muestra sólo
+        con HasInterruptedExecution y no tiene botón de cierre: se va cuando el lote se resuelve.
+
+        Misma paleta ámbar que las otras alertas de la pantalla: pide una decisión, no es un error. La franja se
+        arma con un Grid y no con un StackPanel horizontal, que da ancho infinito a sus hijos y corta el texto.
+    -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="InterruptedVisibility" />
+        <SolidColorBrush x:Key="InterruptedSurface" Color="#FFF3CD" />
+        <SolidColorBrush x:Key="InterruptedEdge" Color="#9D5D00" />
+        <SolidColorBrush x:Key="InterruptedInk" Color="#6B3F00" />
+    </UserControl.Resources>
+
+    <Border x:Name="InterruptedRunAlert"
+            Margin="0,16,0,0"
+            Padding="18,16"
+            CornerRadius="8"
+            Background="{StaticResource InterruptedSurface}"
+            BorderThickness="1"
+            BorderBrush="{StaticResource InterruptedEdge}"
+            Visibility="{Binding HasInterruptedExecution, Converter={StaticResource InterruptedVisibility}}"
+            AutomationProperties.Name="Corrida interrumpida sin proceso vivo">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <ui:SymbolIcon Grid.Column="0"
+                           Symbol="Warning24"
+                           FontSize="20"
+                           Margin="0,0,12,0"
+                           VerticalAlignment="Top"
+                           Foreground="{StaticResource InterruptedEdge}"
+                           Focusable="False" />
+
+            <StackPanel Grid.Column="1">
+                <TextBlock Text="{Binding InterruptedTitle, Mode=OneWay}"
+                           FontSize="14"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource InterruptedInk}"
+                           TextWrapping="Wrap" />
+
+                <TextBlock Margin="0,6,0,0"
+                           Text="{Binding InterruptedExecutionText, Mode=OneWay}"
+                           FontSize="13"
+                           Foreground="{StaticResource InterruptedInk}"
+                           TextWrapping="Wrap" />
+
+                <WrapPanel Margin="0,12,0,0" Orientation="Horizontal">
+                    <ui:Button x:Name="InterruptedResumeButton"
+                               MinWidth="132"
+                               Padding="16,8"
+                               Margin="0,0,12,0"
+                               Content="{Binding InterruptedResumeLabel}"
+                               Command="{Binding ResumeCommand}"
+                               IsEnabled="{Binding CanResumeInterrupted}"
+                               ToolTip="{Binding ResumeToolTip}"
+                               ToolTipService.ShowOnDisabled="True"
+                               AutomationProperties.Name="{Binding InterruptedResumeLabel}" />
+
+                    <ui:Button x:Name="InterruptedCancelButton"
+                               MinWidth="132"
+                               Padding="16,8"
+                               Content="{Binding InterruptedCancelLabel}"
+                               Command="{Binding CancelInterruptedCommand}"
+                               IsEnabled="{Binding CanCancelInterrupted}"
+                               ToolTip="{Binding InterruptedCancelToolTip}"
+                               ToolTipService.ShowOnDisabled="True"
+                               AutomationProperties.Name="{Binding InterruptedCancelLabel}" />
+                </WrapPanel>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

@@ -1,4 +1,4 @@
-using FonPrebel.Application.Interfaces;
+﻿using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Domain.ValueObjects;
@@ -13,7 +13,7 @@ namespace FonPrebel.Infrastructure.Database;
 /// contexto desde la factoría (S3) y las transiciones que tocan el lote y su ejecución se resuelven en un
 /// único <c>SaveChanges</c>, dentro de una transacción corta.
 /// </summary>
-public sealed class BatchStore : IBatchStore
+public sealed partial class BatchStore : IBatchStore
 {
     private readonly IDbContextFactory<AppDbContext> _contextFactory;
     private readonly ILogger<BatchStore> _logger;

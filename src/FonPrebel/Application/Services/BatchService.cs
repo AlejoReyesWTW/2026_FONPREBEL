@@ -207,6 +207,14 @@ public sealed class BatchService : IBatchService
     }
 
     /// <inheritdoc />
+    public Task<BatchOperationResult> SetPlanillaRestorePointAsync(
+        int executionId,
+        string planillaPath,
+        string backupPath,
+        CancellationToken cancellationToken = default) =>
+        _store.SetPlanillaRestorePointAsync(executionId, planillaPath, backupPath, cancellationToken);
+
+    /// <inheritdoc />
     public Task<BatchOperationResult> SetStateAsync(
         int executionId,
         BatchStatus status,

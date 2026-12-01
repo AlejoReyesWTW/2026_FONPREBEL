@@ -28,8 +28,8 @@ public static class BatchStatusRules
     /// <summary>
     /// §2.27 regla 3: el lote se descartó porque el analista canceló su ejecución. No se reanuda, no se
     /// reprocesa, no se le envían correos y no se toca en ninguna ejecución posterior. La decisión se toma por
-    /// el estado del lote y nunca por los archivos: los PDFs siguen en la carpeta de salida y la PLANILLA queda
-    /// como quedó escrita (regla 8).
+    /// el estado del lote y nunca por los archivos: el descarte (§2.28 regla 9) mueve los PDFs a la carpeta de
+    /// descartados y devuelve la PLANILLA a como estaba.
     /// </summary>
     public static bool IsDiscarded(BatchStatus status) => status == BatchStatus.CANCELADO_POR_ANALISTA;
 }

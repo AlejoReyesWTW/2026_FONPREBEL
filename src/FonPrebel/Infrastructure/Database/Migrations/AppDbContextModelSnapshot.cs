@@ -98,6 +98,12 @@ namespace FonPrebel.Infrastructure.Database.Migrations
                     b.Property<int>("Number")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("PlanillaBackupPath")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PlanillaPath")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("ResumedFromExecutionId")
                         .HasColumnType("INTEGER");
 

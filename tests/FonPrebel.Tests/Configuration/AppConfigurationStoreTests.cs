@@ -19,6 +19,7 @@ public sealed class AppConfigurationStoreTests
         "Inputs.ConsolidadoSheet",
         "Inputs.PlanillaSheet",
         "Output.Folder",
+        "Output.DiscardedFolder",
         "SharePoint.TenantId",
         "SharePoint.ClientId",
         "Connections.AutoCheckMinutes",

@@ -44,6 +44,10 @@ public partial class App : System.Windows.Application
                 services.AddFonPrebelLogging(paths);
                 services.AddFonPrebelDatabase(paths);
 
+                // §2.28 regla 12: las rutas locales son el último lugar donde viven los PDFs descartados cuando
+                // no hay carpeta de salida, así que la pantalla recibe la misma instancia que las bitácoras.
+                services.AddSingleton(paths);
+
                 // S7: la credencial de correo se guarda cifrada con DPAPI y se descifra bajo demanda.
                 services.AddFonPrebelSecurity();
 

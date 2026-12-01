@@ -64,7 +64,7 @@ public sealed partial class ExecutionViewModel
         : ExecutionNotices.CancelUnavailable;
 
     /// <summary>
-    /// §2.27 reglas 1, 2 y 6: pregunta primero en un modal y sólo con la confirmación del analista pide la
+    /// §2.28 reglas 1, 2 y 6: pregunta primero en un modal y sólo con la confirmación del analista pide la
     /// cancelación. Cerrar el modal sin confirmar deja la corrida exactamente como estaba, corriendo.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanCancel))]
@@ -118,9 +118,10 @@ public sealed partial class ExecutionViewModel
     }
 
     /// <summary>
-    /// Atiende la cancelación una sola vez: cierra la fase en curso como cancelada con su motivo, deja el lote
-    /// en <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/> y deja la pantalla lista para una corrida nueva
-    /// (§2.27 reglas 2, 3, 4 y 7).
+    /// Atiende la cancelación una sola vez: descarta los archivos y la PLANILLA que la corrida dejó (§2.28 regla 9),
+    /// cierra la fase en curso como cancelada con su motivo, deja el lote en
+    /// <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/> y deja la pantalla lista para una corrida nueva (§2.27
+    /// reglas 2, 3, 4 y 7).
     /// </summary>
     private async Task HonourCancelAsync(int phase, int processedCount = 0, int? totalCount = null)
     {
@@ -139,7 +140,13 @@ public sealed partial class ExecutionViewModel
 
         await RecordPhaseCancelledAsync(phase, CancelErrorCode, ExecutionNotices.CancelReason, processedCount, totalCount)
             .ConfigureAwait(true);
-        await CloseBatchAsCancelledByAnalystAsync().ConfigureAwait(true);
+
+        // §2.28 regla 9: cancelar no deja rastro usable. Los PDFs se mueven, la PLANILLA se restaura desde el
+        // respaldo de esta corrida y lo que no se pudo hacer se dice. Va antes de cerrar el lote porque necesita
+        // el identificador del lote, el de su ejecución y el código con el que se nombra la subcarpeta.
+        string? discardOutcome = await DiscardCancelledRunAsync().ConfigureAwait(true);
+
+        await CloseBatchAsCancelledByAnalystAsync(discardOutcome).ConfigureAwait(true);
 
         ShowNotice((ExecutionNotices.CancelRequestedNotice, InfoBarSeverity.Warning));
         IsBatchRunning = false;
@@ -169,13 +176,13 @@ public sealed partial class ExecutionViewModel
     /// <summary>
     /// Deja el lote de la corrida en <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/>. Si el lote no se había
     /// abierto todavía no hay nada que descartar, y si la base no responde la pantalla no afirma que quedó
-    /// guardado: dice el motivo.
+    /// guardado: dice el motivo. Lo que pasó con los archivos y con la PLANILLA se agrega al resultado.
     /// </summary>
-    private async Task CloseBatchAsCancelledByAnalystAsync()
+    private async Task CloseBatchAsCancelledByAnalystAsync(string? discardOutcome = null)
     {
         if (_batch is null)
         {
-            ShowRunResult(ExecutionNotices.CancelWithoutBatchOutcome);
+            ShowRunResult(WithDiscard(ExecutionNotices.CancelWithoutBatchOutcome, discardOutcome));
 
             return;
         }
@@ -188,7 +195,7 @@ public sealed partial class ExecutionViewModel
             string detail = closed.Detail ?? "la base local no respondió";
 
             _batch = null;
-            ShowRunResult(ExecutionNotices.CancelNotRecorded(code, detail));
+            ShowRunResult(WithDiscard(ExecutionNotices.CancelNotRecorded(code, detail), discardOutcome));
             Log.Error("Proceso desde Ejecución: no se pudo dejar el lote {Codigo} cancelado — {Motivo}", code, detail);
 
             return;
@@ -200,8 +207,12 @@ public sealed partial class ExecutionViewModel
 
         BatchStatusText = ExecutionLabels.BatchStatusLabel(BatchStatus.CANCELADO_POR_ANALISTA);
         BatchStatusColor = ExecutionLabels.BatchStatusColor(BatchStatus.CANCELADO_POR_ANALISTA);
-        ShowRunResult(ExecutionNotices.CancelOutcome(code));
+        ShowRunResult(WithDiscard(ExecutionNotices.CancelOutcome(code), discardOutcome));
     }
+
+    /// <summary>Agrega al resultado de la cancelación lo que pasó con los archivos y con la PLANILLA.</summary>
+    private static string WithDiscard(string outcome, string? discardOutcome) =>
+        string.IsNullOrWhiteSpace(discardOutcome) ? outcome : $"{outcome} {discardOutcome}";
 
     /// <summary>La fila visible de la fase: es la que el analista ve cerrarse como cancelada.</summary>
     private RunPhaseItem PhaseItem(int phase) => phase switch

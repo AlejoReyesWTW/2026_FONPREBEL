@@ -108,11 +108,15 @@ public sealed partial class ExecutionViewModel
         OnPropertyChanged(nameof(ShowsCancelAction));
         OnPropertyChanged(nameof(CanCancel));
         OnPropertyChanged(nameof(CancelToolTip));
+        OnPropertyChanged(nameof(ShowsInterruptedActions));
+        OnPropertyChanged(nameof(CanResumeInterrupted));
+        OnPropertyChanged(nameof(CanCancelInterrupted));
         NotifyPrimaryActionChanged();
         StartCommand.NotifyCanExecuteChanged();
         PrimaryIdleCommand.NotifyCanExecuteChanged();
         RequestStopCommand.NotifyCanExecuteChanged();
         CancelCommand.NotifyCanExecuteChanged();
+        CancelInterruptedCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>

@@ -25,15 +25,17 @@ namespace FonPrebel.Presentation.ViewModels;
 public sealed partial class ExecutionViewModel
 {
     /// <summary>Por qué está deshabilitado INICIAR, para el tooltip que se muestra también deshabilitado.</summary>
-    public string StartToolTip => !_gate.IsConfigurationComplete
-        ? IncompleteConfigurationWarning
-        : HasInterruptedExecution
-            ? InterruptedNotices.StartBlockedByInterrupted(BatchCode)
-            : IsBatchRunning
-                ? ExecutionNotices.StartBlockedByRunning
-                : IsRunning
-                    ? ExecutionNotices.StartRunning
-                    : ExecutionNotices.StartReady;
+    public string StartToolTip => HasLockedInput
+        ? LockedInputText
+        : !_gate.IsConfigurationComplete
+            ? IncompleteConfigurationWarning
+            : HasInterruptedExecution
+                ? InterruptedNotices.StartBlockedByInterrupted(BatchCode)
+                : IsBatchRunning
+                    ? ExecutionNotices.StartBlockedByRunning
+                    : IsRunning
+                        ? ExecutionNotices.StartRunning
+                        : ExecutionNotices.StartReady;
 
     /// <summary>REANUDAR sólo se muestra si hay un lote interrumpido que pueda reanudarse (§2.18).</summary>
     public bool CanResume => IsResumeAvailable && !IsBusy;

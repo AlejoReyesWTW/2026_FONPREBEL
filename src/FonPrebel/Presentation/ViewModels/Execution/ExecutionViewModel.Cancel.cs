@@ -96,7 +96,14 @@ public sealed partial class ExecutionViewModel
     /// Marca la fase que la corrida empieza a hacer: si el analista cancela, es la que se cierra como cancelada
     /// (§2.27 regla 4) y la que informa el conteo de lo que llegó a hacer.
     /// </summary>
-    private void EnterPhase(int phase) => _runningPhase = phase;
+    private void EnterPhase(int phase)
+    {
+        _runningPhase = phase;
+
+        // §2.24 (0.25): desde que la corrida entra en la fase, su anillo y su estado son los de la corrida: un
+        // refresco de la pantalla ya no puede reconstruirla desde la foto del lote.
+        RunProgress.For(phase).MarkRan();
+    }
 
     /// <summary>
     /// Punto de control de la cancelación (§2.27 regla 5): se consulta **entre pasos** y nunca dentro de la

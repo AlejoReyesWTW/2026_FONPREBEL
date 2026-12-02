@@ -53,8 +53,9 @@ public sealed partial class ExecutionViewModel
     private RunProgress _runProgress = new();
 
     /// <summary>
-    /// Una corrida nueva reemplaza el avance, y es el único momento en que los ítems de las fases se vuelven a
-    /// crear: el anillo de cada fase puede arrancar de cero, pero un paso dentro de la misma corrida no.
+    /// Una corrida nueva reemplaza el avance —y es el único momento en que los ítems de las fases se vuelven a crear
+    /// para apuntar al avance nuevo—: el anillo de cada fase arranca de cero, y desde ahí la fase que corre manda
+    /// sobre cualquier foto del lote (§2.24, spec 0.25: «el avance no se borra al terminar»).
     /// </summary>
     partial void OnRunProgressChanged(RunProgress value) => BuildPhases(_lastExecution);
 

@@ -132,9 +132,20 @@ public sealed partial class ExecutionPhaseItem : ObservableObject, IDisposable
         return item;
     }
 
-    /// <summary>Relee la fila persistida de la fase sin recrear el ítem: el anillo conserva su avance vivo.</summary>
+    /// <summary>
+    /// Relee la fila persistida de la fase sin recrear el ítem: el anillo conserva su avance vivo. §2.24 (0.25):
+    /// la fase que corrió en esta sesión conserva además el estado con el que la dejó la corrida, así que una foto
+    /// del lote —o su ausencia— no la reescribe ni la devuelve a «Sin lote».
+    /// </summary>
     public void Update(ExecutionSnapshot? execution)
     {
+        if (Progress.HasRun)
+        {
+            ApplyRunOutcome();
+
+            return;
+        }
+
         if (execution is null)
         {
             ApplyNoBatch();
@@ -158,25 +169,53 @@ public sealed partial class ExecutionPhaseItem : ObservableObject, IDisposable
     }
 
     /// <summary>Sin lote la fase se lee "Sin lote": no es lo mismo que pendiente.</summary>
-    private void ApplyNoBatch()
-    {
-        Set(ref _statusLabel, ExecutionLabels.NoBatchStatus, nameof(StatusLabel));
-        Set(ref _statusName, ExecutionLabels.NoBatchStatus, nameof(StatusName));
-        Set(ref _statusColor, ExecutionLabels.PendingColor, nameof(StatusColor));
-        SetShowsSpinner(false);
-        SetIsWorking(false);
-    }
+    private void ApplyNoBatch() => ApplyStatus(
+        ExecutionLabels.NoBatchStatus,
+        ExecutionLabels.NoBatchStatus,
+        ExecutionLabels.PendingColor,
+        working: false);
 
     /// <summary>La fila persistida de una fase dentro de una ejecución. Sin fila se lee como pendiente.</summary>
-    private void ApplyPhase(PhaseSnapshot? snapshot)
-    {
-        PhaseStatus status = snapshot?.Status ?? PhaseStatus.PENDIENTE;
+    private void ApplyPhase(PhaseSnapshot? snapshot) =>
+        ApplyStatus(snapshot?.Status ?? PhaseStatus.PENDIENTE);
 
-        Set(ref _statusLabel, ExecutionLabels.PhaseStatusLabel(status), nameof(StatusLabel));
-        Set(ref _statusName, status.ToString(), nameof(StatusName));
-        Set(ref _statusColor, ExecutionLabels.PhaseStatusColor(status), nameof(StatusColor));
-        SetShowsSpinner(status is PhaseStatus.EN_EJECUCION or PhaseStatus.ESPERANDO_CONFIRMACION);
-        SetIsWorking(status is PhaseStatus.EN_EJECUCION or PhaseStatus.ESPERANDO_CONFIRMACION);
+    /// <summary>
+    /// §2.24 (0.25): el estado de una fase que corrió en esta sesión. Manda el desenlace que la corrida registró
+    /// —completada, fallida o cancelada—; una fase cerrada por omisión se lee «Omitida», que es lo que pasó, y no
+    /// un trabajo hecho ni un cero.
+    /// </summary>
+    private void ApplyRunOutcome()
+    {
+        if (Progress.OmittedCount > 0)
+        {
+            ApplyStatus(
+                ExecutionLabels.OmittedPhaseLabel,
+                ExecutionLabels.OmittedPhaseName,
+                ExecutionLabels.CancelledColor,
+                working: false);
+
+            return;
+        }
+
+        ApplyStatus(Progress.RunOutcome ?? PhaseStatus.EN_EJECUCION);
+    }
+
+    /// <summary>Un estado del catálogo persistido: su etiqueta, su literal, su color y si enciende el anillo.</summary>
+    private void ApplyStatus(PhaseStatus status) =>
+        ApplyStatus(
+            ExecutionLabels.PhaseStatusLabel(status),
+            status.ToString(),
+            ExecutionLabels.PhaseStatusColor(status),
+            status is PhaseStatus.EN_EJECUCION or PhaseStatus.ESPERANDO_CONFIRMACION);
+
+    /// <summary>Escribe el estado de la fase en un solo paso: la vista no tiene forma de leerlo a medias.</summary>
+    private void ApplyStatus(string label, string name, string color, bool working)
+    {
+        Set(ref _statusLabel, label, nameof(StatusLabel));
+        Set(ref _statusName, name, nameof(StatusName));
+        Set(ref _statusColor, color, nameof(StatusColor));
+        SetShowsSpinner(working);
+        SetIsWorking(working);
     }
 
     /// <summary>Cada miembro que la fase avisa se reanuncia desde el ítem; el resto no se toca.</summary>
@@ -195,6 +234,12 @@ public sealed partial class ExecutionPhaseItem : ObservableObject, IDisposable
         if (name == nameof(PhaseProgress.IsDetailUnavailable))
         {
             OnPropertyChanged(nameof(StepDetailNote));
+        }
+
+        // §2.24 (0.25): el estado de la fase que corre se sigue solo; al terminar queda el desenlace de la corrida.
+        if (name is nameof(PhaseProgress.HasRun) or nameof(PhaseProgress.RunOutcome))
+        {
+            ApplyRunOutcome();
         }
 
         OnStepOfProgressChanged(name);

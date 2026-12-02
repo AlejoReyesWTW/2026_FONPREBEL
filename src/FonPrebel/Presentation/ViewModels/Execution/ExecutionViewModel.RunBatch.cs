@@ -1,5 +1,6 @@
 using FonPrebel.Application.Execution;
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Excel;
 using FonPrebel.Infrastructure.Logging;
 using FonPrebel.Presentation.ViewModels.Execution;
@@ -126,6 +127,11 @@ public sealed partial class ExecutionViewModel
     /// </summary>
     private async Task<bool> RecordPhaseCompletedAsync(int phase, int processedCount, int? totalCount)
     {
+        // §2.24 (0.25): el desenlace de la fase se deja también en su anillo y en su tooltip, con el mismo valor
+        // que se guarda en el lote. Va antes de la guarda: si la base no responde, la pantalla igual dice lo que
+        // pasó, en lugar de quedarse con la foto anterior.
+        RunProgress.For(phase).MarkRunOutcome(PhaseStatus.COMPLETADA);
+
         if (_batch is null)
         {
             return false;
@@ -148,6 +154,8 @@ public sealed partial class ExecutionViewModel
         int processedCount,
         int? totalCount)
     {
+        RunProgress.For(phase).MarkRunOutcome(PhaseStatus.CANCELADA);
+
         if (_batch is null)
         {
             return false;
@@ -192,6 +200,8 @@ public sealed partial class ExecutionViewModel
         string reason,
         int? totalCount = null)
     {
+        RunProgress.For(phase).MarkRunOutcome(PhaseStatus.FALLIDA);
+
         if (_batch is null)
         {
             return false;

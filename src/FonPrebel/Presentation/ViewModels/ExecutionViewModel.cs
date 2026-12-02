@@ -125,7 +125,8 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         IBatchRecipientService? recipientService = null,
         IInterruptedExecutionService? interruptedExecutionService = null,
         IBatchDiscardService? discardService = null,
-        AppPaths? paths = null)
+        AppPaths? paths = null,
+        IStartReadinessProbe? startReadinessProbe = null)
         : base(
             "execution",
             "Ejecución",
@@ -150,6 +151,7 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         _interrupted = interruptedExecutionService;
         _discard = discardService;
         _paths = paths;
+        _startProbe = startReadinessProbe;
         _gate.Changed += OnReadinessChanged;
 
         BuildPhases(execution: null);
@@ -174,12 +176,14 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
 
     /// <summary>
     /// S18 y Anexo D: el botón INICIAR sólo se habilita con toda la configuración obligatoria válida, sin
-    /// lote en ejecución y con el proceso de las fases 1 y 2 detenido (S51).
+    /// lote en ejecución, con el proceso de las fases 1 y 2 detenido (S51) y con los dos insumos escribibles
+    /// (§2.24, spec 0.25): un archivo tomado por otro programa deja el play inactivo.
     /// </summary>
     public bool CanStart => _gate.IsConfigurationComplete
         && !IsBatchRunning
         && !IsRunning
-        && !HasInterruptedExecution;
+        && !HasInterruptedExecution
+        && !HasLockedInput;
 
     /// <summary>Texto acordado de la alerta de celdas sin completar (S59), con sus dos párrafos.</summary>
     public string IncompleteCellsAlertText => ExecutionNotices.IncompleteCellsAlert;
@@ -221,11 +225,14 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         CancelPendingLoad();
     }
 
-    /// <summary>Vuelve a leer el lote activo y el reanudable, y rearma las cinco fases.</summary>
+    /// <summary>
+    /// Vuelve a leer el lote activo y el reanudable, rearma las cinco fases y revisa, antes de habilitar el play, si
+    /// los dos insumos se pueden escribir y si la PLANILLA llega vacía (§2.24, spec 0.25).
+    /// </summary>
     [RelayCommand]
     private async Task RefreshAsync()
     {
-        if (_disposed || _reader is null)
+        if (_disposed || (_reader is null && _startProbe is null))
         {
             return;
         }
@@ -235,6 +242,14 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
 
         try
         {
+            // La comprobación de los insumos va primero: es la que decide si el play puede quedar habilitado.
+            await BeginStartChecksAsync(token).ConfigureAwait(true);
+
+            if (_reader is null)
+            {
+                return;
+            }
+
             ExecutionLoadResult result = await Task
                 .Run(() => _reader.LoadAsync(token), token)
                 .ConfigureAwait(true);

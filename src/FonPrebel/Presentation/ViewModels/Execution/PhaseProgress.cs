@@ -30,7 +30,7 @@ public enum SubprocessState
 /// programación y se rechaza.
 /// </para>
 /// </remarks>
-public sealed class PhaseProgress : ObservableObject
+public sealed partial class PhaseProgress : ObservableObject
 {
     private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-CO");
 
@@ -175,12 +175,18 @@ public sealed class PhaseProgress : ObservableObject
     /// A92: vuelve la fase a cero para reconstruirla desde el estado guardado. Es la única forma de deshacer lo
     /// que la pantalla mostraba: cerrar un subproceso durante la corrida nunca se deshace.
     /// </summary>
+    /// <remarks>
+    /// §2.24 (0.25): deshace también las marcas de la corrida, así que después de esto la fase vuelve a leerse como
+    /// una fase que no corrió y su estado sale otra vez de la foto del lote.
+    /// </remarks>
     public void Reset()
     {
         _closed.Clear();
         _failed.Clear();
         _finished = false;
         _omittedCount = 0;
+        _ranInSession = false;
+        _outcome = null;
         IsDetailUnavailable = false;
         AnnounceEverything();
     }

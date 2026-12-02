@@ -20,6 +20,15 @@ internal static class ExecutionLabels
     internal const string NoBatchStatus = "Sin lote";
 
     /// <summary>
+    /// §2.24 (0.25): etiqueta de una fase que la corrida no ejecutó y cerró por omisión. No es «Completada» —nadie
+    /// hizo ese trabajo— ni «Pendiente» —no quedó esperando—.
+    /// </summary>
+    internal const string OmittedPhaseLabel = "Omitida";
+
+    /// <summary>El literal de la fase omitida, que se conserva como texto alternativo en la vista.</summary>
+    internal const string OmittedPhaseName = "OMITIDA";
+
+    /// <summary>
     /// A92: lo que la tarjeta del detalle dice cuando la fase se cortó a la mitad y el estado guardado no registró
     /// cuáles pasos alcanzaron a cerrarse. No dice 0 %, porque eso afirmaría que no se hizo nada y no se sabe.
     /// </summary>

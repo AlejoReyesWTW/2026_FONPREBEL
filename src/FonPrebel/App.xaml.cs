@@ -82,6 +82,12 @@ public partial class App : System.Windows.Application
                 // Apartado 2.12 y Anexo H: lectura y escritura de los dos consolidados. La escritura es
                 // quirúrgica con OpenXml: la prueba de fidelidad del Anexo H.2 descartó reconstruir el libro.
                 services.AddSingleton<IWorkbookReader, FonPrebel.Infrastructure.Excel.OpenXmlWorkbookReader>();
+
+                // §2.24 (spec 0.25): antes de habilitar el play, la BASE y la PLANILLA tienen que poder escribirse y
+                // la PLANILLA tiene que llegar vacía. La sonda de escritura es la misma del motor de Excel.
+                services.AddSingleton<IStartReadinessProbe>(provider =>
+                    new FonPrebel.Infrastructure.Excel.StartReadinessProbe(
+                        provider.GetRequiredService<IWorkbookReader>()));
                 services.AddSingleton<IPlanillaFillCalculator, FonPrebel.Application.Services.PlanillaFillCalculator>();
                 services.AddSingleton<IWorkbookWriter, FonPrebel.Infrastructure.Excel.OpenXmlWorkbookWriter>();
 

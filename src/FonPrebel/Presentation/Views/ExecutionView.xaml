@@ -192,6 +192,9 @@
                         </Grid>
                     </Border>
 
+                    <!-- §2.24 (0.25): los avisos previos al arranque —insumo tomado y PLANILLA con importes— van en su propio control. -->
+                    <shared:StartAlertsPanel />
+
                     <!-- Lote activo: código, periodo, estado y fecha de inicio (§2.18). -->
                     <ui:Card Margin="0,20,0,0"
                              Padding="24,20"

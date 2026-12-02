@@ -71,6 +71,7 @@ public sealed class RunProgress : ObservableObject
     {
         PhaseProgress omitted = For(phase);
 
+        omitted.MarkRan();
         omitted.MarkOmitted();
 
         if (_omitted.Add(phase))
@@ -80,15 +81,25 @@ public sealed class RunProgress : ObservableObject
     }
 
     /// <summary>
-    /// A92: con un lote cargado y nada corriendo, la corrida se lee desde el estado guardado de sus fases: una
-    /// completada cuenta todos sus subprocesos, una pendiente ninguno y una cortada a la mitad ninguno, con el
-    /// aviso de que su detalle no se guardó. Es una sola fuente para los cinco anillos, la barra general y las
-    /// tarjetas del detalle; con una corrida viva no se llama y gana el avance vivo.
+    /// A92 / §2.24 (0.25): con un lote cargado y nada corriendo, las fases se leen desde el estado guardado de la
+    /// corrida —una completada cuenta todos sus subprocesos, una pendiente ninguno y una cortada a la mitad ninguno,
+    /// con el aviso de que su detalle no se guardó—. Es una sola fuente para los cinco anillos, la barra general y
+    /// las tarjetas del detalle.
     /// </summary>
-    public void ShowPersistedRun(ExecutionSnapshot? execution)
+    /// <remarks>
+    /// «El avance no se borra al terminar»: la fase que corrió en esta sesión se salta. Su anillo y su tooltip son
+    /// los que produjo la corrida, así que ninguna foto —ni la de un lote que ya se cerró, ni la que se leyó antes
+    /// de empezar— puede devolverla a cero ni a «Sin lote».
+    /// </remarks>
+    public void ApplyPersistedRun(ExecutionSnapshot? execution)
     {
         foreach (PhaseProgress phase in _phases)
         {
+            if (phase.HasRun)
+            {
+                continue;
+            }
+
             PhaseStatus status = execution?.Phases.FirstOrDefault(row => row.Phase == phase.Phase)?.Status
                 ?? PhaseStatus.PENDIENTE;
 

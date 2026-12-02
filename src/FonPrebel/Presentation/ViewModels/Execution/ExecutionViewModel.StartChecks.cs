@@ -1,0 +1,142 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Services;
+using FonPrebel.Presentation.ViewModels.Execution;
+using Serilog;
+
+namespace FonPrebel.Presentation.ViewModels;
+
+/// <summary>
+/// §2.24 (spec 0.25): los dos avisos que la pantalla Ejecución da **antes de habilitar el play**. Primero, que la
+/// BASE y la PLANILLA se puedan escribir: si alguna está abierta en otro programa, el play queda inactivo y la
+/// alerta nombra cuál cerrar. Después, que la PLANILLA llegue vacía en las dos columnas que el proceso llena.
+/// </summary>
+/// <remarks>
+/// <para>
+/// La comprobación corre fuera del hilo de la interfaz, así que la pantalla nunca se congela esperando al disco. Sin
+/// sonda registrada no se revisa nada: la pantalla del producto siempre la tiene, y las verificaciones de la
+/// interfaz que construyen este ViewModel sin archivos siguen funcionando como antes.
+/// </para>
+/// <para>
+/// La única fuente de estos dos avisos es una: <see cref="BeginStartChecksAsync"/>. Ni la vista ni el play
+/// vuelven a preguntar por su cuenta si un archivo está tomado.
+/// </para>
+/// </remarks>
+public sealed partial class ExecutionViewModel
+{
+    /// <summary>La comprobación previa al arranque; sin ella la pantalla no revisa archivos.</summary>
+    private readonly IStartReadinessProbe? _startProbe;
+
+    /// <summary>Hay un insumo tomado por otro programa: el play queda inactivo mientras siga así.</summary>
+    [ObservableProperty]
+    private bool _hasLockedInput;
+
+    /// <summary>El aviso del insumo tomado: nombra cuál de los dos es, el archivo y qué hacer.</summary>
+    [ObservableProperty]
+    private string _lockedInputText = string.Empty;
+
+    /// <summary>La PLANILLA trae importes en las celdas de las pólizas: se avisa antes de empezar.</summary>
+    [ObservableProperty]
+    private bool _hasFilledPolicyCells;
+
+    /// <summary>El aviso de la PLANILLA llena: qué columnas vaciar y por qué.</summary>
+    [ObservableProperty]
+    private string _filledPolicyCellsText = string.Empty;
+
+    /// <summary>Título de la alerta del insumo tomado.</summary>
+    public string LockedInputTitle => StartNotices.LockedTitle;
+
+    /// <summary>Título de la alerta de la PLANILLA con valores ya escritos.</summary>
+    public string FilledPolicyCellsTitle => StartNotices.FilledPolicyCellsTitle;
+
+    /// <summary>
+    /// Corre la comprobación previa: los dos insumos se tienen que poder escribir y la PLANILLA tiene que llegar
+    /// vacía. Se llama al leer el estado del lote y al mostrarse la pantalla, así el analista ve el aviso antes de
+    /// pulsar el play.
+    /// </summary>
+    private async Task BeginStartChecksAsync(CancellationToken token)
+    {
+        if (_startProbe is null)
+        {
+            return;
+        }
+
+        StartReadinessRequest? request = await ReadStartRequestAsync().ConfigureAwait(true);
+
+        if (request is null)
+        {
+            ApplyReadiness(StartReadiness.Clear);
+
+            return;
+        }
+
+        try
+        {
+            StartReadiness readiness = await Task
+                .Run(() => _startProbe.Inspect(request), token)
+                .ConfigureAwait(true);
+
+            if (!token.IsCancellationRequested)
+            {
+                ApplyReadiness(readiness);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Otro refresco o el cierre de la vista canceló la comprobación: no se pisa lo que ya se mostró.
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // El disco no respondió: la pantalla no afirma ni que el archivo esté libre ni que esté tomado, y lo
+            // deja en la bitácora en lugar de inventar una respuesta.
+            Log.Warning(
+                "Proceso desde Ejecución: no se pudo comprobar si los dos insumos se pueden escribir — {Motivo}",
+                exception.Message);
+
+            ApplyReadiness(StartReadiness.Clear);
+        }
+    }
+
+    /// <summary>Publica lo que la comprobación encontró, en un solo paso, para que la vista no lo lea a medias.</summary>
+    private void ApplyReadiness(StartReadiness readiness)
+    {
+        HasLockedInput = !readiness.CanStart;
+        LockedInputText = HasLockedInput ? StartNotices.LockedInputs(readiness.LockedInputs) : string.Empty;
+
+        // El aviso de la PLANILLA llena sólo tiene sentido cuando la PLANILLA se puede abrir: con el archivo tomado
+        // manda el aviso de cerrarlo.
+        HasFilledPolicyCells = !HasLockedInput && readiness.HasFilledPolicyCells;
+        FilledPolicyCellsText = HasFilledPolicyCells
+            ? StartNotices.FilledPolicyCells(readiness.FilledPolicyRows)
+            : string.Empty;
+    }
+
+    /// <summary>Las rutas y la hoja de la PLANILLA que están guardadas; nulo cuando falta alguna de las dos rutas.</summary>
+    private async Task<StartReadinessRequest?> ReadStartRequestAsync()
+    {
+        string? basePath = await ReadSettingAsync(AppConfigurationKeys.ConsolidadoPath).ConfigureAwait(true);
+        string? planillaPath = await ReadSettingAsync(AppConfigurationKeys.PlanillaPath).ConfigureAwait(true);
+
+        if (string.IsNullOrWhiteSpace(basePath) && string.IsNullOrWhiteSpace(planillaPath))
+        {
+            return null;
+        }
+
+        string? planillaSheet = await ReadSettingAsync(AppConfigurationKeys.PlanillaSheet).ConfigureAwait(true);
+
+        return new StartReadinessRequest(basePath, planillaPath, planillaSheet);
+    }
+
+    /// <summary>
+    /// §2.24: con un insumo tomado el play queda inactivo. Avisar de eso cambia el habilitado, el color y el
+    /// tooltip de la única acción principal, así que se anuncian las cuatro cosas juntas.
+    /// </summary>
+    partial void OnHasLockedInputChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanStart));
+        OnPropertyChanged(nameof(StartToolTip));
+        StartCommand.NotifyCanExecuteChanged();
+        PrimaryIdleCommand.NotifyCanExecuteChanged();
+        NotifyPrimaryActionChanged();
+    }
+}

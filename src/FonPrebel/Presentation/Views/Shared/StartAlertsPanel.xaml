@@ -1,0 +1,107 @@
+<UserControl x:Class="FonPrebel.Presentation.Views.Shared.StartAlertsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <!--
+        §2.24 (spec 0.25): los dos avisos previos al arranque, antes del play y no después.
+
+        Arriba, «Si un archivo está abierto, el play no se habilita»: la BASE o la PLANILLA tomada por otro programa
+        deja el botón inactivo y esta alerta dice cuál cerrar y por qué. Abajo, «La PLANILLA tiene que llegar vacía
+        en las dos columnas que se llenan»: si las celdas de póliza ya traen importes, se avisa antes de empezar,
+        porque el sistema no reemplaza lo establecido.
+
+        Ninguna de las dos se cierra con una X: se van solas cuando la condición deja de existir —el archivo se
+        cierra o la planilla se vacía— y vuelven a aparecer si vuelve a pasar. Vive en su propio control para no
+        crecer ExecutionView, que está en su límite de líneas (S2), y usa la misma paleta ámbar de las otras
+        alertas de la pantalla: piden una decisión, no informan un error. La franja es un Grid y no un StackPanel
+        horizontal, que da ancho infinito a sus hijos y corta el texto en lugar de envolverlo.
+    -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="StartAlertVisibility" />
+        <SolidColorBrush x:Key="StartAlertSurface" Color="#FFF3CD" />
+        <SolidColorBrush x:Key="StartAlertEdge" Color="#9D5D00" />
+        <SolidColorBrush x:Key="StartAlertInk" Color="#6B3F00" />
+    </UserControl.Resources>
+
+    <StackPanel>
+        <Border x:Name="LockedInputAlert"
+                Margin="0,16,0,0"
+                Padding="18,16"
+                CornerRadius="8"
+                Background="{StaticResource StartAlertSurface}"
+                BorderThickness="1"
+                BorderBrush="{StaticResource StartAlertEdge}"
+                Visibility="{Binding HasLockedInput, Converter={StaticResource StartAlertVisibility}}"
+                AutomationProperties.Name="Alerta de un insumo abierto en otro programa">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <ui:SymbolIcon Grid.Column="0"
+                               Symbol="LockClosed24"
+                               FontSize="20"
+                               Margin="0,0,12,0"
+                               VerticalAlignment="Top"
+                               Foreground="{StaticResource StartAlertEdge}"
+                               Focusable="False" />
+
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding LockedInputTitle, Mode=OneWay}"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource StartAlertInk}"
+                               TextWrapping="Wrap" />
+
+                    <TextBlock x:Name="LockedInputAlertText"
+                               Margin="0,6,0,0"
+                               Text="{Binding LockedInputText, Mode=OneWay}"
+                               FontSize="13"
+                               Foreground="{StaticResource StartAlertInk}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border x:Name="FilledPolicyCellsAlert"
+                Margin="0,16,0,0"
+                Padding="18,16"
+                CornerRadius="8"
+                Background="{StaticResource StartAlertSurface}"
+                BorderThickness="1"
+                BorderBrush="{StaticResource StartAlertEdge}"
+                Visibility="{Binding HasFilledPolicyCells, Converter={StaticResource StartAlertVisibility}}"
+                AutomationProperties.Name="Alerta de la PLANILLA con valores ya escritos">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <ui:SymbolIcon Grid.Column="0"
+                               Symbol="Warning24"
+                               FontSize="20"
+                               Margin="0,0,12,0"
+                               VerticalAlignment="Top"
+                               Foreground="{StaticResource StartAlertEdge}"
+                               Focusable="False" />
+
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding FilledPolicyCellsTitle, Mode=OneWay}"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource StartAlertInk}"
+                               TextWrapping="Wrap" />
+
+                    <TextBlock x:Name="FilledPolicyCellsAlertText"
+                               Margin="0,6,0,0"
+                               Text="{Binding FilledPolicyCellsText, Mode=OneWay}"
+                               FontSize="13"
+                               Foreground="{StaticResource StartAlertInk}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </StackPanel>
+</UserControl>

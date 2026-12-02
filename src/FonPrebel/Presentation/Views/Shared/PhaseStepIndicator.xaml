@@ -64,36 +64,14 @@
                                          Visibility="{Binding ShowsSpinner, Converter={StaticResource BooleanToVisibility}}" />
                     </Grid>
 
-                    <!-- El ojo abre la tarjeta del detalle: al pasar el puntero o al pulsarlo. -->
-                    <Grid Margin="0,8,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <ui:Button x:Name="StepsEye"
-                                   Grid.Column="0"
-                                   Width="18"
-                                   Height="18"
-                                   Padding="0"
-                                   VerticalAlignment="Top"
-                                   Appearance="Transparent"
-                                   Background="Transparent"
-                                   ToolTip="Ver los pasos de la fase"
-                                   AutomationProperties.Name="Ver los pasos de la fase"
-                                   MouseEnter="OnStepsEyeEnter"
-                                   Click="OnStepsEyeClick">
-                            <ui:SymbolIcon Symbol="Eye24" FontSize="12" />
-                        </ui:Button>
-
-                        <TextBlock Text="{Binding Label}"
-                                   Grid.Column="1"
-                                   Margin="4,0,0,0"
-                                   FontSize="11"
-                                   FontWeight="SemiBold"
-                                   TextWrapping="Wrap"
-                                   TextAlignment="Center" />
-                    </Grid>
+                    <!-- El nombre de la fase va en su propia fila: antes compartía el ancho con el ojo y se
+                         cortaba. -->
+                    <TextBlock Text="{Binding Label}"
+                               Margin="0,6,0,0"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center" />
 
                     <Popup IsOpen="{Binding IsCardOpen, Mode=TwoWay}"
                            StaysOpen="False"
@@ -111,6 +89,39 @@
                                TextWrapping="Wrap"
                                TextAlignment="Center"
                                Foreground="{Binding StatusColor}" />
+
+                    <!-- El ojo abre la tarjeta del detalle y va debajo de la fase, con su leyenda al frente. El
+                         botón ocupa todo el ancho: el blanco para abrir la tarjeta es la leyenda, no un ícono de
+                         12 puntos. -->
+                    <ui:Button x:Name="StepsEye"
+                               Margin="0,6,0,0"
+                               Padding="2,1"
+                               HorizontalAlignment="Stretch"
+                               Appearance="Transparent"
+                               Background="Transparent"
+                               ToolTip="Ver subprocesos de esta fase"
+                               AutomationProperties.Name="Ver subprocesos de esta fase"
+                               MouseEnter="OnStepsEyeEnter"
+                               Click="OnStepsEyeClick">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <ui:SymbolIcon Grid.Column="0"
+                                           Symbol="Eye24"
+                                           FontSize="12"
+                                           VerticalAlignment="Top" />
+
+                            <TextBlock Grid.Column="1"
+                                       Margin="4,0,0,0"
+                                       Text="Ver subprocesos de esta fase"
+                                       FontSize="10"
+                                       TextWrapping="Wrap"
+                                       TextAlignment="Left" />
+                        </Grid>
+                    </ui:Button>
                 </StackPanel>
             </DataTemplate>
         </ItemsControl.ItemTemplate>

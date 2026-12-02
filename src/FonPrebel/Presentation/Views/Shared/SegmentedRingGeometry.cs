@@ -18,13 +18,13 @@ internal static class SegmentedRingGeometry
     /// Ancho visible mínimo de la separación, en píxeles (§2.25.2): por debajo de eso dos partes contiguas se
     /// leen como una sola y el anillo parece continuo.
     /// </summary>
-    internal const double MinimumGapLength = 3d;
+    internal const double MinimumGapLength = 4d;
 
     /// <summary>Hasta esta cantidad de partes el diámetro exterior no cambia (§2.25.2).</summary>
     internal const int FixedDiameterSegmentLimit = 10;
 
     /// <summary>La separación es un sexto del arco de la parte: lo que deja contar las partes de un vistazo.</summary>
-    internal const double GapFractionOfSweep = 1d / 6d;
+    internal const double GapFractionOfSweep = 1d / 4d;
 
     /// <summary>El trazo es un noveno del diámetro: el anillo se lee sólido a cualquier tamaño (§2.25.2).</summary>
     internal const double StrokeThicknessFraction = 1d / 9d;

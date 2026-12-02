@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.27 -- La tarjeta del detalle y el anillo muestran el mismo avance**\
+**Versión 0.28 -- El detalle se abre desde toda la fase y las divisiones se ven siempre**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.26.\
+**Documento base:** Versión 0.27.\
 **Fecha de actualización:** 1 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1726,6 +1726,18 @@ una cosa y a veces otra.
 4.  **Una fase que corre en milisegundos se verá llenarse de golpe.** Es la velocidad
     real del proceso y no se frena de forma artificial.
 
+#### Abrir el detalle y ver las divisiones
+
+1.  **La tarjeta del detalle se abre al pasar el puntero sobre la fase completa** —anillo,
+    nombre, estado y leyenda—, no sólo sobre el ojo, y también al pulsarla.
+2.  La apertura al pasar el puntero **espera medio segundo**, para que cruzar la pantalla no
+    abra tarjetas al pasar.
+3.  **Las divisiones del anillo se ven con el máximo de subprocesos** que tiene una fase (ocho).
+    La separación entre segmentos crece con el tamaño del anillo y no se confunde con el grosor
+    del trazo: dos segmentos seguidos tienen que distinguirse a simple vista.
+4.  El anillo puede **crecer dentro de su columna** sin que la quinta fase se caiga a una
+    segunda fila.
+
 ## 3. Flujo de fases
 
 Cada corrida abre **un lote, y uno solo**, después de leer y contar los dos
@@ -2269,6 +2281,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.25 | **El avance que no se borra y los avisos antes de arrancar** (apartado 2.24): los anillos y sus tooltips conservan el avance de cada fase al terminar la corrida; si la BASE o la PLANILLA están abiertas el play no se habilita y la alerta nombra cuál cerrar; y si la PLANILLA llega con valores ya escritos en las celdas de las pólizas, la aplicación avisa antes de empezar que tienen que estar vacías porque no reemplaza lo establecido. | Borrador actualizado |
 | 0.26 | **Las bitácoras dicen la verdad y la pantalla no muestra trazas** (apartado 2.29, nuevo): se retira la sección de registros que estaba debajo de los anillos en Ejecución; la bitácora de ejecución registra cada paso con hora, las acciones del analista (inició, reanudó, canceló, descartó) y el motivo concreto cuando algo no se pudo hacer, nombrando archivo o fila; la bitácora de errores registra las excepciones con tipo, mensaje y origen, sin secretos. | Borrador actualizado |
 | 0.27 | **La tarjeta del detalle y el anillo muestran el mismo avance** (apartado 2.25): la tarjeta de subprocesos se sincroniza con el anillo en el mismo instante, la fila del subproceso en curso se ve en curso y dice cuál es, el subproceso sigue siendo atómico y una fase instantánea se llena de golpe porque es su velocidad real. | Borrador actualizado |
+| 0.28 | **El detalle se abre desde toda la fase y las divisiones se ven siempre** (apartado 2.25): la tarjeta se abre al pasar el puntero sobre la fase completa y al pulsarla, con medio segundo de retardo; las divisiones del anillo se distinguen con el máximo de ocho subprocesos; y el anillo crece dentro de su columna sin romper la fila de cinco. | Borrador actualizado |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

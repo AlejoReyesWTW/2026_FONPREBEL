@@ -48,7 +48,7 @@ public sealed class PhaseStepIndicatorRingTests
     }
 
     [Fact]
-    public void The_slot_of_the_ring_holds_the_sixty_four_pixel_diameter()
+    public void The_slot_of_the_ring_holds_the_eighty_pixel_diameter()
     {
         string xaml = ReadIndicator();
 
@@ -59,8 +59,8 @@ public sealed class PhaseStepIndicatorRingTests
 
         string container = xaml[slot..ring];
 
-        Assert.Contains("Width=\"64\"", container, StringComparison.Ordinal);
-        Assert.Contains("Height=\"64\"", container, StringComparison.Ordinal);
+        Assert.Contains("Width=\"80\"", container, StringComparison.Ordinal);
+        Assert.Contains("Height=\"80\"", container, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed class PhaseStepIndicatorRingTests
         Assert.True(percentage >= 0, "El porcentaje del centro no está enlazado al anillo.");
         Assert.True(
             fontSize > percentage,
-            "El porcentaje del centro conserva el tamaño viejo y se pierde dentro del anillo de 64 px.");
+            "El porcentaje del centro conserva el tamaño viejo y se pierde dentro del anillo de 80 px.");
     }
 
     [Fact]

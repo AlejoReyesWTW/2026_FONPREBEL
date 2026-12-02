@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using FonPrebel.Presentation.ViewModels.Execution;
 
 namespace FonPrebel.Presentation.Views.Shared;
@@ -12,13 +13,47 @@ namespace FonPrebel.Presentation.Views.Shared;
 /// </summary>
 public partial class PhaseStepIndicator : UserControl
 {
+    /// <summary>§2.25: la apertura al pasar el puntero espera medio segundo, para no abrir tarjetas al cruzar.</summary>
+    private static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(500);
+
+    private readonly DispatcherTimer _hoverTimer;
+
     public PhaseStepIndicator()
     {
         InitializeComponent();
+
+        _hoverTimer = new DispatcherTimer { Interval = HoverDelay };
+        _hoverTimer.Tick += OnHoverElapsed;
     }
 
-    /// <summary>§2.25.5: pasar el puntero por el ojo abre la tarjeta de esa fase.</summary>
+    /// <summary>§2.25.5: pasar el puntero por el ojo abre la tarjeta de esa fase, sin espera.</summary>
     private void OnStepsEyeEnter(object sender, MouseEventArgs e) => OpenStepsCard(sender);
+
+    /// <summary>§2.25: el puntero sobre la fase completa arma la apertura con retardo.</summary>
+    private void OnPhaseEnter(object sender, MouseEventArgs e)
+    {
+        _hoverTimer.Stop();
+        _hoverTimer.Tag = sender;
+        _hoverTimer.Start();
+    }
+
+    /// <summary>Si el puntero se va antes del retardo, no se abre nada.</summary>
+    private void OnPhaseLeave(object sender, MouseEventArgs e)
+    {
+        _hoverTimer.Stop();
+        _hoverTimer.Tag = null;
+    }
+
+    private void OnHoverElapsed(object? sender, EventArgs e)
+    {
+        _hoverTimer.Stop();
+
+        if (_hoverTimer.Tag is { } source)
+        {
+            _hoverTimer.Tag = null;
+            OpenStepsCard(source);
+        }
+    }
 
     /// <summary>§2.25.5: pulsar el ojo también la abre; un clic afuera la cierra, porque la tarjeta no se queda.</summary>
     private void OnStepsEyeClick(object sender, RoutedEventArgs e) => OpenStepsCard(sender);

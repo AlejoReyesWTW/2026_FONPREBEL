@@ -3,8 +3,8 @@ using FonPrebel.Presentation.Views.Shared;
 namespace Fonprebel.Tests.Presentation;
 
 /// <summary>
-/// §2.25.2 y §2.25.3: una parte por subproceso, todas iguales, con una separación visible —un sexto del arco y
-/// nunca menos de 3 px de ancho—, un trazo proporcional al diámetro y, arriba de diez partes, el anillo crece
+/// §2.25.2 y §2.25.3: una parte por subproceso, todas iguales, con una separación visible —un cuarto del arco y
+/// nunca menos de 4 px de ancho—, un trazo proporcional al diámetro y, arriba de diez partes, el anillo crece
 /// hasta que cada parte conserva al menos 4 px de arco para que se sigan contando.
 /// </summary>
 public sealed class SegmentedRingGeometryTests
@@ -56,16 +56,16 @@ public sealed class SegmentedRingGeometryTests
             double whole = SegmentedRingGeometry.ArcLength(parts, ReferenceRadius);
             double gap = SegmentedRingGeometry.GapLength(parts, ReferenceRadius);
 
-            Assert.Equal(Math.Max(whole / 6d, SegmentedRingGeometry.MinimumGapLength), gap, 6);
+            Assert.Equal(Math.Max(whole / 4d, SegmentedRingGeometry.MinimumGapLength), gap, 6);
         }
     }
 
     [Fact]
-    public void With_many_parts_the_three_pixel_floor_keeps_the_gap_countable()
+    public void With_many_parts_the_four_pixel_floor_keeps_the_gap_countable()
     {
         double gap = SegmentedRingGeometry.GapLength(30, ReferenceRadius);
 
-        Assert.Equal(3d, gap, 6);
+        Assert.Equal(4d, gap, 6);
         Assert.Equal(SegmentedRingGeometry.MinimumGapLength, gap, 6);
     }
 
@@ -78,8 +78,8 @@ public sealed class SegmentedRingGeometryTests
             double visible = SegmentedRingGeometry.VisibleArcLength(parts, ReferenceRadius);
 
             Assert.True(
-                gap >= 3d - 1e-9,
-                $"Con {parts} partes a {SegmentedRingGeometry.ReferenceDiameter} px la separación mide {gap:0.00} px y no puede bajar de 3 px.");
+                gap >= 4d - 1e-9,
+                $"Con {parts} partes a {SegmentedRingGeometry.ReferenceDiameter} px la separación mide {gap:0.00} px y no puede bajar de 4 px.");
 
             Assert.True(
                 visible >= 14d - 1e-9,

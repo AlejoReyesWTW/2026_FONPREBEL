@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.29 -- Las bitácoras se leen por color y se pueden vaciar de a una**\
+**Versión 0.30 -- Las bitácoras en español, más altas, con vaciado que avisa**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.28.\
+**Documento base:** Versión 0.29.\
 **Fecha de actualización:** 1 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1762,6 +1762,20 @@ una cosa y a veces otra.
     «cancelar» con significados opuestos: es la forma más fácil de que el analista
     descarte un lote creyendo que lo conserva, o al revés.
 
+#### Nombre, tamaño y vaciado de las bitácoras
+
+1.  **Los tres archivos se llaman en español**: `ejecucion.log`, `errores.log` e
+    `inconsistencias.log`. Los días anteriores **conservan el nombre con el que se
+    escribieron**: cambiar el nombre no renombra el pasado ni borra nada.
+2.  **Cada panel tiene alto suficiente para leer.** La pantalla se desplaza si los tres no
+    entran, y el desplazamiento interno del texto sigue como está. Un panel que obliga a
+    leer en una ventanita de dos renglones no sirve.
+3.  **Toda inconsistencia detectada deja su línea.** Si el cruce encuentra un grupo sin
+    tocar, una fila sin completar o un conflicto de importes, y la pantalla lo muestra
+    pero la bitácora no lo registra, es un defecto, no una preferencia.
+4.  **Vaciar una bitácora pide confirmación** y el modal dice **cuántas líneas se van a
+    perder**. Cerrar el modal sin confirmar no toca el archivo.
+
 ## 3. Flujo de fases
 
 Cada corrida abre **un lote, y uno solo**, después de leer y contar los dos
@@ -2307,6 +2321,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.27 | **La tarjeta del detalle y el anillo muestran el mismo avance** (apartado 2.25): la tarjeta de subprocesos se sincroniza con el anillo en el mismo instante, la fila del subproceso en curso se ve en curso y dice cuál es, el subproceso sigue siendo atómico y una fase instantánea se llena de golpe porque es su velocidad real. | Borrador actualizado |
 | 0.28 | **El detalle se abre desde toda la fase y las divisiones se ven siempre** (apartado 2.25): la tarjeta se abre al pasar el puntero sobre la fase completa y al pulsarla, con medio segundo de retardo; las divisiones del anillo se distinguen con el máximo de ocho subprocesos; y el anillo crece dentro de su columna sin romper la fila de cinco. | Borrador actualizado |
 | 0.29 | **Las bitácoras se leen por color y se pueden vaciar de a una** (apartado 2.29): cada bitácora muestra sólo lo suyo; las advertencias en ámbar y los errores en rojo, y todas las inconsistencias en ámbar; todos los pasos de la corrida quedan en la bitácora de ejecución con su hora; cada bitácora tiene su botón de borrar, el vaciado pasa por el escritor de la aplicación y lo borrado no vuelve al reabrir. Apartado 2.27: los dos botones del modal de cancelación dicen «Sí, descartar el lote» y «No, dejarlo». | Borrador actualizado |
+| 0.30 | **Las bitácoras en español, más altas, con vaciado que avisa** (apartado 2.29): los tres archivos se llaman `ejecucion.log`, `errores.log` e `inconsistencias.log` y los días anteriores conservan su nombre; cada panel tiene alto suficiente para leer con el desplazamiento interno intacto; toda inconsistencia detectada deja su línea, y si no queda es defecto; y vaciar una bitácora pide confirmación diciendo cuántas líneas se pierden. | Borrador actualizado |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

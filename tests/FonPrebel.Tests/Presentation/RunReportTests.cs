@@ -12,7 +12,7 @@ namespace FonPrebel.Tests.Presentation;
 /// <remarks>
 /// El formato es sólo de presentación: el plan que se compara y que se escribe no cambia. Las pruebas del cálculo
 /// fijan esa parte en <see cref="Excel.PlanillaFillCalculatorTests"/>. Desde la spec 0.26 este detalle ya no vive
-/// en una caja de la pantalla Ejecución: va a <c>inconsistencias.log</c> y a <c>execution.log</c> con estas mismas
+/// en una caja de la pantalla Ejecución: va a <c>inconsistencias.log</c> y a <c>ejecucion.log</c> con estas mismas
 /// líneas, así que lo que se comprueba acá es el texto que el analista lee en Logs.
 /// </remarks>
 public sealed class RunReportTests

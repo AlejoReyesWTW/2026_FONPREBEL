@@ -15,26 +15,25 @@
     <!--
         S25: columna centrada de 1200 con relleno de 40: es una vista de paneles que ocupan el ancho completo
         de la tarjeta, así que necesita más ancho que un formulario y algo más de aire lateral.
-        A89: las tres bitácoras se apilan una debajo de la otra, cada una a todo el ancho, y se reparten el
-        alto visible en tres partes iguales: así el analista lee varias líneas de cada una sin arrastrar la
-        página. BodyMode=Fill porque las filas reparten el alto de la pantalla; en ventana angosta las tres
-        filas se achican juntas en lugar de desbordar.
+        A89 y §2.29 (spec 0.30, regla 2): las tres bitácoras se apilan una debajo de la otra, cada una a todo el
+        ancho, y cada panel tiene un alto fijo con el que se leen varias líneas. Con ese alto los tres no entran en
+        una pantalla de 1366x768, así que el cuerpo de la página se desplaza en vertical (BodyMode=Scroll) y el
+        desplazamiento interno de cada texto —lo que se lee de una bitácora larga— sigue como está.
     -->
     <layout:PageLayout HeaderTitle="{Binding Title}"
                        HeaderSubtitle="{Binding Description}"
                        ContentMaxWidth="1200"
-                       PagePadding="40,0,40,0"
-                       BodyMode="Fill">
+                       PagePadding="40,0,40,0">
         <Grid>
             <!--
-                Las cuatro filas son explícitas y la de los paneles es la que sobra: las tres bitácoras se
-                reparten el alto disponible en partes iguales.
+                Las cuatro filas son explícitas y la de los paneles mide lo que suman sus tres bitácoras: la
+                página crece y se desplaza, en lugar de recortar los paneles para que entren.
             -->
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Barra superior centrada: día en curso, botón de actualización y contadores de cada bitácora. -->
@@ -120,20 +119,20 @@
             </TextBlock>
 
             <!--
-                A89: una bitácora debajo de la otra, las tres a todo el ancho. Cada fila toma un tercio del
-                alto visible —unos 190 píxeles en 1366x768, que son unas trece líneas de la bitácora— y por eso
-                el analista lee el registro en lugar de ver una tira de tres palabras. El orden es el de
-                siempre: ejecución, errores, incongruencias (S57).
+                A89 y §2.29 (regla 2): una bitácora debajo de la otra, las tres a todo el ancho. Cada panel mide
+                380 píxeles de alto —más de veinte líneas de la bitácora con la tipografía del control—, que es
+                lo que el analista necesita para leer el registro en lugar de ver una tira de dos renglones. El
+                orden es el de siempre: ejecución, errores, incongruencias (S57).
             -->
             <Grid Grid.Row="3" Margin="0,12,0,0">
                 <!-- Los renglones de 8 son el aire entre bitácoras: así las tres filas de panel miden
                      exactamente lo mismo y ninguna queda más alta que las otras. -->
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
+                    <RowDefinition Height="380" />
                     <RowDefinition Height="8" />
-                    <RowDefinition Height="*" />
+                    <RowDefinition Height="380" />
                     <RowDefinition Height="8" />
-                    <RowDefinition Height="*" />
+                    <RowDefinition Height="380" />
                 </Grid.RowDefinitions>
 
                 <ui:Card Grid.Row="0"
@@ -151,7 +150,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0"
-                                       Text="execution.log"
+                                       Text="ejecucion.log"
                                        FontFamily="Consolas"
                                        FontWeight="SemiBold" />
                             <TextBlock Grid.Column="1"
@@ -164,8 +163,8 @@
                                        Content="Borrar"
                                        Appearance="Secondary"
                                        Command="{Binding ClearExecutionCommand}"
-                                       ToolTip="Vacía sólo execution.log del día. Lo borrado no vuelve al cerrar y abrir."
-                                       AutomationProperties.Name="Borrar execution.log" />
+                                       ToolTip="Vacía sólo ejecucion.log del día. Antes de borrar te dice cuántas líneas se pierden."
+                                       AutomationProperties.Name="Borrar ejecucion.log" />
                         </Grid>
                         <!-- A62: el texto va en el control copiable, que trae su propia selección y su botón
                              de copiar; por eso la tarjeta ya no tiene un manejador de copia propio. -->
@@ -194,7 +193,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0"
-                                       Text="errors.log"
+                                       Text="errores.log"
                                        FontFamily="Consolas"
                                        FontWeight="SemiBold" />
                             <TextBlock Grid.Column="1"
@@ -207,8 +206,8 @@
                                        Content="Borrar"
                                        Appearance="Secondary"
                                        Command="{Binding ClearErrorCommand}"
-                                       ToolTip="Vacía sólo errors.log del día. Lo borrado no vuelve al cerrar y abrir."
-                                       AutomationProperties.Name="Borrar errors.log" />
+                                       ToolTip="Vacía sólo errores.log del día. Antes de borrar te dice cuántas líneas se pierden."
+                                       AutomationProperties.Name="Borrar errores.log" />
                         </Grid>
                         <shared:CopyableTextView VerticalScrollBar="Visible" HorizontalScrollBar="Visible" x:Name="ErrorLogBox"
                                                  Grid.Row="1"
@@ -248,7 +247,7 @@
                                        Content="Borrar"
                                        Appearance="Secondary"
                                        Command="{Binding ClearInconsistencyCommand}"
-                                       ToolTip="Vacía sólo inconsistencias.log del día. Lo borrado no vuelve al cerrar y abrir."
+                                       ToolTip="Vacía sólo inconsistencias.log del día. Antes de borrar te dice cuántas líneas se pierden."
                                        AutomationProperties.Name="Borrar inconsistencias.log" />
                         </Grid>
                         <!-- S57: es la bitácora que el analista revisa para decidir qué corregir; se copia con

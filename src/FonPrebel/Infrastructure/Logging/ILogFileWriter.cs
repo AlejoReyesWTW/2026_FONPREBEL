@@ -10,6 +10,6 @@ public interface ILogFileWriter
 {
     /// <summary>Vacía el archivo de la bitácora indicada del día indicado, y sólo ese.</summary>
     /// <param name="day">Día de la carpeta <c>YYYY-MM-DD</c>.</param>
-    /// <param name="fileName">Nombre exacto de la bitácora, por ejemplo <c>execution.log</c>.</param>
+    /// <param name="fileName">Nombre exacto de la bitácora, por ejemplo <c>ejecucion.log</c>.</param>
     void Clear(DateOnly day, string fileName);
 }

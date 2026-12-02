@@ -230,7 +230,7 @@ public sealed partial class ExecutionViewModel
     }
 
     /// <summary>
-    /// §2.29 regla 2: un paso del recorrido va a <c>execution.log</c> con el lote de la corrida, para que el
+    /// §2.29 regla 2: un paso del recorrido va a <c>ejecucion.log</c> con el lote de la corrida, para que el
     /// analista pueda seguir la corrida por su código. Sin lote abierto la línea se escribe igual.
     /// </summary>
     private void LogStep(string text) => RunLogger().Information("{Paso:l}", text);
@@ -278,7 +278,7 @@ public sealed partial class ExecutionViewModel
             ReadPhase.Fail(ExecutionNotices.ReadFailed(error.Message));
             ShowRunResult(ExecutionNotices.ReadFailedOutcome(error.Message));
 
-            // §2.29 regla 5: la excepción de verdad va a errors.log con su tipo, su mensaje y dónde ocurrió, y
+            // §2.29 regla 5: la excepción de verdad va a errores.log con su tipo, su mensaje y dónde ocurrió, y
             // nombra el archivo o la hoja que no apareció.
             Log.Error(error, "No se pudo leer un libro de la fase 1 — {Motivo}", error.Message);
 

@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
+using FonPrebel.Infrastructure.Logging;
 using FonPrebel.Presentation.ViewModels.Execution;
 using Serilog;
 
@@ -38,6 +39,12 @@ public sealed partial class ExecutionViewModel
     /// <summary>La PLANILLA trae importes en las celdas de las pólizas: se avisa antes de empezar.</summary>
     [ObservableProperty]
     private bool _hasFilledPolicyCells;
+
+    /// <summary>
+    /// Filas de póliza con importes que la comprobación previa ya informó en la bitácora. La pantalla relee su
+    /// estado muchas veces, así que la línea se escribe cuando el hallazgo cambia y no en cada refresco.
+    /// </summary>
+    private int _reportedFilledPolicyRows;
 
     /// <summary>El aviso de la PLANILLA llena: qué columnas vaciar y por qué.</summary>
     [ObservableProperty]
@@ -79,6 +86,7 @@ public sealed partial class ExecutionViewModel
             if (!token.IsCancellationRequested)
             {
                 ApplyReadiness(readiness);
+                LogFilledPolicyCells(request, readiness);
             }
         }
         catch (OperationCanceledException)
@@ -113,6 +121,37 @@ public sealed partial class ExecutionViewModel
         FilledPolicyCellsText = HasFilledPolicyCells
             ? StartNotices.FilledPolicyCells(readiness.FilledPolicyRows)
             : string.Empty;
+    }
+
+    /// <summary>
+    /// §2.29 (spec 0.30, regla 3): la PLANILLA que llega con importes es una incongruencia detectada, así que deja su
+    /// línea en la bitácora de incongruencias —y, por la marca del evento, también en la de ejecución— con el
+    /// archivo, la hoja y cuántas filas son. Antes se quedaba en la alerta de la pantalla y se iba con ella.
+    /// </summary>
+    /// <remarks>
+    /// Se escribe sólo cuando el hallazgo cambia: la pantalla vuelve a comprobar cada vez que se abre y antes de
+    /// cada corrida, y la bitácora no es un eco de los refrescos. Con un insumo tomado no se leyó la PLANILLA —la
+    /// sonda devuelve cero—, así que tampoco se informa un hallazgo que no se comprobó.
+    /// </remarks>
+    private void LogFilledPolicyCells(StartReadinessRequest request, StartReadiness readiness)
+    {
+        int rows = readiness.CanStart ? readiness.FilledPolicyRows : 0;
+
+        if (rows == _reportedFilledPolicyRows)
+        {
+            return;
+        }
+
+        _reportedFilledPolicyRows = rows;
+
+        if (rows == 0)
+        {
+            return;
+        }
+
+        InconsistencyLog.Write(
+            Log.Logger,
+            StartInconsistencyLines.FilledPolicyCells(request.PlanillaPath, request.PlanillaSheet, rows));
     }
 
     /// <summary>Las rutas y la hoja de la PLANILLA que están guardadas; nulo cuando falta alguna de las dos rutas.</summary>

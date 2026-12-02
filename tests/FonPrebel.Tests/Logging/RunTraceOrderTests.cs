@@ -4,7 +4,7 @@ using FonPrebel.Tests.Presentation;
 namespace FonPrebel.Tests.Logging;
 
 /// <summary>
-/// §2.29 (spec 0.29, regla 3): todos los pasos de la corrida quedan en <c>execution.log</c>, en orden y con su
+/// §2.29 (spec 0.29, regla 3): todos los pasos de la corrida quedan en <c>ejecucion.log</c>, en orden y con su
 /// hora. Una corrida se tiene que poder seguir de principio a fin leyendo ese archivo, sin saltos ni pasos que
 /// falten y sin un cierre de fase antes del paso que lo produjo.
 /// </summary>
@@ -44,7 +44,7 @@ public sealed class RunTraceOrderTests
             Assert.True(index >= 0, $"Falta el paso «{step}» en execution.log.\n{string.Join(Environment.NewLine, lines)}");
             Assert.True(
                 index > previous,
-                $"El paso «{step}» aparece fuera de orden en execution.log.\n{string.Join(Environment.NewLine, lines)}");
+                $"El paso «{step}» aparece fuera de orden en ejecucion.log.\n{string.Join(Environment.NewLine, lines)}");
 
             previous = index;
         }

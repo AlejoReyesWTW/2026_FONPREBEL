@@ -70,7 +70,7 @@ public sealed record RecipientRegistration(string Cedula, string? FullName = nul
 /// <param name="Status">Estado del PDF.</param>
 /// <param name="PdfPath">Ruta del archivo generado; nula cuando no hubo archivo.</param>
 /// <param name="ErrorMessage">
-/// Motivo del fallo para la interfaz y <c>errors.log</c>, sin secretos. Nunca lleva la contraseña del PDF.
+/// Motivo del fallo para la interfaz y <c>errores.log</c>, sin secretos. Nunca lleva la contraseña del PDF.
 /// </param>
 public sealed record RecipientPdfUpdate(
     int BatchId,

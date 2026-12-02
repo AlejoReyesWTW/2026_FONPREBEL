@@ -50,7 +50,7 @@ public sealed partial class ExecutionViewModel
         // §2.29 regla 2: el cruce y los grupos quedan en la bitácora, no en una caja de la pantalla.
         LogStep(RunTrace.Crossed(plan));
 
-        // S57: las incongruencias de datos van a su propia bitácora y quedan como avisos en execution.log.
+        // S57: las incongruencias de datos van a su propia bitácora y quedan como avisos en ejecucion.log.
         LogInconsistencies(target, plan);
 
         // §2.27 regla 5: entre el cálculo y la escritura es un punto de control; la cancelación no entra en
@@ -134,7 +134,7 @@ public sealed partial class ExecutionViewModel
         catch (WorkbookWriteException error)
         {
             // A79 y §2.17: el rechazo del escritor —la verificación posterior no coincidió o el respaldo no se
-            // pudo crear— llega como alerta con el archivo y el motivo, y queda en errors.log. Nada de
+            // pudo crear— llega como alerta con el archivo y el motivo, y queda en errores.log. Nada de
             // excepciones sin controlar y nada de afirmar que se escribió.
             string fileName = Path.GetFileName(settings.PlanillaPath);
             string notice = ExecutionNotices.WriteRefusedNotice(fileName, error.Message);
@@ -144,7 +144,7 @@ public sealed partial class ExecutionViewModel
             ShowNotice((notice, InfoBarSeverity.Error));
             await RecordPhaseFailedAsync(2, "ESCRITURA_RECHAZADA", error.Message, plan.Groups).ConfigureAwait(true);
 
-            // §2.29 regla 5: la excepción de verdad va a errors.log con su tipo, su mensaje y dónde ocurrió.
+            // §2.29 regla 5: la excepción de verdad va a errores.log con su tipo, su mensaje y dónde ocurrió.
             Log.Error(
                 error,
                 "Proceso desde Ejecución: la escritura de la PLANILLA se rechazó — {Motivo}",

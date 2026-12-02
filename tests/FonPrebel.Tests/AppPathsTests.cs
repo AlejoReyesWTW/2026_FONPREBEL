@@ -5,7 +5,7 @@ namespace FonPrebel.Tests;
 
 /// <summary>
 /// Fija el requisito S5: los datos locales viven en una raíz única con <c>Database</c>,
-/// <c>Logs\YYYY-MM-DD\{execution.log,errors.log}</c> y <c>Salida</c>, y las carpetas se crean al
+/// <c>Logs\YYYY-MM-DD\{ejecucion.log,errores.log}</c> y <c>Salida</c>, y las carpetas se crean al
 /// consultarlas, sin rutas absolutas quemadas.
 /// </summary>
 public sealed class AppPathsTests : IDisposable
@@ -45,6 +45,10 @@ public sealed class AppPathsTests : IDisposable
         Assert.Equal(Path.Combine(paths.LogsDirectory, expected), paths.LogsDirectoryFor(date));
     }
 
+    /// <summary>
+    /// §2.29 (spec 0.30, regla 1): las tres bitácoras se llaman en español y los dos nombres anteriores siguen
+    /// existiendo como nombres, porque son los de los días ya escritos.
+    /// </summary>
     [Fact]
     public void The_log_file_names_are_exact()
     {
@@ -52,10 +56,16 @@ public sealed class AppPathsTests : IDisposable
         DateOnly date = new(2026, 11, 6);
         string folder = paths.LogsDirectoryFor(date);
 
-        Assert.Equal(Path.Combine(folder, "execution.log"), paths.ExecutionLogPath(date));
-        Assert.Equal(Path.Combine(folder, "errors.log"), paths.ErrorLogPath(date));
-        Assert.Equal("execution.log", Path.GetFileName(paths.ExecutionLogPath(date)));
-        Assert.Equal("errors.log", Path.GetFileName(paths.ErrorLogPath(date)));
+        Assert.Equal(Path.Combine(folder, "ejecucion.log"), paths.ExecutionLogPath(date));
+        Assert.Equal(Path.Combine(folder, "errores.log"), paths.ErrorLogPath(date));
+        Assert.Equal(Path.Combine(folder, "inconsistencias.log"), paths.InconsistencyLogPath(date));
+        Assert.Equal("ejecucion.log", Path.GetFileName(paths.ExecutionLogPath(date)));
+        Assert.Equal("errores.log", Path.GetFileName(paths.ErrorLogPath(date)));
+        Assert.Equal("inconsistencias.log", Path.GetFileName(paths.InconsistencyLogPath(date)));
+
+        // Los días anteriores conservan su nombre: se siguen nombrando igual y no se renombran al consultarlos.
+        Assert.Equal(Path.Combine(folder, "execution.log"), paths.LegacyExecutionLogPath(date));
+        Assert.Equal(Path.Combine(folder, "errors.log"), paths.LegacyErrorLogPath(date));
     }
 
     [Fact]

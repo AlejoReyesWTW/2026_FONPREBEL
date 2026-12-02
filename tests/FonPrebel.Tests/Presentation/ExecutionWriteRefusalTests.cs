@@ -13,7 +13,7 @@ namespace FonPrebel.Tests.Presentation;
 /// <summary>
 /// A79 y §2.17: cuando la verificación posterior rechaza la escritura de la PLANILLA, el analista ve una alerta
 /// en español que nombra el archivo y el motivo y dice que el original quedó intacto, y la falla queda en
-/// <c>errors.log</c>, que es donde van las fallas de la aplicación. Antes llegaba como excepción sin controlar
+/// <c>errores.log</c>, que es donde van las fallas de la aplicación. Antes llegaba como excepción sin controlar
 /// al depurador.
 /// </summary>
 /// <remarks>
@@ -95,8 +95,8 @@ public sealed class ExecutionWriteRefusalTests : IDisposable
     }
 
     /// <summary>
-    /// La falla de la aplicación va a <c>errors.log</c> con su nivel de error, la misma línea queda en
-    /// <c>execution.log</c> para no perder el orden del día, y §2.29 regla 5 suma la excepción de verdad: su
+    /// La falla de la aplicación va a <c>errores.log</c> con su nivel de error, la misma línea queda en
+    /// <c>ejecucion.log</c> para no perder el orden del día, y §2.29 regla 5 suma la excepción de verdad: su
     /// tipo, su mensaje y el lugar donde ocurrió.
     /// </summary>
     [Fact]

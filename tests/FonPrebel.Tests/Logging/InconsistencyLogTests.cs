@@ -10,7 +10,7 @@ namespace FonPrebel.Tests.Logging;
 /// <summary>
 /// S57 (A67): la tercera bitácora es la que se revisa para decidir qué corregir. Recibe una línea por cada
 /// grupo que quedó sin tocar —archivo, hoja, fila, cédula, póliza, cantidad de filas y motivo—, esa misma
-/// línea queda en <c>execution.log</c> como aviso para no perder el orden del día, y <c>errors.log</c> sigue
+/// línea queda en <c>ejecucion.log</c> como aviso para no perder el orden del día, y <c>errores.log</c> sigue
 /// reservado a las fallas de la aplicación.
 /// </summary>
 /// <remarks>
@@ -42,7 +42,7 @@ public sealed class InconsistencyLogTests : IDisposable
 
     /// <summary>
     /// S57: cada grupo sin tocar llega a <c>inconsistencias.log</c> con su archivo, su hoja, su fila, su cédula,
-    /// su póliza, su cantidad de filas y su motivo, en el orden de la PLANILLA, y <c>errors.log</c> no recibe
+    /// su póliza, su cantidad de filas y su motivo, en el orden de la PLANILLA, y <c>errores.log</c> no recibe
     /// nada porque la aplicación no falló.
     /// </summary>
     [Fact]
@@ -76,7 +76,7 @@ public sealed class InconsistencyLogTests : IDisposable
     }
 
     /// <summary>
-    /// S57: las mismas líneas están en <c>execution.log</c> como avisos, en el mismo orden, para que el recorrido
+    /// S57: las mismas líneas están en <c>ejecucion.log</c> como avisos, en el mismo orden, para que el recorrido
     /// completo se lea de corrido.
     /// </summary>
     [Fact]

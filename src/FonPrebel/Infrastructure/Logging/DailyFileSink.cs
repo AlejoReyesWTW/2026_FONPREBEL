@@ -10,7 +10,7 @@ namespace FonPrebel.Infrastructure.Logging;
 /// <summary>
 /// Destino de archivo con rotación por día en carpeta <c>YYYY-MM-DD</c> (S17). Serilog.Sinks.File no
 /// admite la fecha dentro de la ruta, así que el archivo del día se abre y se cierra cuando cambia
-/// la fecha del evento: el resultado es <c>Logs\YYYY-MM-DD\execution.log</c> sin sufijos, y la UI
+/// la fecha del evento: el resultado es <c>Logs\YYYY-MM-DD\ejecucion.log</c> sin sufijos, y la UI
 /// puede leerlo mientras se escribe porque el archivo se abre compartido.
 /// </summary>
 internal sealed class DailyFileSink : ILogEventSink, IDisposable

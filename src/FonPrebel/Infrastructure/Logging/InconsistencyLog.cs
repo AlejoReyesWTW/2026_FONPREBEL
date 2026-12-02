@@ -7,7 +7,7 @@ namespace FonPrebel.Infrastructure.Logging;
 /// <summary>
 /// Bitácora de incongruencias de datos (S57): las diferencias entre la BASE y la PLANILLA que dejaron un grupo
 /// sin completar. Es la que se revisa para decidir qué corregir, así que recibe sólo esas líneas, mientras
-/// <c>execution.log</c> conserva el recorrido completo y <c>errors.log</c> sigue reservado a las fallas de la
+/// <c>ejecucion.log</c> conserva el recorrido completo y <c>errores.log</c> sigue reservado a las fallas de la
 /// aplicación.
 /// </summary>
 /// <remarks>
@@ -18,7 +18,7 @@ namespace FonPrebel.Infrastructure.Logging;
 public static class InconsistencyLog
 {
     /// <summary>
-    /// Registra una incongruencia como aviso. La línea queda en <c>execution.log</c> en el orden de la corrida y,
+    /// Registra una incongruencia como aviso. La línea queda en <c>ejecucion.log</c> en el orden de la corrida y,
     /// por la marca, también en <c>inconsistencias.log</c>.
     /// </summary>
     public static void Write(ILogger logger, string text)

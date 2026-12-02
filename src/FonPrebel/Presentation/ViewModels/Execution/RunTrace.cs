@@ -6,7 +6,7 @@ namespace FonPrebel.Presentation.ViewModels.Execution;
 /// <summary>
 /// Texto de cada paso del recorrido (S17 y §2.29, spec 0.26): lo que la corrida leyó, cruzó, escribió y generó,
 /// el cierre de cada fase con su resultado y lo que hizo el analista. Estas líneas ya no se muestran en la
-/// pantalla Ejecución: se escriben en <c>execution.log</c> y se leen en Logs.
+/// pantalla Ejecución: se escriben en <c>ejecucion.log</c> y se leen en Logs.
 /// </summary>
 /// <remarks>
 /// Sólo arma texto: los conteos vienen del cálculo y de la escritura, que son los que los conocen. Nombra los dos

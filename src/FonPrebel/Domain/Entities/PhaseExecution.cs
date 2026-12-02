@@ -30,7 +30,7 @@ public sealed class PhaseExecution
     /// <summary>Código estable del último error, para métricas.</summary>
     public string? LastErrorCode { get; set; }
 
-    /// <summary>Mensaje del último error para la interfaz y <c>errors.log</c>; nunca contiene secretos.</summary>
+    /// <summary>Mensaje del último error para la interfaz y <c>errores.log</c>; nunca contiene secretos.</summary>
     public string? LastErrorMessage { get; set; }
 
     /// <summary>Ejecución de la fase.</summary>

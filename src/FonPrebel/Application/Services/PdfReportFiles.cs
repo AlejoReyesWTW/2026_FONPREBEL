@@ -91,7 +91,7 @@ public static class PdfReportFiles
     /// <summary>
     /// Motivo del fallo para la bitácora y para el estado del jubilado, en palabras y <b>sin la ruta</b>: el
     /// nombre del archivo es la cédula, que es la contraseña del PDF, así que un mensaje con la ruta la estaría
-    /// escribiendo en `errors.log` y en la base. El tipo de la excepción basta para diagnosticar sin exponerla.
+    /// escribiendo en `errores.log` y en la base. El tipo de la excepción basta para diagnosticar sin exponerla.
     /// </summary>
     private static string ReasonOf(Exception exception) => exception switch
     {

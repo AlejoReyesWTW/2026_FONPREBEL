@@ -51,7 +51,7 @@ public sealed class RunLogsTellTheTruthTests : IDisposable
     }
 
     /// <summary>
-    /// §2.29 regla 2: el recorrido de una corrida se lee paso por paso en <c>execution.log</c>, con los
+    /// §2.29 regla 2: el recorrido de una corrida se lee paso por paso en <c>ejecucion.log</c>, con los
     /// conteos de cada paso y el cierre de cada fase con su resultado.
     /// </summary>
     [Fact]

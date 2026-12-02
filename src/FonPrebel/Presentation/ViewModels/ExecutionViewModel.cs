@@ -275,7 +275,7 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
             ReadErrorText = $"No se pudo leer el estado del lote: {exception.Message}";
             HasReadError = true;
 
-            // §2.29 regla 5: la falla de la aplicación va a errors.log con su tipo y su mensaje.
+            // §2.29 regla 5: la falla de la aplicación va a errores.log con su tipo y su mensaje.
             Log.Error(exception, "No se pudo leer el estado del lote — {Motivo}", exception.Message);
         }
         finally

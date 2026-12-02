@@ -10,9 +10,10 @@ using FonPrebel.Presentation.Views.Shared;
 namespace FonPrebel.Tests.Presentation;
 
 /// <summary>
-/// S57 (A67): la pantalla Logs muestra las tres bitácoras del día —<c>execution.log</c>, <c>errors.log</c> e
-/// <c>inconsistencias.log</c>— con el mismo aspecto y el mismo comportamiento: un panel por bitácora, el
-/// contador de líneas de cada una, el selector de día aplicado a las tres y el texto copiable de siempre.
+/// S57 (A67) y §2.29 (spec 0.30, regla 1): la pantalla Logs muestra las tres bitácoras del día —
+/// <c>ejecucion.log</c>, <c>errores.log</c> e <c>inconsistencias.log</c>— con el mismo aspecto y el mismo
+/// comportamiento: un panel por bitácora, el contador de líneas de cada una, el selector de día aplicado a las tres
+/// y el texto copiable de siempre.
 /// </summary>
 /// <remarks>
 /// La sección dispara su lectura sola al abrirse y al cambiar el día, así que cada prueba espera a que esa
@@ -133,8 +134,8 @@ public sealed class LogsThreePanelsTests
                 .Where(title => title.Text.EndsWith(".log", StringComparison.Ordinal))
                 .ToArray();
 
-            Assert.Contains(titles, title => title.Text == "execution.log");
-            Assert.Contains(titles, title => title.Text == "errors.log");
+            Assert.Contains(titles, title => title.Text == "ejecucion.log");
+            Assert.Contains(titles, title => title.Text == "errores.log");
             Assert.Contains(titles, title => title.Text == "inconsistencias.log");
         });
     }

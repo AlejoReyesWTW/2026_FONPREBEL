@@ -34,4 +34,28 @@ public static class LogFileReader
 
         return lines.ToArray();
     }
+
+    /// <summary>
+    /// Cuenta todas las líneas del archivo, no sólo las últimas que muestra el panel (§2.29, spec 0.30, regla 4):
+    /// el modal de vaciado dice lo que de verdad se pierde, aunque la bitácora sea más larga que la ventana.
+    /// </summary>
+    public static int CountLines(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return 0;
+        }
+
+        using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using StreamReader reader = new(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+
+        int count = 0;
+
+        while (reader.ReadLine() is not null)
+        {
+            count++;
+        }
+
+        return count;
+    }
 }

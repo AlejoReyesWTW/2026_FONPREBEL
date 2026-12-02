@@ -163,7 +163,7 @@ public partial class App : System.Windows.Application
     }
 
     /// <summary>
-    /// S17: las excepciones no controladas se registran en <c>errors.log</c>; nunca se registran
+    /// S17: las excepciones no controladas se registran en <c>errores.log</c>; nunca se registran
     /// credenciales ni datos sensibles.
     /// </summary>
     private static void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
@@ -172,7 +172,7 @@ public partial class App : System.Windows.Application
     }
 
     /// <summary>
-    /// S3: el detalle del fallo de la base se muestra en pantalla y queda en <c>errors.log</c>; no se
+    /// S3: el detalle del fallo de la base se muestra en pantalla y queda en <c>errores.log</c>; no se
     /// borra ni se recrea el archivo, y el mensaje no incluye credenciales.
     /// </summary>
     private static void ShowDatabaseStartupError(Exception? failure)
@@ -182,7 +182,7 @@ public partial class App : System.Windows.Application
         MessageBox.Show(
             "No se pudo preparar la base de datos local.\n\n" +
             $"Detalle: {detail}\n\n" +
-            "La base existente no se borró ni se recreó. Revisa el archivo errors.log del día antes de " +
+            "La base existente no se borró ni se recreó. Revisa el archivo errores.log del día antes de " +
             "volver a abrir la aplicación.",
             "Base de datos no disponible",
             MessageBoxButton.OK,

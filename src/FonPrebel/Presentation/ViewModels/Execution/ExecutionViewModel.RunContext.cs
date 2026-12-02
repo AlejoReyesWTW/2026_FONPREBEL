@@ -73,9 +73,9 @@ public sealed partial class ExecutionViewModel
     }
 
     /// <summary>
-    /// S57: cada grupo que quedó sin tocar se escribe como aviso —queda en <c>execution.log</c> en el orden de la
+    /// S57: cada grupo que quedó sin tocar se escribe como aviso —queda en <c>ejecucion.log</c> en el orden de la
     /// corrida— y, por la marca del evento, también en <c>inconsistencias.log</c>, que es la que se revisa para
-    /// decidir qué corregir. <c>errors.log</c> no recibe nada de esto.
+    /// decidir qué corregir. <c>errores.log</c> no recibe nada de esto.
     /// </summary>
     private static void LogInconsistencies(WorkbookSheet target, PlanillaFillPlan plan)
     {

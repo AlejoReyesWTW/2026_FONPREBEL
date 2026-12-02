@@ -14,7 +14,7 @@ using Serilog.Extensions.Logging;
 namespace FonPrebel.Tests;
 
 /// <summary>
-/// S3: el arranque aplica las migraciones una sola vez, registra el fallo en <c>errors.log</c> sin tocar
+/// S3: el arranque aplica las migraciones una sola vez, registra el fallo en <c>errores.log</c> sin tocar
 /// la base y deja el tiempo de espera pendiente en lugar de inventarlo.
 /// </summary>
 public sealed class DatabaseStartupServiceTests

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FonPrebel.Application.Interfaces;
 using FonPrebel.Infrastructure.FileStorage;
 using FonPrebel.Infrastructure.Logging;
 
@@ -25,6 +26,9 @@ public sealed partial class LogsViewModel : SectionViewModel
 
     /// <summary>El escritor de las bitácoras (§2.29, regla 5); nulo cuando la pantalla no puede vaciarlas.</summary>
     private readonly ILogFileWriter? _writer;
+
+    /// <summary>La confirmación modal del vaciado (§2.29, spec 0.30, regla 4); nula cuando no se puede preguntar.</summary>
+    private readonly IConfirmationDialog? _dialog;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedDayText))]
@@ -64,15 +68,16 @@ public sealed partial class LogsViewModel : SectionViewModel
     [ObservableProperty]
     private string _readErrorText = string.Empty;
 
-    public LogsViewModel(AppPaths paths, ILogFileWriter? writer = null)
+    public LogsViewModel(AppPaths paths, ILogFileWriter? writer = null, IConfirmationDialog? dialog = null)
         : base("logs", "Logs",
-               "Tres paneles, execution.log, errors.log e inconsistencias.log, con fecha, hora, nivel, lote, " +
+               "Tres paneles, ejecucion.log, errores.log e inconsistencias.log, con fecha, hora, nivel, lote, " +
                "ejecución, fase y resultado. Los logs van a archivo, nunca a la base.")
     {
         ArgumentNullException.ThrowIfNull(paths);
 
         _paths = paths;
         _writer = writer;
+        _dialog = dialog;
         _selectedDay = DateOnly.FromDateTime(DateTime.Today);
 
         RefreshCommand.Execute(null);
@@ -86,23 +91,29 @@ public sealed partial class LogsViewModel : SectionViewModel
         !HasReadError && !IsBusy && ExecutionLineCount == 0 && ErrorLineCount == 0 && InconsistencyLineCount == 0;
 
     /// <summary>Vuelve a leer las tres bitácoras del día seleccionado.</summary>
+    /// <remarks>
+    /// El nombre del archivo se resuelve por día (§2.29, spec 0.30, regla 1): un día anterior se escribió con
+    /// <c>ejecucion.log</c> y <c>errores.log</c>, y se lee de ahí. La ruta que se usa para leer es la misma que el
+    /// botón Borrar vacía, así que la pantalla y el vaciado nunca apuntan a archivos distintos.
+    /// </remarks>
     [RelayCommand]
     private async Task RefreshAsync()
     {
         DateOnly day = SelectedDay;
-        string executionPath = _paths.ExecutionLogPath(day);
-        string errorPath = _paths.ErrorLogPath(day);
-        string inconsistencyPath = _paths.InconsistencyLogPath(day);
 
         IsBusy = true;
 
         try
         {
+            // El nombre del archivo se resuelve por día y en segundo plano, como la lectura: a la interfaz no le toca
+            // preguntarle al disco (§2.29, spec 0.30, regla 1).
             (IReadOnlyList<string> execution, IReadOnlyList<string> errors, IReadOnlyList<string> inconsistencies) =
                 await Task.Run(() =>
-                    (LogFileReader.ReadLastLines(executionPath, MaximumLinesPerLog),
-                     LogFileReader.ReadLastLines(errorPath, MaximumLinesPerLog),
-                     LogFileReader.ReadLastLines(inconsistencyPath, MaximumLinesPerLog)));
+                {
+                    IReadOnlyList<LogFileLocation> files = LogFileCatalog.All(_paths, day);
+
+                    return (Read(files[0]), Read(files[1]), Read(files[2]));
+                });
 
             ExecutionLogText = string.Join(Environment.NewLine, execution);
             ErrorLogText = string.Join(Environment.NewLine, errors);
@@ -130,6 +141,10 @@ public sealed partial class LogsViewModel : SectionViewModel
         }
     }
 
+    /// <summary>Las últimas líneas de una bitácora del día, con el lector de siempre.</summary>
+    private static IReadOnlyList<string> Read(LogFileLocation file) =>
+        LogFileReader.ReadLastLines(file.Path, MaximumLinesPerLog);
+
     partial void OnSelectedDayChanged(DateOnly value)
     {
         RefreshCommand.Execute(null);
@@ -137,21 +152,27 @@ public sealed partial class LogsViewModel : SectionViewModel
 
     /// <summary>Vacía sólo la bitácora de ejecución del día (§2.29, reglas 4 y 5).</summary>
     [RelayCommand]
-    private Task ClearExecutionAsync() => ClearLogAsync(AppPaths.ExecutionLogFileName);
+    private Task ClearExecutionAsync() => ClearLogAsync(LogFileCatalog.Execution);
 
     /// <summary>Vacía sólo la bitácora de errores del día.</summary>
     [RelayCommand]
-    private Task ClearErrorAsync() => ClearLogAsync(AppPaths.ErrorLogFileName);
+    private Task ClearErrorAsync() => ClearLogAsync(LogFileCatalog.Errors);
 
     /// <summary>Vacía sólo la bitácora de inconsistencias del día.</summary>
     [RelayCommand]
-    private Task ClearInconsistencyAsync() => ClearLogAsync(AppPaths.InconsistencyLogFileName);
+    private Task ClearInconsistencyAsync() => ClearLogAsync(LogFileCatalog.Inconsistencies);
 
     /// <summary>
-    /// Vuelve a leer las tres bitácoras después de vaciar una. El vaciado no borra el archivo por fuera mientras
-    /// está abierto: se lo pide al escritor de la aplicación, que es el que lo tiene abierto.
+    /// Pide confirmación y vacía sólo la bitácora pedida del día seleccionado (§2.29, spec 0.30, regla 4). El modal
+    /// dice cuántas líneas se pierden —el archivo completo, no la cola que muestra el panel— y responder que no deja
+    /// el archivo como estaba. El vaciado no borra el archivo por fuera mientras está abierto: se lo pide al escritor
+    /// de la aplicación, que es el que lo tiene abierto.
     /// </summary>
-    private async Task ClearLogAsync(string fileName)
+    /// <remarks>
+    /// Sin diálogo registrado —la pantalla armada sin interfaz, como en las verificaciones de la vista— el vaciado
+    /// no pregunta: el modal es parte de la pantalla del producto, que siempre lo tiene.
+    /// </remarks>
+    private async Task ClearLogAsync(Func<AppPaths, DateOnly, LogFileLocation> locate)
     {
         if (_writer is null)
         {
@@ -159,10 +180,29 @@ public sealed partial class LogsViewModel : SectionViewModel
         }
 
         DateOnly day = SelectedDay;
+        LogFileLocation file = locate(_paths, day);
+
+        if (_dialog is not null)
+        {
+            int lines = await Task.Run(() => LogFileReader.CountLines(file.Path));
+            bool confirmed = _dialog.Confirm(
+                LogsClearNotice.Title,
+                LogsClearNotice.Message(file, day, lines),
+                LogsClearNotice.ConfirmLabel,
+                LogsClearNotice.DeclineLabel);
+
+            if (!confirmed)
+            {
+                // Cerrar o rechazar el modal no toca el archivo: se vuelve a leer lo que hay, sin más.
+                await RefreshAsync();
+
+                return;
+            }
+        }
 
         try
         {
-            await Task.Run(() => _writer.Clear(day, fileName));
+            await Task.Run(() => _writer.Clear(day, file.Name));
 
             HasReadError = false;
             ReadErrorText = string.Empty;

@@ -23,14 +23,23 @@ public sealed class AppPaths
     /// <summary>Subcarpeta de los informes y PDFs generados.</summary>
     public const string SalidaFolderName = "Salida";
 
-    /// <summary>Nombre exacto de la bitácora de ejecución.</summary>
-    public const string ExecutionLogFileName = "execution.log";
+    /// <summary>Nombre exacto de la bitácora de ejecución (§2.29, spec 0.30, regla 1).</summary>
+    public const string ExecutionLogFileName = "ejecucion.log";
 
-    /// <summary>Nombre exacto de la bitácora de errores.</summary>
-    public const string ErrorLogFileName = "errors.log";
+    /// <summary>Nombre exacto de la bitácora de errores (§2.29, spec 0.30, regla 1).</summary>
+    public const string ErrorLogFileName = "errores.log";
 
     /// <summary>Nombre exacto de la bitácora de incongruencias de datos (S57).</summary>
     public const string InconsistencyLogFileName = "inconsistencias.log";
+
+    /// <summary>
+    /// Nombre con el que se escribieron las bitácoras de ejecución hasta la spec 0.30. Los días anteriores lo
+    /// conservan: cambiar el nombre no renombra el pasado ni borra nada (§2.29, regla 1).
+    /// </summary>
+    public const string LegacyExecutionLogFileName = "execution.log";
+
+    /// <summary>Nombre anterior de la bitácora de errores; los días anteriores lo conservan.</summary>
+    public const string LegacyErrorLogFileName = "errors.log";
 
     /// <summary>Formato de la carpeta diaria de bitácoras.</summary>
     public const string DayFolderFormat = "yyyy-MM-dd";
@@ -71,15 +80,23 @@ public sealed class AppPaths
     public string LogsDirectoryFor(DateOnly date) =>
         Create(Path.Combine(LogsDirectory, date.ToString(DayFolderFormat, CultureInfo.InvariantCulture)));
 
-    /// <summary>Ruta de <c>execution.log</c> para el día indicado.</summary>
+    /// <summary>Ruta de <c>ejecucion.log</c> para el día indicado.</summary>
     public string ExecutionLogPath(DateOnly date) => Path.Combine(LogsDirectoryFor(date), ExecutionLogFileName);
 
-    /// <summary>Ruta de <c>errors.log</c> para el día indicado.</summary>
+    /// <summary>Ruta de <c>errores.log</c> para el día indicado.</summary>
     public string ErrorLogPath(DateOnly date) => Path.Combine(LogsDirectoryFor(date), ErrorLogFileName);
 
     /// <summary>Ruta de <c>inconsistencias.log</c> para el día indicado (S57).</summary>
     public string InconsistencyLogPath(DateOnly date) =>
         Path.Combine(LogsDirectoryFor(date), InconsistencyLogFileName);
+
+    /// <summary>Ruta de <c>execution.log</c>, el nombre anterior de la bitácora de ejecución (§2.29, regla 1).</summary>
+    public string LegacyExecutionLogPath(DateOnly date) =>
+        Path.Combine(LogsDirectoryFor(date), LegacyExecutionLogFileName);
+
+    /// <summary>Ruta de <c>errors.log</c>, el nombre anterior de la bitácora de errores (§2.29, regla 1).</summary>
+    public string LegacyErrorLogPath(DateOnly date) =>
+        Path.Combine(LogsDirectoryFor(date), LegacyErrorLogFileName);
 
     private static string Create(string directory)
     {

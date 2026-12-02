@@ -17,7 +17,7 @@ internal static class InconsistencyLines
 {
     /// <summary>
     /// Todas las líneas de la corrida, en este orden: los valores que no coinciden, los grupos que quedaron sin
-    /// tocar y las filas que no se completaron. Es el orden en que también quedan en <c>execution.log</c>.
+    /// tocar y las filas que no se completaron. Es el orden en que también quedan en <c>ejecucion.log</c>.
     /// </summary>
     internal static IReadOnlyList<string> From(string planillaSheet, PlanillaFillPlan plan)
     {

@@ -304,7 +304,7 @@
                             <!--
                                  S54, S57 y §2.29 regla 1: acá estaba el informe de la corrida —BASE, PLANILLA,
                                  grupos, filas sin dato y conflictos— como una caja de registros debajo de los
-                                 anillos. Se retiró: ese recorrido se escribe en execution.log y en
+                                 anillos. Se retiró: ese recorrido se escribe en ejecucion.log y en
                                  inconsistencias.log y se lee en Logs. La pantalla conserva sólo los avisos de
                                  estado: el resultado de la corrida y el motivo de cada fase, que están arriba.
                             -->

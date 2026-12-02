@@ -1,8 +1,10 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
 using FonPrebel.Presentation.Views;
+using FonPrebel.Presentation.Views.Layout;
 using FonPrebel.Presentation.Views.Shared;
 using FonPrebel.Tests.Presentation;
 using Card = Wpf.Ui.Controls.Card;
@@ -10,9 +12,10 @@ using Card = Wpf.Ui.Controls.Card;
 namespace Fonprebel.Tests.Presentation;
 
 /// <summary>
-/// A89: las tres bitácoras se leen una debajo de la otra, a todo el ancho de la tarjeta, y no como tres columnas
-/// angostas. Esta prueba mide la pantalla de verdad en un hilo STA: dónde queda cada panel, cuánto mide, y que
-/// cada uno conserve su título, su contador y su botón de copiar.
+/// A89 y §2.29 (spec 0.30, regla 2): las tres bitácoras se leen una debajo de la otra, a todo el ancho de la
+/// tarjeta, y no como tres columnas angostas; cada panel tiene alto suficiente para leer y la pantalla se desplaza
+/// cuando los tres no entran. Esta prueba mide la pantalla de verdad en un hilo STA: dónde queda cada panel, cuánto
+/// mide, y que cada uno conserve su título, su contador y su botón de copiar.
 /// </summary>
 public sealed class LogsPanelsStackTests
 {
@@ -21,7 +24,8 @@ public sealed class LogsPanelsStackTests
 
     private const double ViewHeight = 768d;
 
-    private static readonly string[] Titles = ["execution.log", "errors.log", "inconsistencias.log"];
+    /// <summary>Los nombres en español de la regla 1 (§2.29, spec 0.30), en el orden de la pantalla.</summary>
+    private static readonly string[] Titles = ["ejecucion.log", "errores.log", "inconsistencias.log"];
 
     [Fact]
     public void The_three_panels_are_stacked_one_under_the_other_at_full_width_and_keep_their_header()
@@ -72,42 +76,64 @@ public sealed class LogsPanelsStackTests
         Assert.Equal(3, measured.Content.CopyButtons);
     }
 
+    /// <summary>
+    /// Regla 2: cada panel mide lo suficiente para leer varias líneas —no una ventanita de dos renglones— y, cuando
+    /// los tres no entran en la pantalla, la página se desplaza en vertical en lugar de recortarlos.
+    /// </summary>
     [Fact]
-    public void Each_panel_leaves_room_for_several_lines_and_the_three_fit_at_1366x768()
+    public void Each_panel_is_tall_enough_to_read_and_the_page_scrolls_when_the_three_do_not_fit()
     {
-        (double[] Heights, double[] Lines, double Bottom) measured = StaTest.Run(() =>
-        {
-            LogsView view = Shown(ViewWidth, ViewHeight);
-            Card[] cards = Cards(view).ToArray();
-            double pixelsPerDip = VisualTreeHelper.GetDpi(cards[0]).PixelsPerDip;
+        (double[] Heights, double[] Lines, double Bottom, PageBodyMode Mode, ScrollBarVisibility PageScroll) measured =
+            StaTest.Run(() =>
+            {
+                LogsView view = Shown(ViewWidth, ViewHeight);
+                Card[] cards = Cards(view).ToArray();
+                double pixelsPerDip = VisualTreeHelper.GetDpi(cards[0]).PixelsPerDip;
 
-            double[] lines = cards
-                .Select(card => Children<RichTextBox>(card).Single())
-                .Select(box => box.ActualHeight
-                    / TextMeasure.LineHeight(box.FontFamily, box.FontSize, pixelsPerDip))
-                .ToArray();
+                double[] lines = cards
+                    .Select(card => Children<RichTextBox>(card).Single())
+                    .Select(box => box.ActualHeight
+                        / TextMeasure.LineHeight(box.FontFamily, box.FontSize, pixelsPerDip))
+                    .ToArray();
 
-            double bottom = cards
-                .Select(card => Top(card, view) + card.ActualHeight + card.Margin.Bottom)
-                .Max();
+                double bottom = cards
+                    .Select(card => Top(card, view) + card.ActualHeight + card.Margin.Bottom)
+                    .Max();
 
-            return (cards.Select(card => card.ActualHeight).ToArray(), lines, bottom);
-        });
+                PageLayout page = VisualTreeSearch.Find<PageLayout>(view).Single();
+                ScrollViewer body = Assert.IsType<ScrollViewer>(page.Template.FindName("BodyScroll", page));
 
-        // Los tres paneles miden lo mismo: una sola medida repartida en tres, no tres caprichos.
+                return (
+                    cards.Select(card => card.ActualHeight).ToArray(),
+                    lines,
+                    bottom,
+                    page.BodyMode,
+                    body.VerticalScrollBarVisibility);
+            });
+
+        // Los tres paneles miden lo mismo: una sola medida, no tres caprichos.
         Assert.All(
             measured.Heights,
             height => Assert.Equal(measured.Heights[0], height, 3));
 
-        // Cada panel deja ver al menos seis renglones completos: la bitácora se lee, no se adivina.
+        // Cada panel deja ver más de veinte renglones completos —medido, no estimado—: la bitácora se lee, no se
+        // adivina. El umbral queda con holgura sobre lo medido para no depender de la tipografía del tema.
         Assert.All(
             measured.Lines,
-            lines => Assert.True(lines >= 6d, $"Sólo se ven {lines} renglones en un panel."));
+            lines => Assert.True(lines >= 18d, $"Sólo se ven {lines} renglones en un panel."));
 
-        // Y los tres juntos no empujan la página: el último termina dentro de la ventana.
+        Assert.All(
+            measured.Heights,
+            height => Assert.True(height >= 300d, $"El panel mide {height} de alto: no alcanza para leer."));
+
+        // Con los tres paneles a ese alto no entran en 1366x768, así que el cuerpo de la página tiene que desplazarse.
         Assert.True(
-            measured.Bottom <= ViewHeight,
-            $"La última bitácora termina en {measured.Bottom} y la ventana mide {ViewHeight}.");
+            measured.Bottom > ViewHeight,
+            $"La última bitácora termina en {measured.Bottom} y la ventana mide {ViewHeight}: el caso de la regla 2 " +
+            "—los tres paneles no entran— no se está midiendo.");
+
+        Assert.Equal(PageBodyMode.Scroll, measured.Mode);
+        Assert.Equal(ScrollBarVisibility.Auto, measured.PageScroll);
     }
 
     /// <summary>Una pantalla de Logs medida y arreglada como la mide la ventana.</summary>

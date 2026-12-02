@@ -95,8 +95,9 @@ public sealed class ExecutionWriteRefusalTests : IDisposable
     }
 
     /// <summary>
-    /// La falla de la aplicación va a <c>errors.log</c> con su nivel de error, y la misma línea queda en
-    /// <c>execution.log</c> para no perder el orden del día.
+    /// La falla de la aplicación va a <c>errors.log</c> con su nivel de error, la misma línea queda en
+    /// <c>execution.log</c> para no perder el orden del día, y §2.29 regla 5 suma la excepción de verdad: su
+    /// tipo, su mensaje y el lugar donde ocurrió.
     /// </summary>
     [Fact]
     public async Task A_refused_write_is_an_error_in_errors_log_and_stays_in_execution_log()
@@ -105,11 +106,15 @@ public sealed class ExecutionWriteRefusalTests : IDisposable
 
         await fixture.Execution.StartCommand.ExecuteAsync(null);
 
-        string error = Assert.Single(LogFileReader.ReadLastLines(_paths.ErrorLogPath(_today), 50));
+        string[] errors = [.. LogFileReader.ReadLastLines(_paths.ErrorLogPath(_today), 50)];
 
-        Assert.Matches(@"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \| ERROR \| ", error);
-        Assert.Contains(FileName, error, StringComparison.Ordinal);
-        Assert.Contains("I5:I8", error, StringComparison.Ordinal);
+        Assert.Matches(@"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \| ERROR \| ", errors[0]);
+        Assert.Contains(FileName, errors[0], StringComparison.Ordinal);
+        Assert.Contains("I5:I8", errors[0], StringComparison.Ordinal);
+
+        // La excepción de verdad: el tipo y la traza de dónde ocurrió, no sólo el texto del motivo.
+        Assert.Contains(errors, line => line.Contains(nameof(WorkbookWriteException), StringComparison.Ordinal));
+        Assert.Contains(errors, line => line.TrimStart().StartsWith("at ", StringComparison.Ordinal));
 
         string[] execution = [.. LogFileReader.ReadLastLines(_paths.ExecutionLogPath(_today), 50)];
 

@@ -5,16 +5,20 @@ using FonPrebel.Presentation.ViewModels.Execution;
 namespace FonPrebel.Tests.Presentation;
 
 /// <summary>
-/// S54 (A64): el informe de la corrida se lee como lo lee un analista. Los importes van con dos decimales y
-/// separador de miles —«48.699,20», no «48699.203000000001»—, las filas sin dato nombran la BASE y no «el
-/// Consolidado 1», y ninguna frase termina con dos puntos seguidos.
+/// S54 (A64) y §2.29 reglas 4 y 6: el detalle de la corrida se lee como lo lee un analista. Los importes van con
+/// dos decimales y separador de miles —«48.699,20», no «48699.203000000001»—, las filas sin completar nombran la
+/// BASE y no «el Consolidado 1», y ninguna frase termina con dos puntos seguidos.
 /// </summary>
 /// <remarks>
-/// El formato es sólo de presentación: el plan que se compara y que se escribe no cambia. Las pruebas del
-/// cálculo fijan esa parte en <see cref="Excel.PlanillaFillCalculatorTests"/>.
+/// El formato es sólo de presentación: el plan que se compara y que se escribe no cambia. Las pruebas del cálculo
+/// fijan esa parte en <see cref="Excel.PlanillaFillCalculatorTests"/>. Desde la spec 0.26 este detalle ya no vive
+/// en una caja de la pantalla Ejecución: va a <c>inconsistencias.log</c> y a <c>execution.log</c> con estas mismas
+/// líneas, así que lo que se comprueba acá es el texto que el analista lee en Logs.
 /// </remarks>
 public sealed class RunReportTests
 {
+    private const string PlanillaSheet = "AGOSTO 2026";
+
     private static readonly string[] SourceHeaders =
     [
         "RAMO", "CEDULA ASOCIADO", "NOMBRE ASOCIADO", "RIESGO ASEGURADO", "COMPAÑÍA",
@@ -28,38 +32,46 @@ public sealed class RunReportTests
     ];
 
     /// <summary>
-    /// La fila sin dato nombra la BASE y no repite el punto final: el informe agrega el punto, así que el
-    /// motivo no lo trae. La cédula y la póliza se conservan para que el analista encuentre la fila.
+    /// La fila sin completar nombra la BASE y no repite el punto final: la línea lo agrega, así que el motivo no
+    /// lo trae. El número de fila, la cédula y la póliza se conservan para que el analista la encuentre.
     /// </summary>
     [Fact]
-    public void The_skip_line_names_the_base_and_does_not_end_with_two_points()
+    public void The_skipped_row_line_names_the_row_the_base_and_does_not_end_with_two_points()
     {
         WorkbookSheet source = Source(Row("2774036", "23147", "1000"));
         WorkbookSheet target = Target(Row("32542512", "81000602371", "", ""));
+        PlanillaFillPlan plan = new PlanillaFillCalculator().Build(source, target);
 
-        string report = RunReport.Build(source, target, new PlanillaFillCalculator().Build(source, target));
+        string[] lines = [.. InconsistencyLines.From(PlanillaSheet, plan)];
 
         Assert.Contains(
-            "Fila 2 sin dato: No se encontró esta fila en la hoja «AGOSTO» de la BASE (cédula 32542512, póliza 81000602371).",
-            report,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("..", report, StringComparison.Ordinal);
-        Assert.DoesNotContain("Consolidado", report, StringComparison.OrdinalIgnoreCase);
+            lines,
+            line => line.Contains(
+                "fila 2: no se completó — no se encontró esta fila en la hoja «AGOSTO» de la BASE " +
+                "(cédula 32542512, póliza 81000602371).",
+                StringComparison.Ordinal));
+        Assert.All(lines, line => Assert.DoesNotContain("..", line, StringComparison.Ordinal));
+        Assert.All(lines, line => Assert.DoesNotContain("Consolidado", line, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>El conflicto muestra los dos importes como dinero: dos decimales y separador de miles.</summary>
+    /// <summary>
+    /// El valor distinto deja el grupo sin tocar y la línea muestra los dos importes como dinero: dos decimales y
+    /// separador de miles (S54).
+    /// </summary>
     [Fact]
     public void The_conflict_line_shows_money_with_two_decimals_and_thousands_separator()
     {
         WorkbookSheet source = Source(Row("8266638", "900001168884", "48699.203"));
         WorkbookSheet target = Target(Row("8266638", "900001168884", "486992", ""));
+        PlanillaFillPlan plan = new PlanillaFillCalculator().Build(source, target);
 
-        string report = RunReport.Build(source, target, new PlanillaFillCalculator().Build(source, target));
+        string[] lines = [.. InconsistencyLines.From(PlanillaSheet, plan)];
 
         Assert.Contains(
-            "la PLANILLA dice 486.992,00 y la BASE dice 48.699,20.",
-            report,
-            StringComparison.Ordinal);
+            lines,
+            line => line.Contains(
+                "la PLANILLA dice 486.992,00 y la BASE dice 48.699,20.",
+                StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -80,16 +92,18 @@ public sealed class RunReportTests
             ],
             []);
 
-        string report = RunReport.Build(Source(), Target(), plan);
+        string[] lines = [.. InconsistencyLines.From(PlanillaSheet, plan)];
 
         Assert.Contains(
-            "Fila 32 · CUOTA MENSUAL: la PLANILLA dice 486.992,00 y la BASE dice 48.699,20.",
-            report,
-            StringComparison.Ordinal);
+            lines,
+            line => line.Contains(
+                "fila 32 · CUOTA MENSUAL: la PLANILLA dice 486.992,00 y la BASE dice 48.699,20.",
+                StringComparison.Ordinal));
         Assert.Contains(
-            "Fila 42 · CUOTA MENSUAL: la PLANILLA dice 3.304.850,15 y la BASE dice 275.404,18.",
-            report,
-            StringComparison.Ordinal);
+            lines,
+            line => line.Contains(
+                "fila 42 · CUOTA MENSUAL: la PLANILLA dice 3.304.850,15 y la BASE dice 275.404,18.",
+                StringComparison.Ordinal));
         Assert.Equal(2, plan.Conflicts.Count);
     }
 
@@ -97,7 +111,7 @@ public sealed class RunReportTests
         new("AGOSTO", SourceHeaders, Rows(rows));
 
     private static WorkbookSheet Target(params Dictionary<string, string>[] rows) =>
-        new("AGOSTO 2026", TargetHeaders, Rows(rows));
+        new(PlanillaSheet, TargetHeaders, Rows(rows));
 
     private static List<WorkbookRow> Rows(IReadOnlyList<Dictionary<string, string>> rows)
     {

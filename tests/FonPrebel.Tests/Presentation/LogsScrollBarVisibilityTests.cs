@@ -20,8 +20,8 @@ namespace FonPrebel.Tests.Presentation;
 /// quedan visibles y con un ancho utilizable, con el tema de WPF-UI cargado igual que en la aplicación.
 /// </summary>
 /// <remarks>
-/// El informe de la corrida es el otro usuario del control compartido: conserva el comportamiento automático
-/// porque su texto se ajusta y no tiene líneas largas que recorrer.
+/// §2.29 regla 1: las tres bitácoras son el único uso del control compartido que queda con barras fijas; el
+/// informe de la corrida ya no vive en la pantalla Ejecución, así que acá no se mide ninguna otra caja.
 /// </remarks>
 public sealed class LogsScrollBarVisibilityTests
 {
@@ -94,29 +94,6 @@ public sealed class LogsScrollBarVisibilityTests
                 Assert.True(horizontal.Visibility == Visibility.Visible, measured);
                 Assert.True(horizontal.ActualHeight >= UsableBarSize, measured);
             }
-        });
-    }
-
-    [Fact]
-    public void The_execution_report_keeps_the_automatic_behaviour_of_the_shared_control()
-    {
-        StaTest.Run(() =>
-        {
-            using ExecutionViewModel viewModel = new(new ConfigurationReadinessGate())
-            {
-                HasRunReport = true,
-                RunReportText = "BASE: 3 filas." + Environment.NewLine + "PLANILLA: 2 filas.",
-            };
-
-            ExecutionView view = new() { DataContext = viewModel };
-            VisualTreeSearch.Realize(view);
-
-            CopyableTextView report = Assert.IsType<CopyableTextView>(view.FindName("RunReportView"));
-            TextBox box = Assert.Single(VisualTreeSearch.Find<TextBox>(report));
-
-            // El informe sigue con las barras automáticas: no se le impuso la visibilidad fija de los logs.
-            Assert.Equal(ScrollBarVisibility.Auto, box.VerticalScrollBarVisibility);
-            Assert.Equal(ScrollBarVisibility.Disabled, box.HorizontalScrollBarVisibility);
         });
     }
 }

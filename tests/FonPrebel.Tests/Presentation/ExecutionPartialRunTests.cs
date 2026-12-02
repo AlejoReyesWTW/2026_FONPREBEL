@@ -77,8 +77,6 @@ public sealed class ExecutionPartialRunTests
         Assert.Equal(0, fixture.Writer.ApplyCalls);
         Assert.Equal(0, fixture.Dialog.RequestCount);
         Assert.Equal(RunPhaseItem.FailedState, fixture.Execution.CompletePhase.StateLabel);
-        Assert.True(fixture.Execution.HasRunReport);
-        Assert.Contains("conflicto", fixture.Execution.RunReportText, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("No se escribió nada", fixture.Execution.RunResultText, StringComparison.Ordinal);
         Assert.Contains("Logs", fixture.Execution.RunResultText, StringComparison.Ordinal);
     }

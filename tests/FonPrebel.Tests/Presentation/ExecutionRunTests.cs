@@ -42,7 +42,6 @@ public sealed class ExecutionRunTests
         Assert.Equal(0, fixture.Dialog.RequestCount);
         Assert.Equal(RunPhaseItem.PendingState, fixture.Execution.ReadPhase.StateLabel);
         Assert.Equal(RunPhaseItem.PendingState, fixture.Execution.CompletePhase.StateLabel);
-        Assert.False(fixture.Execution.HasRunReport);
         Assert.False(fixture.Execution.HasRunResult);
     }
 
@@ -205,38 +204,6 @@ public sealed class ExecutionRunTests
 
         Assert.False(canStartWhileReading);
         Assert.True(fixture.Execution.CanStart);
-    }
-
-    /// <summary>
-    /// El informe de la fase 2 se escribe en palabras del negocio: BASE y PLANILLA, cuotas, totales,
-    /// combinaciones, filas sin dato y conflictos.
-    /// </summary>
-    [Fact]
-    public async Task The_report_speaks_of_the_base_and_the_planilla_with_its_counts()
-    {
-        using RunFixture fixture = new();
-        fixture.Gate.Report(true);
-        fixture.Calculator.Plan = new PlanillaFillPlan(
-            [new PlanillaFillValue(3, "CUOTA MENSUAL", "10")],
-            [new PlanillaFillValue(3, "TOTAL MENSUAL POLIZA", "10")],
-            [],
-            [new PlanillaFillSkip(4, "la fila no tiene datos en la BASE")],
-            [],
-            []);
-
-        await fixture.Execution.StartCommand.ExecuteAsync(null);
-
-        string report = fixture.Execution.RunReportText;
-
-        Assert.True(fixture.Execution.HasRunReport);
-        Assert.Contains("BASE:", report, StringComparison.Ordinal);
-        Assert.Contains("PLANILLA:", report, StringComparison.Ordinal);
-        Assert.Contains("Cuotas a completar: 1", report, StringComparison.Ordinal);
-        Assert.Contains("Totales por grupo: 1", report, StringComparison.Ordinal);
-        Assert.Contains("Combinaciones", report, StringComparison.Ordinal);
-        Assert.Contains("Filas sin dato", report, StringComparison.Ordinal);
-        Assert.Contains("Conflictos: 0", report, StringComparison.Ordinal);
-        Assert.DoesNotContain("Consolidado", report, StringComparison.OrdinalIgnoreCase);
     }
 
     private static PlanillaFillPlan PlanWithOneCuota() =>

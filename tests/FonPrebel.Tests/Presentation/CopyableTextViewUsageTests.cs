@@ -1,7 +1,6 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using FonPrebel.Application.Services;
 using FonPrebel.Infrastructure.FileStorage;
 using FonPrebel.Presentation.ViewModels;
@@ -11,10 +10,14 @@ using FonPrebel.Presentation.Views.Shared;
 namespace FonPrebel.Tests.Presentation;
 
 /// <summary>
-/// A62: las dos pantallas que mostraban texto que no se podía seleccionar —Logs y el informe de Ejecución—
-/// usan el control compartido en lugar de su propio marcado. El mini-log de Conexiones se comprueba en
-/// <c>ConnectionMiniLogCopyTests</c>.
+/// A62: la pantalla que mostraba texto que no se podía seleccionar —Logs— usa el control compartido en lugar de
+/// su propio marcado. El mini-log de Conexiones se comprueba en <c>ConnectionMiniLogCopyTests</c>.
 /// </summary>
+/// <remarks>
+/// §2.29 regla 1: la pantalla Ejecución ya no tiene ninguna caja de registros —el informe de la corrida se lee en
+/// Logs—, así que el control compartido queda usado por las tres bitácoras y por el mini-log de Conexiones. Que
+/// Ejecución no tenga ninguna caja se comprueba en <c>ExecutionScreenNoTraceTests</c>.
+/// </remarks>
 public sealed class CopyableTextViewUsageTests
 {
     [Fact]
@@ -69,7 +72,7 @@ public sealed class CopyableTextViewUsageTests
     }
 
     [Fact]
-    public void The_execution_report_is_shown_in_the_shared_copyable_control()
+    public void The_execution_screen_does_not_use_the_shared_copy_control_any_more()
     {
         StaTest.Run(() =>
         {
@@ -78,15 +81,8 @@ public sealed class CopyableTextViewUsageTests
 
             Realize(view);
 
-            CopyableTextView report = Assert.IsType<CopyableTextView>(view.FindName("RunReportView"));
-
-            Assert.Equal(
-                nameof(ExecutionViewModel.RunReportText),
-                BindingOperations.GetBinding(report, CopyableTextView.TextProperty)?.Path.Path);
-
-            // El informe sigue ajustando el texto y conservando su alto acotado, como la caja anterior.
-            Assert.Equal(TextWrapping.Wrap, report.Wrapping);
-            Assert.Equal(220d, report.MaxHeight);
+            // §2.29 regla 1: la sección de registros de Ejecución se retiró completa y no se reemplazó por otra.
+            Assert.Empty(VisualTreeSearch.Find<CopyableTextView>(view));
         });
     }
 

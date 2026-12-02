@@ -148,6 +148,7 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0"
                                        Text="execution.log"
@@ -157,6 +158,14 @@
                                        Text="{Binding ExecutionLineCount, StringFormat={}{0} líneas}"
                                        Opacity="0.6"
                                        VerticalAlignment="Center" />
+                            <ui:Button x:Name="ClearExecutionButton"
+                                       Grid.Column="2"
+                                       Margin="12,0,0,0"
+                                       Content="Borrar"
+                                       Appearance="Secondary"
+                                       Command="{Binding ClearExecutionCommand}"
+                                       ToolTip="Vacía sólo execution.log del día. Lo borrado no vuelve al cerrar y abrir."
+                                       AutomationProperties.Name="Borrar execution.log" />
                         </Grid>
                         <!-- A62: el texto va en el control copiable, que trae su propia selección y su botón
                              de copiar; por eso la tarjeta ya no tiene un manejador de copia propio. -->
@@ -164,6 +173,7 @@
                                                  Grid.Row="1"
                                                  Margin="0,8,0,0"
                                                  Text="{Binding ExecutionLogText, Mode=OneWay}"
+                                                 Coloring="BySeverity"
                                                  IsMonospaced="True"
                                                  AutomationProperties.Name="Registro de ejecución" />
                     </Grid>
@@ -181,6 +191,7 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0"
                                        Text="errors.log"
@@ -190,11 +201,20 @@
                                        Text="{Binding ErrorLineCount, StringFormat={}{0} líneas}"
                                        Opacity="0.6"
                                        VerticalAlignment="Center" />
+                            <ui:Button x:Name="ClearErrorButton"
+                                       Grid.Column="2"
+                                       Margin="12,0,0,0"
+                                       Content="Borrar"
+                                       Appearance="Secondary"
+                                       Command="{Binding ClearErrorCommand}"
+                                       ToolTip="Vacía sólo errors.log del día. Lo borrado no vuelve al cerrar y abrir."
+                                       AutomationProperties.Name="Borrar errors.log" />
                         </Grid>
                         <shared:CopyableTextView VerticalScrollBar="Visible" HorizontalScrollBar="Visible" x:Name="ErrorLogBox"
                                                  Grid.Row="1"
                                                  Margin="0,8,0,0"
                                                  Text="{Binding ErrorLogText, Mode=OneWay}"
+                                                 Coloring="BySeverity"
                                                  IsMonospaced="True"
                                                  AutomationProperties.Name="Registro de errores" />
                     </Grid>
@@ -212,6 +232,7 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0"
                                        Text="inconsistencias.log"
@@ -221,13 +242,22 @@
                                        Text="{Binding InconsistencyLineCount, StringFormat={}{0} líneas}"
                                        Opacity="0.6"
                                        VerticalAlignment="Center" />
+                            <ui:Button x:Name="ClearInconsistencyButton"
+                                       Grid.Column="2"
+                                       Margin="12,0,0,0"
+                                       Content="Borrar"
+                                       Appearance="Secondary"
+                                       Command="{Binding ClearInconsistencyCommand}"
+                                       ToolTip="Vacía sólo inconsistencias.log del día. Lo borrado no vuelve al cerrar y abrir."
+                                       AutomationProperties.Name="Borrar inconsistencias.log" />
                         </Grid>
                         <!-- S57: es la bitácora que el analista revisa para decidir qué corregir; se copia con
-                             el mismo control que las otras dos. -->
+                             el mismo control que las otras dos. §2.29 regla 2: todo va en ámbar. -->
                         <shared:CopyableTextView VerticalScrollBar="Visible" HorizontalScrollBar="Visible" x:Name="InconsistencyLogBox"
                                                  Grid.Row="1"
                                                  Margin="0,8,0,0"
                                                  Text="{Binding InconsistencyLogText, Mode=OneWay}"
+                                                 Coloring="AllWarnings"
                                                  IsMonospaced="True"
                                                  AutomationProperties.Name="Registro de incongruencias" />
                     </Grid>

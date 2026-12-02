@@ -24,6 +24,22 @@ public sealed class MessageBoxConfirmationDialog : IConfirmationDialog
     }
 
     /// <inheritdoc />
+    public bool Confirm(string title, string message, string confirmLabel, string declineLabel)
+    {
+        // §2.27, última regla de la spec 0.29: las dos acciones dicen qué hacen. El cuadro de mensaje de WPF no
+        // permite cambiar sus etiquetas, así que este caso usa el modal propio.
+        ConfirmationWindow window = new(title, message, confirmLabel, declineLabel);
+        Window? owner = System.Windows.Application.Current?.MainWindow;
+
+        if (owner is not null && !ReferenceEquals(owner, window))
+        {
+            window.Owner = owner;
+        }
+
+        return window.ShowDialog() == true;
+    }
+
+    /// <inheritdoc />
     public void Acknowledge(string title, string message)
     {
         // S46: el aviso sólo informa; una única acción para cerrarlo, sin preguntar nada.

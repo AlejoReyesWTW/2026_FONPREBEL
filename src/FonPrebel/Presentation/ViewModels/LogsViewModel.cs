@@ -23,6 +23,9 @@ public sealed partial class LogsViewModel : SectionViewModel
 
     private readonly AppPaths _paths;
 
+    /// <summary>El escritor de las bitácoras (§2.29, regla 5); nulo cuando la pantalla no puede vaciarlas.</summary>
+    private readonly ILogFileWriter? _writer;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedDayText))]
     private DateOnly _selectedDay;
@@ -61,7 +64,7 @@ public sealed partial class LogsViewModel : SectionViewModel
     [ObservableProperty]
     private string _readErrorText = string.Empty;
 
-    public LogsViewModel(AppPaths paths)
+    public LogsViewModel(AppPaths paths, ILogFileWriter? writer = null)
         : base("logs", "Logs",
                "Tres paneles, execution.log, errors.log e inconsistencias.log, con fecha, hora, nivel, lote, " +
                "ejecución, fase y resultado. Los logs van a archivo, nunca a la base.")
@@ -69,6 +72,7 @@ public sealed partial class LogsViewModel : SectionViewModel
         ArgumentNullException.ThrowIfNull(paths);
 
         _paths = paths;
+        _writer = writer;
         _selectedDay = DateOnly.FromDateTime(DateTime.Today);
 
         RefreshCommand.Execute(null);
@@ -129,5 +133,48 @@ public sealed partial class LogsViewModel : SectionViewModel
     partial void OnSelectedDayChanged(DateOnly value)
     {
         RefreshCommand.Execute(null);
+    }
+
+    /// <summary>Vacía sólo la bitácora de ejecución del día (§2.29, reglas 4 y 5).</summary>
+    [RelayCommand]
+    private Task ClearExecutionAsync() => ClearLogAsync(AppPaths.ExecutionLogFileName);
+
+    /// <summary>Vacía sólo la bitácora de errores del día.</summary>
+    [RelayCommand]
+    private Task ClearErrorAsync() => ClearLogAsync(AppPaths.ErrorLogFileName);
+
+    /// <summary>Vacía sólo la bitácora de inconsistencias del día.</summary>
+    [RelayCommand]
+    private Task ClearInconsistencyAsync() => ClearLogAsync(AppPaths.InconsistencyLogFileName);
+
+    /// <summary>
+    /// Vuelve a leer las tres bitácoras después de vaciar una. El vaciado no borra el archivo por fuera mientras
+    /// está abierto: se lo pide al escritor de la aplicación, que es el que lo tiene abierto.
+    /// </summary>
+    private async Task ClearLogAsync(string fileName)
+    {
+        if (_writer is null)
+        {
+            return;
+        }
+
+        DateOnly day = SelectedDay;
+
+        try
+        {
+            await Task.Run(() => _writer.Clear(day, fileName));
+
+            HasReadError = false;
+            ReadErrorText = string.Empty;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ReadErrorText = $"No se pudo vaciar la bitácora del día: {exception.Message}";
+            HasReadError = true;
+
+            return;
+        }
+
+        await RefreshAsync();
     }
 }

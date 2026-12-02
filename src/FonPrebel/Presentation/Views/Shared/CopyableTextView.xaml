@@ -129,6 +129,32 @@
             <Setter Property="SelectionBrush" Value="#7EB3E8" />
             <Setter Property="SelectionOpacity" Value="0.5" />
         </Style>
+
+        <!--
+            §2.29 (spec 0.29, regla 2): la bitácora pintada por línea es un RichTextBox de sólo lectura, con un
+            párrafo por línea y su color resuelto. Reusa el mismo ScrollViewer y las mismas barras del texto de
+            un solo color: el analista sigue viendo y arrastrando las dos barras de siempre.
+        -->
+        <ControlTemplate x:Key="CopyableRichTextBoxTemplate" TargetType="{x:Type RichTextBox}">
+            <Border Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    SnapsToDevicePixels="True">
+                <ScrollViewer x:Name="PART_ContentHost"
+                              Focusable="False"
+                              CanContentScroll="False"
+                              Padding="{TemplateBinding Padding}"
+                              Template="{StaticResource CopyableScrollViewer}"
+                              VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}"
+                              HorizontalScrollBarVisibility="{TemplateBinding HorizontalScrollBarVisibility}" />
+            </Border>
+        </ControlTemplate>
+
+        <Style x:Key="CopyableRichTextBox" TargetType="{x:Type RichTextBox}">
+            <Setter Property="Template" Value="{StaticResource CopyableRichTextBoxTemplate}" />
+            <Setter Property="SelectionBrush" Value="#7EB3E8" />
+            <Setter Property="SelectionOpacity" Value="0.5" />
+        </Style>
     </UserControl.Resources>
 
     <!--
@@ -157,6 +183,22 @@
                  IsTabStop="True"
                  VerticalScrollBarVisibility="{Binding VerticalScrollBar, RelativeSource={RelativeSource AncestorType={x:Type local:CopyableTextView}}}"
                  HorizontalScrollBarVisibility="{Binding EffectiveHorizontalScrollBar, RelativeSource={RelativeSource AncestorType={x:Type local:CopyableTextView}}}" />
+
+        <!-- La versión pintada por línea: sólo se ve cuando el control recibe un modo de color. -->
+        <RichTextBox x:Name="ColoredView"
+                     Grid.Column="0"
+                     Style="{StaticResource CopyableRichTextBox}"
+                     AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource AncestorType={x:Type local:CopyableTextView}}}"
+                     IsReadOnly="True"
+                     IsReadOnlyCaretVisible="False"
+                     BorderThickness="0"
+                     Background="Transparent"
+                     FontSize="12"
+                     Focusable="True"
+                     IsTabStop="True"
+                     Visibility="Collapsed"
+                     VerticalScrollBarVisibility="{Binding VerticalScrollBar, RelativeSource={RelativeSource AncestorType={x:Type local:CopyableTextView}}}"
+                     HorizontalScrollBarVisibility="{Binding EffectiveHorizontalScrollBar, RelativeSource={RelativeSource AncestorType={x:Type local:CopyableTextView}}}" />
 
         <!-- Estado vacío: se ve mientras no hay texto y no estorba el clic ni la selección. -->
         <TextBlock x:Name="EmptyTextBlock"

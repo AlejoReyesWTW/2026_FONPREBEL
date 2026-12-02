@@ -166,11 +166,13 @@ public sealed partial class ExecutionViewModel
         _interrupted?.MarkStopped(executionId);
     }
 
-    /// <summary>El modal dice qué se hace con el lote y que la aplicación no borra archivos.</summary>
+    /// <summary>El modal dice qué se hace con el lote y que la aplicación no borra archivos, con las dos acciones nombradas.</summary>
     private static bool ConfirmInterruptedCancel(IConfirmationDialog dialog, InterruptedExecution interrupted) =>
         dialog.Confirm(
             InterruptedNotices.CancelConfirmationTitle,
-            InterruptedNotices.CancelConfirmation(interrupted));
+            InterruptedNotices.CancelConfirmation(interrupted),
+            InterruptedNotices.CancelConfirmLabel,
+            InterruptedNotices.CancelDeclineLabel);
 
     /// <summary>Con la corrida interrumpida a la vista, el play, las dos salidas y su tooltip cambian juntos.</summary>
     partial void OnHasInterruptedExecutionChanged(bool value)

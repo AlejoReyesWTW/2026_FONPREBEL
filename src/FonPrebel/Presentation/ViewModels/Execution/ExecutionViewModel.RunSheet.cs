@@ -166,6 +166,10 @@ public sealed partial class ExecutionViewModel
         // control de la cancelación, así una cancelación pedida durante la escritura también puede restaurar.
         await RecordPlanillaRestorePointAsync(settings.PlanillaPath, result.Backup).ConfigureAwait(true);
 
+        // §2.29 regla 3: el paso de la escritura se escribe cuando la escritura ya ocurrió y antes de cerrar la
+        // fase; si no, el archivo mostraría el cierre antes del paso que lo produjo.
+        LogStep(RunTrace.PlanillaWritten(Path.GetFileName(settings.PlanillaPath), result));
+
         // §2.27 regla 5: la escritura terminó; una cancelación pedida mientras escribía se atiende acá y la
         // fase queda cerrada como cancelada con lo que sí quedó escrito.
         if (await StopsForCancelAsync(2, plan.CompletedGroups, plan.Groups).ConfigureAwait(true))
@@ -189,7 +193,6 @@ public sealed partial class ExecutionViewModel
 
         CompletePhase.Complete(ExecutionNotices.Written(result));
         ShowWriteOutcome(plan, stoppedAfterWrite);
-        LogStep(RunTrace.PlanillaWritten(Path.GetFileName(settings.PlanillaPath), result));
 
         return true;
     }

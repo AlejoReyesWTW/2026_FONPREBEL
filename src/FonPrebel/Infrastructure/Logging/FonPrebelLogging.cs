@@ -28,16 +28,34 @@ public static class FonPrebelLogging
     /// <summary>Configuración de Serilog con los tres destinos de archivo.</summary>
     public static LoggerConfiguration CreateConfiguration(AppPaths paths)
     {
+        return CreateConfiguration(paths, out _);
+    }
+
+    /// <summary>
+    /// Configuración de Serilog con los tres destinos de archivo y el escritor que los vacía (§2.29, spec 0.29,
+    /// regla 5): la pantalla Logs borra a través del mismo destino que tiene el archivo abierto.
+    /// </summary>
+    public static LoggerConfiguration CreateConfiguration(AppPaths paths, out ILogFileWriter writer)
+    {
         ArgumentNullException.ThrowIfNull(paths);
 
         FonPrebelLogLineFormatter formatter = new();
 
+        DailyFileSink execution = new(paths.ExecutionLogPath, formatter);
+        DailyFileSink errors = new(paths.ErrorLogPath, formatter);
+        DailyFileSink inconsistencies = new(paths.InconsistencyLogPath, formatter);
+
+        writer = new LogFileWriter(new Dictionary<string, DailyFileSink>(StringComparer.OrdinalIgnoreCase)
+        {
+            [AppPaths.ExecutionLogFileName] = execution,
+            [AppPaths.ErrorLogFileName] = errors,
+            [AppPaths.InconsistencyLogFileName] = inconsistencies,
+        });
+
         // S57: la bitácora de incongruencias se arma con su propio destino diario y una marca en el evento, así
         // que en ella sólo entra una incongruencia y nunca el resto del recorrido. La misma línea ya está en
         // execution.log como aviso, en el orden de la corrida.
-        FilteredLogEventSink inconsistencias = new(
-            new DailyFileSink(paths.InconsistencyLogPath, formatter),
-            InconsistencyLog.IsInconsistency);
+        FilteredLogEventSink inconsistencias = new(inconsistencies, InconsistencyLog.IsInconsistency);
 
         return new LoggerConfiguration()
             .MinimumLevel.Information()
@@ -48,8 +66,8 @@ public static class FonPrebelLogging
             // collection») no le sirve a nadie y tapa los mensajes propios en execution.log.
             .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Error)
             .Enrich.FromLogContext()
-            .WriteTo.Sink(new DailyFileSink(paths.ExecutionLogPath, formatter))
-            .WriteTo.Sink(new DailyFileSink(paths.ErrorLogPath, formatter), restrictedToMinimumLevel: LogEventLevel.Error)
+            .WriteTo.Sink(execution)
+            .WriteTo.Sink(errors, restrictedToMinimumLevel: LogEventLevel.Error)
             .WriteTo.Sink(inconsistencias, restrictedToMinimumLevel: LogEventLevel.Warning);
     }
 
@@ -62,11 +80,12 @@ public static class FonPrebelLogging
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(paths);
 
-        Logger logger = CreateConfiguration(paths).CreateLogger();
+        Logger logger = CreateConfiguration(paths, out ILogFileWriter writer).CreateLogger();
 
         Log.Logger = logger;
 
         services.AddSingleton(paths);
+        services.AddSingleton(writer);
         services.AddLogging(builder => builder.AddSerilog(logger, dispose: false));
 
         return services;

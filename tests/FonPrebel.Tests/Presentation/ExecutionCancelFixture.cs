@@ -167,6 +167,10 @@ internal sealed class CancelDialog : IConfirmationDialog
 
     internal string LastInterruptedMessage { get; private set; } = string.Empty;
 
+    internal string LastInterruptedConfirmLabel { get; private set; } = string.Empty;
+
+    internal string LastInterruptedDeclineLabel { get; private set; } = string.Empty;
+
     internal Action? WhileConfirmingWrite { get; set; }
 
     internal Action? WhileConfirmingCancel { get; set; }
@@ -202,6 +206,22 @@ internal sealed class CancelDialog : IConfirmationDialog
         write?.Invoke();
 
         return WriteResponse;
+    }
+
+    public bool Confirm(string title, string message, string confirmLabel, string declineLabel)
+    {
+        if (title == InterruptedNotices.CancelConfirmationTitle)
+        {
+            InterruptedRequests++;
+            LastInterruptedTitle = title;
+            LastInterruptedMessage = message;
+            LastInterruptedConfirmLabel = confirmLabel;
+            LastInterruptedDeclineLabel = declineLabel;
+
+            return InterruptedResponse;
+        }
+
+        return Confirm(title, message);
     }
 
     public void Acknowledge(string title, string message)

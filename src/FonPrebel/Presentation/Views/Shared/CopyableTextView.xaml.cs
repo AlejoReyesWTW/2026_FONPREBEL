@@ -1,10 +1,25 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 
 namespace FonPrebel.Presentation.Views.Shared;
+
+/// <summary>Cómo se pinta cada línea de una bitácora (§2.29, spec 0.29, regla 2).</summary>
+public enum LogColoring
+{
+    /// <summary>Texto de un solo color, como cualquier texto copiable.</summary>
+    None,
+
+    /// <summary>Cada línea según su severidad: información normal, aviso ámbar y error rojo.</summary>
+    BySeverity,
+
+    /// <summary>Todas las líneas en ámbar, porque todo lo que hay es una inconsistencia.</summary>
+    AllWarnings,
+}
 
 /// <summary>
 /// Texto de sólo lectura que el analista puede seleccionar y copiar, con su propio botón de copiar.
@@ -28,6 +43,12 @@ public partial class CopyableTextView : UserControl
 
     private static readonly FontFamily MonospaceFont = new("Consolas");
     private static readonly FontFamily ProportionalFont = new("Segoe UI");
+
+    public static readonly DependencyProperty ColoringProperty = DependencyProperty.Register(
+        nameof(Coloring),
+        typeof(LogColoring),
+        typeof(CopyableTextView),
+        new PropertyMetadata(LogColoring.None, OnColoringChanged));
 
     public static readonly DependencyProperty TextProperty = DependencyProperty.Register(
         nameof(Text),
@@ -91,6 +112,7 @@ public partial class CopyableTextView : UserControl
 
         ApplyMonospace(IsMonospaced);
         ApplyWrapping(Wrapping);
+        ApplyColoring();
         UpdateEmptyText();
     }
 
@@ -114,6 +136,13 @@ public partial class CopyableTextView : UserControl
     /// <summary>La barra horizontal efectiva del cuadro de texto; la vista se enlaza a esta.</summary>
     public ScrollBarVisibility EffectiveHorizontalScrollBar =>
         (ScrollBarVisibility)GetValue(EffectiveHorizontalScrollBarProperty);
+
+    /// <summary>Cómo se pinta cada línea: sin color, por severidad o toda en ámbar.</summary>
+    public LogColoring Coloring
+    {
+        get => (LogColoring)GetValue(ColoringProperty);
+        set => SetValue(ColoringProperty, value);
+    }
 
     /// <summary>Texto que se muestra.</summary>
     public string Text
@@ -144,12 +173,38 @@ public partial class CopyableTextView : UserControl
     }
 
     /// <summary>El texto que se llevaría el portapapeles: la selección, o todo si no hay ninguna.</summary>
-    public string TextToCopy => TextView.SelectionLength > 0
-        ? TextView.SelectedText
-        : Text ?? string.Empty;
+    public string TextToCopy
+    {
+        get
+        {
+            if (Coloring != LogColoring.None)
+            {
+                if (!ColoredView.Selection.IsEmpty)
+                {
+                    return new TextRange(ColoredView.Selection.Start, ColoredView.Selection.End).Text;
+                }
+
+                return Text ?? string.Empty;
+            }
+
+            return TextView.SelectionLength > 0
+                ? TextView.SelectedText
+                : Text ?? string.Empty;
+        }
+    }
 
     /// <summary>Lleva la vista al final del texto, como hace la pantalla de Logs con el último registro.</summary>
-    public void ScrollToEnd() => TextView.ScrollToEnd();
+    public void ScrollToEnd()
+    {
+        if (Coloring != LogColoring.None)
+        {
+            ColoredView.ScrollToEnd();
+
+            return;
+        }
+
+        TextView.ScrollToEnd();
+    }
 
     /// <summary>
     /// Copia la selección del analista, o el texto completo cuando no eligió nada. Devuelve si se copió
@@ -191,7 +246,10 @@ public partial class CopyableTextView : UserControl
     private void OnCopyClick(object sender, RoutedEventArgs eventArgs) => CopyToClipboard();
 
     private static void OnTextChanged(DependencyObject sender, DependencyPropertyChangedEventArgs eventArgs) =>
-        ((CopyableTextView)sender).UpdateEmptyText();
+        ((CopyableTextView)sender).UpdateText();
+
+    private static void OnColoringChanged(DependencyObject sender, DependencyPropertyChangedEventArgs eventArgs) =>
+        ((CopyableTextView)sender).ApplyColoring();
 
     private static void OnIsMonospacedChanged(DependencyObject sender, DependencyPropertyChangedEventArgs eventArgs) =>
         ((CopyableTextView)sender).ApplyMonospace((bool)eventArgs.NewValue);
@@ -202,7 +260,15 @@ public partial class CopyableTextView : UserControl
     private static void OnHorizontalScrollBarChanged(DependencyObject sender, DependencyPropertyChangedEventArgs eventArgs) =>
         ((CopyableTextView)sender).ApplyScrollBars();
 
-    private void ApplyMonospace(bool monospaced) => TextView.FontFamily = monospaced ? MonospaceFont : ProportionalFont;
+    private void ApplyMonospace(bool monospaced)
+    {
+        FontFamily font = monospaced ? MonospaceFont : ProportionalFont;
+
+        TextView.FontFamily = font;
+        ColoredView.FontFamily = font;
+
+        RenderLines();
+    }
 
     private void ApplyWrapping(TextWrapping wrapping)
     {
@@ -221,4 +287,88 @@ public partial class CopyableTextView : UserControl
 
     private void UpdateEmptyText() =>
         EmptyTextBlock.Visibility = string.IsNullOrEmpty(Text) ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Un cambio de texto actualiza el vacío y vuelve a pintar la bitácora si el modo lo pide.</summary>
+    private void UpdateText()
+    {
+        UpdateEmptyText();
+        RenderLines();
+    }
+
+    /// <summary>
+    /// Elige cuál de las dos cajas se ve: la de un solo color o la pintada por línea, y repinta cuando cambia el
+    /// modo. El resto del control —la copia, las barras, el vacío— se comporta igual en los dos casos.
+    /// </summary>
+    private void ApplyColoring()
+    {
+        bool colored = Coloring != LogColoring.None;
+
+        TextView.Visibility = colored ? Visibility.Collapsed : Visibility.Visible;
+        ColoredView.Visibility = colored ? Visibility.Visible : Visibility.Collapsed;
+
+        RenderLines();
+    }
+
+    /// <summary>
+    /// Pinta una línea por párrafo con el color que le corresponde (§2.29, regla 2). Se conserva la selección y la
+    /// copia del texto pintado; sin texto no se inventa un párrafo vacío que el analista pueda seleccionar.
+    /// </summary>
+    private void RenderLines()
+    {
+        if (Coloring == LogColoring.None)
+        {
+            return;
+        }
+
+        bool allWarnings = Coloring == LogColoring.AllWarnings;
+        string text = Text ?? string.Empty;
+
+        ColoredView.Document.Blocks.Clear();
+
+        if (text.Length > 0)
+        {
+            foreach (string line in text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+            {
+                ColoredView.Document.Blocks.Add(new Paragraph(new Run(line))
+                {
+                    Margin = new Thickness(0),
+                    Foreground = LogLinePalette.ForLine(line, allWarnings),
+                });
+            }
+        }
+
+        ColoredView.Document.PagePadding = new Thickness(0);
+        ColoredView.Document.PageWidth = PageWidth(text);
+    }
+
+    /// <summary>
+    /// Ancho de página para que la línea más larga no se parta: así la barra horizontal sigue sirviendo y la
+    /// bitácora se lee igual que en la caja de un solo color.
+    /// </summary>
+    private double PageWidth(string text)
+    {
+        double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        Typeface typeface = new(
+            ColoredView.FontFamily,
+            ColoredView.FontStyle,
+            ColoredView.FontWeight,
+            ColoredView.FontStretch);
+        double widest = 0d;
+
+        foreach (string line in text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+        {
+            FormattedText formatted = new(
+                line,
+                CultureInfo.CurrentUICulture,
+                FlowDirection.LeftToRight,
+                typeface,
+                ColoredView.FontSize,
+                Brushes.Black,
+                pixelsPerDip);
+
+            widest = Math.Max(widest, formatted.WidthIncludingTrailingWhitespace);
+        }
+
+        return Math.Max(widest + 24d, 200d);
+    }
 }

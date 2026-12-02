@@ -62,6 +62,37 @@ internal sealed class DailyFileSink : ILogEventSink, IDisposable
         }
     }
 
+    /// <summary>
+    /// Vacía el archivo del día indicado (§2.29, spec 0.29, regla 5). Si ese día es el que está abierto, se cierra
+    /// primero —el escritor no puede quedarse con una posición que ya no existe— y la próxima línea lo vuelve a
+    /// abrir. Días anteriores se vacían igual porque sólo se abren al escribir.
+    /// </summary>
+    internal void Clear(DateOnly day)
+    {
+        lock (_sync)
+        {
+            if (_currentDay == day)
+            {
+                CloseDay();
+            }
+
+            string path = _pathForDay(day);
+
+            if (!File.Exists(path))
+            {
+                return;
+            }
+
+            // El vaciado es una acción del analista: si falla, la pantalla tiene que decirlo. Por eso el error
+            // sube en lugar de quedar sólo en el autoreporte, como sí hace una escritura de línea.
+            using FileStream stream = new(
+                path,
+                FileMode.Truncate,
+                FileAccess.Write,
+                FileShare.ReadWrite | FileShare.Delete);
+        }
+    }
+
     private void OpenDay(DateOnly day)
     {
         CloseDay();

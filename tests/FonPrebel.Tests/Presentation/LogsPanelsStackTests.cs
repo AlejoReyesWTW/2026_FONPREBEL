@@ -82,7 +82,7 @@ public sealed class LogsPanelsStackTests
             double pixelsPerDip = VisualTreeHelper.GetDpi(cards[0]).PixelsPerDip;
 
             double[] lines = cards
-                .Select(card => Children<TextBox>(card).Single())
+                .Select(card => Children<RichTextBox>(card).Single())
                 .Select(box => box.ActualHeight
                     / TextMeasure.LineHeight(box.FontFamily, box.FontSize, pixelsPerDip))
                 .ToArray();

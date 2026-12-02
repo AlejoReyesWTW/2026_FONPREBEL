@@ -52,6 +52,14 @@ internal static class InterruptedNotices
     internal const string CancelConfirmationTitle = "Cancelar la corrida interrumpida";
 
     /// <summary>
+    /// §2.27, última regla de la spec 0.29: el botón que descarta el lote dice lo que hace, no «Cancelar».
+    /// </summary>
+    internal const string CancelConfirmLabel = "Sí, descartar el lote";
+
+    /// <summary>§2.27, última regla de la spec 0.29: el botón que conserva el lote dice lo que hace.</summary>
+    internal const string CancelDeclineLabel = "No, dejarlo";
+
+    /// <summary>
     /// El modal dice qué se está por hacer con este lote y con la aplicación: la fase se cierra, el lote se
     /// descarta y no se borra ningún archivo (§2.27 regla 8, Anexo F.10).
     /// </summary>

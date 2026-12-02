@@ -70,7 +70,10 @@ public sealed class LogsScrollBarVisibilityTests
             foreach (string name in PanelNames)
             {
                 CopyableTextView panel = Assert.IsType<CopyableTextView>(view.FindName(name));
-                TextBox box = Assert.Single(VisualTreeSearch.Find<TextBox>(panel));
+
+                // §2.29 (spec 0.29, regla 2): la bitácora se pinta por línea, así que la caja que se mide es la
+                // pintada; su ScrollViewer y sus barras son las mismas del texto de un solo color.
+                RichTextBox box = Assert.Single(VisualTreeSearch.Find<RichTextBox>(panel));
 
                 ScrollBar vertical = Assert.Single(
                     VisualTreeSearch.Find<ScrollBar>(box),

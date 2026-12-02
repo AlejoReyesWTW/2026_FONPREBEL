@@ -200,6 +200,10 @@ public sealed partial class ExecutionViewModel
         PdfProgressText = PdfNotices.PdfsProgress(generated, documents.Retirees.Count);
         HasPdfProgress = true;
 
+        // §2.29 regla 3: el paso se escribe antes de cerrar la fase, para que el archivo siga la corrida en
+        // orden y no muestre el cierre primero.
+        LogStep(RunTrace.PdfsGenerated(generated, documents.Retirees.Count, folder));
+
         if (complete)
         {
             if (await RecordPhaseCompletedAsync(3, generated, documents.Total).ConfigureAwait(true))
@@ -229,8 +233,6 @@ public sealed partial class ExecutionViewModel
                 documents.WithoutDocument.Count,
                 failed));
         }
-
-        LogStep(RunTrace.PdfsGenerated(generated, documents.Retirees.Count, folder));
 
         return true;
     }

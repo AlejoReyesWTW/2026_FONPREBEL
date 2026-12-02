@@ -181,6 +181,12 @@ internal static class ExecutionLabels
     internal static string Percentage(double value) => Math.Round(value).ToString("0", Spanish) + " %";
 
     /// <summary>
+    /// Spec 0.27, regla 2: el aviso que nombra el subproceso en curso al frente de la tarjeta, para que el analista
+    /// sepa en qué fase y en qué subproceso quedó sin desplazar la lista.
+    /// </summary>
+    internal static string RunningStep(string name) => $"En curso: {name}";
+
+    /// <summary>
     /// §2.25.6: el color del anillo y del número para el avance de la fase, interpolado en línea recta entre
     /// los topes de la muestra. Por debajo del primer rojo se camina desde el gris y por encima del último
     /// verde hasta el verde oscuro. Un avance que no es un número se lee gris en lugar de romper el anillo.

@@ -11,25 +11,17 @@ namespace FonPrebel.Presentation.ViewModels.Execution;
 /// <remarks>
 /// El avance sale del <see cref="PhaseProgress"/> de la fase: el estado de cada paso lo dice él y el porcentaje
 /// de la fila es la misma regla de tres del §2.25.3 aplicada a un subproceso, que es atómico. La tarjeta no
-/// calcula nada por su cuenta.
+/// calcula nada por su cuenta y tampoco guarda una copia del avance: cuando la fase avisa de un cambio, las filas
+/// se rearman y se comparan con las anteriores, así que la tarjeta y el anillo no pueden quedar desfasados
+/// (spec 0.27, reglas 1 y 2).
 /// </remarks>
 public sealed partial class ExecutionPhaseItem
 {
-    /// <summary>Los avisos de la fase que cambian alguna fila de la tarjeta.</summary>
-    private static readonly HashSet<string> MovesTheSteps = new(StringComparer.Ordinal)
-    {
-        nameof(PhaseProgress.ClosedCount),
-        nameof(PhaseProgress.OmittedCount),
-        nameof(PhaseProgress.Failed),
-        nameof(PhaseProgress.Current),
-    };
-
     /// <summary>Los subprocesos de esta fase, en orden de ejecución: de acá salen las filas de la tarjeta.</summary>
     private IReadOnlyList<PhaseSubprocessInfo> _steps = [];
 
     private IReadOnlyList<PhaseStepRow> _stepRows = [];
     private bool _isCardOpen;
-    private bool _isWorking;
 
     /// <summary>§2.25.5: las filas de la tarjeta del detalle, en el orden de ejecución del catálogo.</summary>
     public IReadOnlyList<PhaseStepRow> Steps => _stepRows;
@@ -41,6 +33,12 @@ public sealed partial class ExecutionPhaseItem
         set => SetProperty(ref _isCardOpen, value);
     }
 
+    /// <summary>Regla 2 de la spec 0.27: el nombre del subproceso en curso, para leerlo sin desplazar la tarjeta.</summary>
+    public string RunningStepNote =>
+        _stepRows.FirstOrDefault(row => row.ShowsProgressMark) is { } running
+            ? ExecutionLabels.RunningStep(running.Name)
+            : string.Empty;
+
     /// <summary>Toma una vez el catálogo de la fase y arma sus filas: los 25 nombres viven en un solo lugar.</summary>
     private void LoadSteps(int number)
     {
@@ -49,29 +47,10 @@ public sealed partial class ExecutionPhaseItem
     }
 
     /// <summary>
-    /// §2.25.5: si la fase está trabajando. La barra vacía con la marca de en curso sólo se pinta sobre el paso
-    /// que la fase está haciendo de verdad: una fase que no arrancó, o una de las que todavía no está construida,
-    /// no puede decir que va por el primer paso. El avance vivo no lo sabe —sólo dice cuál es el primero sin
-    /// cerrar—, así que lo dice el estado que la fase tiene persistido.
-    /// </summary>
-    private void SetIsWorking(bool value)
-    {
-        _isWorking = value;
-        RefreshSteps();
-    }
-
-    /// <summary>Un aviso de la fase rearma las filas sólo cuando alguna de ellas puede haber cambiado.</summary>
-    private void OnStepOfProgressChanged(string name)
-    {
-        if (MovesTheSteps.Contains(name))
-        {
-            RefreshSteps();
-        }
-    }
-
-    /// <summary>
-    /// Rearma las filas y avisa sólo si de verdad cambiaron: cerrar una parte no repinta la tarjeta cuando la
-    /// fila que se movió ya decía lo mismo. Con la tarjeta cerrada el costo es una lista de ocho filas.
+    /// Rearma las filas y avisa sólo si de verdad cambiaron. Se llama con **cualquier** aviso de la fase, no con una
+    /// lista de nombres elegidos a mano: un aviso nuevo no puede quedarse sin refrescar la tarjeta, que era el
+    /// defecto reportado (la tarjeta esperaba al final de la fase). El costo es una lista de ocho filas que se
+    /// compara con la anterior, así que una fase que corre en milisegundos se llena de golpe y sin esperas.
     /// </summary>
     private void RefreshSteps()
     {
@@ -84,6 +63,7 @@ public sealed partial class ExecutionPhaseItem
 
         _stepRows = rows;
         OnPropertyChanged(nameof(Steps));
+        OnPropertyChanged(nameof(RunningStepNote));
     }
 
     /// <summary>Una fila de la tarjeta: el nombre del catálogo, su estado y el color con el que se pinta.</summary>
@@ -95,15 +75,16 @@ public sealed partial class ExecutionPhaseItem
     }
 
     /// <summary>
-    /// §2.25.5: los cinco estados de una fila. Omitido gana sobre cerrado porque la fase no se ejecutó: la parte
-    /// está cerrada para el anillo, pero la tarjeta no la puede leer como trabajo hecho. En curso es el paso que
-    /// la fase está haciendo y sólo mientras la fase está trabajando; si no, ese mismo paso se lee pendiente.
+    /// §2.25.5: los cinco estados de una fila, traducidos del estado que resuelve el avance de la fase. Omitido
+    /// gana sobre cerrado porque la fase no se ejecutó: la parte está cerrada para el anillo, pero la tarjeta no la
+    /// puede leer como trabajo hecho. «En curso» lo deciden el avance y su marca de «trabajando», que viven en el
+    /// mismo objeto: acá no se consulta ninguna bandera propia (spec 0.27, reglas 1 y 2).
     /// </summary>
     private PhaseStepState StateFor(PhaseSubprocess id) => Progress.StateOf(id) switch
     {
         SubprocessState.Closed when OmittedCount > 0 => PhaseStepState.Omitted,
         SubprocessState.Closed => PhaseStepState.Closed,
-        SubprocessState.Current when _isWorking => PhaseStepState.InProgress,
+        SubprocessState.Current when Progress.IsWorking => PhaseStepState.InProgress,
         SubprocessState.Failed => PhaseStepState.Failed,
         _ => PhaseStepState.Pending,
     };

@@ -3,9 +3,10 @@ using FonPrebel.Domain.Enums;
 namespace FonPrebel.Presentation.ViewModels.Execution;
 
 /// <summary>
-/// §2.24 (spec 0.25) «El avance no se borra al terminar»: además del conteo de subprocesos, la fase guarda dos
-/// cosas de la corrida de esta sesión —que corrió y con qué estado la dejó—, para que el anillo y su tooltip se
-/// pinten con lo que de verdad pasó y una foto vieja del lote no los devuelva a cero.
+/// §2.24 (spec 0.25) «El avance no se borra al terminar»: además del conteo de subprocesos, la fase guarda lo
+/// que la corrida de esta sesión dice de ella —que corrió, con qué estado la dejó y si está trabajando ahora—, para
+/// que el anillo, su tooltip y la tarjeta del detalle se pinten con lo que de verdad pasó y una foto vieja del lote
+/// no los devuelva a cero.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -21,10 +22,26 @@ namespace FonPrebel.Presentation.ViewModels.Execution;
 public sealed partial class PhaseProgress
 {
     private bool _ranInSession;
+    private bool _isWorking;
     private PhaseStatus? _outcome;
 
     /// <summary>La fase corrió en esta sesión: su avance y su estado son los de la corrida, no los de la foto.</summary>
     public bool HasRun => _ranInSession;
+
+    /// <summary>
+    /// Spec 0.27, reglas 1 y 2: la fase está trabajando en este instante. Es la única fuente que decide si uno de
+    /// sus subprocesos está en curso: <see cref="StateOf"/> dice cuál es el que va, y esta marca dice si de verdad
+    /// lo está haciendo. Las dos viven acá, así que el anillo y la tarjeta del detalle no pueden decir cosas
+    /// distintas: los dos leen de este objeto y nadie más guarda una copia.
+    /// </summary>
+    public bool IsWorking => _isWorking;
+
+    /// <summary>
+    /// Lo escribe la pantalla cuando resuelve el estado de la fase, con el mismo valor que enciende el anillo de
+    /// actividad: una fase en ejecución o esperando confirmación está trabajando, y una pendiente, cerrada o
+    /// fallida no. Volver a poner el mismo valor no avisa ni repinta la tarjeta.
+    /// </summary>
+    internal void SetWorking(bool value) => SetProperty(ref _isWorking, value);
 
     /// <summary>
     /// El estado con el que la corrida dejó la fase: completada, fallida o cancelada. Mientras la fase corre —o si

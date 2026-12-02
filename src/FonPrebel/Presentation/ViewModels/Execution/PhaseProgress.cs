@@ -152,7 +152,8 @@ public sealed partial class PhaseProgress : ObservableObject
     }
 
     /// <summary>
-    /// La fase terminó: se anuncia una sola vez y volver a llamarlo no cambia nada, como cerrar un subproceso.
+    /// La fase terminó: se anuncia una sola vez y volver a llamarlo no cambia nada, como cerrar un subproceso. Ya no
+    /// está trabajando, así que ninguno de sus pasos queda en curso.
     /// </summary>
     public void MarkFinished()
     {
@@ -162,6 +163,7 @@ public sealed partial class PhaseProgress : ObservableObject
         }
 
         _finished = true;
+        SetWorking(false);
         OnPropertyChanged(nameof(IsFinished));
     }
 
@@ -186,6 +188,7 @@ public sealed partial class PhaseProgress : ObservableObject
         _finished = false;
         _omittedCount = 0;
         _ranInSession = false;
+        _isWorking = false;
         _outcome = null;
         IsDetailUnavailable = false;
         AnnounceEverything();
@@ -234,7 +237,12 @@ public sealed partial class PhaseProgress : ObservableObject
         Announce(before);
     }
 
-    /// <summary>Estado del subproceso. Un subproceso no puede estar cerrado y fallido a la vez.</summary>
+    /// <summary>
+    /// Estado del subproceso dentro de su fase: cerrado, fallido, el que la fase está haciendo o pendiente. Un
+    /// subproceso no puede estar cerrado y fallido a la vez. El que la fase está haciendo sólo se pinta «en curso»
+    /// mientras <see cref="IsWorking"/> dice que la fase está trabajando; de esa decisión, que vive acá, sale la
+    /// tarjeta del detalle, así que ella no guarda ninguna bandera propia (spec 0.27).
+    /// </summary>
     /// <exception cref="ArgumentException">El subproceso no pertenece a esta fase.</exception>
     public SubprocessState StateOf(PhaseSubprocess id)
     {
@@ -323,6 +331,7 @@ public sealed partial class PhaseProgress : ObservableObject
         OnPropertyChanged(nameof(Next));
         OnPropertyChanged(nameof(LastClosed));
         OnPropertyChanged(nameof(IsDetailUnavailable));
+        OnPropertyChanged(nameof(IsWorking));
     }
 
     private int? IndexOfCurrent()

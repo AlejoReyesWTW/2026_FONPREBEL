@@ -208,14 +208,17 @@ public sealed partial class ExecutionPhaseItem : ObservableObject, IDisposable
             ExecutionLabels.PhaseStatusColor(status),
             status is PhaseStatus.EN_EJECUCION or PhaseStatus.ESPERANDO_CONFIRMACION);
 
-    /// <summary>Escribe el estado de la fase en un solo paso: la vista no tiene forma de leerlo a medias.</summary>
+    /// <summary>
+    /// Escribe el estado de la fase en un solo paso: la vista no tiene forma de leerlo a medias. Si la fase está
+    /// trabajando se lo dice a su avance, que es el único que decide en qué paso va la tarjeta (spec 0.27).
+    /// </summary>
     private void ApplyStatus(string label, string name, string color, bool working)
     {
         Set(ref _statusLabel, label, nameof(StatusLabel));
         Set(ref _statusName, name, nameof(StatusName));
         Set(ref _statusColor, color, nameof(StatusColor));
         SetShowsSpinner(working);
-        SetIsWorking(working);
+        Progress.SetWorking(working);
     }
 
     /// <summary>Cada miembro que la fase avisa se reanuncia desde el ítem; el resto no se toca.</summary>
@@ -242,7 +245,9 @@ public sealed partial class ExecutionPhaseItem : ObservableObject, IDisposable
             ApplyRunOutcome();
         }
 
-        OnStepOfProgressChanged(name);
+        // Spec 0.27: la tarjeta se rearma con cualquier aviso de la fase. Una lista de nombres elegidos a mano dejó
+        // afuera movimientos que el anillo sí pintaba, y la tarjeta esperaba al final de la fase para llenarse.
+        RefreshSteps();
     }
 
     private void SetShowsSpinner(bool value)

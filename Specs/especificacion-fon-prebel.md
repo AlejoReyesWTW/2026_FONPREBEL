@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.28 -- El detalle se abre desde toda la fase y las divisiones se ven siempre**\
+**Versión 0.29 -- Las bitácoras se leen por color y se pueden vaciar de a una**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.27.\
+**Documento base:** Versión 0.28.\
 **Fecha de actualización:** 1 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1738,6 +1738,30 @@ una cosa y a veces otra.
 4.  El anillo puede **crecer dentro de su columna** sin que la quinta fase se caiga a una
     segunda fila.
 
+#### Leer y vaciar las bitácoras
+
+1.  **Cada bitácora muestra sólo lo suyo.** Lo de ejecución en ejecución, lo de errores
+    en errores y lo de inconsistencias en inconsistencias. Nada se mezcla.
+2.  **Cada línea se pinta según su severidad.** La información en el color de texto
+    normal; **las advertencias en ámbar**; **los errores en rojo**. En la bitácora de
+    inconsistencias **todas las líneas van en ámbar**, porque todo lo que hay ahí es una
+    inconsistencia.
+3.  **Todos los pasos de la corrida quedan en la bitácora de ejecución**, en orden y con
+    su hora. Una corrida se tiene que poder seguir de principio a fin leyendo ese
+    archivo, sin saltos ni pasos que falten.
+4.  **Cada bitácora tiene su propio botón de borrar**, que vacía esa y sólo esa, para
+    poder seguir varias corridas sin que se mezclen.
+5.  **Lo borrado no vuelve**: si se vacía una bitácora y la aplicación se cierra y se
+    vuelve a abrir, sigue vacía. El vaciado se hace **a través del escritor de la
+    aplicación**, nunca borrando el archivo por fuera mientras está abierto.
+
+#### Los botones del modal dicen qué hacen
+
+6.  En el modal que confirma cancelar una corrida interrumpida, los dos botones dicen
+    **«Sí, descartar el lote»** y **«No, dejarlo»**. Nunca dos botones que digan
+    «cancelar» con significados opuestos: es la forma más fácil de que el analista
+    descarte un lote creyendo que lo conserva, o al revés.
+
 ## 3. Flujo de fases
 
 Cada corrida abre **un lote, y uno solo**, después de leer y contar los dos
@@ -2282,6 +2306,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.26 | **Las bitácoras dicen la verdad y la pantalla no muestra trazas** (apartado 2.29, nuevo): se retira la sección de registros que estaba debajo de los anillos en Ejecución; la bitácora de ejecución registra cada paso con hora, las acciones del analista (inició, reanudó, canceló, descartó) y el motivo concreto cuando algo no se pudo hacer, nombrando archivo o fila; la bitácora de errores registra las excepciones con tipo, mensaje y origen, sin secretos. | Borrador actualizado |
 | 0.27 | **La tarjeta del detalle y el anillo muestran el mismo avance** (apartado 2.25): la tarjeta de subprocesos se sincroniza con el anillo en el mismo instante, la fila del subproceso en curso se ve en curso y dice cuál es, el subproceso sigue siendo atómico y una fase instantánea se llena de golpe porque es su velocidad real. | Borrador actualizado |
 | 0.28 | **El detalle se abre desde toda la fase y las divisiones se ven siempre** (apartado 2.25): la tarjeta se abre al pasar el puntero sobre la fase completa y al pulsarla, con medio segundo de retardo; las divisiones del anillo se distinguen con el máximo de ocho subprocesos; y el anillo crece dentro de su columna sin romper la fila de cinco. | Borrador actualizado |
+| 0.29 | **Las bitácoras se leen por color y se pueden vaciar de a una** (apartado 2.29): cada bitácora muestra sólo lo suyo; las advertencias en ámbar y los errores en rojo, y todas las inconsistencias en ámbar; todos los pasos de la corrida quedan en la bitácora de ejecución con su hora; cada bitácora tiene su botón de borrar, el vaciado pasa por el escritor de la aplicación y lo borrado no vuelve al reabrir. Apartado 2.27: los dos botones del modal de cancelación dicen «Sí, descartar el lote» y «No, dejarlo». | Borrador actualizado |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

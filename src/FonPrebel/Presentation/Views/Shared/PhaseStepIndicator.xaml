@@ -68,6 +68,7 @@
                          cortaba. -->
                     <TextBlock Text="{Binding Label}"
                                Margin="0,6,0,0"
+                               MinHeight="30"
                                FontSize="11"
                                FontWeight="SemiBold"
                                TextWrapping="Wrap"
@@ -85,6 +86,7 @@
 
                     <TextBlock Text="{Binding StatusLabel}"
                                Margin="0,4,0,0"
+                               MinHeight="16"
                                FontSize="11"
                                TextWrapping="Wrap"
                                TextAlignment="Center"
@@ -95,10 +97,12 @@
                          12 puntos. -->
                     <ui:Button x:Name="StepsEye"
                                Margin="0,6,0,0"
-                               Padding="2,1"
+                               Padding="0"
                                HorizontalAlignment="Stretch"
                                Appearance="Transparent"
                                Background="Transparent"
+                               BorderThickness="0"
+                               BorderBrush="Transparent"
                                ToolTip="Ver subprocesos de esta fase"
                                AutomationProperties.Name="Ver subprocesos de esta fase"
                                MouseEnter="OnStepsEyeEnter"

@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.25 -- El avance que no se borra y los avisos antes de arrancar**\
+**Versión 0.26 -- Las bitácoras dicen la verdad y la pantalla no muestra trazas**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.24.\
+**Documento base:** Versión 0.25.\
 **Fecha de actualización:** 1 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1692,6 +1692,27 @@ una cosa y a veces otra.
     aplicación. Cuando el envío se construya, el lote queda abierto esperando ese permiso.
     el botón de esos pasos **lo dice con un texto claro** en vez de fingir que hace algo.
 
+### 2.29 Las bitácoras dicen la verdad y la pantalla no muestra trazas
+
+1.  **Ninguna pantalla distinta de Logs muestra registros del proceso.** La sección
+    de registros que aparece **debajo de los anillos de avance** en Ejecución **se
+    retira**: lo que había ahí se lee en Logs.
+2.  La **bitácora de ejecución** registra el recorrido **paso por paso**, con hora:
+    que se leyó la BASE, que se cruzó y cuántos grupos, que se escribió la PLANILLA
+    y cuántas celdas, que se generaron los PDFs y cuántos, y qué fase cerró y con qué
+    resultado.
+3.  La misma bitácora registra **lo que hizo el analista**: inició el proceso,
+    reanudó, canceló o descartó el lote, con la hora y el código del lote.
+4.  Cuando algo **no se pudo hacer**, la bitácora dice **por qué y sobre qué**: el
+    archivo que estaba abierto, la fila que no se pudo procesar, la hoja que no
+    apareció. Un archivo tomado por otro programa no puede quedar en un aviso de
+    pantalla y desaparecer.
+5.  La **bitácora de errores** registra las **excepciones de verdad**, con su tipo, su
+    mensaje y dónde ocurrieron, sin secretos: nunca la contraseña ni la cédula como
+    dato de apertura.
+6.  Si una fila o un grupo **no se procesa**, el motivo queda en la bitácora que
+    corresponde. Nada se descarta en silencio.
+
 ## 3. Flujo de fases
 
 Cada corrida abre **un lote, y uno solo**, después de leer y contar los dos
@@ -2233,6 +2254,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.23 | **Cada paso se autoriza con el botón** (apartado 2.28, nuevo): «Iniciar proceso» hace las fases 1 y 2 solas; PDFs, correos y reporte piden permiso; ninguna fase avanza si la anterior no terminó; cancelar mueve los PDFs a descartados y devuelve la PLANILLA a como estaba. | Congelada |
 | 0.24 | **Lo construido y lo que cambió al construirlo**: la fase 3 completa con un PDF cifrado por jubilado; la cancelación que restaura la PLANILLA a su ruta y nombre originales desde el respaldo exacto de esa corrida; `DESCARTADO` en el registro del jubilado; la carpeta de PDFs descartados en Configuración; el lote que se cierra `COMPLETADO` al terminar la fase 3; y la detección de la corrida interrumpida que ya no deja el play muerto. Las fases 4 y 5 quedan fuera de alcance. | Borrador actualizado |
 | 0.25 | **El avance que no se borra y los avisos antes de arrancar** (apartado 2.24): los anillos y sus tooltips conservan el avance de cada fase al terminar la corrida; si la BASE o la PLANILLA están abiertas el play no se habilita y la alerta nombra cuál cerrar; y si la PLANILLA llega con valores ya escritos en las celdas de las pólizas, la aplicación avisa antes de empezar que tienen que estar vacías porque no reemplaza lo establecido. | Borrador actualizado |
+| 0.26 | **Las bitácoras dicen la verdad y la pantalla no muestra trazas** (apartado 2.29, nuevo): se retira la sección de registros que estaba debajo de los anillos en Ejecución; la bitácora de ejecución registra cada paso con hora, las acciones del analista (inició, reanudó, canceló, descartó) y el motivo concreto cuando algo no se pudo hacer, nombrando archivo o fila; la bitácora de errores registra las excepciones con tipo, mensaje y origen, sin secretos. | Borrador actualizado |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

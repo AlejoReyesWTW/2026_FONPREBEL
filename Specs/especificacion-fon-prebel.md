@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.26 -- Las bitácoras dicen la verdad y la pantalla no muestra trazas**\
+**Versión 0.27 -- La tarjeta del detalle y el anillo muestran el mismo avance**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.25.\
+**Documento base:** Versión 0.26.\
 **Fecha de actualización:** 1 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1713,6 +1713,19 @@ una cosa y a veces otra.
 6.  Si una fila o un grupo **no se procesa**, el motivo queda en la bitácora que
     corresponde. Nada se descarta en silencio.
 
+#### La tarjeta del detalle va sincronizada con el anillo
+
+1.  **La tarjeta y el anillo muestran el mismo avance en el mismo instante.** Si el
+    anillo va por 6 de 10 subprocesos, la tarjeta tiene 6 filas llenas y la séptima
+    en curso. La tarjeta no puede quedar vacía mientras el anillo ya avanzó, ni
+    llenarse entera recién cuando la fase termina.
+2.  **La fila del subproceso en curso se ve en curso y dice cuál es**, para que el
+    analista sepa en qué fase y en qué subproceso quedó.
+3.  **Un subproceso sigue siendo atómico**: su barra se llena cuando cierra, no a
+    medias. No se inventa un porcentaje dentro de un paso que no lo tiene.
+4.  **Una fase que corre en milisegundos se verá llenarse de golpe.** Es la velocidad
+    real del proceso y no se frena de forma artificial.
+
 ## 3. Flujo de fases
 
 Cada corrida abre **un lote, y uno solo**, después de leer y contar los dos
@@ -2255,6 +2268,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.24 | **Lo construido y lo que cambió al construirlo**: la fase 3 completa con un PDF cifrado por jubilado; la cancelación que restaura la PLANILLA a su ruta y nombre originales desde el respaldo exacto de esa corrida; `DESCARTADO` en el registro del jubilado; la carpeta de PDFs descartados en Configuración; el lote que se cierra `COMPLETADO` al terminar la fase 3; y la detección de la corrida interrumpida que ya no deja el play muerto. Las fases 4 y 5 quedan fuera de alcance. | Borrador actualizado |
 | 0.25 | **El avance que no se borra y los avisos antes de arrancar** (apartado 2.24): los anillos y sus tooltips conservan el avance de cada fase al terminar la corrida; si la BASE o la PLANILLA están abiertas el play no se habilita y la alerta nombra cuál cerrar; y si la PLANILLA llega con valores ya escritos en las celdas de las pólizas, la aplicación avisa antes de empezar que tienen que estar vacías porque no reemplaza lo establecido. | Borrador actualizado |
 | 0.26 | **Las bitácoras dicen la verdad y la pantalla no muestra trazas** (apartado 2.29, nuevo): se retira la sección de registros que estaba debajo de los anillos en Ejecución; la bitácora de ejecución registra cada paso con hora, las acciones del analista (inició, reanudó, canceló, descartó) y el motivo concreto cuando algo no se pudo hacer, nombrando archivo o fila; la bitácora de errores registra las excepciones con tipo, mensaje y origen, sin secretos. | Borrador actualizado |
+| 0.27 | **La tarjeta del detalle y el anillo muestran el mismo avance** (apartado 2.25): la tarjeta de subprocesos se sincroniza con el anillo en el mismo instante, la fila del subproceso en curso se ve en curso y dice cuál es, el subproceso sigue siendo atómico y una fase instantánea se llena de golpe porque es su velocidad real. | Borrador actualizado |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

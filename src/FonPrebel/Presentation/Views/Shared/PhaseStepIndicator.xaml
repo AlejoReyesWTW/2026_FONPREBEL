@@ -40,8 +40,8 @@
                     siguen en una sola fila dentro de los 762 que deja la tarjeta en la ventana de 1180. El
                     ancho no se puede subir sin que la quinta fase se vaya a una segunda fila.
                 -->
-                <StackPanel Width="148" Margin="1,0,1,10" ToolTip="{Binding StatusName}">
-                    <Grid Width="56" Height="56" HorizontalAlignment="Center">
+                <StackPanel Width="146" Margin="3,0,3,10" ToolTip="{Binding StatusName}">
+                    <Grid Width="64" Height="64" HorizontalAlignment="Center">
                         <shared:SegmentedRing x:Name="PhaseRing"
                                               HorizontalAlignment="Stretch"
                                               VerticalAlignment="Stretch"
@@ -57,8 +57,8 @@
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center" />
 
-                        <ui:ProgressRing Width="34"
-                                         Height="34"
+                        <ui:ProgressRing Width="38"
+                                         Height="38"
                                          IsIndeterminate="True"
                                          Foreground="{Binding StatusColor}"
                                          Visibility="{Binding ShowsSpinner, Converter={StaticResource BooleanToVisibility}}" />

@@ -230,12 +230,7 @@ public sealed partial class ExecutionViewModel
                 failed));
         }
 
-        Log.Information(
-            "Proceso desde Ejecución: fase 3 terminada — {Generados} PDF(s) generados, {SinDocumento} jubilado(s) " +
-            "sin documento, {Fallidos} archivo(s) sin escribir",
-            generated,
-            documents.WithoutDocument.Count,
-            failed);
+        LogStep(RunTrace.PdfsGenerated(generated, documents.Retirees.Count, folder));
 
         return true;
     }

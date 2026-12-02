@@ -72,9 +72,7 @@ public sealed partial class ExecutionViewModel
             MarkRunRunning(executionId);
         }
 
-        Log.Information(
-            "Proceso desde Ejecución: lote {Codigo} abierto para la corrida con las dos huellas registradas",
-            recorder.Code);
+        Log.Information("{Paso:l}", RunTrace.BatchOpened(recorder.Code));
 
         return true;
     }
@@ -131,6 +129,7 @@ public sealed partial class ExecutionViewModel
         // que se guarda en el lote. Va antes de la guarda: si la base no responde, la pantalla igual dice lo que
         // pasó, en lugar de quedarse con la foto anterior.
         RunProgress.For(phase).MarkRunOutcome(PhaseStatus.COMPLETADA);
+        LogPhaseClosed(phase, PhaseStatus.COMPLETADA, processedCount, totalCount);
 
         if (_batch is null)
         {
@@ -155,6 +154,7 @@ public sealed partial class ExecutionViewModel
         int? totalCount)
     {
         RunProgress.For(phase).MarkRunOutcome(PhaseStatus.CANCELADA);
+        LogPhaseClosed(phase, PhaseStatus.CANCELADA, processedCount, totalCount);
 
         if (_batch is null)
         {
@@ -201,6 +201,7 @@ public sealed partial class ExecutionViewModel
         int? totalCount = null)
     {
         RunProgress.For(phase).MarkRunOutcome(PhaseStatus.FALLIDA);
+        LogPhaseClosed(phase, PhaseStatus.FALLIDA, 0, totalCount);
 
         if (_batch is null)
         {
@@ -227,6 +228,25 @@ public sealed partial class ExecutionViewModel
                 result.Detail);
         }
     }
+
+    /// <summary>
+    /// §2.29 regla 2: un paso del recorrido va a <c>execution.log</c> con el lote de la corrida, para que el
+    /// analista pueda seguir la corrida por su código. Sin lote abierto la línea se escribe igual.
+    /// </summary>
+    private void LogStep(string text) => RunLogger().Information("{Paso:l}", text);
+
+    /// <summary>§2.29 regla 2: el cierre de una fase, con su resultado y lo que alcanzó a procesar.</summary>
+    private void LogPhaseClosed(int phase, PhaseStatus status, int processed, int? total) =>
+        RunLogger()
+            .ForContext(LogPropertyNames.Fase, phase)
+            .ForContext(LogPropertyNames.Resultado, status.ToString())
+            .Information("{Paso:l}", RunTrace.PhaseClosed(phase, status, processed, total));
+
+    /// <summary>La bitácora de la corrida: la global, con el lote de esta corrida cuando ya está abierto.</summary>
+    private Serilog.ILogger RunLogger() =>
+        _batch?.Code is { Length: > 0 } code
+            ? Log.ForContext(LogPropertyNames.Lote, code)
+            : Log.Logger;
 
     private RunBatchRecorder? CreateRecorder() =>
         _batchService is null || _fingerprints is null || _phaseExecutions is null
@@ -257,7 +277,10 @@ public sealed partial class ExecutionViewModel
         {
             ReadPhase.Fail(ExecutionNotices.ReadFailed(error.Message));
             ShowRunResult(ExecutionNotices.ReadFailedOutcome(error.Message));
-            Log.Warning("Proceso desde Ejecución: no se pudo leer un libro — {Motivo}", error.Message);
+
+            // §2.29 regla 5: la excepción de verdad va a errors.log con su tipo, su mensaje y dónde ocurrió, y
+            // nombra el archivo o la hoja que no apareció.
+            Log.Error(error, "No se pudo leer un libro de la fase 1 — {Motivo}", error.Message);
 
             return null;
         }

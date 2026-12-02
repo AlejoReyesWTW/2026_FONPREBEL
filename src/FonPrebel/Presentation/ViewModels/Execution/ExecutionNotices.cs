@@ -54,14 +54,15 @@ internal static class ExecutionNotices
 
     /// <summary>Resultado general cuando el plan quedó bloqueado por columnas faltantes.</summary>
     internal const string MissingColumnsOutcome =
-        "No se escribió nada. Faltan columnas obligatorias en la PLANILLA; el informe dice cuáles.";
+        "No se escribió nada. Faltan columnas obligatorias en la PLANILLA; el detalle de cuáles quedó en el apartado de Logs.";
 
     /// <summary>
-    /// Fase 2 cuando ningún grupo de la PLANILLA se pudo completar: no se escribe nada y el motivo queda en el
-    /// informe (S55).
+    /// Fase 2 cuando ningún grupo de la PLANILLA se pudo completar: no se escribe nada y el motivo queda en la
+    /// bitácora de incongruencias (S55 y §2.29 regla 6).
     /// </summary>
     internal static string NothingCompletedDetail(int untouched) =>
-        $"No se escribió nada: {Plural(untouched, "grupo", "grupos")} sin completar. El informe dice el motivo de cada uno.";
+        $"No se escribió nada: {Plural(untouched, "grupo", "grupos")} sin completar. " +
+        "El motivo de cada uno quedó en el apartado de Logs.";
 
     /// <summary>Resultado general cuando ningún grupo se pudo completar.</summary>
     internal static string NothingCompletedOutcome(int untouched) =>
@@ -231,8 +232,8 @@ internal static class ExecutionNotices
 
     /// <summary>Fase 1 con lo que se leyó de cada libro, en palabras del analista (S51).</summary>
     internal static string ReadDone(WorkbookSheet source, WorkbookSheet target) =>
-        $"De la BASE leí la hoja «{source.SheetName}»: {RunReport.Rows(source.Count)}. " +
-        $"De la PLANILLA leí la hoja «{target.SheetName}»: {RunReport.Rows(target.Count)}.";
+        $"De la BASE leí la hoja «{source.SheetName}»: {RunTrace.Rows(source.Count)}. " +
+        $"De la PLANILLA leí la hoja «{target.SheetName}»: {RunTrace.Rows(target.Count)}.";
 
     /// <summary>Fase 1 cuando un libro no se puede abrir o no tiene la hoja configurada.</summary>
     internal static string ReadFailed(string reason) => $"No se pudo leer el libro: {reason}.";

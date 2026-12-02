@@ -202,8 +202,8 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
 
     /// <summary>Acumula el plan mientras recorre los grupos.</summary>
     /// <remarks>
-    /// Los motivos van al informe tal como se leen (S54): nombran la BASE y la PLANILLA, no «el Consolidado 1»
-    /// ni «el Consolidado 2», y no terminan en punto porque el informe ya agrega el suyo.
+    /// Los motivos van a la bitácora tal como se leen (S54): nombran la BASE y la PLANILLA, no «el Consolidado 1»
+    /// ni «el Consolidado 2», y no terminan en punto porque la línea que los envuelve agrega el suyo.
     /// </remarks>
     private sealed class PlanillaFillPlanBuilder(string cuotaHeader, string totalHeader, string sourceSheetName)
     {
@@ -353,7 +353,7 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
                 reason));
         }
 
-        /// <summary>Registra una fila del grupo sin completar, con el motivo que el informe muestra.</summary>
+        /// <summary>Registra una fila del grupo sin completar, con el motivo que la bitácora muestra.</summary>
         private void AddSkips(List<PolicyRow> group, string reason)
         {
             foreach (PolicyRow row in group)

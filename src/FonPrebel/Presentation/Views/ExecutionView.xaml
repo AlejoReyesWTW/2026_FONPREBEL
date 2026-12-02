@@ -301,19 +301,13 @@
                                        AutomationProperties.Name="Resultado de la generación de PDFs"
                                        Visibility="{Binding HasPdfOutcome, Converter={StaticResource BooleanToVisibility}}" />
 
-                            <Border Margin="0,12,0,0"
-                                    Padding="12,10"
-                                    BorderThickness="1"
-                                    CornerRadius="4"
-                                    BorderBrush="#1A000000"
-                                    Visibility="{Binding HasRunReport, Converter={StaticResource BooleanToVisibility}}">
-                                <!-- A62: el informe se puede seleccionar y copiar por línea, no sólo entero. -->
-                                <shared:CopyableTextView x:Name="RunReportView"
-                                                         Text="{Binding RunReportText, Mode=OneWay}"
-                                                         Wrapping="Wrap"
-                                                         MaxHeight="220"
-                                                         AutomationProperties.Name="Informe de la lectura y el llenado" />
-                            </Border>
+                            <!--
+                                 S54, S57 y §2.29 regla 1: acá estaba el informe de la corrida —BASE, PLANILLA,
+                                 grupos, filas sin dato y conflictos— como una caja de registros debajo de los
+                                 anillos. Se retiró: ese recorrido se escribe en execution.log y en
+                                 inconsistencias.log y se lee en Logs. La pantalla conserva sólo los avisos de
+                                 estado: el resultado de la corrida y el motivo de cada fase, que están arriba.
+                            -->
                         </StackPanel>
                     </ui:Card>
 

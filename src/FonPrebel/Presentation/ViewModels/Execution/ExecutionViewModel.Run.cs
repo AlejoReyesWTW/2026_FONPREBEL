@@ -14,8 +14,8 @@ namespace FonPrebel.Presentation.ViewModels;
 /// <summary>
 /// Fases 1 y 2 desde la pantalla Ejecución (S51): el botón INICIAR lee la hoja configurada de la BASE y la de
 /// la PLANILLA, cuenta las filas, arma el llenado y —con la confirmación del analista— escribe la PLANILLA en
-/// su lugar. Faltando una columna obligatoria muestra el informe y el motivo, y no escribe; un grupo con
-/// incongruencia se deja intacto y el resto se escribe (S55).
+/// su lugar. Faltando una columna obligatoria deja el motivo a la vista y el detalle en la bitácora, y no
+/// escribe; un grupo con incongruencia se deja intacto y el resto se escribe (S55).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -58,12 +58,6 @@ public sealed partial class ExecutionViewModel
     /// sobre cualquier foto del lote (§2.24, spec 0.25: «el avance no se borra al terminar»).
     /// </summary>
     partial void OnRunProgressChanged(RunProgress value) => BuildPhases(_lastExecution);
-
-    [ObservableProperty]
-    private string _runReportText = string.Empty;
-
-    [ObservableProperty]
-    private bool _hasRunReport;
 
     [ObservableProperty]
     private string _runResultText = string.Empty;
@@ -124,6 +118,11 @@ public sealed partial class ExecutionViewModel
 
                 return;
             }
+
+            // §2.29 regla 3: el arranque del analista queda en la bitácora con los dos insumos que se van a leer.
+            Log.Information(
+                "{Paso:l}",
+                RunTrace.Started(settings.BasePath, settings.BaseSheet, settings.PlanillaPath, settings.PlanillaSheet));
 
             // §2.24: la comprobación se repite justo antes de abrir los archivos. Entre el refresco de la pantalla
             // y el clic el analista pudo abrir el Excel, que es el caso que se reportó.
@@ -204,6 +203,9 @@ public sealed partial class ExecutionViewModel
             return false;
         }
 
+        // §2.29 regla 2: el recorrido se registra paso por paso, con lo que trajo cada hoja.
+        LogStep(RunTrace.BaseRead(source));
+
         WorkbookSheet? target = await ReadInputSheetAsync(
             tools,
             settings.PlanillaPath,
@@ -214,6 +216,8 @@ public sealed partial class ExecutionViewModel
         {
             return false;
         }
+
+        LogStep(RunTrace.PlanillaRead(target));
 
         // §2.27 regla 5: con las dos hojas leídas y antes de abrir el lote, la cancelación se atiende.
         if (await StopsForCancelAsync(1).ConfigureAwait(true))
@@ -273,10 +277,6 @@ public sealed partial class ExecutionViewModel
         reading.MarkFinished();
 
         ReadPhase.Complete(ExecutionNotices.ReadDone(source, target));
-        Log.Information(
-            "Proceso desde Ejecución: fase 1 leída — BASE {Base} fila(s), PLANILLA {Planilla} fila(s)",
-            source.Count,
-            target.Count);
 
         // A95: primer punto de control, entre la lectura y el respaldo; nunca dentro de la escritura.
         // §2.27: la cancelación se atiende en el mismo punto y manda sobre la pausa.

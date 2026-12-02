@@ -83,7 +83,11 @@ public sealed partial class ExecutionViewModel
         IsCancelRequested = true;
         ShowNotice((ExecutionNotices.CancelRequestedNotice, InfoBarSeverity.Warning));
         CancelCommand.NotifyCanExecuteChanged();
-        Log.Information("Proceso desde Ejecución: el analista confirmó cancelar la corrida");
+
+        // §2.29 regla 3: el pedido del analista queda en la bitácora con el lote al que se refiere.
+        Log.Information(
+            "El analista confirmó cancelar la corrida — lote {Lote}; se detiene al terminar el paso en curso",
+            string.IsNullOrWhiteSpace(_batch?.Code) ? "sin lote registrado" : _batch.Code);
     }
 
     /// <summary>El modal dice qué se hace y advierte que el lote en curso queda descartado (§2.27 regla 1).</summary>
@@ -140,6 +144,8 @@ public sealed partial class ExecutionViewModel
         _cancelHonoured = true;
         IsStopRequested = false;
 
+        // El código se toma ahora: al cerrar el lote el registro de la corrida se suelta (§2.29 regla 3).
+        string? batchCode = _batch?.Code;
         RunPhaseItem item = PhaseItem(phase);
 
         item.Cancel(ExecutionNotices.CancelReason);
@@ -158,12 +164,7 @@ public sealed partial class ExecutionViewModel
         ShowNotice((ExecutionNotices.CancelRequestedNotice, InfoBarSeverity.Warning));
         IsBatchRunning = false;
 
-        Log.Information(
-            "Proceso desde Ejecución: corrida cancelada por el analista — fase {Fase} cerrada como cancelada, " +
-            "{Hecho} de {Total} procesado(s); el lote no se vuelve a tocar",
-            phase,
-            processedCount,
-            totalCount?.ToString() ?? "sin universo");
+        Log.Information("{Paso:l}", RunTrace.Cancelled(batchCode, phase, processedCount, totalCount));
     }
 
     /// <summary>

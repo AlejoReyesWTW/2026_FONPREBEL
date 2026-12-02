@@ -10,9 +10,9 @@ using Wpf.Ui.Controls;
 namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
-/// Fase 2 desde la pantalla Ejecución (S51 y S55): arma el plan con la BASE y la PLANILLA leídas, muestra el
-/// informe, pide confirmación y escribe. Vive aparte de <c>ExecutionViewModel.Run.cs</c> para que el archivo del
-/// flujo quede corto y se lea de arriba abajo, como pide S2.
+/// Fase 2 desde la pantalla Ejecución (S51 y S55): arma el plan con la BASE y la PLANILLA leídas, deja el
+/// recorrido en la bitácora, pide confirmación y escribe. Vive aparte de <c>ExecutionViewModel.Run.cs</c> para
+/// que el archivo del flujo quede corto y se lea de arriba abajo, como pide S2.
 /// </summary>
 /// <remarks>
 /// Los puntos de control de la pausa y de la cancelación (§2.26 y §2.27) están en esta fase y en ninguno dentro
@@ -22,8 +22,8 @@ namespace FonPrebel.Presentation.ViewModels;
 public sealed partial class ExecutionViewModel
 {
     /// <summary>
-    /// Fase 2: arma el plan con la BASE y la PLANILLA leídas, muestra el informe y decide. Con columnas
-    /// faltantes informa y no escribe; sin trabajo tampoco —y si eso pasa porque ningún grupo se pudo completar,
+    /// Fase 2: arma el plan con la BASE y la PLANILLA leídas, deja el recorrido en la bitácora y decide. Con
+    /// columnas faltantes informa y no escribe; sin trabajo tampoco —y si eso pasa porque ningún grupo se pudo completar,
     /// lo dice—; con trabajo, la escritura no arranca sin la confirmación del analista. Un grupo con
     /// incongruencia se quedó fuera del plan y no se toca (S55).
     /// </summary>
@@ -47,8 +47,8 @@ public sealed partial class ExecutionViewModel
         // A77 (F2-9): la fase 2 arranca su fila con los grupos que va a recorrer y la cierra con lo que hizo.
         await RecordPhaseStartedAsync(2, plan.Groups).ConfigureAwait(true);
 
-        RunReportText = RunReport.Build(source, target, plan);
-        HasRunReport = true;
+        // §2.29 regla 2: el cruce y los grupos quedan en la bitácora, no en una caja de la pantalla.
+        LogStep(RunTrace.Crossed(plan));
 
         // S57: las incongruencias de datos van a su propia bitácora y quedan como avisos en execution.log.
         LogInconsistencies(target, plan);
@@ -141,7 +141,10 @@ public sealed partial class ExecutionViewModel
             ShowRunResult(notice);
             ShowNotice((notice, InfoBarSeverity.Error));
             await RecordPhaseFailedAsync(2, "ESCRITURA_RECHAZADA", error.Message, plan.Groups).ConfigureAwait(true);
+
+            // §2.29 regla 5: la excepción de verdad va a errors.log con su tipo, su mensaje y dónde ocurrió.
             Log.Error(
+                error,
                 "Proceso desde Ejecución: la escritura de la PLANILLA se rechazó — {Motivo}",
                 error.Message);
 
@@ -184,12 +187,7 @@ public sealed partial class ExecutionViewModel
 
         CompletePhase.Complete(ExecutionNotices.Written(result));
         ShowWriteOutcome(plan, stoppedAfterWrite);
-        Log.Information(
-            "Proceso desde Ejecución: PLANILLA completada — {Resumen}; grupos completos: {Completos} de {Grupos}, sin tocar: {SinTocar}",
-            result.Summary,
-            plan.CompletedGroups,
-            plan.Groups,
-            plan.UntouchedGroups.Count);
+        LogStep(RunTrace.PlanillaWritten(Path.GetFileName(settings.PlanillaPath), result));
 
         return true;
     }

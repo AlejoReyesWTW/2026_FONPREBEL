@@ -65,12 +65,8 @@ public sealed partial class ExecutionViewModel
                 .ConfigureAwait(true);
 
             Log.Information(
-                "Proceso desde Ejecución: lote {Codigo} descartado — {Marcados} PDF(s) marcados DESCARTADO, " +
-                "restauración {Restauracion}, {Pendientes} pendiente(s)",
-                batchCode,
-                result.MarkedDiscarded,
-                result.Restore,
-                result.Problems.Count);
+                "{Paso:l}",
+                RunTrace.Discarded(batchCode, result.MarkedDiscarded, result.Restore, result.Problems.Count));
 
             return DiscardNotices.Outcome(result);
         }

@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FonPrebel.Presentation.ViewModels.Execution;
+using Serilog;
 using Wpf.Ui.Controls;
 
 namespace FonPrebel.Presentation.ViewModels;
@@ -74,7 +75,14 @@ public sealed partial class ExecutionViewModel
             Apply(run.State);
             ReadErrorText = string.Empty;
             HasReadError = false;
-            ShowNotice(ExecutionNotices.ResumeOutcome(run.Validation));
+
+            (string notice, InfoBarSeverity severity) = ExecutionNotices.ResumeOutcome(run.Validation);
+
+            ShowNotice((notice, severity));
+
+            // §2.29 regla 3: «el usuario reanudó el proceso», con el lote y lo que dijo la recuperación.
+            Log.Information("{Paso:l}", RunTrace.Resumed(run.Validation.BatchCode, notice));
+
             LastRefreshText = $"Recuperación validada a las {ExecutionLabels.Time(DateTime.Now)}.";
         }
         catch (OperationCanceledException)
@@ -86,6 +94,7 @@ public sealed partial class ExecutionViewModel
             ReadErrorText = $"No se pudo validar la recuperación: {exception.Message}";
             HasReadError = true;
             HasNotice = false;
+            Log.Error(exception, "No se pudo validar la recuperación del lote — {Motivo}", exception.Message);
         }
         finally
         {

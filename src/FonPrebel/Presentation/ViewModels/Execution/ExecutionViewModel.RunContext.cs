@@ -27,7 +27,7 @@ public sealed partial class ExecutionViewModel
             ExecutionNotices.ConfirmationGroups(plan) +
             $"Cuotas a completar: {plan.Values.Count}.\n" +
             $"Totales por grupo: {plan.Totals.Count}.\n" +
-            $"Celdas a combinar: {RunReport.Combinations(plan)}.\n\n" +
+            $"Celdas a combinar: {RunTrace.Combinations(plan)}.\n\n" +
             "Antes de escribir se guarda una copia de respaldo del archivo, junto a él, en la carpeta Respaldo. " +
             "Si algo falla, el archivo original no se toca.\n\n" +
             "El archivo se sobrescribe en el lugar y no se puede deshacer. ¿Escribir?";
@@ -324,7 +324,7 @@ public sealed partial class ExecutionViewModel
         ShowIncompleteCellsAlert(plan);
     }
 
-    /// <summary>Deja la pantalla como al abrir la sección: dos fases pendientes, sin informe ni resultado.</summary>
+    /// <summary>Deja la pantalla como al abrir la sección: dos fases pendientes, sin resultado ni avisos.</summary>
     private void ResetRun()
     {
         ReadPhase.Reset();
@@ -335,8 +335,6 @@ public sealed partial class ExecutionViewModel
         HasPdfProgress = false;
         PdfOutcomeText = string.Empty;
         HasPdfOutcome = false;
-        RunReportText = string.Empty;
-        HasRunReport = false;
         RunResultText = string.Empty;
         HasRunResult = false;
         ReadErrorText = string.Empty;

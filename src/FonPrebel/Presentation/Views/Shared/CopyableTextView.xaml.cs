@@ -212,7 +212,7 @@ public partial class CopyableTextView : UserControl
 
     /// <summary>
     /// Con el texto ajustado no hay líneas largas que recorrer: la barra horizontal queda desactivada. Sin
-    /// ajuste manda la propiedad, así el informe conserva la barra automática y los logs la piden visible.
+    /// ajuste manda la propiedad, así cada pantalla decide si pide la barra visible o la deja automática.
     /// </summary>
     private void ApplyScrollBars() =>
         SetValue(

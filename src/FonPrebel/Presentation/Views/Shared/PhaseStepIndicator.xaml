@@ -40,7 +40,11 @@
                     siguen en una sola fila dentro de los 762 que deja la tarjeta en la ventana de 1180. El
                     ancho no se puede subir sin que la quinta fase se vaya a una segunda fila.
                 -->
+                <!-- El fondo transparente no se ve, pero hace que TODA la columna reciba el puntero: sin él, los
+                     huecos entre el anillo, el nombre y la leyenda son zonas muertas y pasar el mouse por ahí no
+                     abre nada. -->
                 <StackPanel Width="146" Margin="3,0,3,10"
+                                Background="Transparent"
                                 ToolTip="{Binding StatusName}"
                                 MouseEnter="OnPhaseEnter"
                                 MouseLeave="OnPhaseLeave">

@@ -42,21 +42,24 @@ public sealed class PhaseStepsCardLayoutTests
     }
 
     [Fact]
-    public void The_eye_trigger_sits_under_the_ring_and_next_to_the_name_of_the_phase()
+    public void The_eye_trigger_sits_below_the_phase_with_its_own_legend()
     {
         string indicator = Read(IndicatorPath);
 
         int ring = indicator.IndexOf("<shared:SegmentedRing", StringComparison.Ordinal);
-        int eye = indicator.IndexOf("<ui:Button x:Name=\"StepsEye\"", StringComparison.Ordinal);
         int label = indicator.IndexOf("Text=\"{Binding Label}\"", StringComparison.Ordinal);
+        int status = indicator.IndexOf("Text=\"{Binding StatusLabel}\"", StringComparison.Ordinal);
+        int eye = indicator.IndexOf("<ui:Button x:Name=\"StepsEye\"", StringComparison.Ordinal);
 
         Assert.True(eye > ring, "El ojo va debajo del anillo.");
-        Assert.True(label > eye, "El ojo va junto al nombre de la fase.");
+        Assert.True(eye > label, "El ojo va debajo del nombre de la fase, no al lado.");
+        Assert.True(eye > status, "El ojo va debajo del estado de la fase.");
+        Assert.Contains("Text=\"Ver subprocesos de esta fase\"", indicator, StringComparison.Ordinal);
         Assert.Contains("Symbol=\"Eye24\"", indicator, StringComparison.Ordinal);
         Assert.Contains("MouseEnter=\"OnStepsEyeEnter\"", indicator, StringComparison.Ordinal);
         Assert.Contains("Click=\"OnStepsEyeClick\"", indicator, StringComparison.Ordinal);
-        Assert.Contains("ToolTip=\"Ver los pasos de la fase\"", indicator, StringComparison.Ordinal);
-        Assert.Contains("AutomationProperties.Name=\"Ver los pasos de la fase\"", indicator, StringComparison.Ordinal);
+        Assert.Contains("ToolTip=\"Ver subprocesos de esta fase\"", indicator, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.Name=\"Ver subprocesos de esta fase\"", indicator, StringComparison.Ordinal);
     }
 
     [Fact]

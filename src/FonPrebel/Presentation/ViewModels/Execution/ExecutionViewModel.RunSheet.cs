@@ -101,7 +101,9 @@ public sealed partial class ExecutionViewModel
 
         if (!ConfirmWrite(tools.ConfirmationDialog, settings.PlanillaPath, plan))
         {
-            CompletePhase.Complete(ExecutionNotices.WriteDeclinedDetail);
+            // Decir «no» a la escritura no completa la fase: la deja cancelada. Marcarla completada pintaba el
+            // anillo al 100 % y todos los subprocesos llenos, sobre un archivo que no se tocó.
+            CompletePhase.Cancel(ExecutionNotices.WriteDeclinedDetail);
             ShowRunResult(ExecutionNotices.WriteDeclinedOutcome);
             await RecordPhaseCancelledAsync(
                 2,

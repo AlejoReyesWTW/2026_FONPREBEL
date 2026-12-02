@@ -122,6 +122,25 @@ public sealed class ExecutionWriteRefusalTests : IDisposable
     }
 
     /// <summary>La corrida que va a escribirse y el escritor que rechaza la escritura.</summary>
+    /// <summary>
+    /// Decir «no» en el modal de la escritura no completa la fase: el archivo no se toca y la fase queda
+    /// cancelada. Antes se marcaba como completada y el anillo se pintaba al 100 % con todos los subprocesos
+    /// llenos, sobre un archivo que nadie escribió.
+    /// </summary>
+    [Fact]
+    public async Task Declining_the_write_leaves_the_phase_cancelled_and_nothing_written()
+    {
+        using RunFixture fixture = Fixture(out string planilla);
+        byte[] before = File.ReadAllBytes(planilla);
+        fixture.Dialog.Response = false;
+
+        await fixture.Execution.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal(before, File.ReadAllBytes(planilla));
+        Assert.Equal(RunPhaseItem.CancelledState, fixture.Execution.CompletePhase.StateLabel);
+        Assert.NotEqual(RunPhaseItem.DoneState, fixture.Execution.CompletePhase.StateLabel);
+    }
+
     private RunFixture Fixture(out string planillaPath)
     {
         planillaPath = Path.Combine(_temp.Path, FileName);

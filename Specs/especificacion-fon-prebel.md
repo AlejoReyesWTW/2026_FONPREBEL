@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.24 -- La fase 3, la cancelación que devuelve los insumos y el lote que ya no se traba**\
+**Versión 0.25 -- El avance que no se borra y los avisos antes de arrancar**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.23.\
+**Documento base:** Versión 0.24.\
 **Fecha de actualización:** 1 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1304,6 +1304,28 @@ ejecutaron y las que se omitieron, con su motivo.
     aplicación o usar otras aplicaciones del sistema mientras el proceso
     corre.
 
+#### El avance no se borra al terminar
+
+Terminada una corrida —bien, cancelada o con error— los anillos y sus tooltips
+**quedan pintados con el avance que cada fase tuvo**. Ninguna fase que corrió vuelve
+a 0 %. La pantalla deja de reconstruirse desde una foto vieja del lote: lo que se
+muestra es lo que dice el estado guardado.
+
+#### Si un archivo está abierto, el play no se habilita
+
+Antes de habilitar el botón, la aplicación comprueba que **la BASE y la PLANILLA se
+puedan escribir**. Si alguna está abierta —por ejemplo, abierta en Excel—, el play
+queda **inactivo** y la alerta **nombra cuál de las dos hay que cerrar** y por qué: el
+sistema no puede escribir sobre un archivo que otro programa tiene tomado.
+
+#### La PLANILLA tiene que llegar vacía en las dos columnas que se llenan
+
+Si la PLANILLA trae **valores monetarios ya escritos en las celdas de las pólizas**
+—la cuota mensual y el total mensual de la póliza—, la aplicación avisa **antes de
+empezar** que esas celdas tienen que estar vacías: **el sistema no reemplaza los
+valores que ya están establecidos** y, con las celdas llenas, no puede calcular los
+totales.
+
 ### 2.25 Indicador de fase: anillo segmentado
 
 El indicador de fases deja de ser una bolita y pasa a ser un anillo
@@ -2210,6 +2232,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.22 | **Cancelar una corrida** (apartado 2.27, nuevo): modal de confirmación, estado `CANCELADO_POR_ANALISTA` distinto de `CANCELADO`, cancelación atendida entre pasos y lote descartado. | Congelada |
 | 0.23 | **Cada paso se autoriza con el botón** (apartado 2.28, nuevo): «Iniciar proceso» hace las fases 1 y 2 solas; PDFs, correos y reporte piden permiso; ninguna fase avanza si la anterior no terminó; cancelar mueve los PDFs a descartados y devuelve la PLANILLA a como estaba. | Congelada |
 | 0.24 | **Lo construido y lo que cambió al construirlo**: la fase 3 completa con un PDF cifrado por jubilado; la cancelación que restaura la PLANILLA a su ruta y nombre originales desde el respaldo exacto de esa corrida; `DESCARTADO` en el registro del jubilado; la carpeta de PDFs descartados en Configuración; el lote que se cierra `COMPLETADO` al terminar la fase 3; y la detección de la corrida interrumpida que ya no deja el play muerto. Las fases 4 y 5 quedan fuera de alcance. | Borrador actualizado |
+| 0.25 | **El avance que no se borra y los avisos antes de arrancar** (apartado 2.24): los anillos y sus tooltips conservan el avance de cada fase al terminar la corrida; si la BASE o la PLANILLA están abiertas el play no se habilita y la alerta nombra cuál cerrar; y si la PLANILLA llega con valores ya escritos en las celdas de las pólizas, la aplicación avisa antes de empezar que tienen que estar vacías porque no reemplaza lo establecido. | Borrador actualizado |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

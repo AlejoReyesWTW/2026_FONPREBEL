@@ -16,6 +16,13 @@ internal static class StartNotices
     /// <summary>Título de la alerta cuando un insumo está tomado por otro programa.</summary>
     internal const string LockedTitle = "No puedes empezar todavía";
 
+    /// <summary>
+    /// El aviso cuando la comprobación no pudo responder: no se afirma que los archivos estén tomados ni que estén
+    /// libres. El play queda inactivo igual, porque habilitar sin haber comprobado es prometer lo que no se sabe.
+    /// </summary>
+    internal const string Unverifiable =
+        "No se pudo comprobar si la BASE y la PLANILLA se pueden escribir. Cierra las dos y vuelve a intentarlo.";
+
     /// <summary>Título de la alerta cuando la PLANILLA llega con importes en las celdas de las pólizas.</summary>
     internal const string FilledPolicyCellsTitle = "Revisa la PLANILLA antes de empezar";
 

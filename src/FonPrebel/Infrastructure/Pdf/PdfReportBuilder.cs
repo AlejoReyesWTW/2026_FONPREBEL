@@ -144,18 +144,26 @@ public sealed class PdfReportBuilder : IPdfReportBuilder
 
             double groupHeight = heights.Sum();
 
-            if (y + groupHeight > PdfReportPageWriter.Bottom)
-            {
-                graphics.Dispose();
-                graphics = XGraphics.FromPdfPage(NewPage(pdf));
-                y = PdfReportPageWriter.DrawTitle(graphics, layout, logo, fonts.Title);
-                y = PdfReportPageWriter.DrawTableHeader(graphics, layout, fonts.TableHeader, style.HeaderFill, style.Border, style.ColumnWidths, y);
-            }
-
-            double groupTop = y;
+            // El salto de página se decide fila por fila: un grupo más alto que la página se reparte en
+            // varias y la celda combinada del TOTAL se dibuja en cada tramo. Antes se decidía una sola vez
+            // por grupo, así que un grupo largo se dibujaba igual y las últimas filas quedaban fuera del
+            // papel, sin que nada lo notara.
+            double segmentTop = y;
+            string totalText = layout.DetailRows[groupStart].Total;
 
             for (int row = 0; row < cells.Count; row++)
             {
+                if (y + heights[row] > PdfReportPageWriter.Bottom && y > segmentTop)
+                {
+                    DrawGroupTotalSpan(graphics, fonts, style, segmentTop, y - segmentTop, totalText);
+
+                    graphics.Dispose();
+                    graphics = XGraphics.FromPdfPage(NewPage(pdf));
+                    y = PdfReportPageWriter.DrawTitle(graphics, layout, logo, fonts.Title);
+                    y = PdfReportPageWriter.DrawTableHeader(graphics, layout, fonts.TableHeader, style.HeaderFill, style.Border, style.ColumnWidths, y);
+                    segmentTop = y;
+                }
+
                 double x = PdfReportPageWriter.Margin;
 
                 for (int column = 0; column < 5; column++)
@@ -168,18 +176,37 @@ public sealed class PdfReportBuilder : IPdfReportBuilder
                 y += heights[row];
             }
 
-            PdfReportPageWriter.DrawSpanningCell(
-                graphics,
-                fonts.Total,
-                style.Border,
-                style.ColumnWidths[5],
-                x: PdfReportPageWriter.Margin + style.ColumnWidths.Take(5).Sum(),
-                top: groupTop,
-                height: groupHeight,
-                text: layout.DetailRows[groupStart].Total);
+            DrawGroupTotalSpan(graphics, fonts, style, segmentTop, y - segmentTop, totalText);
+
+            _ = groupHeight;
         }
 
         return y;
+    }
+
+    /// <summary>Dibuja la celda combinada del TOTAL del tramo de grupo que se está dibujando.</summary>
+    private static void DrawGroupTotalSpan(
+        XGraphics graphics,
+        PdfFonts fonts,
+        PdfStyle style,
+        double top,
+        double height,
+        string text)
+    {
+        if (height <= 0)
+        {
+            return;
+        }
+
+        PdfReportPageWriter.DrawSpanningCell(
+            graphics,
+            fonts.Total,
+            style.Border,
+            style.ColumnWidths[5],
+            x: PdfReportPageWriter.Margin + style.ColumnWidths.Take(5).Sum(),
+            top: top,
+            height: height,
+            text: text);
     }
 
     /// <summary>Si la fila de cierre no cabe, abre otra página con el encabezado repetido.</summary>
@@ -244,7 +271,9 @@ public sealed class PdfReportBuilder : IPdfReportBuilder
 
         if (name is null)
         {
-            return null;
+            throw new InvalidOperationException(
+                "El logo de Fonprebel no está incrustado en el ensamblado: sin él el documento de la fase 3 " +
+                "no puede generarse (§3). Revisá el recurso `Assets\\LogoFonprebelSinFondo.png` del proyecto.");
         }
 
         byte[] bytes;

@@ -125,6 +125,17 @@ public sealed partial class ExecutionViewModel
                 return;
             }
 
+            // §2.24: la comprobación se repite justo antes de abrir los archivos. Entre el refresco de la pantalla
+            // y el clic el analista pudo abrir el Excel, que es el caso que se reportó.
+            await BeginStartChecksAsync(CancellationToken.None).ConfigureAwait(true);
+
+            if (HasLockedInput)
+            {
+                ShowRunResult(LockedInputText);
+
+                return;
+            }
+
             if (!await ReadInputsAsync(tools, settings).ConfigureAwait(true))
             {
                 return;

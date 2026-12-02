@@ -87,13 +87,17 @@ public sealed partial class ExecutionViewModel
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            // El disco no respondió: la pantalla no afirma ni que el archivo esté libre ni que esté tomado, y lo
-            // deja en la bitácora en lugar de inventar una respuesta.
+            // El disco no respondió: la pantalla no puede afirmar que los archivos estén libres, así que el play
+            // queda inactivo con un aviso que dice la verdad —no se pudo comprobar— en lugar de habilitarlo con
+            // una respuesta que nadie verificó.
             Log.Warning(
                 "Proceso desde Ejecución: no se pudo comprobar si los dos insumos se pueden escribir — {Motivo}",
                 exception.Message);
 
-            ApplyReadiness(StartReadiness.Clear);
+            HasLockedInput = true;
+            LockedInputText = StartNotices.Unverifiable;
+            HasFilledPolicyCells = false;
+            FilledPolicyCellsText = string.Empty;
         }
     }
 

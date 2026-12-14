@@ -1,0 +1,41 @@
+<UserControl x:Class="FonPrebel.Presentation.Views.Shared.RunStopPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <!--
+        §2.27 «Las dos paradas» (T15, S67): mientras corre un paso, el analista ve dos acciones distintas, cada una
+        con su nombre y su modal. «Cancelar y deshacer» restaura la PLANILLA y mueve los PDFs a descartados;
+        «Detener aquí» corta la tanda sin borrar ni mover nada. Las dos desaparecen al confirmar una parada y el
+        play queda disponible para una corrida nueva. Vive en su propio control para no pasar de 400 líneas en
+        ExecutionView (S2).
+    -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="RunStopVisibility" />
+    </UserControl.Resources>
+
+    <StackPanel x:Name="RunStopActions"
+                Margin="0,12,0,0"
+                Orientation="Horizontal"
+                HorizontalAlignment="Center">
+        <ui:Button x:Name="CancelButton"
+                   Margin="0,0,12,0"
+                   Padding="16,8"
+                   Content="{Binding CancelActionText}"
+                   Command="{Binding CancelCommand}"
+                   IsEnabled="{Binding CanCancel}"
+                   ToolTip="{Binding CancelToolTip}"
+                   ToolTipService.ShowOnDisabled="True"
+                   Visibility="{Binding ShowsCancelAction, Converter={StaticResource RunStopVisibility}}"
+                   AutomationProperties.Name="{Binding CancelActionText}" />
+
+        <ui:Button x:Name="StopHereButton"
+                   Padding="16,8"
+                   Content="{Binding StopHereActionText}"
+                   Command="{Binding StopHereCommand}"
+                   IsEnabled="{Binding CanStopHere}"
+                   ToolTip="{Binding StopHereToolTip}"
+                   ToolTipService.ShowOnDisabled="True"
+                   Visibility="{Binding ShowsStopHereAction, Converter={StaticResource RunStopVisibility}}"
+                   AutomationProperties.Name="{Binding StopHereActionText}" />
+    </StackPanel>
+</UserControl>

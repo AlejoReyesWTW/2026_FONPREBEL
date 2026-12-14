@@ -50,8 +50,8 @@ public sealed class ExecutionCancelTests
         Assert.Equal(1, fixture.Dialog.CancelRequests);
         Assert.Equal(ExecutionNotices.CancelConfirmationTitle, cancelTitle);
 
-        // §2.27: el botón dice «Cancelar ejecución» y en ningún texto de la acción se usa «abortar».
-        Assert.Equal("Cancelar ejecución", fixture.Execution.CancelActionText);
+        // §2.27: el botón dice «Cancelar y deshacer» y en ningún texto de la acción se usa «abortar».
+        Assert.Equal("Cancelar y deshacer", fixture.Execution.CancelActionText);
         Assert.DoesNotContain("abort", fixture.Execution.CancelActionText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("abort", fixture.Execution.CancelToolTip, StringComparison.OrdinalIgnoreCase);
 

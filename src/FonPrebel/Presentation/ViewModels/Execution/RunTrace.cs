@@ -80,6 +80,12 @@ internal static class RunTrace
         $"El analista canceló la corrida — lote {Batch(batchCode)}: la fase {phase} quedó cerrada como CANCELADA " +
         $"con {processed} de {(total is int universe ? universe.ToString(System.Globalization.CultureInfo.InvariantCulture) : "sin universo")} procesados.";
 
+    /// <summary>T15 (§2.27): el analista detuvo la corrida aquí sin borrar ni mover archivos.</summary>
+    internal static string StoppedHere(string? batchCode, int phase, int processed, int? total) =>
+        $"El analista detuvo la corrida aquí — lote {Batch(batchCode)}: la fase {phase} quedó cerrada como CANCELADA " +
+        $"con {processed} de {(total is int universe ? universe.ToString(System.Globalization.CultureInfo.InvariantCulture) : "sin universo")} " +
+        "procesados, sin borrar ni mover archivos.";
+
     /// <summary>§2.29 regla 3: el analista descartó el lote y qué pasó con sus archivos y su PLANILLA.</summary>
     internal static string Discarded(string batchCode, int markedDiscarded, BatchDiscardRestore restore, int problems) =>
         $"El analista descartó el lote {Batch(batchCode)} — {markedDiscarded} PDF(s) marcados DESCARTADO, " +

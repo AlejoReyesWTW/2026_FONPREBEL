@@ -80,6 +80,8 @@ public sealed partial class ExecutionViewModel
             return;
         }
 
+        // §2.27 «Las dos paradas»: «Cancelar y deshacer» sí restaura la PLANILLA y mueve los PDFs a descartados.
+        _stopDiscardsChanges = true;
         IsCancelRequested = true;
         ShowNotice((ExecutionNotices.CancelRequestedNotice, InfoBarSeverity.Warning));
         CancelCommand.NotifyCanExecuteChanged();
@@ -91,10 +93,12 @@ public sealed partial class ExecutionViewModel
     }
 
     /// <summary>El modal dice qué se hace y advierte que el lote en curso queda descartado (§2.27 regla 1).</summary>
-    private bool ConfirmCancelRun(IConfirmationDialog dialog) =>
+    private static bool ConfirmCancelRun(IConfirmationDialog dialog) =>
         dialog.Confirm(
-            ExecutionNotices.CancelConfirmationTitle,
-            ExecutionNotices.CancelConfirmation(_batch?.Code ?? string.Empty));
+            ExecutionViewModel.CancelConfirmationTitle,
+            ExecutionViewModel.CancelConfirmationMessage,
+            ExecutionViewModel.CancelConfirmLabel,
+            ExecutionViewModel.CancelDeclineLabel);
 
     /// <summary>
     /// Marca la fase que la corrida empieza a hacer: si el analista cancela, es la que se cierra como cancelada
@@ -147,24 +151,34 @@ public sealed partial class ExecutionViewModel
         // El código se toma ahora: al cerrar el lote el registro de la corrida se suelta (§2.29 regla 3).
         string? batchCode = _batch?.Code;
         RunPhaseItem item = PhaseItem(phase);
+        bool undoes = _stopDiscardsChanges;
+        string reason = undoes ? ExecutionNotices.CancelReason : StopNotices.StopHereReason;
 
-        item.Cancel(ExecutionNotices.CancelReason);
+        item.Cancel(reason);
         RunProgress.For(phase).MarkFinished();
 
-        await RecordPhaseCancelledAsync(phase, CancelErrorCode, ExecutionNotices.CancelReason, processedCount, totalCount)
+        await RecordPhaseCancelledAsync(phase, CancelErrorCode, reason, processedCount, totalCount)
             .ConfigureAwait(true);
 
-        // §2.28 regla 9: cancelar no deja rastro usable. Los PDFs se mueven, la PLANILLA se restaura desde el
-        // respaldo de esta corrida y lo que no se pudo hacer se dice. Va antes de cerrar el lote porque necesita
-        // el identificador del lote, el de su ejecución y el código con el que se nombra la subcarpeta.
-        string? discardOutcome = await DiscardCancelledRunAsync().ConfigureAwait(true);
+        // §2.27 «Las dos paradas»: «Cancelar y deshacer» mueve PDFs y restaura la PLANILLA (§2.28 regla 9);
+        // «Detener aquí» no toca ningún archivo ni llama al descarte. Va antes de cerrar el lote porque el descarte
+        // necesita el identificador del lote, el de su ejecución y el código de la subcarpeta.
+        string? discardOutcome = undoes
+            ? await DiscardCancelledRunAsync().ConfigureAwait(true)
+            : null;
 
-        await CloseBatchAsCancelledByAnalystAsync(discardOutcome).ConfigureAwait(true);
+        await CloseBatchAsCancelledByAnalystAsync(undoes, discardOutcome).ConfigureAwait(true);
 
-        ShowNotice((ExecutionNotices.CancelRequestedNotice, InfoBarSeverity.Warning));
+        ShowNotice((undoes
+            ? ExecutionNotices.CancelRequestedNotice
+            : StopNotices.StopHereRequestedNotice, InfoBarSeverity.Warning));
         IsBatchRunning = false;
 
-        Log.Information("{Paso:l}", RunTrace.Cancelled(batchCode, phase, processedCount, totalCount));
+        Log.Information(
+            "{Paso:l}",
+            undoes
+                ? RunTrace.Cancelled(batchCode, phase, processedCount, totalCount)
+                : RunTrace.StoppedHere(batchCode, phase, processedCount, totalCount));
     }
 
     /// <summary>
@@ -186,11 +200,13 @@ public sealed partial class ExecutionViewModel
     /// abierto todavía no hay nada que descartar, y si la base no responde la pantalla no afirma que quedó
     /// guardado: dice el motivo. Lo que pasó con los archivos y con la PLANILLA se agrega al resultado.
     /// </summary>
-    private async Task CloseBatchAsCancelledByAnalystAsync(string? discardOutcome = null)
+    private async Task CloseBatchAsCancelledByAnalystAsync(bool undoes, string? discardOutcome = null)
     {
         if (_batch is null)
         {
-            ShowRunResult(WithDiscard(ExecutionNotices.CancelWithoutBatchOutcome, discardOutcome));
+            ShowRunResult(WithDiscard(
+                undoes ? ExecutionNotices.CancelWithoutBatchOutcome : StopNotices.StopHereWithoutBatchOutcome,
+                discardOutcome));
 
             return;
         }
@@ -203,7 +219,11 @@ public sealed partial class ExecutionViewModel
             string detail = closed.Detail ?? "la base local no respondió";
 
             _batch = null;
-            ShowRunResult(WithDiscard(ExecutionNotices.CancelNotRecorded(code, detail), discardOutcome));
+            ShowRunResult(WithDiscard(
+                undoes
+                    ? ExecutionNotices.CancelNotRecorded(code, detail)
+                    : StopNotices.StopHereNotRecorded(code, detail),
+                discardOutcome));
             Log.Error("Proceso desde Ejecución: no se pudo dejar el lote {Codigo} cancelado — {Motivo}", code, detail);
 
             return;
@@ -215,7 +235,9 @@ public sealed partial class ExecutionViewModel
 
         BatchStatusText = ExecutionLabels.BatchStatusLabel(BatchStatus.CANCELADO_POR_ANALISTA);
         BatchStatusColor = ExecutionLabels.BatchStatusColor(BatchStatus.CANCELADO_POR_ANALISTA);
-        ShowRunResult(WithDiscard(ExecutionNotices.CancelOutcome(code), discardOutcome));
+        ShowRunResult(WithDiscard(
+            undoes ? ExecutionNotices.CancelOutcome(code) : StopNotices.StopHereOutcome(code),
+            discardOutcome));
     }
 
     /// <summary>Agrega al resultado de la cancelación lo que pasó con los archivos y con la PLANILLA.</summary>
@@ -231,12 +253,16 @@ public sealed partial class ExecutionViewModel
         _ => EmailPhase,
     };
 
-    /// <summary>La cancelación pedida cambia el tooltip y el nombre accesible de la acción.</summary>
+    /// <summary>La parada pedida cambia el tooltip y el nombre accesible de las dos acciones.</summary>
     partial void OnIsCancelRequestedChanged(bool value)
     {
         OnPropertyChanged(nameof(CancelToolTip));
         OnPropertyChanged(nameof(CanCancel));
         OnPropertyChanged(nameof(ShowsCancelAction));
+        OnPropertyChanged(nameof(StopHereToolTip));
+        OnPropertyChanged(nameof(CanStopHere));
+        OnPropertyChanged(nameof(ShowsStopHereAction));
         CancelCommand.NotifyCanExecuteChanged();
+        StopHereCommand.NotifyCanExecuteChanged();
     }
 }

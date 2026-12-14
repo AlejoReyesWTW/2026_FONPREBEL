@@ -153,34 +153,10 @@ internal static class ExecutionNotices
         $" sin completar de {ExecutionLabels.Count(groups)}.";
 
     /// <summary>§2.27: el botón de la pantalla dice exactamente esto; «abortar» no se usa.</summary>
-    internal const string CancelActionLabel = "Cancelar ejecución";
+    internal const string CancelActionLabel = ExecutionViewModel.CancelAndUndoLabel;
 
-    /// <summary>Título del modal que confirma la cancelación de una ejecución (§2.27 regla 1).</summary>
-    internal const string CancelConfirmationTitle = "Cancelar la ejecución";
-
-    /// <summary>
-    /// §2.27 regla 1 y §2.28 regla 9: el modal dice con ideas claras qué se está por hacer —la PLANILLA vuelve a
-    /// PDFs ya generados no cuentan para el envío de correos y este lote se descarta— y en qué momento se
-    /// atiende la cancelación.
-    /// </summary>
-    internal static string CancelConfirmation(string batchCode)
-    {
-        string batch = string.IsNullOrWhiteSpace(batchCode)
-            ? "Este lote"
-            : $"El lote {batchCode}";
-
-        return
-            "Vas a cancelar la ejecución que está en curso.\n\n" +
-            "La PLANILLA vuelve a como estaba antes de esta corrida: la aplicación la restaura desde el respaldo " +
-            "que guardó antes de escribir.\n\n" +
-            "Los PDFs que ya se generaron se mueven a la carpeta de descartados y no se tendrán en cuenta para el " +
-            "envío de correos.\n\n" +
-            $"{batch} se descarta: queda como CANCELADO_POR_ANALISTA, no se reanuda, no se vuelve a procesar y no " +
-            "se le envían correos.\n\n" +
-            "La cancelación se atiende al terminar el paso que está en curso: no se interrumpe la escritura de un " +
-            "archivo.\n\n" +
-            "¿Cancelar esta ejecución?";
-    }
+    /// <summary>Título del modal que confirma «Cancelar y deshacer» (§2.27 regla 1).</summary>
+    internal const string CancelConfirmationTitle = ExecutionViewModel.CancelConfirmationTitle;
 
     /// <summary>
     /// Aviso al pedir la cancelación: el botón ya no se vuelve a pulsar, la corrida se detiene en el próximo

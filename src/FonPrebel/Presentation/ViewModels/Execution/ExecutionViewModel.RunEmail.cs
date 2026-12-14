@@ -162,6 +162,7 @@ public sealed partial class ExecutionViewModel
         EmailOutcomeText = string.Empty;
         HasEmailOutcome = false;
         IsCancelRequested = false;
+        _stopDiscardsChanges = true;
         _cancelHonoured = false;
         IsStopRequested = false;
     }

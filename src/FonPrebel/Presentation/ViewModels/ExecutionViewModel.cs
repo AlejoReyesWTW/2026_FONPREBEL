@@ -352,9 +352,12 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
     {
         OnPropertyChanged(nameof(CanResume));
         OnPropertyChanged(nameof(CanCancel));
+        OnPropertyChanged(nameof(CanStopHere));
         OnPropertyChanged(nameof(ShowsInterruptedActions));
         OnPropertyChanged(nameof(CanResumeInterrupted));
         OnPropertyChanged(nameof(CanCancelInterrupted));
+        CancelCommand.NotifyCanExecuteChanged();
+        StopHereCommand.NotifyCanExecuteChanged();
         CancelInterruptedCommand.NotifyCanExecuteChanged();
     }
 }

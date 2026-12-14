@@ -108,6 +108,9 @@ public sealed partial class ExecutionViewModel
         OnPropertyChanged(nameof(ShowsCancelAction));
         OnPropertyChanged(nameof(CanCancel));
         OnPropertyChanged(nameof(CancelToolTip));
+        OnPropertyChanged(nameof(ShowsStopHereAction));
+        OnPropertyChanged(nameof(CanStopHere));
+        OnPropertyChanged(nameof(StopHereToolTip));
         OnPropertyChanged(nameof(ShowsInterruptedActions));
         OnPropertyChanged(nameof(CanResumeInterrupted));
         OnPropertyChanged(nameof(CanCancelInterrupted));
@@ -116,6 +119,7 @@ public sealed partial class ExecutionViewModel
         PrimaryIdleCommand.NotifyCanExecuteChanged();
         RequestStopCommand.NotifyCanExecuteChanged();
         CancelCommand.NotifyCanExecuteChanged();
+        StopHereCommand.NotifyCanExecuteChanged();
         CancelInterruptedCommand.NotifyCanExecuteChanged();
         NotifySendEmailsChanged();
     }
@@ -351,6 +355,7 @@ public sealed partial class ExecutionViewModel
         IsStopRequested = false;
         IsPausedByAnalyst = false;
         IsCancelRequested = false;
+        _stopDiscardsChanges = true;
         _cancelHonoured = false;
         _runningPhase = 0;
         ResetEmailSendScreen();

@@ -1,9 +1,9 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.30 -- Las bitácoras en español, más altas, con vaciado que avisa**\
+**Versión 0.31 -- El envío de correos por Edge y Outlook web, y las dos paradas**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.29.\
-**Fecha de actualización:** 1 de diciembre de 2026.
+**Documento base:** Versión 0.30.\
+**Fecha de actualización:** 14 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
 > incorpora las decisiones acordadas durante la revisión. Los puntos no
@@ -483,14 +483,14 @@ definen al diseñar el modelo de datos.
 
 | Grupo | Parámetro | Dónde se guarda | Estado |
 |---|---|---|---|
-| Correo | Servidor | `EmailConfiguration` | Valor por confirmar con TI |
-| Correo | Puerto | `EmailConfiguration` | Obligatorio siempre; valor por confirmar con TI |
-| Correo | Seguridad de la conexión | `EmailConfiguration` | Valores admitidos por definir |
+| Correo | Servidor | — | **Retirado en la versión 0.31:** con Edge y Outlook web no hay SMTP (§2.30) |
+| Correo | Puerto | — | **Retirado en la versión 0.31:** con Edge y Outlook web no hay SMTP (§2.30) |
+| Correo | Seguridad de la conexión | — | **Retirado en la versión 0.31:** con Edge y Outlook web no hay SMTP (§2.30) |
 | Correo | Proxy activado (interruptor) | `AppConfiguration` | Según el entorno: con o sin proxy |
 | Correo | Proxy (campo de texto) | `AppConfiguration` | Obligatorio solo si el proxy está activado; formato por confirmar con TI |
-| Correo | Cuenta (usuario) | `EmailConfiguration` | Referencia en el apartado 2.10.1; validar con TI |
-| Correo | Remitente | `EmailConfiguration` | Por confirmar |
-| Correo | Contraseña | `EmailConfiguration`, cifrada con DPAPI | **Retirada de la pantalla en la versión 0.17:** la tarjeta Credenciales ya no existe; los datos de acceso que se editan son el Tenant ID y el Client ID de la tarjeta SharePoint (S35) |
+| Correo | Cuenta (usuario) | `EmailConfiguration` | Tarjeta «Correo y credenciales» (§2.9.3); vacío permitido: sin correo no hay envío |
+| Correo | Remitente | — | **Retirado en la versión 0.31:** el remitente es la cuenta misma (§2.9.3 r5) |
+| Correo | Contraseña | `EmailConfiguration`, cifrada con DPAPI | Tarjeta «Correo y credenciales» (§2.9.3); vacío permitido; se muestra enmascarada y nunca se lee en claro |
 | Correo | Tiempo máximo de espera por envío | `AppConfiguration` | Valor pendiente |
 | Insumos | Ruta del Consolidado 1 | `AppConfiguration` | Obligatoria; archivo completo con nombre y extensión. En la 1.0.0 la ruta es local |
 | Insumos | Hoja del Consolidado 1 | `AppConfiguration` | Obligatoria; se elige de un desplegable después de validar la ruta |
@@ -601,6 +601,38 @@ Lo que **no** es configuración editable:
 19. La edición de un campo no puede atrapar el foco: se puede salir con el mouse
     o con Tab y el formulario sigue siendo utilizable sin pasos ocultos.
 
+#### 2.9.3 Correo y credenciales
+
+La tarjeta **Correo y credenciales**, en la sección Correo de Configuración, tiene
+dos campos editables: **Correo** y **Contraseña**.
+
+1.  **Se permite el vacío.** Los dos campos se pueden dejar vacíos y guardar; un
+    vacío no es un valor inválido (comportamiento general del apartado 2.9.2).
+    La contraseña se muestra enmascarada con su botón de ojo y se edita con el
+    lápiz, como el resto de los campos (apartado 2.9.2 r14).
+2.  **Sin correo no hay envío.** Con el correo vacío o inactivo, la fase de envío
+    de correos queda inactiva y la pantalla lo dice con la leyenda: «Para enviar
+    correos, debe configurar un correo». La fase no arranca y queda en cero (§2.30
+    r13).
+3.  **Eliminar correo.** Junto a la tarjeta hay un botón **Eliminar correo**, que
+    **pregunta antes en un modal** y solo si el analista confirma procede. Eliminar
+    no borra: **marca el correo como inactivo en la base** —así queda la
+    trazabilidad de cuántos correos se han puesto en la aplicación—, **vacía los
+    campos de correo y de contraseña** y deja la tarjeta lista para ingresar otro
+    correo. Cerrar el modal sin confirmar no cambia nada.
+4.  **Un solo correo activo.** La aplicación no permite tener dos correos activos a
+    la vez. Al guardar un correo nuevo con uno activo, el nuevo reemplaza al
+    anterior, que queda inactivo; la base conserva una fila por cada correo que se
+    haya puesto, con la marca de activo.
+5.  **Qué se guarda del correo.** La cuenta (el correo), la contraseña cifrada con
+    DPAPI, las fechas de actualización, si está activo y el estado de la sesión
+    (apartado 2.30 r5). **El servidor, el puerto, la seguridad de la conexión y el
+    remitente visible se retiran** de la pantalla y de la base en la versión 0.31:
+    con Edge y Outlook web no hay SMTP que configurar.
+6.  **La contraseña no se muestra.** Al reabrir Configuración la contraseña no se
+    muestra en claro: el campo indica que hay una contraseña guardada y se
+    reemplaza editando. Nunca se escribe en la bitácora ni en un mensaje de error.
+
 ### 2.10 Credenciales y seguridad
 
 Las credenciales no pueden estar quemadas en el código fuente ni
@@ -626,13 +658,12 @@ Decisión acordada:
 -   La protección DPAPI de credenciales no significa que toda la base
     SQLite esté cifrada. Los permisos de acceso al archivo y la
     protección de los datos personales deben evaluarse por separado.
--   Antes de elegir el mecanismo definitivo de autenticación del correo,
-    confirmar si el banco dispone de SMTP, relay autorizado,
-    autenticación integrada u otro mecanismo corporativo.
--   El servidor, el puerto y la seguridad de la conexión del correo no
-    son secretos: se guardan en `EmailConfiguration` y se editan desde
-    la pantalla de Configuración (apartado 2.9). Solo la contraseña
-    se cifra con DPAPI.
+-   **Mecanismo decidido en la versión 0.31** (§2.30): el banco no habilitó
+    SMTP ni relay, así que el envío usa Outlook web en Microsoft Edge. El
+    ingreso lo hace Playwright con las credenciales guardadas.
+-   **Retirados en la versión 0.31** (§2.9.3 r5): con Edge y Outlook web no hay
+    servidor, puerto, seguridad ni remitente que configurar. La única contraseña
+    que se cifra con DPAPI es la del correo.
 -   Las credenciales de este apartado son internas del funcionamiento
     del aplicativo (por ejemplo, la cuenta de correo). El usuario y la
     contraseña para entrar a usar el aplicativo son un caso distinto y
@@ -640,11 +671,11 @@ Decisión acordada:
 
 #### 2.10.1 Interfaz de configuración de credenciales
 
-**Retirado de la pantalla en la versión 0.17 (S35):** la tarjeta
-**Credenciales** ya no existe en Configuración y los datos de acceso que se
-editan en pantalla son el **Tenant ID** y el **Client ID**, dentro de la
-tarjeta SharePoint. Lo que sigue se conserva como historia y como referencia
-si el banco exigiera más adelante una contraseña editable del correo.
+**La tarjeta volvió en la versión 0.31 como «Correo y credenciales»** y se rige
+por el apartado 2.9.3: correo y contraseña editables, vacío permitido,
+contraseña cifrada con DPAPI y nunca visible en claro. La tarjeta **Credenciales**
+se había retirado en la versión 0.17 (S35); lo que sigue se conserva como historia
+y como referencia de las reglas de seguridad.
 
 Debe existir una sección de configuración donde el analista pueda
 registrar y actualizar las credenciales necesarias.
@@ -708,9 +739,10 @@ Comportamiento visual y funcional acordado:
 -   La aplicación debe validar que estén configuradas las credenciales
     obligatorias para las operaciones que se van a ejecutar.
 -   **Falta de correo no bloquea el proceso.** Sin credenciales de correo,
-    el proceso se ejecuta igual y la fase 4 se omite; el aviso permanente
-    está descrito en el apartado 2.24. La misma regla aplica a la falta de
-    carpeta de PDFs.
+    el proceso se ejecuta igual: la fase 4 queda inactiva con la leyenda
+    «Para enviar correos, debe configurar un correo» y el lote queda pendiente
+    por envío (§2.9.3, §2.30 r13); el aviso permanente está descrito en el
+    apartado 2.24. La misma regla aplica a la falta de carpeta de PDFs.
 -   Se mostrará una alerta clara y visible, con acceso a la sección de
     configuración. Ejemplo: "Por favor, configure las credenciales
     necesarias para el envío de correos".
@@ -1630,6 +1662,23 @@ jubilado, la ruta del PDF que la fase 3 dejó guardada (`BatchRecipient.PdfPath`
 junto con su estado de envío. Por eso un lote descartado no puede enviar nada: no
 es que se borren sus archivos, es que su fase 4 no corre.
 
+#### Las dos paradas: «Cancelar y deshacer» y «Detener aquí»
+
+Existen dos formas de cortar una corrida, y cada una dice exactamente lo que hace:
+
+1.  **«Cancelar y deshacer»** es la cancelación de las reglas 1 a 12: restaura la
+    PLANILLA, mueve los PDFs a descartados y deja el lote `CANCELADO_POR_ANALISTA`
+    y descartado.
+2.  **«Detener aquí»** corta la tanda donde está y **no borra ni mueve nada**: la
+    PLANILLA queda como quedó escrita, los PDFs quedan donde están, los correos ya
+    enviados quedan **Enviado** y el resto queda **Pendiente**, y el lote queda
+    `CANCELADO_POR_ANALISTA` sin ofrecer reanudar. Es una parada con evidencia.
+3.  **Cada modal dice la verdad de su parada**: qué se conserva, qué se deshace y
+    qué queda sin hacer. El modal de «Cancelar y deshacer» aclara que **los correos
+    ya enviados no se pueden desenviar**, porque un correo que salió salió.
+4.  **La parada por sesión vencida** (apartado 2.30 r6 y r11) no es ninguna de las
+    dos: el envío se detiene solo y el lote queda **reanudable**.
+
 
 ### 2.28 Cada paso del proceso se autoriza con el botón
 
@@ -1642,10 +1691,13 @@ una cosa y a veces otra.
     escribir la PLANILLA— de corrido y se detiene al terminar. Esas dos **sí van solas**;
     no generan PDFs ni envían correos.
 2.  **«Generar PDFs»** ejecuta la **fase 3**. Requiere la fase 2 COMPLETADA.
-3.  **«Enviar correos»** ejecuta la **fase 4**. Requiere la fase 3 COMPLETADA **y al menos
-    un jubilado con su PDF en estado `GENERADO`**.
-4.  **Si todos los PDFs del lote están `DESCARTADO`, o no hay ninguno, el botón de enviar
-    no está activo.** No se muestra un botón que al pulsarlo solo puede negarse: eso es
+3.  **«Enviar correos»** ejecuta la **fase 4**. Requiere la fase 3 COMPLETADA, **al menos
+    un jubilado con su PDF en estado `GENERADO`**, y **un correo activo configurado**
+    (apartado 2.9.3).
+4.  **Si todos los PDFs del lote están `DESCARTADO`, o no hay ninguno, o no hay correo
+    activo configurado, el botón de enviar no está activo** y la pantalla muestra la
+    leyenda que corresponde: «Para enviar correos, debe configurar un correo» cuando
+    falta el correo. No se muestra un botón que al pulsarlo solo puede negarse: eso es
     un botón que miente.
 5.  **«Generar reporte»** ejecuta la **fase 5**. Requiere la fase 4 terminada o sin envíos
     pendientes.
@@ -1775,6 +1827,96 @@ una cosa y a veces otra.
     pero la bitácora no lo registra, es un defecto, no una preferencia.
 4.  **Vaciar una bitácora pide confirmación** y el modal dice **cuántas líneas se van a
     perder**. Cerrar el modal sin confirmar no toca el archivo.
+
+#### El correo y la sesión en la bitácora
+
+1.  **Ingreso y sesión.** La bitácora de ejecución registra cada intento de ingreso a
+    Outlook con su resultado, el pedido de verificación en dos pasos y su finalización
+    por el analista, y cada cambio del estado de la sesión (Activa o Caducada) con su
+    hora.
+2.  **Cada correo.** El envío de cada correo deja su línea: a quién se envió o que
+    falló y por qué. La parada por sesión vencida deja su línea con el lote y el
+    resultado de los dos intentos.
+3.  **Sin secretos.** La contraseña, el código de verificación y el contenido del
+    correo no se registran nunca.
+
+### 2.30 El envío de correos por Edge y Outlook web
+
+El banco no habilitó SMTP ni relay para la aplicación. El envío de correos usa
+entonces Microsoft Edge con Outlook web: la aplicación abre Edge en una ventana
+visible, con un perfil propio que conserva la sesión, y hace el trabajo dentro del
+navegador. Esta es la trampilla acordada y reemplaza al servidor SMTP.
+
+#### La sesión y el ingreso
+
+1.  **Edge, sí o sí.** El navegador es Microsoft Edge, con el Edge instalado en la
+    máquina; no se descarga ni se usa otro navegador.
+2.  **Perfil propio y persistente.** La aplicación usa un perfil de Edge propio
+    (carpeta dentro de los datos locales de la aplicación, apartado 2.6) que conserva
+    la sesión de Outlook entre corridas y entre reinicios. La sesión no se pierde
+    porque la aplicación se cierre.
+3.  **La aplicación completa usuario y contraseña.** Al abrir Outlook, la aplicación
+    escribe la cuenta y la contraseña guardadas (cifrada con DPAPI, apartado 2.10) en
+    la pantalla de ingreso. El analista no tiene que tipearlas de nuevo en cada
+    corrida mientras la sesión siga activa.
+4.  **Doble factor de autenticación.** Si Outlook pide verificación en dos pasos, la
+    pantalla de envío lo avisa: que hay que completarla en la ventana de Edge. El
+    analista la completa en Edge o en su celular, como pida Microsoft. El código
+    **nunca pasa por la aplicación**: la aplicación no lo muestra, no lo pide y no lo
+    lee. Cada pedido y cada finalización quedan en la bitácora (apartado 2.29). **La
+    espera no tiene tope de tiempo**: la corrida queda ahí, en el último punto donde
+    llegó, hasta que el analista resuelva, reanude o cancele.
+5.  **Estado de la sesión en la base.** La base guarda si la sesión está **Activa**
+    o **Caducada**, con el momento en que se comprobó, y ese estado se actualiza cada
+    vez que se comprueba. Es lo que permite saber después cuándo se cayó la sesión y
+    por qué se detuvo la tanda.
+6.  **Dos intentos de ingreso.** Si la aplicación intenta ingresar y no queda una
+    sesión activa, vuelve a intentarlo una vez más: **dos intentos**. Si el segundo
+    tampoco logra la sesión, se registra en la bitácora, la sesión queda Caducada en
+    la base y **se detiene el envío del lote**. Un intento cuenta cuando la aplicación
+    completó usuario y contraseña y el ingreso no quedó hecho; no cuenta el tiempo
+    que el analista tarda en completar una verificación en dos pasos.
+
+#### El envío
+
+7.  **Todo lo hace la aplicación con Playwright.** Cuando el analista autoriza el
+    envío de correos, la aplicación hace el resto: por cada jubilado pendiente con
+    correo, arma el correo en Outlook web, adjunta el PDF de ese jubilado
+    (`BatchRecipient.PdfPath`, apartado 2.27) y lo envía. Un correo por jubilado;
+    cada jubilado recibe solo su archivo.
+8.  **Un fallo no frena la tanda.** Si un correo falla (por ejemplo Outlook rechaza
+    al destinatario), ese jubilado queda **Fallido** con su motivo y la tanda sigue
+    con el siguiente.
+9.  **El estado se graba cuando pasa.** Cada destinatario queda en la base como
+    **Pendiente**, **Enviando**, **Enviado** o **Fallido** en el momento en que
+    ocurre, no al final. Si la aplicación se cierra a mitad de la tanda, al reabrir
+    el estado dice la verdad: los enviados quedan Enviado y el resto Pendiente.
+10. **La lista de progreso.** La pantalla del envío muestra los jubilados del lote
+    con su estado y el contador de enviados contra pendientes, actualizándose a
+    medida que se envían. La lista y el contador salen del mismo dato que la base: no
+    hay dos fuentes que se puedan desfasar.
+11. **La sesión vencida a mitad de la tanda.** Si la sesión se cae mientras se envía,
+    la aplicación intenta ingresar de nuevo con las credenciales guardadas. Si el
+    ingreso funciona, la tanda sigue desde el primer pendiente. Si tras los dos
+    intentos no queda sesión activa, se registra en la bitácora, la sesión queda
+    Caducada y el envío del lote se detiene: lo enviado queda Enviado, el resto
+    Pendiente, y el lote queda **reanudable para la próxima** (§2.30 r6).
+12. **Cancelar se atiende entre correo y correo**, nunca a mitad del envío de uno: lo
+    ya enviado queda enviado y lo que faltaba no sale (§2.27).
+13. **Sin correo configurado no hay envío.** Con la tarjeta Correo y credenciales vacía
+    o con el correo eliminado, la fase de envío queda inactiva, con la leyenda «Para
+    enviar correos, debe configurar un correo», y no arranca: queda en cero (§2.9.3,
+    §3 Fase 4).
+14. **El lote queda abierto esperando el envío.** Al terminar la fase 3 el lote no se
+    cierra `COMPLETADO`: queda pendiente por envío de correos, que es el permiso
+    siguiente (§2.28 r14).
+
+#### Las bitácoras del correo
+
+15. La bitácora de ejecución registra: cada intento de ingreso y su resultado, que se
+    pidió la verificación en dos pasos, que el analista la completó, el cambio de
+    estado de la sesión, el envío de cada correo —enviado o fallido con su motivo— y la
+    parada por sesión vencida. Sin contraseñas ni códigos.
 
 ## 3. Flujo de fases
 
@@ -1925,31 +2067,36 @@ Reglas del documento:
 
 ### Fase 4: Envío por correo
 
-Esta fase requiere que el correo esté configurado **y** que existan PDFs.
-Si falta cualquiera de las dos cosas, la fase se omite y se informa; el
-proceso no se bloquea (apartado 2.24.1). Si la fase se omite por falta de
-correo, los envíos quedan pendientes y se pueden ejecutar más adelante
-volviendo a correr la fase sobre el mismo lote, que no repite los envíos ya
-confirmados (apartado 2.24.4).
+El envío usa Microsoft Edge con Outlook web y Playwright (apartado 2.30); no hay
+SMTP. Requiere un **correo activo configurado** (apartado 2.9.3) y que la fase 3
+haya terminado con al menos un jubilado con su PDF en estado `GENERADO`. Sin
+correo configurado la fase **no arranca y queda en cero** con la leyenda «Para
+enviar correos, debe configurar un correo»; el lote queda pendiente por envío y
+se puede enviar más adelante sobre el mismo lote, que no repite los envíos ya
+confirmados.
 
 1.  Cada PDF se envía en un correo individual al correo indicado en el
     archivo del analista (columna CORREO ELECTRÓNICO, Anexo B). Cada jubilado recibe solo su archivo.
-2.  Si el registro no tiene correo (por ejemplo, solo tiene WhatsApp),
-    no se envía, queda registrado en los logs y no cuenta como correo
-    disponible para enviar.
-3.  El envío corre en segundo plano, uno por uno, sin bloquear la
-    interfaz.
-4.  La barra de progreso de la fase muestra los correos enviados sobre
-    los correos disponibles. Ejemplo: de 70 registros, 40 tienen correo;
-    con 20 enviados se muestra 20 de 40 (50%).
-5.  Los errores de envío también se registran en el log de errores.
-6.  El estado individual de cada envío se registra en SQLite asociado al
-    lote y al jubilado.
-7.  Al reanudar un lote, no se vuelven a enviar los correos cuyo estado
-    esté confirmado como enviado.
-8.  Los casos pendientes, fallidos o inciertos deben mostrarse de forma
-    diferenciada. El tratamiento de reintentos y estados inciertos debe
-    definirse con el mecanismo de correo del banco.
+2.  Si el registro no tiene correo (por ejemplo, solo tiene WhatsApp), no se
+    envía, queda registrado en los logs y no cuenta como correo disponible
+    para enviar.
+3.  La aplicación abre Edge con su perfil propio y hace el ingreso con las
+    credenciales guardadas; si Outlook pide verificación en dos pasos, avisa en
+    la pantalla y espera sin tope de tiempo (apartado 2.30).
+4.  El envío corre en segundo plano, uno por uno, sin bloquear la interfaz.
+5.  Cada destinatario queda en la base en el momento en que ocurre: **Pendiente**,
+    **Enviando**, **Enviado** o **Fallido** con su motivo. La pantalla del envío
+    muestra la lista y el contador de enviados contra pendientes, actualizándose a
+    medida que se envían (apartado 2.30 r10).
+6.  Si un correo falla, ese jubilado queda Fallido y la tanda sigue con el siguiente.
+7.  Si la sesión de Outlook se cae a mitad de la tanda, la aplicación intenta
+    ingresar de nuevo; si tras dos intentos no queda sesión activa, registra, marca
+    la sesión Caducada y detiene el envío del lote, que queda reanudable para la
+    próxima.
+8.  Al reanudar un lote, no se vuelven a enviar los correos cuyo estado esté
+    confirmado como enviado.
+9.  Los casos pendientes, fallidos o inciertos se muestran de forma diferenciada.
+10. Los errores de envío también se registran en la bitácora de errores.
 
 ### Fase 5: Informe de notificaciones
 
@@ -2078,22 +2225,16 @@ los dos consolidados y todo lo que depende de ellos.
 
 ### 5.2 Correo y seguridad
 
--   Confirmar credenciales de correo, proxy y protocolo (SMTP u otro).
--   Confirmar si el banco dispone de relay, autenticación integrada u
-    otro mecanismo corporativo.
--   Confirmar qué credenciales son obligatorias y cuáles son los
-    permisos necesarios.
--   Confirmar el ámbito DPAPI apropiado (`CurrentUser` u otro) según el
-    entorno y las políticas del banco.
--   Definir límites de envío, nivel de paralelismo y política de
-    reintentos.
--   Definir cómo tratar un envío cuyo resultado sea incierto por una
-    interrupción de conexión.
+-   **Resuelto en la versión 0.31 (apartado 2.30):** el banco no habilitó SMTP ni
+    relay; el envío usa Microsoft Edge con Outlook web. Las credenciales son la
+    cuenta y la contraseña de la tarjeta «Correo y credenciales» (apartado 2.9.3);
+    el ámbito DPAPI queda confirmado en `CurrentUser`.
+-   Definir límites de envío y política de reintentos en Outlook web.
+-   Definir cómo tratar un envío cuyo resultado sea incierto por una interrupción.
 -   Validar la política de contraseña de los PDFs y el tratamiento de
     datos personales.
 -   Confirmar con TI el tipo de proxy (HTTP, SOCKS u otro) y su formato
-    (dirección y puerto juntos o separados), y que la biblioteca de
-    correo elegida lo soporte.
+    (dirección y puerto juntos o separados).
 
 ### 5.3 Lotes e historial
 
@@ -2322,6 +2463,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.28 | **El detalle se abre desde toda la fase y las divisiones se ven siempre** (apartado 2.25): la tarjeta se abre al pasar el puntero sobre la fase completa y al pulsarla, con medio segundo de retardo; las divisiones del anillo se distinguen con el máximo de ocho subprocesos; y el anillo crece dentro de su columna sin romper la fila de cinco. | Borrador actualizado |
 | 0.29 | **Las bitácoras se leen por color y se pueden vaciar de a una** (apartado 2.29): cada bitácora muestra sólo lo suyo; las advertencias en ámbar y los errores en rojo, y todas las inconsistencias en ámbar; todos los pasos de la corrida quedan en la bitácora de ejecución con su hora; cada bitácora tiene su botón de borrar, el vaciado pasa por el escritor de la aplicación y lo borrado no vuelve al reabrir. Apartado 2.27: los dos botones del modal de cancelación dicen «Sí, descartar el lote» y «No, dejarlo». | Borrador actualizado |
 | 0.30 | **Las bitácoras en español, más altas, con vaciado que avisa** (apartado 2.29): los tres archivos se llaman `ejecucion.log`, `errores.log` e `inconsistencias.log` y los días anteriores conservan su nombre; cada panel tiene alto suficiente para leer con el desplazamiento interno intacto; toda inconsistencia detectada deja su línea, y si no queda es defecto; y vaciar una bitácora pide confirmación diciendo cuántas líneas se pierden. | Borrador actualizado |
+| 0.31 | **El envío de correos por Edge y Outlook web** (apartado 2.30, nuevo; 2.9.3, nuevo; 2.10, 2.27, 2.28, 2.29, 3 Fase 4 y 5.2 actualizados): el banco no habilitó SMTP y el envío usa Microsoft Edge con un perfil persistente; Playwright completa usuario y contraseña y envía cada correo con su PDF; la base guarda el estado de la sesión (Activa o Caducada); la verificación en dos pasos se completa en Edge y nunca pasa por la aplicación; tras dos intentos fallidos de ingreso se detiene el envío y el lote queda reanudable; un fallo individual no frena la tanda; la pantalla muestra la lista de destinatarios y el contador de enviados. Configuración gana la tarjeta «Correo y credenciales» con vacío permitido, leyenda «Para enviar correos, debe configurar un correo», eliminar que marca inactivo en la base y un solo correo activo; se retiran servidor, puerto, seguridad y remitente. Se agrega «Detener aquí», la parada que no borra nada; la 0.30 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.30.md`. | Borrador actualizado |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

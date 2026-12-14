@@ -4,6 +4,7 @@ using FonPrebel.Infrastructure.Database;
 using FonPrebel.Infrastructure.Security;
 using FonPrebel.Infrastructure.Email;
 using FonPrebel.Infrastructure.FileStorage;
+using FonPrebel.Infrastructure.Outlook;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FonPrebel.Tests.Connections;
@@ -41,7 +42,8 @@ internal sealed class ConnectionProbeTestContext : IDisposable
 
     public FileServerConnectionProbe CreateFileProbe() => new(ConfigurationStore);
 
-    public EmailConnectionProbe CreateEmailProbe(IEmailConnectionCheck? check = null) => new(EmailStore, check);
+    public EmailConnectionProbe CreateEmailProbe(IEmailConnectionCheck? check = null) =>
+        new(EmailStore, check ?? new OutlookSessionConnectionCheck());
 
     /// <summary>Crea un archivo real dentro de la raíz y devuelve su ruta.</summary>
     public string CreateFile(string name)

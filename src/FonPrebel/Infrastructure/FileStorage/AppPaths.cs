@@ -23,6 +23,15 @@ public sealed class AppPaths
     /// <summary>Subcarpeta de los informes y PDFs generados.</summary>
     public const string SalidaFolderName = "Salida";
 
+    /// <summary>
+    /// Subcarpeta del navegador (§2.30 r2, spec 0.31): el perfil de Edge vive dentro de los datos locales de la
+    /// aplicación, nunca fuera de ellos ni en la carpeta de instalación.
+    /// </summary>
+    public const string EdgeFolderName = "Edge";
+
+    /// <summary>Nombre del perfil de Edge que conserva la sesión de Outlook entre corridas y reinicios.</summary>
+    public const string OutlookProfileFolderName = "Outlook";
+
     /// <summary>Nombre exacto de la bitácora de ejecución (§2.29, spec 0.30, regla 1).</summary>
     public const string ExecutionLogFileName = "ejecucion.log";
 
@@ -75,6 +84,14 @@ public sealed class AppPaths
 
     /// <summary>Carpeta de informes y PDFs generados.</summary>
     public string SalidaDirectory => Create(Path.Combine(Root, SalidaFolderName));
+
+    /// <summary>
+    /// §2.30 r2: perfil propio y persistente de Edge para Outlook web. Vive dentro de los datos locales de la
+    /// aplicación (<c>%LOCALAPPDATA%\FonPrebel\Edge\Outlook</c>) y no se borra al cerrar la aplicación, así la
+    /// sesión de Outlook no se pierde entre corridas.
+    /// </summary>
+    public string OutlookProfileDirectory =>
+        Create(Path.Combine(Root, EdgeFolderName, OutlookProfileFolderName));
 
     /// <summary>Carpeta de bitácoras del día indicado, con formato <c>YYYY-MM-DD</c>.</summary>
     public string LogsDirectoryFor(DateOnly date) =>

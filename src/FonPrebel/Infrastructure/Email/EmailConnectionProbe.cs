@@ -10,10 +10,13 @@ namespace FonPrebel.Infrastructure.Email;
 /// </summary>
 /// <remarks>
 /// <para>
-/// El envío por Edge y Outlook web lo construye T12 (§2.30). Mientras no exista la comprobación real del
-/// ingreso, con una cuenta activa la sonda delega en <see cref="IEmailConnectionCheck"/> —que todavía no
-/// tiene implementación— y por eso informa <see cref="ConnectionProbeStatus.Unknown"/> con el motivo
-/// "protocolo de correo pendiente": no se puede afirmar que el correo funcione.
+/// Con una cuenta activa la sonda delega en <see cref="IEmailConnectionCheck"/> y ya no habla de un «protocolo
+/// de correo pendiente»: desde la versión 0.31 el envío usa Edge y Outlook web (§2.30) y la comprobación lee
+/// el estado de la sesión de Outlook que la base local ya guarda (T12).
+/// </para>
+/// <para>
+/// La sonda nunca afirma verde por su cuenta: el estado lo decide la comprobación real, y sin comprobación
+/// previa de la sesión el resultado sigue siendo <see cref="ConnectionProbeStatus.Unknown"/>.
 /// </para>
 /// </remarks>
 public sealed class EmailConnectionProbe : IConnectionProbe
@@ -27,22 +30,21 @@ public sealed class EmailConnectionProbe : IConnectionProbe
     /// <summary>Motivo cuando no hay un correo activo configurado.</summary>
     public const string NotConfiguredReason = "sin configurar";
 
-    /// <summary>Motivo cuando hay correo activo pero el ingreso por Edge y Outlook web está pendiente.</summary>
-    public const string PendingProtocolReason = "protocolo de correo pendiente";
-
     /// <summary>Motivo cuando la configuración de correo no se pudo leer.</summary>
     public const string ConfigurationUnavailableReason = "no se pudo leer la configuración de correo";
 
     private readonly IEmailSettingsStore _settingsStore;
-    private readonly IEmailConnectionCheck? _connectionCheck;
+    private readonly IEmailConnectionCheck _connectionCheck;
 
     /// <param name="settingsStore">Lectura del correo activo.</param>
     /// <param name="connectionCheck">
-    /// Comprobación real del correo; nula mientras el ingreso por Edge y Outlook web esté pendiente (T12).
+    /// Comprobación real del correo: lee el estado de la sesión de Outlook y no abre el navegador
+    /// (<c>OutlookSessionConnectionCheck</c>).
     /// </param>
-    public EmailConnectionProbe(IEmailSettingsStore settingsStore, IEmailConnectionCheck? connectionCheck = null)
+    public EmailConnectionProbe(IEmailSettingsStore settingsStore, IEmailConnectionCheck connectionCheck)
     {
         ArgumentNullException.ThrowIfNull(settingsStore);
+        ArgumentNullException.ThrowIfNull(connectionCheck);
 
         _settingsStore = settingsStore;
         _connectionCheck = connectionCheck;
@@ -83,17 +85,6 @@ public sealed class EmailConnectionProbe : IConnectionProbe
                 attemptedAt,
                 NotConfiguredReason,
                 "Sin comprobar: sin configurar. Falta el correo activo en Configuración.");
-        }
-
-        if (_connectionCheck is null)
-        {
-            return ConnectionProbeResult.Unchecked(
-                TargetKey,
-                TargetName,
-                attemptedAt,
-                PendingProtocolReason,
-                "Sin comprobar: el ingreso por Edge y Outlook web está pendiente (§2.30), " +
-                "así que no se puede afirmar que el correo funcione.");
         }
 
         Stopwatch stopwatch = Stopwatch.StartNew();

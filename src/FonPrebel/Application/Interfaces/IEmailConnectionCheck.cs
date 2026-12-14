@@ -1,16 +1,16 @@
 namespace FonPrebel.Application.Interfaces;
 
 /// <summary>
-/// Punto de extensión para la comprobación real del correo (§2.14). Todavía no tiene implementación a
-/// propósito: el mecanismo autorizado por el banco —SMTP, relay o autenticación integrada— sigue
-/// pendiente (§2.10, §5.2), y un ping no demuestra ni la autenticación ni el envío.
+/// §2.14 (spec 0.31): comprobación del correo con la configuración guardada. La implementación es
+/// <c>OutlookSessionConnectionCheck</c> (T12): lee el estado de la sesión de Outlook que la base local ya guarda
+/// —el que anota el motor de la trampilla por Edge, §2.30 r5— y no abre el navegador, porque la sonda de
+/// conexiones corre sola cada dos minutos y abrir una ventana molestaría al analista.
 /// </summary>
 /// <remarks>
-/// Cuando TI defina el mecanismo, se implementa esta interfaz, se registra en el contenedor y se le
-/// pasa a <c>EmailConnectionProbe</c>: mientras no exista implementación, la sonda informa
-/// <see cref="ConnectionProbeStatus.Unknown"/> con el motivo "protocolo de correo pendiente" en vez de
-/// afirmar que el correo funciona. Una implementación nunca debe reportar verde sin haber completado el
-/// mecanismo real de autenticación.
+/// La comprobación nunca afirma verde sin un dato real: sin correo activo es «sin configurar», con la sesión de
+/// Outlook activa responde, con la sesión caducada falla con su motivo y sin comprobar sigue
+/// <see cref="ConnectionProbeStatus.Unknown"/>. Una implementación nunca debe reportar verde sin un estado de
+/// sesión comprobado.
 /// </remarks>
 public interface IEmailConnectionCheck
 {

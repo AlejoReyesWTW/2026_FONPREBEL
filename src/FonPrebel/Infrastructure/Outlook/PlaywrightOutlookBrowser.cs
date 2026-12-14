@@ -1,0 +1,385 @@
+using System.IO;
+using FonPrebel.Application.Interfaces;
+using FonPrebel.Infrastructure.FileStorage;
+using Microsoft.Playwright;
+
+namespace FonPrebel.Infrastructure.Outlook;
+
+/// <summary>
+/// §2.30 r1-r2 (spec 0.31, S67): fábrica del navegador de la trampilla. Cada comprobación de sesión recibe un
+/// navegador nuevo que usa el perfil propio de la aplicación
+/// (<see cref="AppPaths.OutlookProfileDirectory"/>), el mismo entre corridas y reinicios.
+/// </summary>
+public sealed class PlaywrightOutlookBrowserFactory : IOutlookBrowserFactory
+{
+    private readonly AppPaths _paths;
+
+    public PlaywrightOutlookBrowserFactory(AppPaths paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+
+        _paths = paths;
+    }
+
+    /// <inheritdoc />
+    public IOutlookBrowser Create() => new PlaywrightOutlookBrowser(_paths.OutlookProfileDirectory);
+}
+
+/// <summary>
+/// §2.30 r1-r4 (spec 0.31, S67): el único archivo con Playwright del correo. Abre <b>Microsoft Edge</b> con el
+/// Edge instalado en la máquina (canal <c>msedge</c>; nunca se descarga un navegador), en una ventana visible y
+/// con el perfil persistente de la aplicación, navega a Outlook web, reconoce el ingreso, el doble factor y el
+/// buzón, y completa cuenta y contraseña.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Los selectores de Outlook cambian con el idioma y con el flujo de Microsoft, así que cada paso tiene varios
+/// candidatos y se prueban en orden: primero los identificadores estables del flujo de Microsoft, después los
+/// atributos del campo y por último los textos en español y en inglés. Ninguna prueba de la suite abre esta
+/// clase: el motor de sesión se prueba con un doble de <see cref="IOutlookBrowser"/>.
+/// </para>
+/// <para>
+/// El código de verificación en dos pasos <b>no</b> pasa por aquí: la aplicación sólo mira si la pantalla de
+/// doble factor está visible, avisa al analista y espera sin tope de tiempo a que la sesión quede activa
+/// (§2.30 r4). La contraseña se escribe en el campo y no se registra en ningún lado (§2.29 r3).
+/// </para>
+/// </remarks>
+public sealed class PlaywrightOutlookBrowser : IOutlookBrowser
+{
+    /// <summary>Bandeja de entrada de Outlook web; el perfil persistente conserva la sesión que la abra.</summary>
+    public const string OutlookMailUrl = "https://outlook.office.com/mail/";
+
+    /// <summary>Canal de Edge instalado (§2.30 r1): no se descarga ni se usa otro navegador.</summary>
+    public const string EdgeChannel = "msedge";
+
+    /// <summary>Cada cuánto se mira la ventana mientras se espera un paso de Outlook.</summary>
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>Espera máxima de un paso de la página (campo de contraseña o resultado del ingreso).</summary>
+    private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(30);
+
+    // Campo de la cuenta. El flujo nuevo usa #i0116 / name="loginfmt" y el clásico un campo de correo.
+    private static readonly string[] AccountFields =
+    [
+        "#i0116",
+        "input[name=\"loginfmt\"]",
+        "input[type=\"email\"]",
+        "input[name=\"username\"]",
+    ];
+
+    // Botón para pasar de la cuenta a la contraseña y para enviar el ingreso: «Siguiente» / «Next» / «Iniciar
+    // sesión» / «Sign in». El identificador #idSIButton9 es el mismo en las dos pantallas del flujo de Microsoft.
+    private static readonly string[] NextButtons =
+    [
+        "#idSIButton9",
+        "input[type=\"submit\"]",
+        "button[type=\"submit\"]",
+    ];
+
+    // Campo de la contraseña: #i0118 en el flujo nuevo, name="passwd" en el clásico. Es el único que recibe el
+    // secreto y nunca se lee de vuelta.
+    private static readonly string[] PasswordFields =
+    [
+        "#i0118",
+        "input[name=\"passwd\"]",
+        "input[type=\"password\"]",
+    ];
+
+    // Pantalla de verificación en dos pasos (§2.30 r4): código del autenticador, SMS o llave. Se reconoce por
+    // sus campos y por los textos en español y en inglés; el código lo escribe el analista en la ventana.
+    private static readonly string[] TwoFactorMarkers =
+    [
+        "#idTxtBx_SAOTCC_OTC",
+        "#idDiv_SAOTCC_Description",
+        "#idDiv_SAOTCAS_Description",
+        "input[name=\"otc\"]",
+        "input[autocomplete=\"one-time-code\"]",
+        "text=/Escriba el código/i",
+        "text=/Enter code/i",
+        "text=/Verify your identity/i",
+        "text=/Compruebe su identidad/i",
+        "text=/Apruebe la solicitud/i",
+        "text=/Approve sign in/i",
+    ];
+
+    // Buzón de Outlook web: la sesión está activa cuando se ve la bandeja y no hay ingreso de por medio.
+    private static readonly string[] MailboxMarkers =
+    [
+        "[data-app-section=\"MailModule\"]",
+        "#MailRoot",
+        "[aria-label=\"Bandeja de entrada\"]",
+        "[aria-label=\"Inbox\"]",
+        "[aria-label=\"Nuevo correo\"]",
+        "[aria-label=\"New mail\"]",
+    ];
+
+    private readonly string _profileDirectory;
+    private IPlaywright? _playwright;
+    private IBrowserContext? _context;
+    private IPage? _page;
+
+    public PlaywrightOutlookBrowser(string profileDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(profileDirectory))
+        {
+            throw new ArgumentException("El perfil de Edge no puede estar vacío.", nameof(profileDirectory));
+        }
+
+        _profileDirectory = profileDirectory;
+    }
+
+    /// <inheritdoc />
+    public async Task OpenAsync(CancellationToken cancellationToken = default)
+    {
+        Directory.CreateDirectory(_profileDirectory);
+
+        _playwright ??= await Playwright.CreateAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+        _context = await _playwright.Chromium
+            .LaunchPersistentContextAsync(_profileDirectory, LaunchOptions())
+            .WaitAsync(cancellationToken)
+            .ConfigureAwait(false);
+        _page = _context.Pages.Count > 0
+            ? _context.Pages[0]
+            : await _context.NewPageAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        await _page
+            .GotoAsync(OutlookMailUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded })
+            .WaitAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        // La página de Outlook termina de armarse después de cargar: se espera a que diga algo reconocible.
+        await WaitForGateAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<OutlookBrowserGate> InspectAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // El orden importa: el doble factor puede convivir con el campo de la cuenta, y el buzón nunca se mira
+        // antes que el ingreso para no confundir la pantalla de inicio con una sesión activa.
+        if (await AnyVisibleAsync(TwoFactorMarkers).ConfigureAwait(false))
+        {
+            return OutlookBrowserGate.TwoFactorRequired;
+        }
+
+        if (await AnyVisibleAsync(AccountFields).ConfigureAwait(false)
+            || await AnyVisibleAsync(PasswordFields).ConfigureAwait(false))
+        {
+            return OutlookBrowserGate.LoginRequired;
+        }
+
+        if (await AnyVisibleAsync(MailboxMarkers).ConfigureAwait(false))
+        {
+            return OutlookBrowserGate.SessionActive;
+        }
+
+        return OutlookBrowserGate.Unknown;
+    }
+
+    /// <inheritdoc />
+    public async Task<OutlookSignInOutcome> SignInAsync(
+        string account,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(account) || string.IsNullOrEmpty(password))
+        {
+            return OutlookSignInOutcome.Rejected;
+        }
+
+        // Paso 1: la cuenta, si el formulario la está pidiendo. Después de escribirla se pulsa «Siguiente».
+        if (await FillFirstVisibleAsync(AccountFields, account).ConfigureAwait(false))
+        {
+            await ClickFirstVisibleAsync(NextButtons).ConfigureAwait(false);
+            await WaitForAnyVisibleAsync(PasswordFields, cancellationToken).ConfigureAwait(false);
+        }
+
+        // Paso 2: la contraseña. Se escribe en la ventana y no se registra ni se devuelve nunca (§2.29 r3).
+        if (await FillFirstVisibleAsync(PasswordFields, password).ConfigureAwait(false))
+        {
+            await ClickFirstVisibleAsync(NextButtons).ConfigureAwait(false);
+        }
+
+        // Paso 3: el resultado. Outlook puede tardar en mostrar el buzón o el pedido de doble factor.
+        OutlookBrowserGate gate = await WaitForGateAsync(cancellationToken).ConfigureAwait(false);
+
+        return gate switch
+        {
+            OutlookBrowserGate.TwoFactorRequired => OutlookSignInOutcome.TwoFactorRequired,
+            OutlookBrowserGate.SessionActive => OutlookSignInOutcome.SignedIn,
+            _ => OutlookSignInOutcome.Rejected,
+        };
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> WaitForSessionAsync(CancellationToken cancellationToken = default)
+    {
+        // §2.30 r4: la espera no tiene tope de tiempo. El bucle sólo sale cuando la sesión queda activa, cuando
+        // Outlook vuelve a pedir el ingreso en dos lecturas seguidas (el doble factor no se completó) o cuando
+        // se cancela la corrida.
+        int consecutiveLogin = 0;
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            OutlookBrowserGate gate = await InspectAsync(cancellationToken).ConfigureAwait(false);
+
+            if (gate == OutlookBrowserGate.SessionActive)
+            {
+                return true;
+            }
+
+            consecutiveLogin = gate == OutlookBrowserGate.LoginRequired ? consecutiveLogin + 1 : 0;
+
+            if (consecutiveLogin >= 2)
+            {
+                return false;
+            }
+
+            await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_context is not null)
+            {
+                await _context.CloseAsync().ConfigureAwait(false);
+            }
+        }
+        catch (PlaywrightException)
+        {
+            // El analista pudo cerrar la ventana de Edge a mano: no hay nada que cerrar y la corrida sigue.
+        }
+        finally
+        {
+            _playwright?.Dispose();
+            _context = null;
+            _page = null;
+            _playwright = null;
+        }
+    }
+
+    /// <summary>
+    /// §2.30 r1-r2: Edge instalado en la máquina, ventana visible —el analista completa ahí el doble factor— y
+    /// el perfil persistente de la aplicación, que conserva la sesión entre corridas y reinicios.
+    /// </summary>
+    private static BrowserTypeLaunchPersistentContextOptions LaunchOptions() => new()
+    {
+        Channel = EdgeChannel,
+        Headless = false,
+        ViewportSize = ViewportSize.NoViewport,
+        Args = ["--start-maximized"],
+    };
+
+    private IPage RequirePage() =>
+        _page ?? throw new InvalidOperationException("El navegador de Outlook no está abierto.");
+
+    /// <summary>Espera a que la ventana muestre un estado reconocible o a que venza el plazo del paso.</summary>
+    private async Task<OutlookBrowserGate> WaitForGateAsync(CancellationToken cancellationToken)
+    {
+        DateTime deadline = DateTime.UtcNow.Add(StepTimeout);
+        OutlookBrowserGate gate = OutlookBrowserGate.Unknown;
+        bool sawLogin = false;
+
+        while (DateTime.UtcNow < deadline)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            gate = await InspectAsync(cancellationToken).ConfigureAwait(false);
+
+            if (gate is OutlookBrowserGate.SessionActive or OutlookBrowserGate.TwoFactorRequired)
+            {
+                return gate;
+            }
+
+            // El ingreso puede verse un instante antes de que Outlook muestre el error: se le da una vuelta más.
+            sawLogin |= gate == OutlookBrowserGate.LoginRequired;
+
+            await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
+        }
+
+        return sawLogin ? OutlookBrowserGate.LoginRequired : gate;
+    }
+
+    /// <summary>Espera a que uno de los campos esté visible en la ventana.</summary>
+    private async Task WaitForAnyVisibleAsync(string[] selectors, CancellationToken cancellationToken)
+    {
+        DateTime deadline = DateTime.UtcNow.Add(StepTimeout);
+
+        while (DateTime.UtcNow < deadline)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (await AnyVisibleAsync(selectors).ConfigureAwait(false))
+            {
+                return;
+            }
+
+            await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<bool> AnyVisibleAsync(string[] selectors)
+    {
+        IPage page = RequirePage();
+
+        foreach (string selector in selectors)
+        {
+            try
+            {
+                if (await page.Locator(selector).First.IsVisibleAsync().ConfigureAwait(false))
+                {
+                    return true;
+                }
+            }
+            catch (PlaywrightException)
+            {
+                // Un selector que esta pantalla no usa: se prueba el siguiente candidato.
+            }
+        }
+
+        return false;
+    }
+
+    private async Task<bool> FillFirstVisibleAsync(string[] selectors, string value) =>
+        await ActOnFirstVisibleAsync(selectors, locator => locator.FillAsync(value)).ConfigureAwait(false);
+
+    private async Task<bool> ClickFirstVisibleAsync(string[] selectors) =>
+        await ActOnFirstVisibleAsync(selectors, locator => locator.ClickAsync()).ConfigureAwait(false);
+
+    /// <summary>Busca el primer candidato visible y actúa sobre él; si ninguno aplica, no hace nada.</summary>
+    private async Task<bool> ActOnFirstVisibleAsync(string[] selectors, Func<ILocator, Task> action)
+    {
+        IPage page = RequirePage();
+
+        foreach (string selector in selectors)
+        {
+            try
+            {
+                ILocator locator = page.Locator(selector).First;
+
+                if (!await locator.IsVisibleAsync().ConfigureAwait(false))
+                {
+                    continue;
+                }
+
+                await action(locator).ConfigureAwait(false);
+
+                return true;
+            }
+            catch (PlaywrightException)
+            {
+                // Un selector que esta pantalla no usa o un campo que todavía no acepta escritura: se prueba el
+                // siguiente candidato.
+            }
+        }
+
+        return false;
+    }
+}

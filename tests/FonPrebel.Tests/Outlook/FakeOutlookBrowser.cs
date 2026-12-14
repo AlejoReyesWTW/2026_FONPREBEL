@@ -1,0 +1,126 @@
+using FonPrebel.Application.Interfaces;
+
+namespace FonPrebel.Tests.Outlook;
+
+/// <summary>
+/// §2.30 r1-r6 (spec 0.31): doble del navegador. Ninguna prueba de la suite abre Edge de verdad: este doble
+/// anota lo que el motor le pidió y responde lo que la prueba preparó, igual que lo haría la ventana real.
+/// </summary>
+internal sealed class FakeOutlookBrowser : IOutlookBrowser
+{
+    private readonly Queue<OutlookSignInOutcome> _signInOutcomes = new();
+    private readonly Queue<bool> _waitResults = new();
+
+    /// <summary>Lo que la ventana muestra al abrir Outlook web.</summary>
+    public OutlookBrowserGate Gate { get; set; } = OutlookBrowserGate.LoginRequired;
+
+    /// <summary>Se completa cuando el motor entra a esperar el doble factor (§2.30 r4).</summary>
+    public TaskCompletionSource<bool> WaitStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Lo completa la prueba cuando el analista termina el doble factor en la ventana de Edge.</summary>
+    public TaskCompletionSource<bool> SessionSignal { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public bool Opened { get; private set; }
+
+    public int SignInCalls { get; private set; }
+
+    public string? ReceivedAccount { get; private set; }
+
+    public string? ReceivedPassword { get; private set; }
+
+    public bool Waited { get; private set; }
+
+    public bool Disposed { get; private set; }
+
+    /// <summary>Resultados de ingreso, en orden: el primero es el intento 1 y el segundo el intento 2.</summary>
+    public void EnqueueSignIn(params OutlookSignInOutcome[] outcomes)
+    {
+        foreach (OutlookSignInOutcome outcome in outcomes)
+        {
+            _signInOutcomes.Enqueue(outcome);
+        }
+    }
+
+    /// <summary>Resultados de la espera del doble factor, para el camino que termina sin sesión activa.</summary>
+    public void EnqueueWait(params bool[] results)
+    {
+        foreach (bool result in results)
+        {
+            _waitResults.Enqueue(result);
+        }
+    }
+
+    public Task OpenAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Opened = true;
+
+        return Task.CompletedTask;
+    }
+
+    public Task<OutlookBrowserGate> InspectAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return Task.FromResult(Gate);
+    }
+
+    public Task<OutlookSignInOutcome> SignInAsync(
+        string account,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        SignInCalls++;
+        ReceivedAccount = account;
+        ReceivedPassword = password;
+
+        return Task.FromResult(
+            _signInOutcomes.Count > 0 ? _signInOutcomes.Dequeue() : OutlookSignInOutcome.SignedIn);
+    }
+
+    public async Task<bool> WaitForSessionAsync(CancellationToken cancellationToken = default)
+    {
+        Waited = true;
+        WaitStarted.TrySetResult(true);
+
+        if (_waitResults.Count > 0)
+        {
+            return _waitResults.Dequeue();
+        }
+
+        return await SessionSignal.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Disposed = true;
+
+        return ValueTask.CompletedTask;
+    }
+}
+
+/// <summary>Fábrica de mentira: devuelve el mismo doble y cuenta cuántos navegadores pidió el motor.</summary>
+internal sealed class FakeOutlookBrowserFactory : IOutlookBrowserFactory
+{
+    public FakeOutlookBrowserFactory(FakeOutlookBrowser browser)
+    {
+        ArgumentNullException.ThrowIfNull(browser);
+
+        Browser = browser;
+    }
+
+    /// <summary>Navegador que se entrega en cada <see cref="Create"/>.</summary>
+    public FakeOutlookBrowser Browser { get; }
+
+    /// <summary>Cuántas veces el motor pidió un navegador: cero cuando no hay correo que usar.</summary>
+    public int Created { get; private set; }
+
+    public IOutlookBrowser Create()
+    {
+        Created++;
+
+        return Browser;
+    }
+}

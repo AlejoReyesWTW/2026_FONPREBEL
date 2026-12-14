@@ -6,6 +6,7 @@ using FonPrebel.Infrastructure.Database;
 using FonPrebel.Infrastructure.Email;
 using FonPrebel.Infrastructure.FileStorage;
 using FonPrebel.Infrastructure.Logging;
+using FonPrebel.Infrastructure.Outlook;
 using FonPrebel.Infrastructure.Security;
 using FonPrebel.Presentation.Dialogs;
 using FonPrebel.Presentation.ViewModels;
@@ -59,17 +60,25 @@ public partial class App : System.Windows.Application
                 // la persistencia registrados en el contenedor.
                 services.AddFonPrebelBatches();
 
+                // §2.30 (spec 0.31): el envío usa Edge con Outlook web y la sesión vive en un perfil propio dentro
+                // de los datos locales de la aplicación. El navegador se pide por su fábrica y Playwright sólo se
+                // toca en Infrastructure/Outlook.
+                services.AddSingleton<IOutlookBrowserFactory>(provider =>
+                    new PlaywrightOutlookBrowserFactory(provider.GetRequiredService<AppPaths>()));
+                services.AddSingleton<IOutlookSessionService, OutlookSessionService>();
+
                 // §2.14: las dos sondas de conexión y su rechequeo automático en segundo plano. El
                 // monitor es un IHostedService y arranca con el host, después de las migraciones; cada
                 // ciclo vuelve a leer la configuración guardada, así que nunca afirma una conexión que
                 // no haya comprobado.
                 services.AddSingleton<IConnectionProbe, FileServerConnectionProbe>();
+
+                // El correo se comprueba con el estado de la sesión de Outlook que la base ya guarda (§2.30 r5):
+                // no abre el navegador para no molestar al analista con una ventana cada dos minutos.
+                services.AddSingleton<IEmailConnectionCheck, OutlookSessionConnectionCheck>();
                 services.AddSingleton<IConnectionProbe>(provider => new EmailConnectionProbe(
                     provider.GetRequiredService<IEmailSettingsStore>(),
-
-                    // Punto de extensión sin implementación: el protocolo del banco sigue pendiente
-                    // (§2.10, §5.2). Con esto la sonda de correo informa "sin comprobar", nunca verde.
-                    connectionCheck: null));
+                    provider.GetRequiredService<IEmailConnectionCheck>()));
                 services.AddSingleton<IConnectionMonitorDelay, SystemConnectionMonitorDelay>();
                 services.AddSingleton<ConnectionMonitor>();
                 services.AddSingleton<IConnectionMonitor>(provider => provider.GetRequiredService<ConnectionMonitor>());

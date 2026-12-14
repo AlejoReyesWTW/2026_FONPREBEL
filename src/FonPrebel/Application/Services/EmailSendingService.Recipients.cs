@@ -88,6 +88,7 @@ public sealed partial class EmailSendingService
             recipient.SendStatus = SendStatus.INCIERTO;
             recipient.LastErrorCode = EmailSendText.HalfwayErrorCode;
             recipient.LastErrorMessage = EmailSendText.HalfwayReason;
+            NotifyRecipientChanged(request.BatchId, recipient.Cedula, SendStatus.INCIERTO, EmailSendText.HalfwayReason);
             _logger.LogWarning(
                 "Lote {Lote:l}: Correo a {Cedula:l}: {Motivo:l}; queda INCIERTO y no se reenvía solo.",
                 batch,
@@ -178,6 +179,11 @@ public sealed partial class EmailSendingService
                 reverted.Detail);
         }
 
+        if (reverted.Succeeded)
+        {
+            NotifyRecipientChanged(request.BatchId, recipient.Cedula, SendStatus.PENDIENTE);
+        }
+
         recipient.SendStatus = SendStatus.PENDIENTE;
         recipient.LastErrorCode = null;
         recipient.LastErrorMessage = null;
@@ -211,10 +217,23 @@ public sealed partial class EmailSendingService
                 stored.Detail);
         }
 
+        if (stored.Succeeded)
+        {
+            NotifyRecipientChanged(request.BatchId, recipient.Cedula, SendStatus.FALLIDO, reason);
+        }
+
         recipient.SendStatus = SendStatus.FALLIDO;
         recipient.LastErrorCode = code;
         recipient.LastErrorMessage = reason;
     }
+
+    /// <summary>§2.30 r10: avisa del cambio que ya quedó guardado, para que la pantalla relea el mismo dato.</summary>
+    private void NotifyRecipientChanged(
+        int batchId,
+        string cedula,
+        SendStatus status,
+        string? errorMessage = null) =>
+        RecipientStatusChanged?.Invoke(this, new EmailRecipientStatusChange(batchId, cedula, status, errorMessage));
 
     private static async Task<bool> CheckpointAsync(
         EmailBatchCheckpoint? checkpoint,

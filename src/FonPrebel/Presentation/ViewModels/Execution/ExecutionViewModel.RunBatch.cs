@@ -254,6 +254,31 @@ public sealed partial class ExecutionViewModel
             : new RunBatchRecorder(_batchService, _fingerprints, _phaseExecutions);
 
     /// <summary>
+    /// §2.30 r14: con la aplicación recién abierta, el lote abierto esperando el envío ya tiene su ejecución en la
+    /// base. El registro se ata a ese lote para que la fase 4 escriba su fase y lo cierre al terminar.
+    /// </summary>
+    private RunBatchRecorder? CreateLoadedRecorder(BatchStateSnapshot? batch)
+    {
+        if (batch?.LastExecution is not { } last
+            || _batchService is null
+            || _fingerprints is null
+            || _phaseExecutions is null)
+        {
+            return null;
+        }
+
+        return RunBatchRecorder.Attach(
+            _batchService,
+            _fingerprints,
+            _phaseExecutions,
+            batch.BatchId,
+            last.ExecutionId,
+            batch.Code,
+            new DateTime(batch.PeriodYear, batch.PeriodMonth, 1),
+            last.StartedAtUtc);
+    }
+
+    /// <summary>
     /// Abre una hoja de la fase 1 y cierra el subproceso que la da por revisada. Un libro que no se puede abrir
     /// detiene la fase con el motivo: el subproceso queda sin cerrar y no se escribe nada.
     /// </summary>

@@ -36,6 +36,9 @@ public sealed partial class EmailSendingService : IEmailSendingService
     private readonly IBatchRecipientService _recipients;
     private readonly ILogger<EmailSendingService> _logger;
 
+    /// <inheritdoc />
+    public event EventHandler<EmailRecipientStatusChange>? RecipientStatusChanged;
+
     public EmailSendingService(
         IEmailSettingsStore emailSettings,
         IOutlookSessionService session,
@@ -225,6 +228,10 @@ public sealed partial class EmailSendingService : IEmailSendingService
                         current.Cedula,
                         started.Detail);
                 }
+                else
+                {
+                    NotifyRecipientChanged(request.BatchId, current.Cedula, SendStatus.ENVIANDO);
+                }
 
                 string email = current.Email!.Trim();
                 OutlookSendResult outcome = await SendOneAsync(
@@ -300,6 +307,10 @@ public sealed partial class EmailSendingService : IEmailSendingService
                             batch,
                             email,
                             stored.Detail);
+                    }
+                    else
+                    {
+                        NotifyRecipientChanged(request.BatchId, current.Cedula, SendStatus.ENVIADO);
                     }
 
                     current.SendStatus = SendStatus.ENVIADO;

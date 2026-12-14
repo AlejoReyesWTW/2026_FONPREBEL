@@ -315,6 +315,9 @@
                          del anillo, el detalle de cada paso y los logs, y encima contaba grupos donde el anillo cuenta
                          subprocesos: la misma fase se leía 94 % y 100 % a la vez. No vuelve. -->
 
+                    <!-- T14: botón «Enviar correos», leyenda sin correo, aviso del doble factor y lista de progreso. -->
+                    <shared:EmailProgressPanel />
+
                     <!-- §2.16: la barra general mide los subprocesos cerrados de la corrida sobre los 25 de las cinco fases. -->
                     <ui:Card Margin="0,16,0,0" Padding="20,16">
                         <StackPanel>

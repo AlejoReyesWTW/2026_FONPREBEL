@@ -144,6 +144,7 @@ public sealed partial class ExecutionViewModel
             // COMPLETADO hasta que la fase 4 termine de enviar lo que correspondía; el estado LISTO evita que la
             // aplicación lo confunda con una corrida interrumpida al abrirla.
             await KeepBatchOpenForSendingAsync().ConfigureAwait(true);
+            await RefreshEmailSendStateAsync().ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

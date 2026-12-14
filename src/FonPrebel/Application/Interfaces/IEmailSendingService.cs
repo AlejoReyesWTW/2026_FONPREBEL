@@ -1,3 +1,5 @@
+using FonPrebel.Domain.Enums;
+
 namespace FonPrebel.Application.Interfaces;
 
 /// <summary>§2.30 r6-r13 (spec 0.31): cómo terminó la tanda de envío de la fase 4.</summary>
@@ -59,6 +61,17 @@ public sealed record EmailSendRunResult(
     public bool Succeeded => Outcome == EmailSendRunOutcome.Completed;
 }
 
+/// <summary>Cambio persistido del estado de envío de un destinatario (§2.30 r9 y r10).</summary>
+/// <param name="BatchId">Lote del destinatario.</param>
+/// <param name="Cedula">Cédula normalizada del destinatario.</param>
+/// <param name="Status">Estado que quedó guardado en la base.</param>
+/// <param name="ErrorMessage">Motivo del fallo o de la incertidumbre, si lo hay.</param>
+public sealed record EmailRecipientStatusChange(
+    int BatchId,
+    string Cedula,
+    SendStatus Status,
+    string? ErrorMessage = null);
+
 /// <summary>
 /// §2.30 r7-r13 (spec 0.31, S67): tanda de envío de la fase 4. Mira la sesión de Outlook, recorre los
 /// destinatarios del lote con PDF generado y correo, graba el estado de cada uno en el momento y deja en la
@@ -66,6 +79,9 @@ public sealed record EmailSendRunResult(
 /// </summary>
 public interface IEmailSendingService
 {
+    /// <summary>Avisa en cada cambio de estado que ya quedó grabado en la base (§2.30 r9).</summary>
+    event EventHandler<EmailRecipientStatusChange>? RecipientStatusChanged;
+
     /// <summary>
     /// Recorre los destinatarios pendientes del lote, uno por uno. Sin correo activo no arranca nada; sin sesión
     /// activa no envía nada; un fallo no frena la tanda y una sesión vencida se reintenta una vez. El punto de

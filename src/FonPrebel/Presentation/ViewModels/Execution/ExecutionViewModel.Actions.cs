@@ -73,6 +73,7 @@ public sealed partial class ExecutionViewModel
             }
 
             Apply(run.State);
+            await RefreshEmailSendStateAsync().ConfigureAwait(true);
             ReadErrorText = string.Empty;
             HasReadError = false;
 

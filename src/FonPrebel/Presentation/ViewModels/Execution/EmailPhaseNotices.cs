@@ -45,4 +45,9 @@ internal static class EmailPhaseNotices
 
         return $"{sent} de {available} correos ({percent}%)";
     }
+
+    /// <summary>Contador visible de la lista de envío: enviados confirmados contra pendientes (§2.30 r10).</summary>
+    internal static string Counter(int sent, int pending) =>
+        $"{sent} {(sent == 1 ? "enviado" : "enviados")} · " +
+        $"{pending} {(pending == 1 ? "pendiente" : "pendientes")}";
 }

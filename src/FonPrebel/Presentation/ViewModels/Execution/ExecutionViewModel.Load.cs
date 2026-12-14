@@ -56,6 +56,16 @@ public sealed partial class ExecutionViewModel
             BuildPhases(last);
         }
 
+        // T14: la fase 3 COMPLETADA del lote cargado se recuerda para el botón «Enviar correos» y el registro de la
+        // corrida en memoria se ata al lote abierto, para que el envío funcione al reabrir la aplicación.
+        _snapshotPhase3Completed = batch?.LastExecution?.Phases.Any(
+            phase => phase.Phase == 3 && phase.Status == PhaseStatus.COMPLETADA) ?? false;
+
+        if (!IsRunning)
+        {
+            _batch = CreateLoadedRecorder(batch);
+        }
+
         // T3: sin proceso vivo, el lote en EJECUTANDO es una corrida interrumpida y no una corrida en curso: la
         // pantalla ofrece resolverla en lugar de quedar bloqueada.
         ApplyInterruptedExecution(result.Interrupted);

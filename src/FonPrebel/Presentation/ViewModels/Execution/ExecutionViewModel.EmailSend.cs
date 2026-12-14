@@ -1,0 +1,318 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Services;
+using FonPrebel.Domain.Entities;
+using FonPrebel.Domain.Enums;
+using FonPrebel.Presentation.ViewModels.Config;
+using FonPrebel.Presentation.ViewModels.Execution;
+using Serilog;
+
+namespace FonPrebel.Presentation.ViewModels;
+
+/// <summary>
+/// T14 (§2.30 r4, r10, r13 y §2.28 r3-r4): el botón «Enviar correos», la leyenda de «sin correo», el aviso del
+/// doble factor y la lista de progreso del envío. La lista y el contador se leen del mismo dato persistido que
+/// escribe el servicio de envío, y se refrescan con cada aviso de cambio de estado.
+/// </summary>
+public sealed partial class ExecutionViewModel
+{
+    private readonly IOutlookSessionService? _outlookSession;
+    private readonly IBatchStateQuery? _stateQuery;
+
+    private int? _emailRosterBatchId;
+    private bool _snapshotPhase3Completed;
+    private bool _phaseThreeCompleted;
+    private bool _hasSendableRecipients;
+
+    [ObservableProperty]
+    private bool _hasActiveEmailConfigured;
+
+    [ObservableProperty]
+    private bool _showsTwoFactorNotice;
+
+    [ObservableProperty]
+    private int _emailSentCount;
+
+    [ObservableProperty]
+    private int _emailPendingCount;
+
+    [ObservableProperty]
+    private string _emailCounterText = string.Empty;
+
+    /// <summary>Una fila por jubilado del lote con su estado visible (§2.30 r10).</summary>
+    public ObservableCollection<EmailProgressRow> EmailProgressRows { get; } = new();
+
+    /// <summary>Leyenda literal cuando no hay correo activo configurado (§2.9.3 r2, §2.28 r4).</summary>
+    public bool ShowsMissingEmailLegend => !HasActiveEmailConfigured;
+
+    /// <summary>Texto literal de la leyenda de «sin correo» (§2.9.3 r2).</summary>
+    public string MissingEmailLegendText => EmailSettingsViewModel.MissingEmailLegend;
+
+    /// <summary>
+    /// §2.28 r3: el botón «Enviar correos» sólo está activo sin corrida en curso, con la fase 3 COMPLETADA, al
+    /// menos un jubilado con PDF GENERADO y correo, y un correo activo configurado.
+    /// </summary>
+    public bool CanSendEmails => !_disposed
+        && _batch is { BatchId: not null }
+        && !IsRunning
+        && !IsBatchRunning
+        && _phaseThreeCompleted
+        && _hasSendableRecipients
+        && HasActiveEmailConfigured;
+
+    /// <summary>Texto exacto del aviso del doble factor (§2.30 r4).</summary>
+    public string TwoFactorNoticeText => OutlookSessionService.TwoFactorNotice;
+
+    /// <summary>
+    /// §2.28 r3: ejecuta la fase 4 con el mismo camino que <see cref="SendEmailsAsync"/>; la vista sólo dispara
+    /// este comando cuando el botón está habilitado.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanSendEmails))]
+    private async Task SendEmails()
+    {
+        await SendEmailsAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>Se llama al construir la pantalla: escucha la sesión de Outlook y los avisos del envío.</summary>
+    private void InitializeEmailScreen()
+    {
+        if (_outlookSession is not null)
+        {
+            _outlookSession.StatusChanged += OnOutlookStatusChanged;
+            ApplyOutlookStatus(_outlookSession.Status);
+        }
+
+        if (_emailSender is not null)
+        {
+            _emailSender.RecipientStatusChanged += OnEmailRecipientStatusChanged;
+        }
+    }
+
+    /// <summary>Se llama al cerrar la pantalla: suelta los dos avisos para no tocar una pantalla que ya no está.</summary>
+    private void DisposeEmailScreen()
+    {
+        if (_outlookSession is not null)
+        {
+            _outlookSession.StatusChanged -= OnOutlookStatusChanged;
+        }
+
+        if (_emailSender is not null)
+        {
+            _emailSender.RecipientStatusChanged -= OnEmailRecipientStatusChanged;
+        }
+    }
+
+    /// <summary>Deja la pantalla del envío como al abrir la sección: sin lote, sin filas y sin contadores.</summary>
+    private void ResetEmailSendScreen()
+    {
+        _emailRosterBatchId = null;
+        _snapshotPhase3Completed = false;
+        _phaseThreeCompleted = false;
+        _hasSendableRecipients = false;
+        ClearEmailRoster();
+        HasActiveEmailConfigured = false;
+        ApplyOutlookStatus(_outlookSession?.Status ?? OutlookSessionStatus.Idle);
+        NotifySendEmailsChanged();
+    }
+
+    /// <summary>
+    /// Relee del lote actual la fase 3, los destinatarios y el correo activo. Con los servicios reales es la
+    /// única puerta por la que el botón y la lista se enteran de que el envío ya se puede ofrecer.
+    /// </summary>
+    private async Task RefreshEmailSendStateAsync()
+    {
+        int? batchId = _batch?.BatchId;
+
+        if (batchId is not int id)
+        {
+            _phaseThreeCompleted = false;
+            _hasSendableRecipients = false;
+            ClearEmailRoster();
+            HasActiveEmailConfigured = await ReadHasActiveEmailAsync().ConfigureAwait(true);
+            NotifySendEmailsChanged();
+
+            return;
+        }
+
+        _emailRosterBatchId = id;
+        _phaseThreeCompleted = await IsPhaseThreeCompletedAsync(id).ConfigureAwait(true);
+        await ReloadEmailRosterAsync(id).ConfigureAwait(true);
+        HasActiveEmailConfigured = await ReadHasActiveEmailAsync().ConfigureAwait(true);
+        NotifySendEmailsChanged();
+    }
+
+    /// <summary>Vuelve a leer los destinatarios del lote desde la base y actualiza lista y contador juntos.</summary>
+    private async Task ReloadEmailRosterAsync(int batchId)
+    {
+        IReadOnlyList<BatchRecipient>? recipients = await ReadRecipientsAsync(batchId).ConfigureAwait(true);
+
+        if (recipients is null)
+        {
+            ClearEmailRoster();
+            _hasSendableRecipients = false;
+            NotifySendEmailsChanged();
+
+            return;
+        }
+
+        ApplyEmailRoster(recipients);
+    }
+
+    /// <summary>Lee los destinatarios con un contexto nuevo; es la misma fuente que el servicio escribe.</summary>
+    private async Task<IReadOnlyList<BatchRecipient>?> ReadRecipientsAsync(int batchId)
+    {
+        if (_recipients is null)
+        {
+            return null;
+        }
+
+        BatchOperationResult<IReadOnlyList<BatchRecipient>> listed = await _recipients
+            .ListAsync(batchId)
+            .ConfigureAwait(false);
+
+        return listed.Succeeded ? listed.Value : null;
+    }
+
+    /// <summary>Vuelca la lista y el contador desde los destinatarios persistidos: una sola fuente para los dos.</summary>
+    private void ApplyEmailRoster(IReadOnlyList<BatchRecipient> recipients)
+    {
+        EmailProgressRows.Clear();
+
+        foreach (BatchRecipient recipient in recipients)
+        {
+            EmailProgressRows.Add(EmailProgressRow.From(recipient));
+        }
+
+        int available = recipients.Count(IsSendable);
+        int sent = recipients.Count(recipient => IsSendable(recipient) && recipient.SendStatus == SendStatus.ENVIADO);
+        int pending = available - sent;
+
+        EmailSentCount = sent;
+        EmailPendingCount = pending;
+        EmailCounterText = EmailPhaseNotices.Counter(sent, pending);
+        _hasSendableRecipients = available > 0;
+        NotifySendEmailsChanged();
+    }
+
+    /// <summary>Un destinatario es enviable con PDF GENERADO y correo registrado (§3 Fase 4).</summary>
+    private static bool IsSendable(BatchRecipient recipient) =>
+        recipient.PdfStatus == PdfStatus.GENERADO && !string.IsNullOrWhiteSpace(recipient.Email);
+
+    /// <summary>
+    /// §2.28 r3: la fase 3 está COMPLETADA en el lote persistido. El lote tiene que estar abierto esperando el
+    /// envío (LISTO); un lote ya cerrado no ofrece el botón.
+    /// </summary>
+    private async Task<bool> IsPhaseThreeCompletedAsync(int batchId)
+    {
+        if (_stateQuery is not null)
+        {
+            BatchStateSnapshot? snapshot = await _stateQuery.GetBatchAsync(batchId).ConfigureAwait(true);
+
+            if (snapshot is not null)
+            {
+                bool phase3 = snapshot.LastExecution?.Phases.Any(
+                    phase => phase.Phase == 3 && phase.Status == PhaseStatus.COMPLETADA) ?? false;
+
+                return snapshot.Status == BatchStatus.LISTO && phase3;
+            }
+        }
+
+        return _snapshotPhase3Completed || PdfPhase.StateLabel == RunPhaseItem.DoneState;
+    }
+
+    /// <summary>Lee si hay un correo activo configurado; sin almacén o sin lectura válida, no hay.</summary>
+    private async Task<bool> ReadHasActiveEmailAsync()
+    {
+        EmailSettings? settings = await ReadEmailSettingsAsync().ConfigureAwait(true);
+
+        return settings is not null && !string.IsNullOrWhiteSpace(settings.Account);
+    }
+
+    private void ClearEmailRoster()
+    {
+        EmailProgressRows.Clear();
+        EmailSentCount = 0;
+        EmailPendingCount = 0;
+        EmailCounterText = string.Empty;
+    }
+
+    /// <summary>
+    /// §2.30 r10: el servicio avisa del estado que ya quedó en la base; la pantalla relee la lista del mismo dato.
+    /// En la aplicación el aviso cambia al hilo de la interfaz; sin aplicación WPF (pruebas) se aplica en el acto.
+    /// </summary>
+    private void OnEmailRecipientStatusChanged(object? sender, EmailRecipientStatusChange change)
+    {
+        if (_disposed || _emailRosterBatchId != change.BatchId || _recipients is null)
+        {
+            return;
+        }
+
+        try
+        {
+            System.Windows.Threading.Dispatcher? dispatcher = System.Windows.Application.Current?.Dispatcher;
+
+            if (dispatcher is not null)
+            {
+                if (dispatcher.CheckAccess())
+                {
+                    _ = ReloadEmailRosterAsync(change.BatchId);
+                }
+                else
+                {
+                    dispatcher.BeginInvoke(new Action(() => _ = ReloadEmailRosterAsync(change.BatchId)));
+                }
+
+                return;
+            }
+
+            IReadOnlyList<BatchRecipient>? recipients = ReadRecipientsAsync(change.BatchId)
+                .ConfigureAwait(false)
+                .GetAwaiter()
+                .GetResult();
+
+            if (recipients is not null)
+            {
+                ApplyEmailRoster(recipients);
+            }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Log.Warning(exception, "No se pudo actualizar la lista de progreso del envío — {Motivo}", exception.Message);
+        }
+    }
+
+    /// <summary>§2.30 r4: el aviso del doble factor se muestra mientras la sesión lo pida y se va al volver a activa.</summary>
+    private void OnOutlookStatusChanged(object? sender, OutlookSessionStatus status)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        System.Windows.Threading.Dispatcher? dispatcher = System.Windows.Application.Current?.Dispatcher;
+
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.BeginInvoke(new Action(() => ApplyOutlookStatus(status)));
+
+            return;
+        }
+
+        ApplyOutlookStatus(status);
+    }
+
+    private void ApplyOutlookStatus(OutlookSessionStatus status) =>
+        ShowsTwoFactorNotice = status.Phase == OutlookSessionPhase.TwoFactorPending;
+
+    /// <summary>Anuncia todo lo que depende de que el envío se pueda ofrecer.</summary>
+    private void NotifySendEmailsChanged()
+    {
+        OnPropertyChanged(nameof(CanSendEmails));
+        OnPropertyChanged(nameof(ShowsMissingEmailLegend));
+        SendEmailsCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnHasActiveEmailConfiguredChanged(bool value) => NotifySendEmailsChanged();
+}

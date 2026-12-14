@@ -96,6 +96,8 @@ public sealed partial class ExecutionViewModel
 
         EmailPhase.Begin();
         EnterPhase(4);
+        _emailRosterBatchId = batchId;
+        await ReloadEmailRosterAsync(batchId).ConfigureAwait(true);
 
         if (await StopsForCancelAsync(4).ConfigureAwait(true))
         {
@@ -117,7 +119,7 @@ public sealed partial class ExecutionViewModel
                     CancellationToken.None)
                 .ConfigureAwait(true);
 
-            return await ApplyEmailResultAsync(writing, recorder.Code, total, result).ConfigureAwait(true);
+            return await ApplyEmailResultAsync(writing, recorder.Code, batchId, total, result).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -136,6 +138,8 @@ public sealed partial class ExecutionViewModel
             EmailPhase.Fail(detail);
             ShowEmailOutcome(detail);
             await RecordPhaseFailedAsync(4, "INESPERADO", exception.Message, total).ConfigureAwait(true);
+            await ReloadEmailRosterAsync(batchId).ConfigureAwait(true);
+            await RefreshEmailSendStateAsync().ConfigureAwait(true);
             Log.Error(exception, "Proceso desde Ejecución: la fase 4 se detuvo con un error no esperado");
 
             return false;
@@ -166,6 +170,7 @@ public sealed partial class ExecutionViewModel
     private async Task<bool> ApplyEmailResultAsync(
         PhaseProgress writing,
         string batchCode,
+        int batchId,
         int total,
         EmailSendRunResult result)
     {
@@ -174,6 +179,8 @@ public sealed partial class ExecutionViewModel
             case EmailSendRunOutcome.Cancelled:
                 // El punto de control ya atendió la cancelación; si no, se atiende acá sobre el último conteo.
                 await StopsForCancelAsync(4, result.Processed, total).ConfigureAwait(true);
+                await ReloadEmailRosterAsync(batchId).ConfigureAwait(true);
+                NotifySendEmailsChanged();
 
                 return false;
 
@@ -184,6 +191,8 @@ public sealed partial class ExecutionViewModel
                 EmailPhase.Fail(EmailPhaseNotices.StoppedBySession(result.Sent, result.Pending));
                 ShowEmailOutcome(EmailPhaseNotices.StoppedBySession(result.Sent, result.Pending));
                 await RecordPhaseFailedAsync(4, "SESION_CADUCADA", result.Message, total).ConfigureAwait(true);
+                await ReloadEmailRosterAsync(batchId).ConfigureAwait(true);
+                await RefreshEmailSendStateAsync().ConfigureAwait(true);
                 Log.Warning(
                     "Proceso desde Ejecución: envío de correos detenido — lote {Lote:l}: {Motivo:l}",
                     batchCode,
@@ -206,6 +215,10 @@ public sealed partial class ExecutionViewModel
                 EmailPhase.Complete(detail);
                 ShowEmailOutcome(detail);
                 await CloseBatchAsCompletedAsync().ConfigureAwait(true);
+                await ReloadEmailRosterAsync(batchId).ConfigureAwait(true);
+                _phaseThreeCompleted = false;
+                _hasSendableRecipients = false;
+                NotifySendEmailsChanged();
 
                 return true;
 
@@ -213,6 +226,8 @@ public sealed partial class ExecutionViewModel
                 EmailPhase.Fail(result.Message);
                 ShowEmailOutcome(result.Message);
                 await RecordPhaseFailedAsync(4, "ENVIO", result.Message, total).ConfigureAwait(true);
+                await ReloadEmailRosterAsync(batchId).ConfigureAwait(true);
+                await RefreshEmailSendStateAsync().ConfigureAwait(true);
                 Log.Warning("Proceso desde Ejecución: fase 4 detenida — {Motivo:l}", result.Message);
 
                 return false;

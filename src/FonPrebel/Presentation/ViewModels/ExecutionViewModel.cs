@@ -129,7 +129,8 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         AppPaths? paths = null,
         IStartReadinessProbe? startReadinessProbe = null,
         IEmailSendingService? emailSender = null,
-        IEmailSettingsStore? emailSettings = null)
+        IEmailSettingsStore? emailSettings = null,
+        IOutlookSessionService? outlookSession = null)
         : base(
             "execution",
             "Ejecución",
@@ -138,6 +139,7 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         ArgumentNullException.ThrowIfNull(gate);
 
         _gate = gate;
+        _stateQuery = stateQuery;
         _reader = stateQuery is null
             ? null
             : new ExecutionStateReader(stateQuery, resumeService, interruptedExecutionService);
@@ -157,7 +159,9 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         _startProbe = startReadinessProbe;
         _emailSender = emailSender;
         _emailSettings = emailSettings;
+        _outlookSession = outlookSession;
         _gate.Changed += OnReadinessChanged;
+        InitializeEmailScreen();
 
         BuildPhases(execution: null);
     }
@@ -227,6 +231,7 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
     {
         _disposed = true;
         _gate.Changed -= OnReadinessChanged;
+        DisposeEmailScreen();
         CancelPendingLoad();
     }
 
@@ -265,6 +270,7 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
             }
 
             Apply(result);
+            await RefreshEmailSendStateAsync().ConfigureAwait(true);
             ReadErrorText = string.Empty;
             HasReadError = false;
             LastRefreshText = $"Actualizado a las {ExecutionLabels.Time(DateTime.Now)}.";
@@ -331,6 +337,7 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         StartCommand.NotifyCanExecuteChanged();
         PrimaryIdleCommand.NotifyCanExecuteChanged();
         NotifyPrimaryActionChanged();
+        NotifySendEmailsChanged();
     }
 
     partial void OnIsResumeAvailableChanged(bool value)

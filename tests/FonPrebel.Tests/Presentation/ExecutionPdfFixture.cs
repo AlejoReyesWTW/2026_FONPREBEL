@@ -1,6 +1,7 @@
 using System.IO;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
+using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Database;
 using FonPrebel.Infrastructure.Excel;
 using FonPrebel.Infrastructure.FileStorage;
@@ -37,7 +38,7 @@ namespace FonPrebel.Tests.Presentation;
 /// que la usan viven en la colección sin paralelismo (<see cref="LogCollection"/>).
 /// </para>
 /// </remarks>
-internal sealed class ExecutionPdfFixture : IDisposable
+internal sealed partial class ExecutionPdfFixture : IDisposable
 {
     /// <summary>Hoja de la BASE que lee la fase 1.</summary>
     internal const string BaseSheet = "AGOSTO";
@@ -63,14 +64,19 @@ internal sealed class ExecutionPdfFixture : IDisposable
     private readonly TestDatabase _database = new();
     private readonly Serilog.ILogger _previousLogger;
     private bool _seeded;
+    private readonly bool _withIncompleteRetiree;
 
     /// <param name="withOutputFolder">Indica si la corrida configura la carpeta de salida (§2.24.1).</param>
     /// <param name="reports">
     /// Generador de PDFs de la corrida. Nulo usa el del producto; una prueba puede envolverlo para observar o
     /// disparar algo en medio de la fase 3, por ejemplo una cancelación pedida por el analista.
     /// </param>
-    internal ExecutionPdfFixture(bool withOutputFolder = true, IPdfReportBuilder? reports = null)
+    internal ExecutionPdfFixture(
+        bool withOutputFolder = true,
+        IPdfReportBuilder? reports = null,
+        bool withIncompleteRetiree = true)
     {
+        _withIncompleteRetiree = withIncompleteRetiree;
         Reports = reports ?? new PdfReportBuilder();
 
         _database.Migrate();
@@ -112,6 +118,7 @@ internal sealed class ExecutionPdfFixture : IDisposable
 
         Execution = new ExecutionViewModel(
             Gate,
+            stateQuery: _provider.GetRequiredService<IBatchStateQuery>(),
             configurationStore: Store,
             workbookReader: Reader,
             fillCalculator: Calculator,
@@ -125,7 +132,8 @@ internal sealed class ExecutionPdfFixture : IDisposable
             discardService: _provider.GetRequiredService<IBatchDiscardService>(),
             paths: Paths,
             emailSender: EmailSender,
-            emailSettings: EmailStore);
+            emailSettings: EmailStore,
+            outlookSession: EmailSession);
 
         WithOutputFolder = withOutputFolder;
     }
@@ -288,12 +296,23 @@ internal sealed class ExecutionPdfFixture : IDisposable
         BaseRow(3, Policy, "2000"));
 
     /// <summary>La PLANILLA antes de la fase 2: las cuotas y el total de la póliza están sin escribir.</summary>
-    private static SheetPlan PlanillaPlan() => SheetPlan.With(
-        PlanillaSheet,
-        PolicyRow(2, CompleteCedula, "JUBILADO COMPLETO", Policy),
-        PolicyRow(3, CompleteCedula, "JUBILADO COMPLETO", Policy),
-        ConceptRow(4, CompleteCedula, "JUBILADO COMPLETO"),
-        PolicyRow(5, IncompleteCedula, "JUBILADO SIN DATOS", MissingPolicy));
+    private SheetPlan PlanillaPlan()
+    {
+        RowPlan[] rows = _withIncompleteRetiree
+            ? [
+                PolicyRow(2, CompleteCedula, "JUBILADO COMPLETO", Policy),
+                PolicyRow(3, CompleteCedula, "JUBILADO COMPLETO", Policy),
+                ConceptRow(4, CompleteCedula, "JUBILADO COMPLETO"),
+                PolicyRow(5, IncompleteCedula, "JUBILADO SIN DATOS", MissingPolicy),
+            ]
+            : [
+                PolicyRow(2, CompleteCedula, "JUBILADO COMPLETO", Policy),
+                PolicyRow(3, CompleteCedula, "JUBILADO COMPLETO", Policy),
+                ConceptRow(4, CompleteCedula, "JUBILADO COMPLETO"),
+            ];
+
+        return SheetPlan.With(PlanillaSheet, rows);
+    }
 
     private static RowPlan BaseRow(uint row, string poliza, string cuota) => RowPlan.At(
         row,

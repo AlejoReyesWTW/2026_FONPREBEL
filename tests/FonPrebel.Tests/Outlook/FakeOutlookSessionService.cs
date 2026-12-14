@@ -25,6 +25,13 @@ internal sealed class FakeOutlookSessionService : IOutlookSessionService
 
     public event EventHandler<OutlookSessionStatus>? StatusChanged;
 
+    /// <summary>Publica un estado a mano, como lo hace el motor real en cada cambio (§2.30 r4).</summary>
+    public void Publish(OutlookSessionPhase phase, string message)
+    {
+        Status = new OutlookSessionStatus(phase, message, DateTime.UtcNow);
+        StatusChanged?.Invoke(this, Status);
+    }
+
     /// <summary>Resultados de <see cref="EnsureSessionAsync"/>, en orden.</summary>
     public void Enqueue(params OutlookSessionResult[] results)
     {

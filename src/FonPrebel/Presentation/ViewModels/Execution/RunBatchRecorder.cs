@@ -39,6 +39,41 @@ internal sealed class RunBatchRecorder
         _phases = phases;
     }
 
+    private RunBatchRecorder(
+        IBatchService batches,
+        IInputFingerprintService fingerprints,
+        IPhaseExecutionService phases,
+        int batchId,
+        int executionId,
+        string code,
+        DateTime period,
+        DateTime startedAtUtc)
+    {
+        _batches = batches;
+        _fingerprints = fingerprints;
+        _phases = phases;
+        BatchId = batchId;
+        ExecutionId = executionId;
+        Code = code;
+        Period = period;
+        StartedAtUtc = startedAtUtc;
+    }
+
+    /// <summary>
+    /// Se ata al lote y la ejecución que la base ya tiene guardados, para que la fase 4 pueda escribir sobre el
+    /// lote abierto que la pantalla cargó al reabrir la aplicación (§2.30 r14).
+    /// </summary>
+    internal static RunBatchRecorder Attach(
+        IBatchService batches,
+        IInputFingerprintService fingerprints,
+        IPhaseExecutionService phases,
+        int batchId,
+        int executionId,
+        string code,
+        DateTime period,
+        DateTime startedAtUtc) =>
+        new(batches, fingerprints, phases, batchId, executionId, code, period, startedAtUtc);
+
     /// <summary>Ejecución del lote de esta corrida; nula mientras no se haya podido abrir el lote.</summary>
     internal int? ExecutionId { get; private set; }
 

@@ -151,6 +151,8 @@ internal sealed class EmailSendingFixture : IDisposable
 
     public string[] ErrorLogLines() => [.. LogFileReader.ReadLastLines(Paths.ErrorLogPath(Today), 300)];
 
+    public string[] InconsistencyLogLines() => [.. LogFileReader.ReadLastLines(Paths.InconsistencyLogPath(Today), 300)];
+
     public void Dispose()
     {
         _provider.Dispose();

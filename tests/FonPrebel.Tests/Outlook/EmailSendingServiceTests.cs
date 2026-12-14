@@ -109,9 +109,11 @@ public sealed class EmailSendingServiceTests
             new RecipientSeed("1001", "uno@ejemplo.test"),
             new RecipientSeed("1002", "dos@ejemplo.test"));
 
+        const string thrown = "el navegador se cerró a mitad del envío";
+
         fixture.Browser.SendHandler = message =>
             message.To == "uno@ejemplo.test"
-                ? throw new InvalidOperationException("el navegador se cerró a mitad del envío")
+                ? throw new InvalidOperationException(thrown)
                 : OutlookSendResult.Sent;
 
         EmailSendRunResult result = await fixture.Service.SendBatchAsync(
@@ -124,12 +126,18 @@ public sealed class EmailSendingServiceTests
         BatchRecipient failed = await fixture.ReadRecipientAsync(batchId, "1001");
 
         Assert.Equal(SendStatus.FALLIDO, failed.SendStatus);
-        Assert.Contains("el navegador se cerró a mitad del envío", failed.LastErrorMessage!, StringComparison.Ordinal);
+
+        // B3 (verificador independiente): el motivo guardado es el seguro y estable; el texto de la excepción que
+        // lanza el navegador no se guarda ni se escribe en ninguna bitácora.
+        Assert.Equal(EmailSendText.SendFailureReason, failed.LastErrorMessage);
         Assert.Equal(SendStatus.ENVIADO, (await fixture.ReadRecipientAsync(batchId, "1002")).SendStatus);
 
         string errors = Join(fixture.ErrorLogLines());
-        Assert.Contains("el navegador se cerró a mitad del envío", errors, StringComparison.Ordinal);
+
+        Assert.Contains(EmailSendText.SendFailureReason, errors, StringComparison.Ordinal);
         Assert.Contains(nameof(InvalidOperationException), errors, StringComparison.Ordinal);
+        Assert.DoesNotContain(thrown, errors, StringComparison.Ordinal);
+        Assert.DoesNotContain(thrown, Join(fixture.ExecutionLogLines()), StringComparison.Ordinal);
     }
 
     [Fact]

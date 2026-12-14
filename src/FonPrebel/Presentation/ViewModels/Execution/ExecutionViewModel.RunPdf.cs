@@ -152,11 +152,13 @@ public sealed partial class ExecutionViewModel
 
         // El lote guarda a sus jubilados antes de tener el resultado de cada uno: la clave (lote, cédula) es
         // única y sin destinatario no hay dónde escribir el estado del PDF (§3, punto 6).
+        // El correo del jubilado sale de la columna CORREO ELECTRÓNICO de la PLANILLA (Anexo B.4, B1); si la hoja
+        // no la trae o la celda viene vacía, queda nulo y el envío se comporta como antes.
         BatchOperationResult registered = await pdfTools.Recipients
             .RegisterAsync(
                 batch,
                 [.. documents.Retirees
-                    .Select(retiree => new RecipientRegistration(retiree.Cedula, retiree.FullName))
+                    .Select(retiree => new RecipientRegistration(retiree.Cedula, retiree.FullName, retiree.Email))
                     .Concat(documents.WithoutDocument
                         .Select(skipped => new RecipientRegistration(skipped.Cedula)))])
             .ConfigureAwait(true);

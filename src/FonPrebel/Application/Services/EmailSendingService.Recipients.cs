@@ -36,14 +36,16 @@ public sealed partial class EmailSendingService
         }
         catch (Exception exception)
         {
+            // B3: ni el texto de la excepción ni el contenido del correo van a la bitácora ni a la base. Queda el
+            // tipo de la excepción y un motivo seguro y estable (§2.29 r3).
             _logger.LogError(
-                exception,
-                "Lote {Lote:l}: Correo a {Correo:l}: falló con una excepción del navegador — {Motivo:l}",
+                "Lote {Lote:l}: Correo a {Correo:l}: falló con una excepción del navegador ({Tipo:l}) — {Motivo:l}",
                 batch,
                 email,
-                exception.Message);
+                exception.GetType().Name,
+                EmailSendText.SendFailureReason);
 
-            return new OutlookSendResult(OutlookSendOutcome.Failed, exception.Message);
+            return OutlookSendResult.Failed(EmailSendText.SendFailureReason);
         }
     }
 
@@ -225,6 +227,14 @@ public sealed partial class EmailSendingService
         recipient.SendStatus = SendStatus.FALLIDO;
         recipient.LastErrorCode = code;
         recipient.LastErrorMessage = reason;
+
+        // B4 (§3 Fase 4, r10): el destinatario que queda FALLIDO deja su línea de error —nivel Error, sin contenido
+        // del correo ni secretos— en errores.log, además de la línea de ejecución.
+        _logger.LogError(
+            "Lote {Lote:l}: Correo a {Correo:l}: falló: {Motivo:l}.",
+            batch,
+            string.IsNullOrWhiteSpace(recipient.Email) ? recipient.Cedula : recipient.Email.Trim(),
+            reason);
     }
 
     /// <summary>§2.30 r10: avisa del cambio que ya quedó guardado, para que la pantalla relea el mismo dato.</summary>

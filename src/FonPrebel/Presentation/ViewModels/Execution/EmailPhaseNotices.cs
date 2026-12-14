@@ -32,9 +32,12 @@ internal static class EmailPhaseNotices
     internal static string Completed(int sent, int failed, int available) =>
         $"Correos enviados: {sent} de {available}; fallidos: {failed}.";
 
-    /// <summary>Fase 4 con un error no esperado.</summary>
-    internal static string Unexpected(string reason) =>
-        $"La fase 4 se detuvo con un error no esperado: {reason}";
+    /// <summary>
+    /// Fase 4 con un error no esperado. B3: no arrastra el texto de la excepción a la pantalla, a la base ni a la
+    /// bitácora; el detalle técnico queda en la bitácora de errores con el tipo.
+    /// </summary>
+    internal const string UnexpectedOutcome =
+        "La fase 4 se detuvo con un error no esperado. Revisa el apartado de Logs y vuelve a intentarlo.";
 
     /// <summary>
     /// Avance de la fase 4 en palabras, con el ejemplo del spec: «20 de 40 (50%)» agregando que son correos.

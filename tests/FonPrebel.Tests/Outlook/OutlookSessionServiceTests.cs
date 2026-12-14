@@ -235,5 +235,32 @@ public sealed class OutlookSessionServiceTests
         Assert.False(context.Browser.Opened);
     }
 
+    [Fact]
+    public async Task A_browser_failure_carrying_the_password_leaves_no_secret_in_any_log()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        context.Browser.Gate = OutlookBrowserGate.LoginRequired;
+
+        // B2: una excepción del navegador que arrastra lo tecleado, como el mensaje «fallo al ingresar con …».
+        context.Browser.SignInFailure =
+            password => new InvalidOperationException($"fallo al ingresar con {password}");
+
+        OutlookSessionResult result = await context.Service.EnsureSessionAsync();
+
+        Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
+
+        // La contraseña no queda en ninguna de las tres bitácoras; el motivo saneado sí, para el soporte.
+        string execution = Join(context.ExecutionLogLines());
+        string errors = Join(context.ErrorLogLines());
+        string inconsistencies = Join(context.InconsistencyLogLines());
+
+        Assert.DoesNotContain(Secret, execution, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, errors, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, inconsistencies, StringComparison.Ordinal);
+        Assert.Contains("fallo al ingresar con ***", errors, StringComparison.Ordinal);
+        Assert.Contains(nameof(InvalidOperationException), errors, StringComparison.Ordinal);
+    }
+
     private static string Join(string[] lines) => string.Join('\n', lines);
 }

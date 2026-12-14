@@ -76,8 +76,11 @@ public sealed partial class ExecutionViewModel
     /// </summary>
     private bool _stopDiscardsChanges = true;
 
-    /// <summary>El botón «Detener aquí» se muestra mientras hay una ejecución en curso y no se pidió otra parada.</summary>
-    public bool ShowsStopHereAction => IsRunning && !IsCancelRequested;
+    /// <summary>
+    /// El botón «Detener aquí» se muestra mientras hay una ejecución en curso y la parada no se atendió todavía
+    /// (B5): pedirla lo deshabilita, pero no lo esconde hasta que la corrida de verdad se detiene.
+    /// </summary>
+    public bool ShowsStopHereAction => IsRunning && !_cancelHonoured;
 
     /// <summary>El texto del botón «Detener aquí».</summary>
     public string StopHereActionText => StopHereActionLabel;
@@ -110,6 +113,10 @@ public sealed partial class ExecutionViewModel
         // §2.27 «Las dos paradas»: «Detener aquí» es la parada que no restaura ni mueve nada.
         _stopDiscardsChanges = false;
         IsCancelRequested = true;
+
+        // B5: si la tanda está esperando la sesión o el doble factor, la espera se corta en el acto.
+        CancelEmailWaitOnStop();
+
         ShowNotice((StopNotices.StopHereRequestedNotice, InfoBarSeverity.Warning));
         StopHereCommand.NotifyCanExecuteChanged();
 
@@ -117,6 +124,24 @@ public sealed partial class ExecutionViewModel
         Log.Information(
             "El analista detuvo la corrida aquí — lote {Lote}; se detiene al terminar el paso en curso sin tocar archivos",
             string.IsNullOrWhiteSpace(_batch?.Code) ? "sin lote registrado" : _batch.Code);
+    }
+
+    /// <summary>
+    /// B5 (§2.30 r12): al pedir cualquiera de las dos paradas se cancela en el acto la espera de sesión o de doble
+    /// factor de la tanda de correos. Sin esto, la corrida quedaba esperando para siempre en la ventana de Edge.
+    /// </summary>
+    private void CancelEmailWaitOnStop()
+    {
+        CancellationTokenSource? wait = _stopWaitCancellation;
+
+        try
+        {
+            wait?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // La tanda ya terminó y soltó el token: no hay ninguna espera que cancelar.
+        }
     }
 
     /// <summary>El modal propio de «Detener aquí», con sus etiquetas claras (§2.27 regla 3).</summary>

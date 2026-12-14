@@ -44,10 +44,11 @@ public sealed partial class ExecutionViewModel
 
     /// <summary>El botón de cancelar se muestra mientras hay una ejecución de verdad en curso (§2.27).</summary>
     /// <remarks>
-    /// §2.27 regla 7: al confirmar la cancelación el botón desaparece, porque la acción ya está pedida y sólo
-    /// queda esperar el punto de control. No se vuelve a ofrecer sobre la misma corrida.
+    /// §2.27 regla 7 y B5: al confirmar, el botón ya no se puede volver a pulsar, pero sigue visible mientras la
+    /// parada no se haya atendido de verdad. Ocultarlo antes dejaba la pantalla sin ninguna acción mientras la
+    /// corrida todavía estaba esperando —por ejemplo, el doble factor de Outlook— y parecía colgada.
     /// </remarks>
-    public bool ShowsCancelAction => IsRunning && !IsCancelRequested;
+    public bool ShowsCancelAction => IsRunning && !_cancelHonoured;
 
     /// <summary>El texto del botón, tal como lo ve el analista (§2.27: «Cancelar ejecución»).</summary>
     public string CancelActionText => ExecutionNotices.CancelActionLabel;
@@ -83,6 +84,10 @@ public sealed partial class ExecutionViewModel
         // §2.27 «Las dos paradas»: «Cancelar y deshacer» sí restaura la PLANILLA y mueve los PDFs a descartados.
         _stopDiscardsChanges = true;
         IsCancelRequested = true;
+
+        // B5: si la tanda está esperando la sesión o el doble factor, la espera se corta en el acto.
+        CancelEmailWaitOnStop();
+
         ShowNotice((ExecutionNotices.CancelRequestedNotice, InfoBarSeverity.Warning));
         CancelCommand.NotifyCanExecuteChanged();
 
@@ -147,6 +152,8 @@ public sealed partial class ExecutionViewModel
 
         _cancelHonoured = true;
         IsStopRequested = false;
+        OnPropertyChanged(nameof(ShowsCancelAction));
+        OnPropertyChanged(nameof(ShowsStopHereAction));
 
         // El código se toma ahora: al cerrar el lote el registro de la corrida se suelta (§2.29 regla 3).
         string? batchCode = _batch?.Code;

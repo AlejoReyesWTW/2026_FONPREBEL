@@ -199,7 +199,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
                             current,
                             "SIN_PDF",
                             "El jubilado no tiene la ruta del PDF adjunto.",
-                            cancellationToken)
+                            CancellationToken.None)
                         .ConfigureAwait(false);
                     failed++;
                     processed++;
@@ -217,7 +217,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
                 BatchOperationResult started = await _recipients
                     .UpdateSendStatusAsync(
                         new RecipientSendUpdate(request.BatchId, current.Cedula, SendStatus.ENVIANDO),
-                        cancellationToken)
+                        CancellationToken.None)
                     .ConfigureAwait(false);
 
                 if (!started.Succeeded)
@@ -233,18 +233,25 @@ public sealed partial class EmailSendingService : IEmailSendingService
                     NotifyRecipientChanged(request.BatchId, current.Cedula, SendStatus.ENVIANDO);
                 }
 
+                // B5 (§2.30 r12): el token de la parada cancela la espera de sesión, nunca un envío a medias; el
+                // punto de control entre correo y correo es el que atiende la parada pedida.
                 string email = current.Email!.Trim();
                 OutlookSendResult outcome = await SendOneAsync(
                         browser,
                         batch,
                         current,
                         email,
-                        cancellationToken)
+                        CancellationToken.None)
                     .ConfigureAwait(false);
 
                 if (outcome.Outcome == OutlookSendOutcome.SessionExpired)
                 {
-                    await RevertToPendingAsync(request, current, cancellationToken).ConfigureAwait(false);
+                    await RevertToPendingAsync(request, current, CancellationToken.None).ConfigureAwait(false);
+
+                    // B6: el navegador que tiene abierto el perfil de Edge se cierra antes de pedir la sesión de
+                    // nuevo; si no, el motor de sesión abriría un segundo contexto sobre la misma carpeta.
+                    await browser.DisposeAsync().ConfigureAwait(false);
+                    browser = null;
 
                     OutlookSessionResult renewed = await _session
                         .EnsureSessionAsync(cancellationToken)
@@ -279,11 +286,10 @@ public sealed partial class EmailSendingService : IEmailSendingService
                         "Lote {Lote:l}: sesión de Outlook recuperada; la tanda sigue desde el primer pendiente.",
                         batch);
 
-                    await browser.DisposeAsync().ConfigureAwait(false);
                     browser = _browsers.Create();
                     await browser.OpenAsync(cancellationToken).ConfigureAwait(false);
 
-                    pending = await ReloadPendingAsync(request, batch, cancellationToken).ConfigureAwait(false);
+                    pending = await ReloadPendingAsync(request, batch, CancellationToken.None).ConfigureAwait(false);
                     index = 0;
                     continue;
                 }
@@ -297,7 +303,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
                                 current.Cedula,
                                 SendStatus.ENVIADO,
                                 DateTime.UtcNow),
-                            cancellationToken)
+                            CancellationToken.None)
                         .ConfigureAwait(false);
 
                     if (!stored.Succeeded)
@@ -324,15 +330,10 @@ public sealed partial class EmailSendingService : IEmailSendingService
                         ? "Outlook no pudo enviar el correo."
                         : outcome.FailureReason!;
 
-                    await MarkFailedAsync(request, batch, current, "ENVIO_FALLIDO", reason, cancellationToken)
+                    await MarkFailedAsync(request, batch, current, "ENVIO_FALLIDO", reason, CancellationToken.None)
                         .ConfigureAwait(false);
                     failed++;
                     processed++;
-                    _logger.LogWarning(
-                        "Lote {Lote:l}: Correo a {Correo:l}: falló: {Motivo:l}.",
-                        batch,
-                        email,
-                        reason);
                 }
 
                 if (await CheckpointAsync(checkpoint, processed, available).ConfigureAwait(false))
@@ -349,17 +350,17 @@ public sealed partial class EmailSendingService : IEmailSendingService
         }
         catch (Exception exception)
         {
-            string reason = exception.Message;
-
+            // B3: la falla se registra con su tipo y un motivo seguro y estable; el texto de la excepción no va
+            // a la bitácora ni a la pantalla (§2.29 r3).
             _logger.LogError(
-                exception,
-                "Lote {Lote:l}: la tanda de correos se detuvo por una falla — {Motivo:l}",
+                "Lote {Lote:l}: la tanda de correos se detuvo por una falla ({Tipo:l}) — {Motivo:l}",
                 batch,
-                reason);
+                exception.GetType().Name,
+                EmailSendText.UnexpectedFailureReason);
 
             return new EmailSendRunResult(
                 EmailSendRunOutcome.Failed,
-                $"No se pudo continuar el envío de correos: {reason}",
+                EmailSendText.UnexpectedFailureReason,
                 sent,
                 failed,
                 skipped,

@@ -44,6 +44,15 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
     /// <summary>Resultado a medida de un envío; nulo usa la cola de <see cref="EnqueueSend"/> o «enviado».</summary>
     public Func<OutlookEmailMessage, OutlookSendResult>? SendHandler { get; set; }
 
+    /// <summary>
+    /// Falla a pedido dentro del ingreso; recibe la contraseña para poder armar un mensaje que la incluya, como
+    /// una excepción de Playwright que arrastra lo tecleado (B2).
+    /// </summary>
+    public Func<string, Exception?>? SignInFailure { get; set; }
+
+    /// <summary>Se ejecuta al cerrarse el navegador: sirve para observar el orden de la reautenticación (B6).</summary>
+    public Action? OnDispose { get; set; }
+
     /// <summary>Resultados de ingreso, en orden: el primero es el intento 1 y el segundo el intento 2.</summary>
     public void EnqueueSignIn(params OutlookSignInOutcome[] outcomes)
     {
@@ -97,6 +106,11 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
         ReceivedAccount = account;
         ReceivedPassword = password;
 
+        if (SignInFailure?.Invoke(password) is Exception failure)
+        {
+            throw failure;
+        }
+
         return Task.FromResult(
             _signInOutcomes.Count > 0 ? _signInOutcomes.Dequeue() : OutlookSignInOutcome.SignedIn);
     }
@@ -136,6 +150,7 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
     public ValueTask DisposeAsync()
     {
         Disposed = true;
+        OnDispose?.Invoke();
 
         return ValueTask.CompletedTask;
     }
@@ -157,6 +172,9 @@ internal sealed class FakeOutlookBrowserFactory : IOutlookBrowserFactory
     /// <summary>Cuántas veces el motor pidió un navegador: cero cuando no hay correo que usar.</summary>
     public int Created { get; private set; }
 
+    /// <summary>Se ejecuta al entregar un navegador: sirve para observar el orden de la reautenticación (B6).</summary>
+    public Action? OnCreate { get; set; }
+
     private readonly Queue<FakeOutlookBrowser> _queued = new();
 
     /// <summary>Navegadores que se entregan en orden antes de volver a <see cref="Browser"/>.</summary>
@@ -171,6 +189,7 @@ internal sealed class FakeOutlookBrowserFactory : IOutlookBrowserFactory
     public IOutlookBrowser Create()
     {
         Created++;
+        OnCreate?.Invoke();
 
         return _queued.Count > 0 ? _queued.Dequeue() : Browser;
     }

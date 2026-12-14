@@ -31,6 +31,12 @@ public sealed partial class ExecutionViewModel
     private readonly IEmailSendingService? _emailSender;
     private readonly IEmailSettingsStore? _emailSettings;
 
+    /// <summary>
+    /// B5: token de la tanda, enlazado a la parada pedida. Cancelarlo corta en el acto la espera de sesión o de
+    /// doble factor, así la corrida termina sola aunque esté esperando en la ventana de Edge.
+    /// </summary>
+    private CancellationTokenSource? _stopWaitCancellation;
+
     /// <summary>Fase 4 — Correos: un correo individual por jubilado con su PDF adjunto.</summary>
     public RunPhaseItem EmailPhase { get; } = new(4, "Correos");
 
@@ -110,42 +116,52 @@ public sealed partial class ExecutionViewModel
         PhaseProgress writing = RunProgress.For(4);
         IsRunning = true;
 
+        CancellationTokenSource stopWait = new();
+        _stopWaitCancellation = stopWait;
+
         try
         {
             EmailSendRunResult result = await Task.Run(
                     () => _emailSender.SendBatchAsync(
                         new EmailSendRequest(batchId, recorder.Code),
-                        EmailCheckpointAsync),
+                        EmailCheckpointAsync,
+                        stopWait.Token),
                     CancellationToken.None)
                 .ConfigureAwait(true);
 
             return await ApplyEmailResultAsync(writing, recorder.Code, batchId, total, result).ConfigureAwait(true);
         }
+        catch (OperationCanceledException) when (IsCancelRequested)
+        {
+            // B5: la parada pedida canceló la espera de sesión o de doble factor; la tanda termina sola y la fase
+            // y el lote se cierran como cancelados, igual que en el punto de control de entre correos.
+            Log.Information(
+                "Proceso desde Ejecución: la parada canceló la espera de sesión de Outlook y la tanda termina");
+
+            await HonourPendingCancelAsync().ConfigureAwait(true);
+
+            return false;
+        }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            if (IsCancelRequested)
-            {
-                Log.Warning(
-                    exception,
-                    "Proceso desde Ejecución: la fase 4 falló después de pedir la cancelación");
-                await HonourPendingCancelAsync().ConfigureAwait(true);
-
-                return false;
-            }
-
-            string detail = EmailPhaseNotices.Unexpected(exception.Message);
+            // B3: la pantalla y la bitácora reciben un texto seguro y el tipo de la excepción, no su mensaje.
+            string detail = EmailPhaseNotices.UnexpectedOutcome;
 
             EmailPhase.Fail(detail);
             ShowEmailOutcome(detail);
-            await RecordPhaseFailedAsync(4, "INESPERADO", exception.Message, total).ConfigureAwait(true);
+            await RecordPhaseFailedAsync(4, "INESPERADO", detail, total).ConfigureAwait(true);
             await ReloadEmailRosterAsync(batchId).ConfigureAwait(true);
             await RefreshEmailSendStateAsync().ConfigureAwait(true);
-            Log.Error(exception, "Proceso desde Ejecución: la fase 4 se detuvo con un error no esperado");
+            Log.Error(
+                "Proceso desde Ejecución: la fase 4 se detuvo con un error no esperado ({Tipo})",
+                exception.GetType().Name);
 
             return false;
         }
         finally
         {
+            _stopWaitCancellation = null;
+            stopWait.Dispose();
             await HonourPendingCancelAsync().ConfigureAwait(true);
             MarkRunStopped();
             IsRunning = false;

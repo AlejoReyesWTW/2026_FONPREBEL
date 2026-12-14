@@ -279,7 +279,10 @@ public sealed partial class ExecutionViewModel
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Log.Warning(exception, "No se pudo actualizar la lista de progreso del envío — {Motivo}", exception.Message);
+            // B2 y B3: nunca se registra el objeto excepción crudo; su mensaje podría traer contenido del correo.
+            Log.Warning(
+                "No se pudo actualizar la lista de progreso del envío ({Tipo})",
+                exception.GetType().Name);
         }
     }
 

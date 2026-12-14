@@ -1,5 +1,6 @@
 using System.IO;
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Services;
 using Microsoft.Playwright;
 
 namespace FonPrebel.Infrastructure.Outlook;
@@ -166,14 +167,16 @@ public sealed partial class PlaywrightOutlookBrowser
         {
             throw;
         }
-        catch (PlaywrightException exception)
+        catch (PlaywrightException)
         {
             if (await AnyVisibleAsync(LoginMarkers).ConfigureAwait(false))
             {
                 return OutlookSendResult.SessionExpired();
             }
 
-            return OutlookSendResult.Failed($"Outlook no pudo completar el envío: {exception.Message}");
+            // B3: el motivo que sale de aquí va a la pantalla, a la base y a la bitácora de errores, así que nunca
+            // arrastra el texto de la excepción de Playwright ni lo tecleado en el compositor (§2.29 r3).
+            return OutlookSendResult.Failed(EmailSendText.SendFailureReason);
         }
     }
 

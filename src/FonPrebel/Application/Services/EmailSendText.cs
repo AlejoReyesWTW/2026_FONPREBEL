@@ -23,6 +23,19 @@ public static class EmailSendText
     /// <summary>Código estable del error de un envío que quedó incierto por una corrida anterior.</summary>
     public const string HalfwayErrorCode = "CORRIDA_ANTERIOR";
 
+    /// <summary>
+    /// B3: motivo seguro y estable con el que queda FALLIDO un envío que el navegador no pudo completar. No lleva
+    /// el texto de la excepción ni el contenido del correo: es lo que va a la pantalla, a la base y a la bitácora
+    /// de errores (§2.29 r3).
+    /// </summary>
+    public const string SendFailureReason = "Outlook no pudo completar el envío del correo.";
+
+    /// <summary>
+    /// B3: motivo seguro y estable cuando la tanda entera se detiene por una falla que no es de un destinatario.
+    /// Tampoco lleva el texto de la excepción.
+    /// </summary>
+    public const string UnexpectedFailureReason = "No se pudo continuar el envío de correos.";
+
     /// <summary>PROVISIONAL (T13): asunto del correo; el analista lo ajusta aquí.</summary>
     public const string ProvisionalSubject = "Cuenta de cobro";
 

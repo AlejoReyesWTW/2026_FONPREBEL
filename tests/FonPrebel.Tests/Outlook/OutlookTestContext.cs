@@ -92,6 +92,9 @@ internal sealed class OutlookTestContext : IDisposable
     /// <summary>Líneas de <c>errores.log</c> del día.</summary>
     public string[] ErrorLogLines() => [.. LogFileReader.ReadLastLines(Paths.ErrorLogPath(Today), 200)];
 
+    /// <summary>Líneas de <c>inconsistencias.log</c> del día.</summary>
+    public string[] InconsistencyLogLines() => [.. LogFileReader.ReadLastLines(Paths.InconsistencyLogPath(Today), 200)];
+
     public void Dispose()
     {
         _loggerFactory.Dispose();

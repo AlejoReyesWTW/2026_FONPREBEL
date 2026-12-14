@@ -107,7 +107,12 @@ public sealed class OutlookSessionService : IOutlookSessionService
         {
             string detail = Sanitize(exception, password);
 
-            _logger.LogError(exception, "No se pudo comprobar la sesión de Outlook en Edge: {Motivo:l}", detail);
+            // B2: nunca se pasa el objeto excepción crudo a la bitácora —su mensaje puede traer la contraseña—;
+            // se registra sólo el texto saneado y el tipo, que no son secretos (§2.29 r3, §2.10).
+            _logger.LogError(
+                "No se pudo comprobar la sesión de Outlook en Edge ({Tipo:l}): {Motivo:l}",
+                exception.GetType().Name,
+                detail);
             Publish(OutlookSessionPhase.Unavailable, UnavailableMessage);
 
             return new OutlookSessionResult(OutlookSessionOutcome.Failed, 0, UnavailableMessage);

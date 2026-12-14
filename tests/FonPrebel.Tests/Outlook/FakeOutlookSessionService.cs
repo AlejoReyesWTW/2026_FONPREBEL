@@ -21,6 +21,14 @@ internal sealed class FakeOutlookSessionService : IOutlookSessionService
 
     public int EnsureCalls { get; private set; }
 
+    /// <summary>Se ejecuta en cada comprobación de sesión, antes de responder: observa el orden (B6).</summary>
+    public Action? OnEnsure { get; set; }
+
+    /// <summary>Se completa cuando la espera de sesión bloqueada entra a esperar (B5).</summary>
+    public TaskCompletionSource<bool> WaitStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private Func<CancellationToken, Task<OutlookSessionResult>>? _handler;
+
     public OutlookSessionStatus Status { get; private set; } = OutlookSessionStatus.Idle;
 
     public event EventHandler<OutlookSessionStatus>? StatusChanged;
@@ -41,10 +49,31 @@ internal sealed class FakeOutlookSessionService : IOutlookSessionService
         }
     }
 
+    /// <summary>
+    /// Deja la comprobación de sesión esperando sin tope hasta que se cancele, como el doble factor de Outlook
+    /// (§2.30 r4): una parada que no cancele la espera deja la tanda colgada para siempre (B5).
+    /// </summary>
+    public void WaitUntilCancelled()
+    {
+        _handler = async cancellationToken =>
+        {
+            WaitStarted.TrySetResult(true);
+            await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
+
+            return ActiveResult;
+        };
+    }
+
     public Task<OutlookSessionResult> EnsureSessionAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         EnsureCalls++;
+        OnEnsure?.Invoke();
+
+        if (_handler is not null)
+        {
+            return _handler(cancellationToken);
+        }
 
         OutlookSessionResult result = _results.Count > 0 ? _results.Dequeue() : ActiveResult;
 

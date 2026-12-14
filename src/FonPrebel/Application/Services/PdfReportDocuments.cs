@@ -12,7 +12,15 @@ namespace FonPrebel.Application.Services;
 /// <param name="Cedula">Cédula normalizada sin puntos: es la contraseña del archivo (§2.11).</param>
 /// <param name="FullName">Nombre del asociado en la PLANILLA.</param>
 /// <param name="Groups">Grupos del detalle, en el orden de la planilla.</param>
-public sealed record PdfReportRetiree(string Cedula, string FullName, IReadOnlyList<PdfReportGroup> Groups)
+/// <param name="Email">
+/// Correo del jubilado tal como está en la columna <c>CORREO ELECTRÓNICO</c> de la PLANILLA (Anexo B.4); nulo
+/// cuando la hoja no trae esa columna o la celda viene vacía (B1).
+/// </param>
+public sealed record PdfReportRetiree(
+    string Cedula,
+    string FullName,
+    IReadOnlyList<PdfReportGroup> Groups,
+    string? Email = null)
 {
     /// <summary>El documento del jubilado para el período del lote.</summary>
     public PdfReportDocument Document(int periodYear, int periodMonth) =>
@@ -82,6 +90,9 @@ public static class PdfReportDocuments
     internal const string CuotaHeader = "CUOTA MENSUAL";
     internal const string TotalHeader = "TOTAL MENSUAL POLIZA";
 
+    /// <summary>Anexo B.4: de esta columna sale el destino del correo de la fase 4; puede no estar en la hoja.</summary>
+    internal const string EmailHeader = "CORREO ELECTRÓNICO";
+
     /// <summary>Las columnas que el documento muestra, además de la cédula y el nombre.</summary>
     private static readonly string[] Required =
     [
@@ -124,7 +135,8 @@ public static class PdfReportDocuments
             columns.Resolved[ConceptoHeader],
             columns.Resolved[PolizaHeader],
             columns.Resolved[CuotaHeader],
-            columns.Resolved[TotalHeader]);
+            columns.Resolved[TotalHeader],
+            EmailColumn(sheet));
 
         List<PdfReportRetiree> retirees = [];
         List<PdfReportWithoutDocument> withoutDocument = [];
@@ -144,7 +156,9 @@ public static class PdfReportDocuments
                 ReadRow(row, headers, gaps, rows);
             }
 
-            PdfReportRetiree? retiree = gaps.Count == 0 ? Build(block.Cedula, block.FullName, rows, gaps) : null;
+            PdfReportRetiree? retiree = gaps.Count == 0
+                ? Build(block.Cedula, block.FullName, block.Email, rows, gaps)
+                : null;
 
             if (retiree is not null)
             {
@@ -218,15 +232,31 @@ public static class PdfReportDocuments
     }
 
     /// <summary>
+    /// La columna del correo es opcional (B1): si la hoja no la trae, el correo de cada jubilado queda nulo y la
+    /// fase 3 sigue igual que antes; no se inventa ni se bloquea la generación de los PDFs.
+    /// </summary>
+    private static string? EmailColumn(WorkbookSheet sheet)
+    {
+        ExcelColumnResolution email = ExcelColumnMap.Resolve(sheet.Headers, [EmailHeader]);
+
+        return email.Resolved.TryGetValue(EmailHeader, out string? header) ? header : null;
+    }
+
+    /// <summary>
     /// Agrupa las filas del jubilado con la regla del documento. Un grupo sin total escrito no se inventa: el
     /// jubilado se queda sin documento y el motivo lo dice (lo detecta la agrupación, que es la dueña de la
     /// regla, en vez de repetirla acá).
     /// </summary>
-    private static PdfReportRetiree? Build(string cedula, string fullName, List<PdfReportRow> rows, List<string> gaps)
+    private static PdfReportRetiree? Build(
+        string cedula,
+        string fullName,
+        string? email,
+        List<PdfReportRow> rows,
+        List<string> gaps)
     {
         try
         {
-            return new PdfReportRetiree(cedula, fullName, PdfReportGrouping.Build(rows));
+            return new PdfReportRetiree(cedula, fullName, PdfReportGrouping.Build(rows), email);
         }
         catch (InvalidOperationException)
         {
@@ -248,6 +278,7 @@ public static class PdfReportDocuments
         List<string> order = [];
         Dictionary<string, List<WorkbookRow>> rowsByCedula = new(StringComparer.Ordinal);
         Dictionary<string, string> names = new(StringComparer.Ordinal);
+        Dictionary<string, string?> emails = new(StringComparer.Ordinal);
         string carried = string.Empty;
 
         foreach (WorkbookRow row in sheet.Rows)
@@ -267,6 +298,7 @@ public static class PdfReportDocuments
                 rows = [];
                 rowsByCedula[cedula] = rows;
                 names[cedula] = string.Empty;
+                emails[cedula] = null;
                 order.Add(cedula);
             }
 
@@ -275,10 +307,15 @@ public static class PdfReportDocuments
                 names[cedula] = row.Value(headers.Name).Trim();
             }
 
+            if (emails[cedula] is null && headers.Email is not null && row.Has(headers.Email))
+            {
+                emails[cedula] = row.Value(headers.Email).Trim();
+            }
+
             rows.Add(row);
         }
 
-        return [.. order.Select(cedula => new Block(cedula, names[cedula], rowsByCedula[cedula]))];
+        return [.. order.Select(cedula => new Block(cedula, names[cedula], emails[cedula], rowsByCedula[cedula]))];
     }
 
     /// <summary>Motivo del jubilado sin documento, en una frase: nombra la cédula y lo que le falta.</summary>
@@ -302,8 +339,9 @@ public static class PdfReportDocuments
         string Concepto,
         string Poliza,
         string Cuota,
-        string Total);
+        string Total,
+        string? Email);
 
     /// <summary>Las filas de un jubilado, en el orden de la planilla.</summary>
-    private sealed record Block(string Cedula, string FullName, List<WorkbookRow> Rows);
+    private sealed record Block(string Cedula, string FullName, string? Email, List<WorkbookRow> Rows);
 }

@@ -79,13 +79,13 @@ public sealed class ExecutionCancelTests
     {
         using CancelRunFixture fixture = new();
 
-        bool cancelButtonAfterConfirming = true;
+        bool cancelButtonWhileStopPending = false;
 
         fixture.Dialog.CancelResponse = true;
         fixture.Dialog.WhileConfirmingWrite = () =>
         {
             fixture.Execution.CancelCommand.Execute(null);
-            cancelButtonAfterConfirming = fixture.Execution.ShowsCancelAction;
+            cancelButtonWhileStopPending = fixture.Execution.ShowsCancelAction;
         };
 
         await fixture.RunAsync();
@@ -98,8 +98,11 @@ public sealed class ExecutionCancelTests
         Assert.Equal("Cancelado por el analista", fixture.Execution.BatchStatusText);
         Assert.Contains("cancelado por el analista", fixture.Execution.RunResultText, StringComparison.Ordinal);
 
-        // §2.27 regla 7: al confirmar, el botón de cancelar desaparece y el play queda disponible.
-        Assert.False(cancelButtonAfterConfirming, "al confirmar la cancelación el botón tiene que desaparecer.");
+        // §2.27 regla 7 con la corrección del verificador (B5): pedir la parada deshabilita el botón, pero no lo
+        // esconde hasta que la corrida de verdad se detiene; ya atendida, el botón desaparece y el play vuelve.
+        Assert.True(
+            cancelButtonWhileStopPending,
+            "mientras la parada no se atienda el botón sigue visible, aunque ya no se pueda pulsar.");
         Assert.False(fixture.Execution.ShowsCancelAction);
         Assert.True(fixture.Execution.CanStart);
         Assert.Equal(ExecutionViewModel.PrimaryActionState.Ready, fixture.Execution.ActionState);

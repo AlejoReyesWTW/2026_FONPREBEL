@@ -244,7 +244,7 @@ public sealed class StaleExecutionTests
     /// <summary>
     /// Una corrida viva en esta sesión no es una corrida interrumpida: mientras escribe, el estado guardado dice
     /// <c>EJECUTANDO</c> y la pantalla no ofrece rescatar nada. Cuando la corrida termina, el lote se cierra
-    /// <c>COMPLETADO</c> (§2.28 regla 14), así que tampoco queda como trabajo pendiente ni como corrida interrumpida.
+    /// abierto esperando el envío (§2.30 r14), así que tampoco queda como corrida interrumpida.
     /// </summary>
     [Fact]
     public async Task A_run_alive_in_this_session_is_not_mistaken_for_an_interrupted_one()
@@ -277,18 +277,18 @@ public sealed class StaleExecutionTests
         Assert.False(fixture.Execution.ShowsInterruptedActions);
         Assert.Contains(PhaseStatus.EN_EJECUCION, phasesWhileWriting);
 
-        // La corrida terminó: el lote se cierra COMPLETADO (§2.28 regla 14), así que tampoco hay nada que rescatar y
-        // el play queda libre para una corrida nueva.
+        // La corrida terminó la fase 3 y el lote queda abierto esperando el envío (§2.30 r14, T13), así que tampoco
+        // hay nada que rescatar y el play queda libre para una corrida nueva.
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
         Assert.False(fixture.Execution.HasInterruptedExecution);
         Assert.False(fixture.Execution.ShowsInterruptedActions);
-        Assert.False(fixture.Execution.HasBatch);
+        Assert.True(fixture.Execution.HasBatch);
         Assert.True(fixture.Execution.CanStart);
 
         using AppDbContext context = fixture.Context();
 
-        Assert.Equal(BatchStatus.COMPLETADO, (await context.Batches.SingleAsync()).Status);
+        Assert.Equal(BatchStatus.LISTO, (await context.Batches.SingleAsync()).Status);
         Assert.Equal(liveBatchCode, (await context.Batches.SingleAsync()).Code);
     }
 

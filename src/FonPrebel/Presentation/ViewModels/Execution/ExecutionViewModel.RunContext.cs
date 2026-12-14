@@ -330,11 +330,16 @@ public sealed partial class ExecutionViewModel
         ReadPhase.Reset();
         CompletePhase.Reset();
         PdfPhase.Reset();
+        EmailPhase.Reset();
         RunProgress = new RunProgress();
         PdfProgressText = string.Empty;
         HasPdfProgress = false;
         PdfOutcomeText = string.Empty;
         HasPdfOutcome = false;
+        EmailProgressText = string.Empty;
+        HasEmailProgress = false;
+        EmailOutcomeText = string.Empty;
+        HasEmailOutcome = false;
         RunResultText = string.Empty;
         HasRunResult = false;
         ReadErrorText = string.Empty;

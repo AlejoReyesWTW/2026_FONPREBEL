@@ -44,7 +44,7 @@ public sealed class PlaywrightOutlookBrowserFactory : IOutlookBrowserFactory
 /// (§2.30 r4). La contraseña se escribe en el campo y no se registra en ningún lado (§2.29 r3).
 /// </para>
 /// </remarks>
-public sealed class PlaywrightOutlookBrowser : IOutlookBrowser
+public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser
 {
     /// <summary>Bandeja de entrada de Outlook web; el perfil persistente conserva la sesión que la abra.</summary>
     public const string OutlookMailUrl = "https://outlook.office.com/mail/";

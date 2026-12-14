@@ -165,8 +165,17 @@ internal sealed class RunBatchRecorder
             : Task.FromResult(NoBatch());
 
     /// <summary>
-    /// §2.28 regla 14: mientras las fases 4 y 5 no estén construidas, la corrida que termina la fase 3 cierra el lote
-    /// <c>COMPLETADO</c> en lugar de dejarlo diciendo que sigue ejecutándose.
+    /// §2.30 r14 (T13): al terminar la fase 3 el lote queda abierto esperando el envío de correos, en
+    /// <see cref="BatchStatus.LISTO"/>: no terminal y no reanudable, sin confundirse con una corrida interrumpida.
+    /// </summary>
+    internal Task<BatchOperationResult> MarkAwaitingSendingAsync(CancellationToken cancellationToken = default) =>
+        ExecutionId is int executionId
+            ? _batches.SetStateAsync(executionId, BatchStatus.LISTO, cancellationToken)
+            : Task.FromResult(NoBatch());
+
+    /// <summary>
+    /// §2.28 regla 14: la fase 4 terminó de enviar lo que correspondía y el lote se cierra <c>COMPLETADO</c> con
+    /// su hora de fin.
     /// </summary>
     internal Task<BatchOperationResult> CloseAsCompletedAsync(CancellationToken cancellationToken = default) =>
         ExecutionId is int executionId

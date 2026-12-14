@@ -66,6 +66,7 @@ public partial class App : System.Windows.Application
                 services.AddSingleton<IOutlookBrowserFactory>(provider =>
                     new PlaywrightOutlookBrowserFactory(provider.GetRequiredService<AppPaths>()));
                 services.AddSingleton<IOutlookSessionService, OutlookSessionService>();
+                services.AddSingleton<IEmailSendingService, EmailSendingService>();
 
                 // §2.14: las dos sondas de conexión y su rechequeo automático en segundo plano. El
                 // monitor es un IHostedService y arranca con el host, después de las migraciones; cada

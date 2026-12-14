@@ -1,0 +1,253 @@
+using System.Globalization;
+using FonPrebel.Application.Interfaces;
+using FonPrebel.Domain.Entities;
+using FonPrebel.Domain.Enums;
+using Microsoft.Extensions.Logging;
+
+namespace FonPrebel.Application.Services;
+
+/// <summary>
+/// §2.30 r8-r15: las piezas del recorrido de envío que viven aparte de <c>EmailSendingService.cs</c> para
+/// respetar el límite de líneas de S2: armar el correo, la lista de pendientes y el estado de cada destinatario.
+/// </summary>
+public sealed partial class EmailSendingService
+{
+    /// <summary>Envía un correo de un destinatario; una excepción del navegador se vuelve un fallo con su motivo.</summary>
+    private async Task<OutlookSendResult> SendOneAsync(
+        IOutlookBrowser browser,
+        string batch,
+        BatchRecipient recipient,
+        string email,
+        CancellationToken cancellationToken)
+    {
+        OutlookEmailMessage message = new(
+            email,
+            EmailSendText.ProvisionalSubject,
+            EmailSendText.ProvisionalBody(recipient.FullName),
+            recipient.PdfPath!);
+
+        try
+        {
+            return await browser.SendEmailAsync(message, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(
+                exception,
+                "Lote {Lote:l}: Correo a {Correo:l}: falló con una excepción del navegador — {Motivo:l}",
+                batch,
+                email,
+                exception.Message);
+
+            return new OutlookSendResult(OutlookSendOutcome.Failed, exception.Message);
+        }
+    }
+
+    /// <summary>
+    /// §2.30 r9 y §2.30 r15: lo que quedó a medias de una corrida anterior pasa a INCIERTO con su motivo y no se
+    /// reenvía solo; un FALLIDO tampoco se reintenta solo.
+    /// </summary>
+    private async Task MarkHalfwayAsUncertainAsync(
+        EmailSendRequest request,
+        string batch,
+        List<BatchRecipient> recipients,
+        CancellationToken cancellationToken)
+    {
+        foreach (BatchRecipient recipient in recipients)
+        {
+            if (recipient.SendStatus is not (SendStatus.ENVIANDO or SendStatus.INCIERTO))
+            {
+                continue;
+            }
+
+            BatchOperationResult stored = await _recipients
+                .UpdateSendStatusAsync(
+                    new RecipientSendUpdate(
+                        request.BatchId,
+                        recipient.Cedula,
+                        SendStatus.INCIERTO,
+                        ErrorCode: EmailSendText.HalfwayErrorCode,
+                        ErrorMessage: EmailSendText.HalfwayReason),
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!stored.Succeeded)
+            {
+                _logger.LogWarning(
+                    "Lote {Lote:l}: no se pudo marcar INCIERTO el correo a {Cedula:l} — {Motivo:l}",
+                    batch,
+                    recipient.Cedula,
+                    stored.Detail);
+                continue;
+            }
+
+            recipient.SendStatus = SendStatus.INCIERTO;
+            recipient.LastErrorCode = EmailSendText.HalfwayErrorCode;
+            recipient.LastErrorMessage = EmailSendText.HalfwayReason;
+            _logger.LogWarning(
+                "Lote {Lote:l}: Correo a {Cedula:l}: {Motivo:l}; queda INCIERTO y no se reenvía solo.",
+                batch,
+                recipient.Cedula,
+                EmailSendText.HalfwayReason);
+        }
+    }
+
+    /// <summary>Arma la lista de disponibles y pendientes; un jubilado sin correo queda registrado y fuera.</summary>
+    private (List<BatchRecipient> Pending, int Available, int Skipped) PrepareMailingList(
+        string batch,
+        List<BatchRecipient> recipients)
+    {
+        List<BatchRecipient> pending = [];
+        int available = 0;
+        int skipped = 0;
+
+        foreach (BatchRecipient recipient in recipients)
+        {
+            if (recipient.PdfStatus != PdfStatus.GENERADO)
+            {
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(recipient.Email))
+            {
+                skipped++;
+                _logger.LogWarning(
+                    "Lote {Lote:l}: Correo a {Cedula:l}: sin correo registrado; no se envía.",
+                    batch,
+                    recipient.Cedula);
+                continue;
+            }
+
+            available++;
+
+            if (recipient.SendStatus == SendStatus.PENDIENTE)
+            {
+                pending.Add(recipient);
+            }
+        }
+
+        return (pending, available, skipped);
+    }
+
+    private async Task<List<BatchRecipient>> ReloadPendingAsync(
+        EmailSendRequest request,
+        string batch,
+        CancellationToken cancellationToken)
+    {
+        BatchOperationResult<IReadOnlyList<BatchRecipient>> listed = await _recipients
+            .ListAsync(request.BatchId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!listed.Succeeded)
+        {
+            _logger.LogWarning(
+                "Lote {Lote:l}: no se pudo releer la lista de pendientes — {Motivo:l}",
+                batch,
+                listed.Detail);
+
+            return [];
+        }
+
+        return [.. listed.Value!.Where(recipient =>
+            recipient.PdfStatus == PdfStatus.GENERADO
+            && !string.IsNullOrWhiteSpace(recipient.Email)
+            && recipient.SendStatus == SendStatus.PENDIENTE)];
+    }
+
+    private async Task RevertToPendingAsync(
+        EmailSendRequest request,
+        BatchRecipient recipient,
+        CancellationToken cancellationToken)
+    {
+        BatchOperationResult reverted = await _recipients
+            .UpdateSendStatusAsync(
+                new RecipientSendUpdate(request.BatchId, recipient.Cedula, SendStatus.PENDIENTE),
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!reverted.Succeeded)
+        {
+            _logger.LogWarning(
+                "Lote {BatchId}: no se pudo devolver a PENDIENTE la cédula {Cedula:l} — {Motivo:l}",
+                request.BatchId,
+                recipient.Cedula,
+                reverted.Detail);
+        }
+
+        recipient.SendStatus = SendStatus.PENDIENTE;
+        recipient.LastErrorCode = null;
+        recipient.LastErrorMessage = null;
+    }
+
+    private async Task MarkFailedAsync(
+        EmailSendRequest request,
+        string batch,
+        BatchRecipient recipient,
+        string code,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        BatchOperationResult stored = await _recipients
+            .UpdateSendStatusAsync(
+                new RecipientSendUpdate(
+                    request.BatchId,
+                    recipient.Cedula,
+                    SendStatus.FALLIDO,
+                    ErrorCode: code,
+                    ErrorMessage: reason),
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!stored.Succeeded)
+        {
+            _logger.LogWarning(
+                "Lote {Lote:l}: no se pudo guardar FALLIDO para la cédula {Cedula:l} — {Motivo:l}",
+                batch,
+                recipient.Cedula,
+                stored.Detail);
+        }
+
+        recipient.SendStatus = SendStatus.FALLIDO;
+        recipient.LastErrorCode = code;
+        recipient.LastErrorMessage = reason;
+    }
+
+    private static async Task<bool> CheckpointAsync(
+        EmailBatchCheckpoint? checkpoint,
+        int processed,
+        int total) =>
+        checkpoint is not null && await checkpoint(processed, total).ConfigureAwait(false);
+
+    private EmailSendRunResult Cancelled(
+        string batch,
+        int sent,
+        int failed,
+        int skipped,
+        int available,
+        int remaining)
+    {
+        _logger.LogInformation(
+            "Lote {Lote:l}: envío de correos cancelado entre un correo y el siguiente. Enviados: {Enviados}; pendientes: {Pendientes}.",
+            batch,
+            sent,
+            remaining);
+
+        return new EmailSendRunResult(
+            EmailSendRunOutcome.Cancelled,
+            "El analista canceló la corrida entre un correo y el siguiente.",
+            sent,
+            failed,
+            skipped,
+            available,
+            remaining);
+    }
+
+    private static string BatchLabel(EmailSendRequest request) =>
+        string.IsNullOrWhiteSpace(request.BatchCode)
+            ? request.BatchId.ToString(CultureInfo.InvariantCulture)
+            : request.BatchCode!;
+}

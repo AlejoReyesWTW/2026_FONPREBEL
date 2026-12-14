@@ -10,6 +10,7 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
 {
     private readonly Queue<OutlookSignInOutcome> _signInOutcomes = new();
     private readonly Queue<bool> _waitResults = new();
+    private readonly Queue<OutlookSendResult> _sendResults = new();
 
     /// <summary>Lo que la ventana muestra al abrir Outlook web.</summary>
     public OutlookBrowserGate Gate { get; set; } = OutlookBrowserGate.LoginRequired;
@@ -32,6 +33,17 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
 
     public bool Disposed { get; private set; }
 
+    /// <summary>Correos que el servicio pidió enviar, en orden, con su destinatario, asunto, cuerpo y adjunto.</summary>
+    public List<OutlookEmailMessage> SentMessages { get; } = [];
+
+    public int SendCalls { get; private set; }
+
+    /// <summary>Se ejecuta dentro del envío, antes de devolver el resultado: sirve para mirar la base en ese instante.</summary>
+    public Action<OutlookEmailMessage>? OnSend { get; set; }
+
+    /// <summary>Resultado a medida de un envío; nulo usa la cola de <see cref="EnqueueSend"/> o «enviado».</summary>
+    public Func<OutlookEmailMessage, OutlookSendResult>? SendHandler { get; set; }
+
     /// <summary>Resultados de ingreso, en orden: el primero es el intento 1 y el segundo el intento 2.</summary>
     public void EnqueueSignIn(params OutlookSignInOutcome[] outcomes)
     {
@@ -47,6 +59,15 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
         foreach (bool result in results)
         {
             _waitResults.Enqueue(result);
+        }
+    }
+
+    /// <summary>Resultados del envío de correos, en orden: uno por cada correo que el servicio pida.</summary>
+    public void EnqueueSend(params OutlookSendResult[] results)
+    {
+        foreach (OutlookSendResult result in results)
+        {
+            _sendResults.Enqueue(result);
         }
     }
 
@@ -93,6 +114,25 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
         return await SessionSignal.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public Task<OutlookSendResult> SendEmailAsync(
+        OutlookEmailMessage message,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        SendCalls++;
+        SentMessages.Add(message);
+        OnSend?.Invoke(message);
+
+        if (SendHandler is not null)
+        {
+            return Task.FromResult(SendHandler(message));
+        }
+
+        return Task.FromResult(
+            _sendResults.Count > 0 ? _sendResults.Dequeue() : OutlookSendResult.Sent);
+    }
+
     public ValueTask DisposeAsync()
     {
         Disposed = true;
@@ -117,10 +157,21 @@ internal sealed class FakeOutlookBrowserFactory : IOutlookBrowserFactory
     /// <summary>Cuántas veces el motor pidió un navegador: cero cuando no hay correo que usar.</summary>
     public int Created { get; private set; }
 
+    private readonly Queue<FakeOutlookBrowser> _queued = new();
+
+    /// <summary>Navegadores que se entregan en orden antes de volver a <see cref="Browser"/>.</summary>
+    public void Enqueue(params FakeOutlookBrowser[] browsers)
+    {
+        foreach (FakeOutlookBrowser browser in browsers)
+        {
+            _queued.Enqueue(browser);
+        }
+    }
+
     public IOutlookBrowser Create()
     {
         Created++;
 
-        return Browser;
+        return _queued.Count > 0 ? _queued.Dequeue() : Browser;
     }
 }

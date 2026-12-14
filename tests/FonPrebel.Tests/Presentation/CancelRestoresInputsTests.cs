@@ -221,12 +221,12 @@ public sealed class CancelRestoresInputsTests
     }
 
     /// <summary>
-    /// §2.28 regla 14: mientras las fases 4 y 5 no estén construidas, una corrida que termina la fase 3 cierra el
-    /// lote <c>COMPLETADO</c>. No queda abierto esperando un permiso que todavía no existe, así que al abrir la
-    /// aplicación no aparece como interrumpido.
+    /// §2.30 r14 (T13): al terminar la fase 3 el lote queda abierto esperando el envío de correos, en
+    /// <c>LISTO</c>: no se cierra <c>COMPLETADO</c> hasta que la fase 4 termine de enviar lo que correspondía, y
+    /// tampoco aparece como corrida interrumpida.
     /// </summary>
     [Fact]
-    public async Task A_run_that_finishes_phase_three_closes_the_batch_as_completed()
+    public async Task A_run_that_finishes_phase_three_leaves_the_batch_open_for_sending()
     {
         using ExecutionPdfFixture fixture = new();
 
@@ -236,12 +236,12 @@ public sealed class CancelRestoresInputsTests
         Batch batch = await context.Batches.SingleAsync();
         BatchExecution execution = await context.BatchExecutions.SingleAsync();
 
-        Assert.Equal(BatchStatus.COMPLETADO, batch.Status);
-        Assert.Equal(BatchStatus.COMPLETADO, execution.Status);
-        Assert.NotNull(execution.FinishedAtUtc);
+        Assert.Equal(BatchStatus.LISTO, batch.Status);
+        Assert.Equal(BatchStatus.LISTO, execution.Status);
+        Assert.Null(execution.FinishedAtUtc);
 
-        // El lote terminado no es trabajo pendiente ni una corrida interrumpida.
-        Assert.Null(await fixture.State.GetActiveBatchAsync());
+        // El lote abierto sigue siendo el lote activo, pero no es una corrida interrumpida ni reanudable.
+        Assert.NotNull(await fixture.State.GetActiveBatchAsync());
         Assert.Null(await fixture.State.FindResumableAsync());
     }
 

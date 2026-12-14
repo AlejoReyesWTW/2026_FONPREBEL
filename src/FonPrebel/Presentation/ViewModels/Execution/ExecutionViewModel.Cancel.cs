@@ -227,7 +227,8 @@ public sealed partial class ExecutionViewModel
     {
         1 => ReadPhase,
         2 => CompletePhase,
-        _ => PdfPhase,
+        3 => PdfPhase,
+        _ => EmailPhase,
     };
 
     /// <summary>La cancelación pedida cambia el tooltip y el nombre accesible de la acción.</summary>

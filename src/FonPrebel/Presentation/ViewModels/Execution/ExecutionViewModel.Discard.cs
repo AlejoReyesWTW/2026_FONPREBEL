@@ -104,9 +104,9 @@ public sealed partial class ExecutionViewModel
     }
 
     /// <summary>
-    /// §2.28 regla 14: mientras las fases 4 y 5 no estén construidas, la corrida que termina la fase 3 cierra el
-    /// lote <c>COMPLETADO</c>. Un lote que terminó lo que sabe hacer no puede aparecer como interrumpido al abrir
-    /// la aplicación.
+    /// §2.28 regla 14 y §2.30 r14 (T13): la fase 4 terminó de enviar lo que correspondía y el lote se cierra
+    /// <c>COMPLETADO</c> con su hora de fin. Un lote que terminó lo que sabe hacer no puede aparecer como
+    /// interrumpido al abrir la aplicación.
     /// </summary>
     private async Task CloseBatchAsCompletedAsync()
     {
@@ -132,7 +132,7 @@ public sealed partial class ExecutionViewModel
         BatchStatusText = ExecutionLabels.BatchStatusLabel(BatchStatus.COMPLETADO);
         BatchStatusColor = ExecutionLabels.BatchStatusColor(BatchStatus.COMPLETADO);
         Log.Information(
-            "Proceso desde Ejecución: lote {Codigo} cerrado como COMPLETADO al terminar la fase 3 (§2.28 regla 14)",
+            "Proceso desde Ejecución: lote {Codigo} cerrado como COMPLETADO al terminar la fase 4 (§2.28 regla 14)",
             recorder.Code);
 
         // El lote ya está cerrado en la base: el registro de la corrida se suelta para que nada posterior lo toque.

@@ -83,7 +83,7 @@ public sealed partial class ExecutionViewModel
     public RunPhaseItem CompletePhase { get; } = new(2, "Completado");
 
     /// <summary>Las filas de avance de la corrida, en el orden del §3 del spec.</summary>
-    public IReadOnlyList<RunPhaseItem> RunPhases => [ReadPhase, CompletePhase, PdfPhase];
+    public IReadOnlyList<RunPhaseItem> RunPhases => [ReadPhase, CompletePhase, PdfPhase, EmailPhase];
 
     /// <summary>
     /// INICIAR: corre las fases 1 y 2 sobre lo configurado. No arranca con el gate cerrado ni con el proceso
@@ -140,10 +140,10 @@ public sealed partial class ExecutionViewModel
                 return;
             }
 
-            // §2.28 regla 14: mientras las fases 4 y 5 no estén construidas, la corrida que terminó la fase 3 cierra
-            // el lote COMPLETADO. Un lote que terminó lo que sabe hacer no puede aparecer como interrumpido al abrir
-            // la aplicación.
-            await CloseBatchAsCompletedAsync().ConfigureAwait(true);
+            // §2.30 r14 (T13): al terminar la fase 3 el lote queda abierto esperando el envío de correos. No se cierra
+            // COMPLETADO hasta que la fase 4 termine de enviar lo que correspondía; el estado LISTO evita que la
+            // aplicación lo confunda con una corrida interrumpida al abrirla.
+            await KeepBatchOpenForSendingAsync().ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

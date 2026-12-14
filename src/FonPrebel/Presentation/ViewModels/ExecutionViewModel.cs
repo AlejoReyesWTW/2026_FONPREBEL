@@ -127,7 +127,9 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         IInterruptedExecutionService? interruptedExecutionService = null,
         IBatchDiscardService? discardService = null,
         AppPaths? paths = null,
-        IStartReadinessProbe? startReadinessProbe = null)
+        IStartReadinessProbe? startReadinessProbe = null,
+        IEmailSendingService? emailSender = null,
+        IEmailSettingsStore? emailSettings = null)
         : base(
             "execution",
             "Ejecución",
@@ -153,6 +155,8 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         _discard = discardService;
         _paths = paths;
         _startProbe = startReadinessProbe;
+        _emailSender = emailSender;
+        _emailSettings = emailSettings;
         _gate.Changed += OnReadinessChanged;
 
         BuildPhases(execution: null);

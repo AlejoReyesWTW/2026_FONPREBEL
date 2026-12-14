@@ -20,6 +20,45 @@ public enum OutlookBrowserGate
     Unknown = 3,
 }
 
+/// <summary>§2.30 r7-r12: resultado tipado del envío de un correo por Outlook web.</summary>
+public enum OutlookSendOutcome
+{
+    /// <summary>Outlook confirmó el envío y el compositor se cerró.</summary>
+    Sent = 0,
+
+    /// <summary>Outlook volvió a pedir el ingreso: la sesión se cayó a mitad de la tanda (§2.30 r11).</summary>
+    SessionExpired = 1,
+
+    /// <summary>El envío falló con un motivo conocido; la tanda sigue con el siguiente (§2.30 r8).</summary>
+    Failed = 2,
+}
+
+/// <summary>
+/// Resultado del envío de un correo. <see cref="FailureReason"/> es texto para la bitácora y la pantalla, sin
+/// contraseñas ni contenido del correo (§2.29 r3).
+/// </summary>
+public sealed record OutlookSendResult(OutlookSendOutcome Outcome, string? FailureReason = null)
+{
+    /// <summary>El correo salió y Outlook lo confirmó.</summary>
+    public static OutlookSendResult Sent { get; } = new(OutlookSendOutcome.Sent);
+
+    /// <summary>Indica si el correo quedó confirmado como enviado.</summary>
+    public bool Succeeded => Outcome == OutlookSendOutcome.Sent;
+
+    /// <summary>Outlook volvió a la pantalla de ingreso.</summary>
+    public static OutlookSendResult SessionExpired() =>
+        new(OutlookSendOutcome.SessionExpired, "La sesión de Outlook caducó: Outlook volvió a pedir el ingreso.");
+
+    /// <summary>El envío falló con su motivo, sin secretos.</summary>
+    public static OutlookSendResult Failed(string reason) => new(OutlookSendOutcome.Failed, reason);
+}
+
+/// <summary>
+/// §2.30 r7: un correo individual del jubilado —destinatario, asunto, cuerpo y el PDF adjunto de su
+/// <c>BatchRecipient.PdfPath</c>—. El servicio de envío lo arma y el navegador lo escribe en Outlook web.
+/// </summary>
+public sealed record OutlookEmailMessage(string To, string Subject, string Body, string AttachmentPath);
+
 /// <summary>§2.30 r3, r4 y r6: en qué quedó el intento de completar cuenta y contraseña en Edge.</summary>
 public enum OutlookSignInOutcome
 {
@@ -60,6 +99,15 @@ public interface IOutlookBrowser : IAsyncDisposable
     /// vuelve a pedir el ingreso (falso) o cuando se cancela la tarea.
     /// </summary>
     Task<bool> WaitForSessionAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// §2.30 r7, r8 y r11: arma el correo en Outlook web, adjunta el PDF del jubilado, lo envía y espera a que el
+    /// compositor se cierre. Devuelve <see cref="OutlookSendOutcome.SessionExpired"/> cuando aparece el ingreso y
+    /// <see cref="OutlookSendOutcome.Failed"/> con su motivo cuando el correo no sale.
+    /// </summary>
+    Task<OutlookSendResult> SendEmailAsync(
+        OutlookEmailMessage message,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>

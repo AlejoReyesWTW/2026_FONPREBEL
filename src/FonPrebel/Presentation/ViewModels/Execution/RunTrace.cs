@@ -57,6 +57,14 @@ internal static class RunTrace
     internal static string PdfsGenerated(int generated, int total, string folder) =>
         $"Fase 3 · PDFs generados: {generated} de {Plural(total, "jubilado", "jubilados")} en «{folder}».";
 
+    /// <summary>§2.30 r14: el lote queda abierto esperando el envío de correos.</summary>
+    internal static string EmailsPending(string code) =>
+        $"Fase 3 · el lote {Batch(code)} queda abierto esperando el envío de correos.";
+
+    /// <summary>Paso de la fase 4: cuántos correos se enviaron, cuántos fallaron y cuántos estaban disponibles.</summary>
+    internal static string EmailsSent(int sent, int failed, int available) =>
+        $"Fase 4 · correos: {sent} enviados, {failed} fallidos, de {Plural(available, "disponible", "disponibles")}.";
+
     /// <summary>§2.29 regla 2: cada fase se cierra con su resultado y con lo que alcanzó a procesar.</summary>
     internal static string PhaseClosed(int phase, PhaseStatus status, int processed, int? total) =>
         $"Fase {phase} cerrada con resultado {status}: {processed} de " +

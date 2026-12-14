@@ -1,0 +1,52 @@
+using FonPrebel.Application.Interfaces;
+
+namespace FonPrebel.Tests.Outlook;
+
+/// <summary>
+/// Doble del motor de sesión de Outlook para las pruebas de la fase 4: responde lo que la prueba preparó y
+/// cuenta cuántas veces se le pidió asegurar la sesión. La sesión de verdad se prueba en
+/// <see cref="OutlookSessionServiceTests"/> con el doble del navegador.
+/// </summary>
+internal sealed class FakeOutlookSessionService : IOutlookSessionService
+{
+    private readonly Queue<OutlookSessionResult> _results = new();
+
+    /// <summary>Resultado por omisión: la sesión de Outlook ya está activa.</summary>
+    public static OutlookSessionResult ActiveResult { get; } =
+        new(OutlookSessionOutcome.Active, 0, "La sesión de Outlook ya estaba activa.");
+
+    /// <summary>Resultado de dos intentos fallidos: la tanda se detiene y el lote queda reanudable.</summary>
+    public static OutlookSessionResult FailedResult { get; } =
+        new(OutlookSessionOutcome.Failed, 2, "Outlook no quedó con la sesión activa después de dos intentos: el envío de correos se detiene.");
+
+    public int EnsureCalls { get; private set; }
+
+    public OutlookSessionStatus Status { get; private set; } = OutlookSessionStatus.Idle;
+
+    public event EventHandler<OutlookSessionStatus>? StatusChanged;
+
+    /// <summary>Resultados de <see cref="EnsureSessionAsync"/>, en orden.</summary>
+    public void Enqueue(params OutlookSessionResult[] results)
+    {
+        foreach (OutlookSessionResult result in results)
+        {
+            _results.Enqueue(result);
+        }
+    }
+
+    public Task<OutlookSessionResult> EnsureSessionAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        EnsureCalls++;
+
+        OutlookSessionResult result = _results.Count > 0 ? _results.Dequeue() : ActiveResult;
+
+        Status = new OutlookSessionStatus(
+            result.SessionActive ? OutlookSessionPhase.Active : OutlookSessionPhase.Expired,
+            result.Message,
+            DateTime.UtcNow);
+        StatusChanged?.Invoke(this, Status);
+
+        return Task.FromResult(result);
+    }
+}

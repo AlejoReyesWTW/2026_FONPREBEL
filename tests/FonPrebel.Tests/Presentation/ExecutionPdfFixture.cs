@@ -6,14 +6,17 @@ using FonPrebel.Infrastructure.Excel;
 using FonPrebel.Infrastructure.FileStorage;
 using FonPrebel.Infrastructure.Logging;
 using FonPrebel.Infrastructure.Pdf;
+using FonPrebel.Infrastructure.Security;
 using FonPrebel.Presentation.ViewModels;
 using FonPrebel.Tests.Configuration;
 using FonPrebel.Tests.Excel;
+using FonPrebel.Tests.Outlook;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Serilog;
+using Xunit;
 
 namespace FonPrebel.Tests.Presentation;
 
@@ -94,6 +97,19 @@ internal sealed class ExecutionPdfFixture : IDisposable
         State = _provider.GetRequiredService<IBatchStateQuery>();
         Batches = _provider.GetRequiredService<IBatchService>();
 
+        EmailStore = new EmailSettingsStore(
+            _database.Factory,
+            new DpapiCredentialProvider(),
+            NullLogger<EmailSettingsStore>.Instance);
+        EmailSession = new FakeOutlookSessionService();
+        EmailBrowsers = new FakeOutlookBrowserFactory(EmailBrowser);
+        EmailSender = new EmailSendingService(
+            EmailStore,
+            EmailSession,
+            EmailBrowsers,
+            Recipients,
+            NullLogger<EmailSendingService>.Instance);
+
         Execution = new ExecutionViewModel(
             Gate,
             configurationStore: Store,
@@ -107,7 +123,9 @@ internal sealed class ExecutionPdfFixture : IDisposable
             pdfReportBuilder: Reports,
             recipientService: _provider.GetRequiredService<IBatchRecipientService>(),
             discardService: _provider.GetRequiredService<IBatchDiscardService>(),
-            paths: Paths);
+            paths: Paths,
+            emailSender: EmailSender,
+            emailSettings: EmailStore);
 
         WithOutputFolder = withOutputFolder;
     }
@@ -149,6 +167,21 @@ internal sealed class ExecutionPdfFixture : IDisposable
     /// <summary>Ciclo de vida del lote, para reanudar o cerrar en las pruebas.</summary>
     internal IBatchService Batches { get; }
 
+    /// <summary>Almacén real del correo activo sobre la base temporal (§2.9.3).</summary>
+    internal EmailSettingsStore EmailStore { get; }
+
+    /// <summary>Doble del motor de sesión de Outlook: responde activa por omisión.</summary>
+    internal FakeOutlookSessionService EmailSession { get; }
+
+    /// <summary>Doble del navegador que envía los correos.</summary>
+    internal FakeOutlookBrowser EmailBrowser { get; } = new();
+
+    /// <summary>Fábrica de mentira que entrega <see cref="EmailBrowser"/>.</summary>
+    internal FakeOutlookBrowserFactory EmailBrowsers { get; }
+
+    /// <summary>Servicio real de envío de la fase 4 con el navegador y la sesión doblados.</summary>
+    internal EmailSendingService EmailSender { get; }
+
     /// <summary>
     /// Carpeta de PDFs descartados que la corrida configura (§2.28 regla 12). Nula deja el campo vacío, que es lo
     /// que usa la subcarpeta por omisión.
@@ -177,6 +210,27 @@ internal sealed class ExecutionPdfFixture : IDisposable
 
     /// <summary>Contexto nuevo: lo que se lee viene de la base, no de la memoria de la corrida.</summary>
     internal AppDbContext Context() => _database.CreateContext();
+
+    /// <summary>Deja un correo activo guardado como lo deja la tarjeta «Correo y credenciales».</summary>
+    internal async Task SetActiveEmailAsync(
+        string account = "seguros.fonprebel@ejemplo.test",
+        string? password = "Clave-De-Prueba-2026")
+    {
+        ConfigurationWriteResult result = await EmailStore.WriteAsync(account, password);
+
+        Assert.True(result.Succeeded, "El correo de la prueba debe guardarse en la base temporal.");
+    }
+
+    /// <summary>Fija el correo de un destinatario ya registrado para los escenarios de envío.</summary>
+    internal void SetRecipientEmail(string cedula, string? email)
+    {
+        using AppDbContext context = Context();
+        FonPrebel.Domain.Entities.BatchRecipient recipient = context.BatchRecipients
+            .Single(row => row.Cedula == cedula);
+
+        recipient.Email = email;
+        context.SaveChanges();
+    }
 
     public void Dispose()
     {

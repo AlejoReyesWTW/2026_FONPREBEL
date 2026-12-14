@@ -23,7 +23,7 @@ public sealed class SettingsInitialRequirementTests
         // Ningún otro campo tiene valor: ni SharePoint, ni correo, ni proxy, ni carpeta de PDFs.
         Assert.Equal(string.Empty, context.Settings.SharePoint.TenantId.Value);
         Assert.Equal(string.Empty, context.Settings.SharePoint.ClientId.Value);
-        Assert.Equal(string.Empty, context.Settings.Email.Host.Value);
+        Assert.Equal(string.Empty, context.Settings.Email.Account.Value);
         Assert.Equal(string.Empty, context.Settings.Output.Folder.Value);
         Assert.False(context.Settings.Proxy.IsProxyEnabled);
 
@@ -66,12 +66,8 @@ public sealed class SettingsInitialRequirementTests
         [
             context.Settings.SharePoint.TenantId,
             context.Settings.SharePoint.ClientId,
-            context.Settings.Email.Host,
-            context.Settings.Email.Port,
-            context.Settings.Email.Security,
-            context.Settings.Email.Sender,
             context.Settings.Email.Account,
-            context.Settings.Email.SendTimeout,
+            context.Settings.Email.Password,
             context.Settings.Proxy.ProxyText,
             context.Settings.Output.Folder,
         ];

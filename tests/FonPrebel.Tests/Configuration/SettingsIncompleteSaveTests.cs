@@ -50,7 +50,7 @@ public sealed class SettingsIncompleteSaveTests
             "no va a poder ejecutarse correctamente",
             context.ConfirmationDialog.LastMessage,
             StringComparison.Ordinal);
-        Assert.Equal("smtp.ejemplo.test", (await context.EmailStore.ReadAsync()).Value?.Host);
+        Assert.Equal("seguros.fonprebel@ejemplo.test", (await context.EmailStore.ReadAsync()).Value?.Account);
         Assert.Equal(SettingsViewModel.SavedMessage, context.Settings.StatusMessage);
         Assert.False(context.Settings.CanSave);
     }
@@ -69,10 +69,9 @@ public sealed class SettingsIncompleteSaveTests
         Assert.False(saved);
         Assert.Equal(1, context.ConfirmationDialog.RequestCount);
         Assert.Equal(0, context.WriteCount);
-        Assert.Equal("smtp.ejemplo.test", context.Settings.Email.Host.Value);
-        Assert.Equal("587", context.Settings.Email.Port.Value);
+        Assert.Equal("seguros.fonprebel@ejemplo.test", context.Settings.Email.Account.Value);
         Assert.True(context.Settings.CanSave);
-        Assert.Null((await context.EmailStore.ReadAsync()).Value?.Host);
+        Assert.Null((await context.EmailStore.ReadAsync()).Value?.Account);
         Assert.Null((await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.PlanillaPath)).Value);
     }
 }

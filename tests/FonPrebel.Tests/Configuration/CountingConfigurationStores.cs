@@ -86,7 +86,7 @@ internal sealed class CountingConfigurationStore : IAppConfigurationStore
 
 /// <summary>
 /// Almacén de correo que delega en el real y cuenta las escrituras, con el mismo propósito que
-/// <see cref="CountingConfigurationStore"/>.
+/// <see cref="CountingConfigurationStore"/>. Leer y contar no son escrituras.
 /// </summary>
 internal sealed class CountingEmailSettingsStore : IEmailSettingsStore
 {
@@ -106,11 +106,32 @@ internal sealed class CountingEmailSettingsStore : IEmailSettingsStore
         _inner.ReadAsync(cancellationToken);
 
     public Task<ConfigurationWriteResult> WriteAsync(
-        EmailSettings settings,
+        string? account,
+        string? password,
         CancellationToken cancellationToken = default)
     {
         WriteCount++;
 
-        return _inner.WriteAsync(settings, cancellationToken);
+        return _inner.WriteAsync(account, password, cancellationToken);
+    }
+
+    public Task<ConfigurationWriteResult> DeleteAsync(CancellationToken cancellationToken = default)
+    {
+        WriteCount++;
+
+        return _inner.DeleteAsync(cancellationToken);
+    }
+
+    public Task<ConfigurationIntResult> CountAsync(CancellationToken cancellationToken = default) =>
+        _inner.CountAsync(cancellationToken);
+
+    public Task<ConfigurationWriteResult> UpdateSessionStateAsync(
+        FonPrebel.Domain.Enums.EmailSessionState state,
+        DateTime checkedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        WriteCount++;
+
+        return _inner.UpdateSessionStateAsync(state, checkedAtUtc, cancellationToken);
     }
 }

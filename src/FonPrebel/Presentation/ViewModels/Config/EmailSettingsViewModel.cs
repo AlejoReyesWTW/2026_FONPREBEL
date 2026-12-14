@@ -1,146 +1,166 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Validation;
+using FonPrebel.Domain.Enums;
 
 namespace FonPrebel.Presentation.ViewModels.Config;
 
 /// <summary>
-/// Sección Correo (V4 y §1.1 del diseño de configuración). Todos los valores están pendientes de
-/// confirmar con TI, así que la sección se muestra vacía salvo lo que ya esté guardado.
+/// Tarjeta «Correo y credenciales» (§2.9.3, spec 0.31): dos campos editables, <b>Correo</b> y
+/// <b>Contraseña</b>, con el vacío permitido. El servidor, el puerto, la seguridad, el remitente y el
+/// tiempo de espera por envío se retiraron en la versión 0.31; el proxy sigue al final de la tarjeta (S37).
 /// </summary>
 /// <remarks>
-/// S34 (A41): los campos del correo son opcionales —se marcan en amarillo— porque el primer proceso corre
-/// sin correo: sólo se generan y envían cuando están configurados.
-/// S37 (A45): la tarjeta «Proxy» desapareció y el proxy vive al final de esta tarjeta, también opcional.
+/// Un solo correo activo: al guardar un correo nuevo, el anterior queda inactivo en la base (§2.9.3 r4). Sin
+/// correo activo la fase de envío queda inactiva con la leyenda <see cref="MissingEmailLegend"/> (§2.9.3 r2).
+/// La contraseña guardada nunca se precarga ni se muestra: al reabrir, el campo avisa que hay una (§2.9.3 r6).
 /// </remarks>
-public sealed class EmailSettingsViewModel : SettingsSectionViewModel
+public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
 {
-    private readonly IAppConfigurationStore _configurationStore;
+    /// <summary>Título de la tarjeta (§2.9.3).</summary>
+    public const string CardTitle = "Correo y credenciales";
+
+    /// <summary>Leyenda de la fase de envío cuando no hay correo activo (§2.9.3 r2, §2.30 r13).</summary>
+    public const string MissingEmailLegend = "Para enviar correos, debe configurar un correo";
+
     private readonly IEmailSettingsStore _emailStore;
 
+    /// <summary>Verdadero si hay un correo activo guardado; la pantalla lo usa para la leyenda (§2.9.3 r2).</summary>
+    [ObservableProperty]
+    private bool _hasActiveEmail;
+
     public EmailSettingsViewModel(
-        IAppConfigurationStore configurationStore,
         IEmailSettingsStore emailStore,
         TimeSpan? minimumIndicatorDuration = null)
-        : base("Correo", minimumIndicatorDuration)
+        : base(CardTitle, minimumIndicatorDuration)
     {
-        ArgumentNullException.ThrowIfNull(configurationStore);
         ArgumentNullException.ThrowIfNull(emailStore);
 
-        _configurationStore = configurationStore;
         _emailStore = emailStore;
-
-        Host = AddField(
-            EmailSettingsValidation.HostParameter,
-            EmailSettingsValidation.ValidateHost,
-            hint: "Por ejemplo: smtp.prebel.com.co",
-            isRequired: false);
-
-        Port = AddField(
-            EmailSettingsValidation.PortParameter,
-            EmailSettingsValidation.ValidatePort,
-            hint: "Por ejemplo: 587",
-            isRequired: false);
-
-        Security = AddField(
-            EmailSettingsValidation.SecurityParameter,
-            EmailSettingsValidation.ValidateSecurity,
-            hint: "Por ejemplo: StartTls",
-            isRequired: false);
-
-        Sender = AddField(
-            EmailSettingsValidation.SenderParameter,
-            EmailSettingsValidation.ValidateSender,
-            hint: "Por ejemplo: nombre@prebel.com.co",
-            isRequired: false);
 
         Account = AddField(
             EmailSettingsValidation.AccountParameter,
-            value => EmailSettingsValidation.ValidateAccount(value, requiredByProtocol: false),
-            hint: "Sólo si el servidor pide usuario.",
+            EmailSettingsValidation.ValidateAccount,
+            hint: "Por ejemplo: seguros.fonprebel@prebel.com.co",
             isRequired: false);
 
-        SendTimeout = AddField(
-            EmailSettingsValidation.SendTimeoutParameter,
-            EmailSettingsValidation.ValidateSendTimeout,
-            hint: "En segundos. Por ejemplo: 30",
+        Password = AddField(
+            EmailSettingsValidation.PasswordParameter,
+            EmailSettingsValidation.ValidatePassword,
+            hint: CredentialSettingsViewModel.EmptyHint,
             isRequired: false);
+
+        Credentials = new CredentialSettingsViewModel(Password);
     }
 
-    /// <summary>Servidor de correo.</summary>
-    public ValidatedFieldViewModel Host { get; }
-
-    /// <summary>Puerto del servidor de correo.</summary>
-    public ValidatedFieldViewModel Port { get; }
-
-    /// <summary>Seguridad de la conexión.</summary>
-    public ValidatedFieldViewModel Security { get; }
-
-    /// <summary>Remitente visible.</summary>
-    public ValidatedFieldViewModel Sender { get; }
-
-    /// <summary>Cuenta de correo; condicional según el protocolo.</summary>
+    /// <summary>Correo: vacío permitido; si está escrito, formato de dirección (§2.9.3 r1).</summary>
     public ValidatedFieldViewModel Account { get; }
 
-    /// <summary>Tiempo máximo de espera por envío, en segundos.</summary>
-    public ValidatedFieldViewModel SendTimeout { get; }
+    /// <summary>Contraseña: vacía permitida, enmascarada y nunca precargada (§2.9.3 r1 y r6).</summary>
+    public ValidatedFieldViewModel Password { get; }
+
+    /// <summary>Mitad de credenciales de la tarjeta: aviso de contraseña guardada y vaciado.</summary>
+    public CredentialSettingsViewModel Credentials { get; }
+
+    /// <summary>Texto de la leyenda de «sin correo», ligado a la vista (§2.9.3 r2).</summary>
+    public string MissingEmailLegendText => MissingEmailLegend;
+
+    /// <summary>Estado de la sesión de Outlook anotado en la base (§2.30 r5); lo usa T12.</summary>
+    public EmailSessionState? SessionState { get; private set; }
+
+    /// <summary>Momento en que se comprobó la sesión, en UTC (§2.30 r5).</summary>
+    public DateTime? SessionCheckedAtUtc { get; private set; }
 
     public override async Task<ConfigurationStoreOutcome> LoadAsync(CancellationToken cancellationToken = default)
     {
-        ConfigurationReadResult<EmailSettings> settings = await _emailStore
+        ConfigurationReadResult<EmailSettings> read = await _emailStore
             .ReadAsync(cancellationToken)
             .ConfigureAwait(true);
 
-        if (!settings.Succeeded)
+        if (!read.Succeeded)
         {
-            return settings.Outcome;
+            return read.Outcome;
         }
 
-        EmailSettings values = settings.Value ?? EmailSettings.Empty;
-
-        Host.Value = values.Host ?? string.Empty;
-        Port.Value = values.Port?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
-        Security.Value = values.Security ?? string.Empty;
-        Sender.Value = values.SenderAddress ?? string.Empty;
-        Account.Value = values.Account ?? string.Empty;
-
-        ConfigurationIntResult timeout = await _configurationStore
-            .ReadIntAsync(AppConfigurationKeys.SendTimeoutSeconds, cancellationToken)
-            .ConfigureAwait(true);
-
-        if (!timeout.Succeeded)
-        {
-            return timeout.Outcome;
-        }
-
-        SendTimeout.Value = ToText(timeout);
+        Apply(read.Value ?? EmailSettings.Empty);
 
         return ConfigurationStoreOutcome.Succeeded;
     }
 
     public override async Task<ConfigurationWriteResult> SaveAsync(CancellationToken cancellationToken = default)
     {
-        // §2.9.2 r16: un número vacío es un parámetro pendiente y se guarda nulo; un valor escrito que no
-        // es un entero ya quedó bloqueado por la validación del campo y nunca llega hasta acá.
-        if (!TryReadPendingNumber(Port, out int? port) || !TryReadPendingNumber(SendTimeout, out int? timeoutSeconds))
+        string account = Account.Value.Trim();
+        if (!string.Equals(Account.Value, account, StringComparison.Ordinal))
         {
-            return ConfigurationWriteResult.Failed(ConfigurationStoreOutcome.InvalidValue);
+            Account.Value = account;
         }
 
-        EmailSettings settings = new(
-            Host.Value,
-            port,
-            Security.Value,
-            Account.Value,
-            Sender.Value);
-
-        ConfigurationWriteResult email = await _emailStore.WriteAsync(settings, cancellationToken).ConfigureAwait(true);
-        if (!email.Succeeded)
-        {
-            return email;
-        }
-
-        return await _configurationStore
-            .WriteIntAsync(AppConfigurationKeys.SendTimeoutSeconds, timeoutSeconds, cancellationToken)
+        ConfigurationWriteResult write = await _emailStore
+            .WriteAsync(account, Password.Value, cancellationToken)
             .ConfigureAwait(true);
+
+        if (!write.Succeeded)
+        {
+            return write;
+        }
+
+        // El secreto sale de la pantalla en cuanto queda guardado: el campo nunca conserva la contraseña.
+        Password.Value = string.Empty;
+
+        // Se relee lo guardado para saber si quedó contraseña (una cuenta nueva con la contraseña vacía deja
+        // la fila sin secreto, aunque la anterior lo tuviera).
+        ConfigurationReadResult<EmailSettings> reloaded = await _emailStore
+            .ReadAsync(cancellationToken)
+            .ConfigureAwait(true);
+
+        if (reloaded.Succeeded)
+        {
+            Apply(reloaded.Value ?? EmailSettings.Empty);
+        }
+
+        return ConfigurationWriteResult.Success;
+    }
+
+    /// <summary>
+    /// §2.9.3 r3: elimina el correo activo sin borrar la fila, limpia el secreto cifrado y vacía los campos.
+    /// Quien pregunta y confirma es la pantalla; este método ejecuta la eliminación ya confirmada.
+    /// </summary>
+    public async Task<ConfigurationWriteResult> DeleteAsync(CancellationToken cancellationToken = default)
+    {
+        ConfigurationWriteResult result = await _emailStore
+            .DeleteAsync(cancellationToken)
+            .ConfigureAwait(true);
+
+        if (!result.Succeeded)
+        {
+            return result;
+        }
+
+        Apply(EmailSettings.Empty);
+        Password.Value = string.Empty;
+        AcceptStoredValues();
+
+        return ConfigurationWriteResult.Success;
+    }
+
+    /// <summary>
+    /// §2.9.2 r14 y §2.9.3 r6: al aceptar lo guardado, la contraseña escrita se descarta de la pantalla. El
+    /// campo nunca conserva el secreto en claro.
+    /// </summary>
+    public override void AcceptStoredValues()
+    {
+        Password.Value = string.Empty;
+
+        base.AcceptStoredValues();
+    }
+
+    private void Apply(EmailSettings values)
+    {
+        Account.Value = values.Account ?? string.Empty;
+        Password.Value = string.Empty;
+        Credentials.HasStoredPassword = values.HasPassword;
+        HasActiveEmail = !string.IsNullOrWhiteSpace(values.Account);
+        SessionState = values.SessionState;
+        SessionCheckedAtUtc = values.SessionCheckedAtUtc;
     }
 }

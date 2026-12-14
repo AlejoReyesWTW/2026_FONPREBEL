@@ -9,7 +9,7 @@ namespace FonPrebel.Tests;
 
 /// <summary>
 /// S3 y S4: la base se crea desde cero con las migraciones, conserva los datos entre aplicaciones,
-/// queda en modo WAL y hace cumplir los índices y la restricción de fila única del diseño de datos.
+/// queda en modo WAL y hace cumplir los índices y el único correo activo del diseño de datos.
 /// </summary>
 public sealed class DatabaseSchemaTests
 {
@@ -110,24 +110,51 @@ public sealed class DatabaseSchemaTests
         }
     }
 
+    /// <summary>
+    /// §2.9.3 r4 (spec 0.31): la tabla guarda una fila por cada correo que se haya puesto y el índice único
+    /// filtrado <c>IX_EmailConfiguration_IsActive</c> (<c>WHERE "IsActive" = 1</c>) rechaza dos activas. La
+    /// restricción <c>CK_EmailConfiguration_SingleRow</c> se retiró con las columnas de SMTP.
+    /// </summary>
     [Fact]
-    public void Email_configuration_rejects_a_second_row()
+    public void Email_configuration_accepts_two_rows_and_rejects_two_active_ones()
     {
         using TestDatabase database = new();
         database.Migrate();
 
         using (AppDbContext context = database.CreateContext())
         {
-            context.EmailConfigurations.Add(new EmailConfiguration { Id = 1, UpdatedAtUtc = SampleUtc });
+            context.EmailConfigurations.Add(new EmailConfiguration
+            {
+                Account = "uno@ejemplo.test",
+                IsActive = false,
+                UpdatedAtUtc = SampleUtc,
+            });
+            context.EmailConfigurations.Add(new EmailConfiguration
+            {
+                Account = "dos@ejemplo.test",
+                IsActive = true,
+                UpdatedAtUtc = SampleUtc,
+            });
             context.SaveChanges();
         }
 
         using (AppDbContext context = database.CreateContext())
         {
-            context.EmailConfigurations.Add(new EmailConfiguration { Id = 2, UpdatedAtUtc = SampleUtc });
+            context.EmailConfigurations.Add(new EmailConfiguration
+            {
+                Account = "tres@ejemplo.test",
+                IsActive = true,
+                UpdatedAtUtc = SampleUtc,
+            });
 
             Assert.Throws<DbUpdateException>(() => context.SaveChanges());
         }
+
+        using AppDbContext reloaded = database.CreateContext();
+        IReadOnlyList<EmailConfiguration> rows = reloaded.EmailConfigurations.AsNoTracking().ToList();
+
+        Assert.Equal(2, rows.Count);
+        Assert.Equal("dos@ejemplo.test", Assert.Single(rows, row => row.IsActive).Account);
     }
 
     [Fact]

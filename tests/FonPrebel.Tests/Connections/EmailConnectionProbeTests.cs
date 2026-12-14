@@ -4,14 +4,16 @@ using FonPrebel.Infrastructure.Email;
 namespace FonPrebel.Tests.Connections;
 
 /// <summary>
-/// §2.14 y §2.10: la sonda de correo nunca afirma que el correo funciona. Sin servidor o puerto el
-/// estado es desconocido con el motivo "sin configurar"; con configuración, el protocolo pendiente
-/// mantiene el estado desconocido; sólo una comprobación real podría cambiarlo.
+/// §2.14 y §2.9.3 (spec 0.31): la sonda de correo nunca afirma que el correo funciona. Sin correo activo el
+/// estado es desconocido con el motivo "sin configurar"; con un correo activo, el ingreso por Edge y Outlook
+/// web pendiente (T12) mantiene el estado desconocido; sólo una comprobación real podría cambiarlo.
 /// </summary>
 public sealed class EmailConnectionProbeTests
 {
+    private const string Account = "seguros.fonprebel@ejemplo.test";
+
     [Fact]
-    public async Task Without_server_and_port_the_state_is_unknown_sin_configurar()
+    public async Task Without_an_active_account_the_state_is_unknown_sin_configurar()
     {
         using ConnectionProbeTestContext context = new();
         EmailConnectionProbe probe = context.CreateEmailProbe();
@@ -27,10 +29,11 @@ public sealed class EmailConnectionProbeTests
     }
 
     [Fact]
-    public async Task A_host_without_port_is_still_sin_configurar()
+    public async Task A_deleted_email_is_still_sin_configurar()
     {
         using ConnectionProbeTestContext context = new();
-        await context.SetEmailAsync("smtp.ejemplo.test", port: null);
+        await context.SetEmailAsync(Account, "contrasena-de-prueba");
+        Assert.True((await context.EmailStore.DeleteAsync()).Succeeded);
 
         ConnectionProbeResult result = await context.CreateEmailProbe().ProbeAsync();
 
@@ -40,10 +43,10 @@ public sealed class EmailConnectionProbeTests
     }
 
     [Fact]
-    public async Task With_server_and_port_but_a_pending_protocol_it_does_not_claim_success()
+    public async Task With_an_active_account_but_a_pending_web_login_it_does_not_claim_success()
     {
         using ConnectionProbeTestContext context = new();
-        await context.SetEmailAsync("smtp.ejemplo.test", 587);
+        await context.SetEmailAsync(Account, "contrasena-de-prueba");
 
         ConnectionProbeResult result = await context.CreateEmailProbe().ProbeAsync();
 
@@ -58,19 +61,18 @@ public sealed class EmailConnectionProbeTests
     public async Task The_extension_point_is_used_when_a_real_check_exists()
     {
         using ConnectionProbeTestContext context = new();
-        await context.SetEmailAsync("smtp.ejemplo.test", 587);
+        await context.SetEmailAsync(Account, "contrasena-de-prueba");
 
         FakeEmailConnectionCheck check = new();
         ConnectionProbeResult result = await context.CreateEmailProbe(check).ProbeAsync();
 
-        Assert.Equal("smtp.ejemplo.test", check.Received?.Host);
-        Assert.Equal(587, check.Received?.Port);
+        Assert.Equal(Account, check.Received?.Account);
         Assert.Equal(ConnectionProbeStatus.Online, result.Status);
         Assert.Equal(EmailConnectionProbe.Key, result.TargetKey);
         Assert.NotNull(result.DurationMilliseconds);
     }
 
-    /// <summary>Comprobación de mentira que representa el mecanismo que TI todavía no definió.</summary>
+    /// <summary>Comprobación de mentira que representa el mecanismo que T12 todavía no construyó.</summary>
     private sealed class FakeEmailConnectionCheck : IEmailConnectionCheck
     {
         public EmailSettings? Received { get; private set; }

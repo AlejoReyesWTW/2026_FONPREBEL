@@ -47,7 +47,7 @@ aplicar las migraciones. Las conexiones abiertas antes de esa lectura usan los v
 ```text
 AppConfiguration            (clave/valor, una fila por parámetro, sin relaciones)
 
-EmailConfiguration          (una sola fila: configuración de correo + secreto DPAPI)
+EmailConfiguration          (una fila por cada correo puesto; una sola activa)
 
 Batch  1───n  BatchExecution  1───n  PhaseExecution
   │                  │
@@ -139,23 +139,32 @@ No existe columna `CELULAR`: su uso (WhatsApp) está pendiente (§Anexo B.5) y n
 
 ## 9. `EmailConfiguration` — correo y secreto
 
-Una sola fila, garantizada por la restricción `CK_EmailConfiguration_SingleRow` (`CHECK (Id = 1)`).
-Todos los valores arrancan nulos porque están pendientes de confirmar (§2.9.1).
+Una fila por cada correo que se haya puesto en la aplicación (trazabilidad de cuántos correos se
+configuraron) y **un solo correo activo a la vez**, garantizado por el índice único filtrado
+`IX_EmailConfiguration_IsActive` (`WHERE "IsActive" = 1`). La restricción `CK_EmailConfiguration_SingleRow`
+(`CHECK ("Id" = 1)`) se retiró en la versión 0.31: la clave `Id` es autoincremento y cada correo nuevo deja
+su propia fila (§2.9.3 r3 y r4).
+
+Al guardar un correo nuevo o distinto del activo, la fila anterior queda `IsActive = 0` —sin secreto, para
+no dejar contraseñas huérfanas— y se inserta la fila nueva. Al guardar la misma cuenta se actualiza esa
+fila; si la contraseña viene vacía se conserva la guardada. Al guardar la cuenta vacía o al eliminar el
+correo, la fila activa queda inactiva y sin secreto, conservando `Account` para trazabilidad (§2.9.3 r3).
 
 | Columna | Tipo | Nulo | Propósito |
 |---|---|---|---|
-| `Id` | INTEGER | no | Clave primaria; la tabla sólo admite el valor 1 |
-| `Host` | TEXT | sí | Servidor de correo |
-| `Port` | INTEGER | sí | Puerto |
-| `Security` | TEXT | sí | Seguridad de la conexión; valores previstos `None`, `StartTls`, `SslOnConnect`. El valor real está **pendiente** |
-| `Account` | TEXT | sí | Cuenta de correo; queda nula si el mecanismo es autenticación integrada (§2.10) |
-| `SenderAddress` | TEXT | sí | Remitente. Se configura; nunca se escribe en el código |
+| `Id` | INTEGER | no | Clave primaria autoincremento: una fila por cada correo puesto |
+| `Account` | TEXT | sí | Correo con el que se ingresa a Outlook web; vacío o nulo significa que no hay correo activo |
 | `PasswordCipher` | BLOB | sí | Contraseña cifrada con DPAPI `CurrentUser`: el único dato cifrado de la base (§2.10) |
 | `PasswordUpdatedAtUtc` | TEXT | sí | Momento del último cambio del secreto |
+| `IsActive` | INTEGER | no | Verdadero sólo en el correo activo; el índice único filtrado admite una sola fila así |
+| `SessionState` | TEXT | sí | Estado de la sesión de Outlook: `ACTIVA` o `CADUCADA` (§2.30 r5) |
+| `SessionCheckedAtUtc` | TEXT | sí | Momento en que se comprobó la sesión |
 | `UpdatedAtUtc` | TEXT | no | Última actualización del registro |
 
-No incluye proxy, tiempo de espera por envío ni un indicador de autenticación: §2.9.1 ubica los dos
-primeros en `AppConfiguration` y el mecanismo de autenticación sigue pendiente (§2.10).
+No incluye servidor, puerto, seguridad de la conexión ni remitente: se **retiraron en la versión 0.31**
+(§2.9.3 r5) porque con Edge y Outlook web no hay SMTP que configurar. Tampoco incluye proxy ni tiempo de
+espera por envío: §2.9.1 los ubica en `AppConfiguration` (la clave `Mail.SendTimeoutSeconds` sigue
+registrada allí aunque la pantalla ya no tenga su campo).
 
 ## 10. `AppConfiguration` — parámetros generales
 
@@ -232,7 +241,7 @@ del spec. `ESPERANDO_CONFIRMACION` y `ENVIANDO` son propuestas de diseño señal
 | `BatchExecution` | `IX_BatchExecution_BatchId_Number` UNIQUE; `IX_BatchExecution_ResumedFromExecutionId`; FK a `Batch` y a `BatchExecution` con `RESTRICT` |
 | `PhaseExecution` | `IX_PhaseExecution_BatchExecutionId_Phase` UNIQUE; FK a `BatchExecution` con `RESTRICT` |
 | `BatchRecipient` | `IX_BatchRecipient_BatchId_Cedula` UNIQUE; `IX_BatchRecipient_BatchId_SendStatus`; `IX_BatchRecipient_BatchId_PdfStatus`; FK a `Batch` con `RESTRICT` |
-| `EmailConfiguration` | PK `Id`; `CK_EmailConfiguration_SingleRow` (`CHECK ("Id" = 1)`) |
+| `EmailConfiguration` | PK `Id` AUTOINCREMENT; `IX_EmailConfiguration_IsActive` UNIQUE filtrado (`WHERE "IsActive" = 1`): un solo correo activo. Sin `CHECK` de fila única |
 | `AppConfiguration` | PK `Key` |
 | `ExecutionInputFingerprint` | `IX_ExecutionInputFingerprint_BatchExecutionId_Role`; FK a `BatchExecution` con `RESTRICT` |
 

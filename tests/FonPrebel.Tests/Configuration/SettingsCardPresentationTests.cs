@@ -7,8 +7,9 @@ using FonPrebel.Presentation.Views;
 namespace FonPrebel.Tests.Configuration;
 
 /// <summary>
-/// S37-S41 (A45, A46, A48 y A49): la tarjeta «Proxy» desaparece y sus campos viven al final de «Correo»
-/// (S37); cada tarjeta expone su propio plegado y sólo la de lectura y completado arranca desplegada (S38);
+/// S37-S41 (A45, A46, A48 y A49): la tarjeta «Proxy» desaparece y sus campos viven al final de «Correo y
+/// credenciales» (S37 y §2.9.3); cada tarjeta expone su propio plegado y sólo la de lectura y completado
+/// arranca desplegada (S38);
 /// las leyendas se escriben en español llano, cortas, sin nombrar mecanismos internos (S40); y la tarjeta de
 /// salida se llama por los PDF y dice para qué sirven (S41).
 /// </summary>
@@ -17,7 +18,7 @@ public sealed class SettingsCardPresentationTests
     /// <summary>Las tarjetas de la pantalla, en el orden en que se muestran (A45 y A49).</summary>
     private static readonly string[] CardTitles =
     [
-        "Correo",
+        "Correo y credenciales",
         "SharePoint",
         "Lectura de la BASE y completado de la PLANILLA DE COBROS",
         "Carpeta de PDFs de salida",
@@ -108,7 +109,7 @@ public sealed class SettingsCardPresentationTests
             Assert.True(emailHeader >= 0 && sharePointHeader > emailHeader);
             Assert.True(
                 proxyText > emailHeader && proxyText < sharePointHeader,
-                "los campos del proxy van dentro de la tarjeta Correo, después de sus campos (S37).");
+                "los campos del proxy van dentro de la tarjeta Correo y credenciales, después de sus campos (S37).");
         });
     }
 

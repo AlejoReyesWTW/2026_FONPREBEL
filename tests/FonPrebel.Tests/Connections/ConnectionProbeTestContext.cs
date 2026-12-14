@@ -1,6 +1,7 @@
 using System.IO;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Infrastructure.Database;
+using FonPrebel.Infrastructure.Security;
 using FonPrebel.Infrastructure.Email;
 using FonPrebel.Infrastructure.FileStorage;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -20,7 +21,10 @@ internal sealed class ConnectionProbeTestContext : IDisposable
         Database.Migrate();
 
         ConfigurationStore = new AppConfigurationStore(Database.Factory, NullLogger<AppConfigurationStore>.Instance);
-        EmailStore = new EmailSettingsStore(Database.Factory, NullLogger<EmailSettingsStore>.Instance);
+        EmailStore = new EmailSettingsStore(
+            Database.Factory,
+            new DpapiCredentialProvider(),
+            NullLogger<EmailSettingsStore>.Instance);
 
         Root = Path.Combine(Database.Paths.Root, "servidor");
         Directory.CreateDirectory(Root);
@@ -67,9 +71,10 @@ internal sealed class ConnectionProbeTestContext : IDisposable
         Assert.True(result.Succeeded, $"La ruta {key} debe guardarse en la base temporal.");
     }
 
-    public async Task SetEmailAsync(string? host, int? port)
+    /// <summary>Deja un correo activo guardado, como después de guardar la tarjeta «Correo y credenciales».</summary>
+    public async Task SetEmailAsync(string? account, string? secret = null)
     {
-        ConfigurationWriteResult result = await EmailStore.WriteAsync(new EmailSettings(host, port, null, null, null));
+        ConfigurationWriteResult result = await EmailStore.WriteAsync(account, secret);
 
         Assert.True(result.Succeeded, "La configuración de correo debe guardarse en la base temporal.");
     }

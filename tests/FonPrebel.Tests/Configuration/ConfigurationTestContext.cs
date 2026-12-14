@@ -22,8 +22,12 @@ internal sealed class ConfigurationTestContext : IDisposable
         Database.Migrate();
 
         ConfigurationStore = new AppConfigurationStore(Database.Factory, NullLogger<AppConfigurationStore>.Instance);
-        EmailStore = new EmailSettingsStore(Database.Factory, NullLogger<EmailSettingsStore>.Instance);
+        EmailStore = new EmailSettingsStore(
+            Database.Factory,
+            new DpapiCredentialProvider(),
+            NullLogger<EmailSettingsStore>.Instance);
         CredentialService = new EmailCredentialService(
+            EmailStore,
             Database.Factory,
             new DpapiCredentialProvider(),
             NullLogger<EmailCredentialService>.Instance);
@@ -39,7 +43,6 @@ internal sealed class ConfigurationTestContext : IDisposable
         Settings = new SettingsViewModel(
             ConfigurationWrites,
             EmailWrites,
-            CredentialService,
             Gate,
             Monitor,
             ConfirmationDialog,
@@ -103,42 +106,16 @@ internal sealed class ConfigurationTestContext : IDisposable
     public Task LoadAsync() => Settings.LoadAsync();
 
     /// <summary>
-    /// Deja una credencial de correo guardada y descifrable, como después del alta. Se llama antes de
-    /// <see cref="LoadAsync"/>: el estado del secreto sólo se lee al cargar la pantalla.
+    /// Deja un correo activo guardado en la base, con su contraseña cifrada cuando se indica. Se llama antes de
+    /// <see cref="LoadAsync"/>: la pantalla lee el correo activo al cargar.
     /// </summary>
-    /// <param name="secret">Contraseña ficticia de prueba.</param>
-    public void SeedCredential(string secret)
+    /// <param name="account">Correo activo.</param>
+    /// <param name="secret">Contraseña ficticia de prueba; nula o vacía deja la fila sin secreto.</param>
+    public async Task SeedActiveEmailAsync(string account, string? secret = null)
     {
-        ArgumentException.ThrowIfNullOrEmpty(secret);
+        ConfigurationWriteResult result = await EmailStore.WriteAsync(account, secret);
 
-        byte[] cipher = new DpapiCredentialProvider().Protect(secret).Value!;
-
-        using AppDbContext database = Database.CreateContext();
-        database.EmailConfigurations.Add(new EmailConfiguration
-        {
-            Id = 1,
-            PasswordCipher = cipher,
-            PasswordUpdatedAtUtc = DateTime.UtcNow,
-            UpdatedAtUtc = DateTime.UtcNow,
-        });
-        database.SaveChanges();
-    }
-
-    /// <summary>
-    /// Deja un contenido cifrado que no se descifra en este perfil (como tras un cambio de perfil de
-    /// Windows). Se llama antes de <see cref="LoadAsync"/>.
-    /// </summary>
-    public void SeedUndecryptableCredential()
-    {
-        using AppDbContext database = Database.CreateContext();
-        database.EmailConfigurations.Add(new EmailConfiguration
-        {
-            Id = 1,
-            PasswordCipher = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 },
-            PasswordUpdatedAtUtc = DateTime.UtcNow,
-            UpdatedAtUtc = DateTime.UtcNow,
-        });
-        database.SaveChanges();
+        Assert.True(result.Succeeded, "El correo de prueba debe guardarse en la base temporal.");
     }
 
     /// <summary>
@@ -148,12 +125,8 @@ internal sealed class ConfigurationTestContext : IDisposable
     /// </summary>
     public void FillValidValues()
     {
-        Settings.Email.Host.Value = "smtp.ejemplo.test";
-        Settings.Email.Port.Value = "587";
-        Settings.Email.Security.Value = "StartTls";
-        Settings.Email.Sender.Value = "seguros@ejemplo.test";
-        Settings.Email.Account.Value = string.Empty;
-        Settings.Email.SendTimeout.Value = "30";
+        Settings.Email.Account.Value = "seguros.fonprebel@ejemplo.test";
+        Settings.Email.Password.Value = "contrasena-de-prueba";
 
         Settings.Proxy.IsProxyEnabled = false;
 

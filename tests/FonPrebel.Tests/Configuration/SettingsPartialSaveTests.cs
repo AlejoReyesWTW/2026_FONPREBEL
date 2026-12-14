@@ -24,11 +24,8 @@ public sealed class SettingsPartialSaveTests
 
         // El escenario del analista: completa el correo y deja vacíos los obligatorios de verdad —la BASE y la
         // PLANILLA—. SharePoint y la carpeta de PDFs también quedan vacíos, pero son opcionales (S42).
-        context.Settings.Email.Host.Value = "smtp.ejemplo.test";
-        context.Settings.Email.Port.Value = "587";
-        context.Settings.Email.Security.Value = "StartTls";
-        context.Settings.Email.Sender.Value = "seguros@ejemplo.test";
-        context.Settings.Email.SendTimeout.Value = "30";
+        context.Settings.Email.Account.Value = "seguros.fonprebel@ejemplo.test";
+        context.Settings.Email.Password.Value = "contrasena-de-prueba";
         await WaitForValidationsAsync(context.Settings);
 
         Assert.All(
@@ -47,8 +44,8 @@ public sealed class SettingsPartialSaveTests
         Assert.True(saved, "un obligatorio vacío no puede bloquear el guardado (§2.9.2 r16).");
         Assert.Equal(1, context.ConfirmationDialog.RequestCount);
         Assert.Equal(SettingsViewModel.IncompleteSaveTitle, context.ConfirmationDialog.LastTitle);
-        Assert.Equal("smtp.ejemplo.test", (await context.EmailStore.ReadAsync()).Value?.Host);
-        Assert.Equal(587, (await context.EmailStore.ReadAsync()).Value?.Port);
+        Assert.Equal("seguros.fonprebel@ejemplo.test", (await context.EmailStore.ReadAsync()).Value?.Account);
+        Assert.True((await context.EmailStore.ReadAsync()).Value?.HasPassword);
         Assert.Null((await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.ConsolidadoPath)).Value);
         Assert.Equal(SettingsViewModel.SavedMessage, context.Settings.StatusMessage);
         Assert.False(context.Settings.HasStatusError);
@@ -58,7 +55,6 @@ public sealed class SettingsPartialSaveTests
     public async Task A_written_route_that_does_not_exist_blocks_the_save_and_the_message_names_it()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         context.FillValidValues();
 
@@ -123,7 +119,6 @@ public sealed class SettingsPartialSaveTests
     public async Task The_start_gate_keeps_requiring_every_required_field_filled_and_valid()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         context.FillValidValues();
         context.Settings.Fill.PlanillaFile.Value = string.Empty;
@@ -145,20 +140,19 @@ public sealed class SettingsPartialSaveTests
     public async Task A_save_waits_for_a_field_that_is_still_validating_instead_of_rejecting()
     {
         using ConfigurationTestContext context = new(TimeSpan.FromMilliseconds(80));
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         context.FillValidValues();
         await WaitForValidationsAsync(context.Settings);
 
-        context.Settings.Email.Host.Value = "smtp.otro.test";
-        Assert.True(context.Settings.Email.Host.IsValidating);
+        context.Settings.Email.Account.Value = "otro.correo@ejemplo.test";
+        Assert.True(context.Settings.Email.Account.IsValidating);
 
         bool saved = await context.Settings.SaveAsync();
 
         Assert.True(saved);
         Assert.Equal(0, context.ConfirmationDialog.RequestCount);
-        Assert.True(context.Settings.Email.Host.IsValid);
-        Assert.Equal("smtp.otro.test", (await context.EmailStore.ReadAsync()).Value?.Host);
+        Assert.True(context.Settings.Email.Account.IsValid);
+        Assert.Equal("otro.correo@ejemplo.test", (await context.EmailStore.ReadAsync()).Value?.Account);
     }
 
     private static async Task WaitForValidationsAsync(SettingsViewModel settings)

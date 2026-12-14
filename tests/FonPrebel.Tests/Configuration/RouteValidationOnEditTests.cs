@@ -16,7 +16,6 @@ public sealed class RouteValidationOnEditTests
     public async Task An_inexistent_route_ends_invalid_with_its_reason_and_the_save_does_not_persist()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         await context.FillAndSaveAsync();
         int writes = context.WriteCount;
@@ -45,7 +44,6 @@ public sealed class RouteValidationOnEditTests
     public async Task A_route_reports_is_validating_while_it_checks_the_path()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
 
         ValidatedFieldViewModel outputFolder = context.Settings.Output.Folder;
@@ -75,7 +73,6 @@ public sealed class RouteValidationOnEditTests
     public async Task An_existing_and_accessible_route_ends_valid_and_the_progress_indicator_stops()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
 
         ValidatedFieldViewModel outputFolder = context.Settings.Output.Folder;

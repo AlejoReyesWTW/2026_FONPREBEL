@@ -12,7 +12,6 @@ public sealed class SettingsChangeTrackingTests
     public async Task The_save_button_is_disabled_right_after_loading_the_section()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
 
         await context.LoadAsync();
 
@@ -24,7 +23,6 @@ public sealed class SettingsChangeTrackingTests
     public async Task The_save_button_is_disabled_again_after_reloading_the_saved_values()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         await context.FillAndSaveAsync();
 
@@ -38,18 +36,17 @@ public sealed class SettingsChangeTrackingTests
     public async Task One_change_enables_the_save_button_and_undoing_it_disables_it_again()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         await context.FillAndSaveAsync();
 
-        context.Settings.Email.Host.Value = "smtp.otro.test";
-        await context.Settings.Email.Host.PendingValidation;
+        context.Settings.Email.Account.Value = "otro.correo@ejemplo.test";
+        await context.Settings.Email.Account.PendingValidation;
 
         Assert.True(context.Settings.CanSave);
         Assert.True(context.Settings.SaveCommand.CanExecute(null));
 
-        context.Settings.Email.Host.Value = "smtp.ejemplo.test";
-        await context.Settings.Email.Host.PendingValidation;
+        context.Settings.Email.Account.Value = "seguros.fonprebel@ejemplo.test";
+        await context.Settings.Email.Account.PendingValidation;
 
         Assert.False(context.Settings.CanSave);
         Assert.False(context.Settings.SaveCommand.CanExecute(null));
@@ -59,7 +56,6 @@ public sealed class SettingsChangeTrackingTests
     public async Task The_proxy_switch_counts_as_a_change()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         await context.FillAndSaveAsync();
 
@@ -76,7 +72,6 @@ public sealed class SettingsChangeTrackingTests
     public async Task A_save_without_changes_writes_nothing_and_shows_no_dialog()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         await context.FillAndSaveAsync();
 
@@ -94,19 +89,18 @@ public sealed class SettingsChangeTrackingTests
     public async Task Each_save_overwrites_the_previous_value_without_history()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         await context.FillAndSaveAsync();
 
-        context.Settings.Email.Host.Value = "smtp.nuevo.test";
-        await context.Settings.Email.Host.PendingValidation;
+        context.Settings.Email.Account.Value = "nuevo.correo@ejemplo.test";
+        await context.Settings.Email.Account.PendingValidation;
 
         Assert.True(await context.Settings.SaveAsync());
-        Assert.Equal("smtp.nuevo.test", (await context.EmailStore.ReadAsync()).Value?.Host);
+        Assert.Equal("nuevo.correo@ejemplo.test", (await context.EmailStore.ReadAsync()).Value?.Account);
 
         await context.Settings.LoadAsync();
 
-        Assert.Equal("smtp.nuevo.test", context.Settings.Email.Host.Value);
+        Assert.Equal("nuevo.correo@ejemplo.test", context.Settings.Email.Account.Value);
         Assert.False(context.Settings.CanSave);
     }
 }

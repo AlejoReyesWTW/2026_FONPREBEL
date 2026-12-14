@@ -53,7 +53,6 @@ public sealed partial class SettingsViewModel : SectionViewModel
     public SettingsViewModel(
         IAppConfigurationStore configurationStore,
         IEmailSettingsStore emailStore,
-        IEmailCredentialService credentialService,
         ConfigurationReadinessGate gate,
         IConnectionMonitor connectionMonitor,
         IConfirmationDialog confirmationDialog,
@@ -65,7 +64,6 @@ public sealed partial class SettingsViewModel : SectionViewModel
     {
         ArgumentNullException.ThrowIfNull(configurationStore);
         ArgumentNullException.ThrowIfNull(emailStore);
-        ArgumentNullException.ThrowIfNull(credentialService);
         ArgumentNullException.ThrowIfNull(gate);
         ArgumentNullException.ThrowIfNull(connectionMonitor);
         ArgumentNullException.ThrowIfNull(confirmationDialog);
@@ -77,7 +75,7 @@ public sealed partial class SettingsViewModel : SectionViewModel
         _confirmationDialog = confirmationDialog;
         _logger = logger;
 
-        Email = new EmailSettingsViewModel(configurationStore, emailStore, minimumIndicatorDuration);
+        Email = new EmailSettingsViewModel(emailStore, minimumIndicatorDuration);
         Proxy = new ProxySettingsViewModel(configurationStore, minimumIndicatorDuration);
         SharePoint = new SharePointSettingsViewModel(configurationStore, minimumIndicatorDuration);
         // S50 (A58): la tarjeta sólo configura. Lee las hojas de cada libro para el desplegable; el cálculo y
@@ -88,15 +86,13 @@ public sealed partial class SettingsViewModel : SectionViewModel
             minimumIndicatorDuration);
         Output = new OutputSettingsViewModel(configurationStore, minimumIndicatorDuration);
         Intervals = new IntervalsSettingsViewModel(configurationStore, minimumIndicatorDuration);
-        Credentials = new CredentialSettingsViewModel(credentialService);
 
         foreach (SettingsSectionViewModel section in Sections)
         {
             section.FieldStateChanged += OnFieldStateChanged;
         }
 
-        Credentials.StateChanged += OnFieldStateChanged;
-        Credentials.PropertyChanged += OnCredentialPropertyChanged;
+        Email.PropertyChanged += OnEmailPropertyChanged;
 
         // La hoja elegida también es configuración: cambiarla habilita Guardar (S45, §2.9.2 r10).
         Fill.PropertyChanged += OnFillPropertyChanged;
@@ -130,8 +126,8 @@ public sealed partial class SettingsViewModel : SectionViewModel
     /// <summary>Sección de intervalos y concurrencia.</summary>
     public IntervalsSettingsViewModel Intervals { get; }
 
-    /// <summary>Sección de credenciales.</summary>
-    public CredentialSettingsViewModel Credentials { get; }
+    /// <summary>Verdadero si hay un correo activo guardado (§2.9.3 r2); la leyenda de la fase de envío lo lee.</summary>
+    public bool HasActiveEmail => Email.HasActiveEmail;
 
     /// <summary>Texto del aviso de base no disponible.</summary>
     public string StorageErrorText => StorageErrorMessage;
@@ -205,7 +201,6 @@ public sealed partial class SettingsViewModel : SectionViewModel
             SetStorageState(outcome);
             _logger.LogInformation("Configuración leída de la base local: {Resultado}", outcome);
 
-            await Credentials.RefreshAsync(cancellationToken).ConfigureAwait(true);
             await RevalidateAllAsync().ConfigureAwait(true);
 
             // §2.9.2 r10: lo recién leído es la referencia contra la que se mide un cambio real.
@@ -389,11 +384,11 @@ public sealed partial class SettingsViewModel : SectionViewModel
         }
     }
 
-    private void OnCredentialPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void OnEmailPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(CredentialSettingsViewModel.HasStorageError))
+        if (e.PropertyName == nameof(EmailSettingsViewModel.HasActiveEmail))
         {
-            PublishReadiness();
+            OnPropertyChanged(nameof(HasActiveEmail));
         }
     }
 

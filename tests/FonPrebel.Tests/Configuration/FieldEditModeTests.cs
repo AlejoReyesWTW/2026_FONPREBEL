@@ -13,7 +13,6 @@ public sealed class FieldEditModeTests
     public async Task Every_text_field_is_read_only_when_the_section_opens()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         await context.FillAndSaveAsync();
 
@@ -29,11 +28,10 @@ public sealed class FieldEditModeTests
     public async Task The_pencil_enables_only_that_field()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         await context.FillAndSaveAsync();
 
-        ValidatedFieldViewModel host = context.Settings.Email.Host;
+        ValidatedFieldViewModel host = context.Settings.Email.Account;
 
         host.BeginEditCommand.Execute(null);
 
@@ -52,15 +50,14 @@ public sealed class FieldEditModeTests
     public async Task Cancelling_the_edit_restores_the_stored_value()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         await context.FillAndSaveAsync();
 
-        ValidatedFieldViewModel host = context.Settings.Email.Host;
+        ValidatedFieldViewModel host = context.Settings.Email.Account;
         string stored = host.Value;
 
         host.BeginEditCommand.Execute(null);
-        host.Value = "smtp.otro.test";
+        host.Value = "otro.correo@ejemplo.test";
         await host.PendingValidation;
 
         Assert.True(context.Settings.CanSave);

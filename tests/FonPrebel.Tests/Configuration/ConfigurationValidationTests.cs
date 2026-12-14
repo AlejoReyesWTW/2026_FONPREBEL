@@ -4,49 +4,19 @@ using FonPrebel.Application.Validation;
 namespace FonPrebel.Tests.Configuration;
 
 /// <summary>
-/// S6 y §2.9.2: una prueba por regla de validación de la configuración, incluido el puerto obligatorio
-/// siempre, la condición del proxy y las rutas con comprobación real de existencia y escritura.
+/// S6 y §2.9.3: una prueba por regla de validación de la configuración, incluido el formato del correo, el
+/// vacío permitido en la tarjeta «Correo y credenciales», la condición del proxy y las rutas con comprobación
+/// real de existencia y escritura.
 /// </summary>
 public sealed class ConfigurationValidationTests
 {
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    [InlineData("0")]
-    [InlineData("65536")]
-    [InlineData("-1")]
-    [InlineData("abc")]
-    [InlineData("58,7")]
-    public void The_email_port_is_required_and_must_be_between_1_and_65535(string value)
+    [InlineData(null)]
+    public void An_empty_account_is_valid_because_an_empty_field_is_not_an_invalid_value(string? value)
     {
-        ValidationResult result = EmailSettingsValidation.ValidatePort(value);
-
-        Assert.False(result.IsValid);
-        Assert.Contains(EmailSettingsValidation.PortParameter, result.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("1")]
-    [InlineData("25")]
-    [InlineData("587")]
-    [InlineData("65535")]
-    public void A_valid_email_port_is_accepted(string value)
-    {
-        Assert.True(EmailSettingsValidation.ValidatePort(value).IsValid);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void The_email_host_and_security_are_required(string value)
-    {
-        ValidationResult host = EmailSettingsValidation.ValidateHost(value);
-        ValidationResult security = EmailSettingsValidation.ValidateSecurity(value);
-
-        Assert.False(host.IsValid);
-        Assert.Contains(EmailSettingsValidation.HostParameter, host.Message, StringComparison.Ordinal);
-        Assert.False(security.IsValid);
-        Assert.Contains(EmailSettingsValidation.SecurityParameter, security.Message, StringComparison.Ordinal);
+        Assert.True(EmailSettingsValidation.ValidateAccount(value).IsValid);
     }
 
     [Theory]
@@ -54,38 +24,27 @@ public sealed class ConfigurationValidationTests
     [InlineData("seguros@")]
     [InlineData("seguros@@ejemplo.test")]
     [InlineData("seguros ejemplo")]
-    public void The_sender_must_have_an_address_format(string value)
+    public void A_written_account_must_have_an_address_format(string value)
     {
-        ValidationResult result = EmailSettingsValidation.ValidateSender(value);
+        ValidationResult result = EmailSettingsValidation.ValidateAccount(value);
 
         Assert.False(result.IsValid);
-        Assert.Contains(EmailSettingsValidation.SenderParameter, result.Message, StringComparison.Ordinal);
+        Assert.Contains(EmailSettingsValidation.AccountParameter, result.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void A_valid_sender_address_is_accepted()
+    public void A_valid_account_address_is_accepted()
     {
-        Assert.True(EmailSettingsValidation.ValidateSender("seguros.fonprebel@ejemplo.test").IsValid);
+        Assert.True(EmailSettingsValidation.ValidateAccount("seguros.fonprebel@ejemplo.test").IsValid);
     }
 
-    [Fact]
-    public void The_account_is_not_required_while_the_authentication_protocol_is_pending()
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    [InlineData("contrasena-de-prueba")]
+    public void The_password_accepts_the_empty_value_and_any_other(string? value)
     {
-        Assert.True(EmailSettingsValidation.ValidateAccount(string.Empty, requiredByProtocol: false).IsValid);
-        Assert.True(EmailSettingsValidation.ValidateAccount(null, requiredByProtocol: false).IsValid);
-
-        ValidationResult required = EmailSettingsValidation.ValidateAccount(string.Empty, requiredByProtocol: true);
-
-        Assert.False(required.IsValid);
-        Assert.Contains(EmailSettingsValidation.AccountParameter, required.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_send_timeout_must_be_a_positive_integer()
-    {
-        Assert.True(EmailSettingsValidation.ValidateSendTimeout("30").IsValid);
-        Assert.False(EmailSettingsValidation.ValidateSendTimeout("0").IsValid);
-        Assert.False(EmailSettingsValidation.ValidateSendTimeout(string.Empty).IsValid);
+        Assert.True(EmailSettingsValidation.ValidatePassword(value).IsValid);
     }
 
     [Fact]
@@ -229,11 +188,7 @@ public sealed class ConfigurationValidationTests
     {
         (string Parameter, ValidationResult Result)[] invalid =
         {
-            (EmailSettingsValidation.HostParameter, EmailSettingsValidation.ValidateHost(null)),
-            (EmailSettingsValidation.PortParameter, EmailSettingsValidation.ValidatePort(null)),
-            (EmailSettingsValidation.SecurityParameter, EmailSettingsValidation.ValidateSecurity(null)),
-            (EmailSettingsValidation.SenderParameter, EmailSettingsValidation.ValidateSender(null)),
-            (EmailSettingsValidation.SendTimeoutParameter, EmailSettingsValidation.ValidateSendTimeout(null)),
+            (EmailSettingsValidation.AccountParameter, EmailSettingsValidation.ValidateAccount("no-es-un-correo")),
             (ProxySettingsValidation.ProxyTextParameter, ProxySettingsValidation.ValidateText(true, null)),
             (FileRouteValidation.ConsolidadoInputParameter, FileRouteValidation.ValidateConsolidadoInput(null)),
             (FileRouteValidation.PlanillaInputParameter, FileRouteValidation.ValidatePlanillaInput(null)),

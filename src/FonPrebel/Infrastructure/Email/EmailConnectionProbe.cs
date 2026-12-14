@@ -4,23 +4,16 @@ using FonPrebel.Application.Interfaces;
 namespace FonPrebel.Infrastructure.Email;
 
 /// <summary>
-/// §2.14: comprobación del servidor de correo. Lee la fila única de <c>EmailConfiguration</c> y, si falta
-/// el servidor o el puerto, informa <see cref="ConnectionProbeStatus.Unknown"/> con el motivo "sin
-/// configurar".
+/// §2.14 y §2.9.3 (spec 0.31): comprobación del correo. Lee el correo activo de
+/// <c>EmailConfiguration</c>; sin cuenta activa informa <see cref="ConnectionProbeStatus.Unknown"/> con el
+/// motivo "sin configurar".
 /// </summary>
 /// <remarks>
 /// <para>
-/// El protocolo real del banco sigue pendiente (§2.10, §5.2), así que aquí no hay SMTP ni autenticación
-/// y —tampoco— una afirmación de que el correo funcione: con servidor y puerto configurados la sonda
-/// delega en <see cref="IEmailConnectionCheck"/>, que todavía no tiene implementación, y por eso informa
-/// <see cref="ConnectionProbeStatus.Unknown"/> con el motivo "protocolo de correo pendiente". Un ping no
-/// demuestra ni la autenticación ni el envío, y marcarlo verde sería mentirle al analista.
-/// </para>
-/// <para>
-/// Cuando TI defina el mecanismo autorizado se implementa <see cref="IEmailConnectionCheck"/> y se le
-/// pasa a esta sonda: es el único cambio de código necesario. Ese día también se usará el proxy de
-/// Configuración (§2.9.2, §2.14); hoy esta sonda no abre ninguna conexión, así que no hay nada que
-/// enrutar y no se puede afirmar que el correo funcione.
+/// El envío por Edge y Outlook web lo construye T12 (§2.30). Mientras no exista la comprobación real del
+/// ingreso, con una cuenta activa la sonda delega en <see cref="IEmailConnectionCheck"/> —que todavía no
+/// tiene implementación— y por eso informa <see cref="ConnectionProbeStatus.Unknown"/> con el motivo
+/// "protocolo de correo pendiente": no se puede afirmar que el correo funcione.
 /// </para>
 /// </remarks>
 public sealed class EmailConnectionProbe : IConnectionProbe
@@ -31,10 +24,10 @@ public sealed class EmailConnectionProbe : IConnectionProbe
     /// <summary>Nombre visible del destino.</summary>
     public const string DisplayName = "Correo";
 
-    /// <summary>Motivo cuando no hay servidor o puerto configurados.</summary>
+    /// <summary>Motivo cuando no hay un correo activo configurado.</summary>
     public const string NotConfiguredReason = "sin configurar";
 
-    /// <summary>Motivo cuando hay configuración pero el mecanismo de correo está pendiente.</summary>
+    /// <summary>Motivo cuando hay correo activo pero el ingreso por Edge y Outlook web está pendiente.</summary>
     public const string PendingProtocolReason = "protocolo de correo pendiente";
 
     /// <summary>Motivo cuando la configuración de correo no se pudo leer.</summary>
@@ -43,9 +36,9 @@ public sealed class EmailConnectionProbe : IConnectionProbe
     private readonly IEmailSettingsStore _settingsStore;
     private readonly IEmailConnectionCheck? _connectionCheck;
 
-    /// <param name="settingsStore">Lectura de la fila única de correo.</param>
+    /// <param name="settingsStore">Lectura del correo activo.</param>
     /// <param name="connectionCheck">
-    /// Comprobación real del mecanismo de correo; nula mientras el protocolo esté pendiente.
+    /// Comprobación real del correo; nula mientras el ingreso por Edge y Outlook web esté pendiente (T12).
     /// </param>
     public EmailConnectionProbe(IEmailSettingsStore settingsStore, IEmailConnectionCheck? connectionCheck = null)
     {
@@ -82,14 +75,14 @@ public sealed class EmailConnectionProbe : IConnectionProbe
 
         EmailSettings settings = read.Value;
 
-        if (string.IsNullOrWhiteSpace(settings.Host) || settings.Port is not int port || port <= 0)
+        if (string.IsNullOrWhiteSpace(settings.Account))
         {
             return ConnectionProbeResult.Unchecked(
                 TargetKey,
                 TargetName,
                 attemptedAt,
                 NotConfiguredReason,
-                "Sin comprobar: sin configurar. Faltan el servidor o el puerto del correo en Configuración.");
+                "Sin comprobar: sin configurar. Falta el correo activo en Configuración.");
         }
 
         if (_connectionCheck is null)
@@ -99,7 +92,7 @@ public sealed class EmailConnectionProbe : IConnectionProbe
                 TargetName,
                 attemptedAt,
                 PendingProtocolReason,
-                "Sin comprobar: el mecanismo de correo autorizado por el banco está pendiente (§2.10, §5.2), " +
+                "Sin comprobar: el ingreso por Edge y Outlook web está pendiente (§2.30), " +
                 "así que no se puede afirmar que el correo funcione.");
         }
 

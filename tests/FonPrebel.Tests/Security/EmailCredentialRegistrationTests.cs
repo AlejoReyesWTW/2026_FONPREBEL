@@ -2,6 +2,7 @@ using System.IO;
 using System.Text;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Entities;
+using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Database;
 using FonPrebel.Infrastructure.FileStorage;
 using FonPrebel.Infrastructure.Logging;
@@ -16,10 +17,10 @@ using Serilog.Extensions.Logging;
 namespace FonPrebel.Tests.Security;
 
 /// <summary>
-/// S7 (§2.10.1): el alta de la primera credencial y el reingreso cuando la guardada no se descifra en
-/// este perfil de Windows. Son las dos operaciones que el §2.10 exige para "volver a configurarla sin
-/// perder el historial operativo": ninguna toca otra tabla ni borra filas, y con una credencial
-/// utilizable se rechazan para no saltear la contraseña anterior.
+/// §2.9.3 y §2.30 r5 (spec 0.31): la superficie de escritura de la credencial de correo —guardar la pareja
+/// correo y contraseña, eliminar sin borrar la fila, contar los correos puestos y anotar el estado de la
+/// sesión— delega en el almacén para que la regla de un solo correo activo y el cifrado DPAPI vivan en un
+/// único lugar.
 /// </summary>
 public sealed class EmailCredentialRegistrationTests : IDisposable
 {
@@ -27,6 +28,10 @@ public sealed class EmailCredentialRegistrationTests : IDisposable
     private const string StoredSecret = "contrasena-de-prueba";
 
     private const string NewSecret = "contrasena-nueva-de-prueba";
+
+    private const string Account = "seguros.fonprebel@ejemplo.test";
+
+    private const string OtherAccount = "otro.correo@ejemplo.test";
 
     private static readonly DateTime InitialUtc = new(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc);
 
@@ -38,185 +43,125 @@ public sealed class EmailCredentialRegistrationTests : IDisposable
     public void Dispose() => _database.Dispose();
 
     [Fact]
-    public async Task Register_creates_the_single_row_and_the_new_secret_verifies()
+    public async Task Save_stores_the_pair_with_the_secret_encrypted()
     {
         EmailCredentialService service = CreateService();
 
-        CredentialReplaceResult result = await service.TryRegisterAsync(NewSecret);
+        ConfigurationWriteResult result = await service.SaveAsync(Account, NewSecret);
 
-        Assert.Equal(CredentialReplaceOutcome.Replaced, result.Outcome);
         Assert.True(result.Succeeded);
 
         EmailConfiguration stored = Assert.Single(ReadRows());
-        Assert.Equal(1, stored.Id);
+        Assert.True(stored.IsActive);
+        Assert.Equal(Account, stored.Account);
         Assert.NotNull(stored.PasswordCipher);
         Assert.NotEmpty(stored.PasswordCipher!);
         Assert.NotNull(stored.PasswordUpdatedAtUtc);
         Assert.Equal(DateTimeKind.Utc, stored.PasswordUpdatedAtUtc!.Value.Kind);
-
-        // Ningún parámetro de correo se inventa: las columnas siguen nulas (§2.9.1).
-        Assert.Null(stored.Host);
-        Assert.Null(stored.Port);
-        Assert.Null(stored.Security);
-        Assert.Null(stored.SenderAddress);
-
-        Assert.True(await service.VerifyAsync(NewSecret));
-        Assert.False(await service.VerifyAsync(StoredSecret));
-        Assert.Equal(EmailCredentialState.Available, (await service.GetStateAsync()).State);
+        Assert.Equal(NewSecret, _provider.Unprotect(stored.PasswordCipher!).Value);
+        Assert.Equal(EmailLoginOutcome.Ready, (await service.ReadActiveLoginAsync()).Outcome);
     }
 
     [Fact]
-    public async Task Register_with_an_available_credential_writes_nothing_and_reports_already_configured()
+    public async Task Save_accepts_an_empty_password_and_leaves_the_row_without_a_secret()
     {
-        SeedSecret(StoredSecret);
-        InstallWriteProbe();
-        byte[] before = ReadCipher();
         EmailCredentialService service = CreateService();
 
-        CredentialReplaceResult result = await service.TryRegisterAsync(NewSecret);
-
-        Assert.Equal(CredentialReplaceOutcome.AlreadyConfigured, result.Outcome);
-        Assert.False(result.Succeeded);
-        Assert.Empty(ReadProbeLog());
+        Assert.True((await service.SaveAsync(Account, string.Empty)).Succeeded);
 
         EmailConfiguration stored = Assert.Single(ReadRows());
-        Assert.True(before.SequenceEqual(stored.PasswordCipher!));
-        Assert.Equal(InitialUtc, stored.PasswordUpdatedAtUtc);
-        Assert.Equal(InitialUtc, stored.UpdatedAtUtc);
-
-        Assert.True(await service.VerifyAsync(StoredSecret));
-        Assert.False(await service.VerifyAsync(NewSecret));
+        Assert.Null(stored.PasswordCipher);
+        Assert.Null(stored.PasswordUpdatedAtUtc);
+        Assert.Equal(EmailLoginOutcome.NotConfigured, (await service.ReadActiveLoginAsync()).Outcome);
     }
 
     [Fact]
-    public async Task Register_with_a_not_recoverable_credential_writes_nothing_and_reports_not_recoverable()
+    public async Task Save_with_a_new_account_leaves_the_previous_row_inactive_and_keeps_both()
     {
-        SeedRaw(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 });
+        EmailCredentialService service = CreateService();
+
+        Assert.True((await service.SaveAsync(Account, StoredSecret)).Succeeded);
+
+        // Sólo un INSERT y un UPDATE: la fila anterior no se borra, queda como antecedente.
         InstallWriteProbe();
-        byte[] before = ReadCipher();
-        EmailCredentialService service = CreateService();
 
-        CredentialReplaceResult result = await service.TryRegisterAsync(NewSecret);
+        Assert.True((await service.SaveAsync(OtherAccount, NewSecret)).Succeeded);
 
-        Assert.Equal(CredentialReplaceOutcome.NotRecoverable, result.Outcome);
-        Assert.Empty(ReadProbeLog());
-        Assert.True(before.SequenceEqual(ReadCipher()));
-        Assert.Single(ReadRows());
-        Assert.Equal(EmailCredentialState.NotRecoverable, (await service.GetStateAsync()).State);
+        Assert.Equal(new[] { "INSERT", "UPDATE" }, ReadProbeLog().OrderBy(op => op, StringComparer.Ordinal).ToArray());
+
+        IReadOnlyList<EmailConfiguration> rows = ReadRows();
+
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(OtherAccount, Assert.Single(rows, row => row.IsActive).Account);
+        Assert.Equal(Account, Assert.Single(rows, row => !row.IsActive).Account);
+        Assert.Equal(2, (await service.CountAsync()).Value);
     }
 
     [Fact]
-    public async Task Register_uses_the_existing_email_row_and_keeps_its_settings()
+    public async Task Delete_marks_the_active_row_inactive_and_clears_the_secret_without_deleting_it()
     {
-        SeedEmailSettingsOnly();
         EmailCredentialService service = CreateService();
+        Assert.True((await service.SaveAsync(Account, StoredSecret)).Succeeded);
 
-        CredentialReplaceResult result = await service.TryRegisterAsync(NewSecret);
-
-        Assert.Equal(CredentialReplaceOutcome.Replaced, result.Outcome);
-
-        EmailConfiguration stored = Assert.Single(ReadRows());
-        Assert.Equal(1, stored.Id);
-        Assert.Equal("smtp.ejemplo.test", stored.Host);
-        Assert.Equal(587, stored.Port);
-        Assert.True(await service.VerifyAsync(NewSecret));
-    }
-
-    [Fact]
-    public async Task Reentry_replaces_the_undecryptable_cipher_and_leaves_one_row()
-    {
-        SeedRaw(new byte[] { 9, 8, 7, 6, 5 });
         InstallWriteProbe();
-        byte[] before = ReadCipher();
-        EmailCredentialService service = CreateService();
 
-        CredentialReplaceResult result = await service.TryReenterAsync(NewSecret);
+        Assert.True((await service.DeleteAsync()).Succeeded);
 
-        Assert.Equal(CredentialReplaceOutcome.Replaced, result.Outcome);
-        Assert.True(result.Succeeded);
-
-        // Sólo un UPDATE de la fila única: no hay INSERT, ni DELETE, ni tabla nueva.
         Assert.Equal(new[] { "UPDATE" }, ReadProbeLog());
 
-        EmailConfiguration stored = Assert.Single(ReadRows());
-        Assert.Equal(1, stored.Id);
-        Assert.False(before.SequenceEqual(stored.PasswordCipher!));
-        Assert.True(stored.PasswordUpdatedAtUtc > InitialUtc);
-        Assert.True(stored.UpdatedAtUtc > InitialUtc);
+        EmailConfiguration row = Assert.Single(ReadRows());
 
-        Assert.True(await service.VerifyAsync(NewSecret));
-        Assert.False(await service.VerifyAsync(StoredSecret));
-        Assert.Equal(EmailCredentialState.Available, (await service.GetStateAsync()).State);
+        Assert.False(row.IsActive);
+        Assert.Equal(Account, row.Account);
+        Assert.Null(row.PasswordCipher);
+        Assert.Null(row.PasswordUpdatedAtUtc);
+        Assert.Equal(1, (await service.CountAsync()).Value);
     }
 
     [Fact]
-    public async Task Reentry_keeps_the_email_settings_of_the_same_row()
+    public async Task Update_session_state_records_the_estate_and_the_moment_on_the_active_row()
     {
-        SeedRaw(new byte[] { 4, 4, 4, 4 });
-        SeedEmailSettingsOnly();
         EmailCredentialService service = CreateService();
+        Assert.True((await service.SaveAsync(Account, StoredSecret)).Succeeded);
+        DateTime checkedUtc = new(2026, 12, 2, 10, 15, 0, DateTimeKind.Utc);
 
-        CredentialReplaceResult result = await service.TryReenterAsync(NewSecret);
+        Assert.True((await service.UpdateSessionStateAsync(EmailSessionState.CADUCADA, checkedUtc)).Succeeded);
 
-        Assert.Equal(CredentialReplaceOutcome.Replaced, result.Outcome);
+        EmailConfiguration row = Assert.Single(ReadRows());
 
-        EmailConfiguration stored = Assert.Single(ReadRows());
-        Assert.Equal("smtp.ejemplo.test", stored.Host);
-        Assert.Equal(587, stored.Port);
-        Assert.Equal("seguros@ejemplo.test", stored.SenderAddress);
+        Assert.Equal(EmailSessionState.CADUCADA, row.SessionState);
+        Assert.Equal(checkedUtc, row.SessionCheckedAtUtc);
     }
 
     [Fact]
-    public async Task Reentry_with_an_available_credential_is_rejected()
+    public async Task Update_session_state_without_an_active_account_reports_it_and_writes_nothing()
     {
-        SeedSecret(StoredSecret);
-        InstallWriteProbe();
-        byte[] before = ReadCipher();
         EmailCredentialService service = CreateService();
 
-        CredentialReplaceResult result = await service.TryReenterAsync(NewSecret);
+        ConfigurationWriteResult result = await service.UpdateSessionStateAsync(EmailSessionState.ACTIVA, InitialUtc);
 
-        Assert.Equal(CredentialReplaceOutcome.PreviousPasswordRequired, result.Outcome);
         Assert.False(result.Succeeded);
-        Assert.Empty(ReadProbeLog());
-        Assert.True(before.SequenceEqual(ReadCipher()));
-
-        Assert.True(await service.VerifyAsync(StoredSecret));
-        Assert.False(await service.VerifyAsync(NewSecret));
-    }
-
-    [Fact]
-    public async Task Reentry_without_a_stored_secret_reports_not_configured()
-    {
-        EmailCredentialService service = CreateService();
-
-        CredentialReplaceResult result = await service.TryReenterAsync(NewSecret);
-
-        Assert.Equal(CredentialReplaceOutcome.NotConfigured, result.Outcome);
+        Assert.Equal(ConfigurationStoreOutcome.InvalidValue, result.Outcome);
         Assert.Empty(ReadRows());
     }
 
     [Fact]
-    public async Task Registration_and_reentry_reject_an_empty_new_secret()
+    public async Task Count_reports_how_many_accounts_have_been_set()
     {
         EmailCredentialService service = CreateService();
 
-        Assert.Equal(CredentialReplaceOutcome.NewSecretRejected, (await service.TryRegisterAsync(string.Empty)).Outcome);
-        Assert.Empty(ReadRows());
+        Assert.Equal(0, (await service.CountAsync()).Value);
 
-        SeedRaw(new byte[] { 7, 7, 7, 7 });
-        byte[] before = ReadCipher();
+        await service.SaveAsync(Account, StoredSecret);
+        await service.SaveAsync(OtherAccount, string.Empty);
+        await service.DeleteAsync();
 
-        Assert.Equal(CredentialReplaceOutcome.NewSecretRejected, (await service.TryReenterAsync(string.Empty)).Outcome);
-        Assert.True(before.SequenceEqual(ReadCipher()));
-        Assert.Single(ReadRows());
+        Assert.Equal(2, (await service.CountAsync()).Value);
     }
 
     [Fact]
-    public async Task Reentry_is_logged_at_information_level_without_the_secret()
+    public async Task The_write_side_is_logged_without_the_secret()
     {
-        SeedRaw(new byte[] { 2, 4, 6, 8 });
-
         using TempDirectory temp = new();
         AppPaths paths = new(temp.Path);
         DateOnly today = DateOnly.FromDateTime(DateTime.Today);
@@ -224,116 +169,58 @@ public sealed class EmailCredentialRegistrationTests : IDisposable
         using (Serilog.Core.Logger logger = FonPrebelLogging.CreateConfiguration(paths).CreateLogger())
         using (ILoggerFactory factory = LoggerFactory.Create(builder => builder.AddSerilog(logger, dispose: false)))
         {
-            EmailCredentialService service = CreateService(factory.CreateLogger<EmailCredentialService>());
-            Assert.Equal(
-                CredentialReplaceOutcome.Replaced,
-                (await service.TryReenterAsync(NewSecret)).Outcome);
+            EmailCredentialService service = new(
+                new EmailSettingsStore(
+                    _database.Factory,
+                    _provider,
+                    factory.CreateLogger<EmailSettingsStore>()),
+                _database.Factory,
+                _provider,
+                factory.CreateLogger<EmailCredentialService>());
+
+            await service.SaveAsync(Account, NewSecret);
+            await service.DeleteAsync();
         }
 
         string log = File.ReadAllText(paths.ExecutionLogPath(today));
-        string[] credentialLines = log
-            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
-            .Where(line => line.Contains("credencial", StringComparison.OrdinalIgnoreCase))
-            .ToArray();
 
-        string line = Assert.Single(credentialLines);
-        Assert.Contains(" | INFO | ", line, StringComparison.Ordinal);
-        Assert.Contains("no recuperable", line, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("perfil", line, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(NewSecret, log, StringComparison.Ordinal);
+        Assert.Contains("correo", log, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task Registration_stores_no_plaintext_in_the_database_files()
+    public async Task Save_stores_no_plaintext_in_the_database_files()
     {
-        CredentialReplaceResult result = await CreateService().TryRegisterAsync(NewSecret);
-
-        Assert.Equal(CredentialReplaceOutcome.Replaced, result.Outcome);
+        Assert.True((await CreateService().SaveAsync(Account, NewSecret)).Succeeded);
 
         SqliteConnection.ClearAllPools();
 
         byte[] databaseBytes = ReadDatabaseDirectoryBytes();
 
         Assert.False(ContainsText(databaseBytes, NewSecret));
-    }
-
-    [Fact]
-    public async Task Reentry_stores_no_plaintext_in_the_database_files()
-    {
-        SeedRaw(new byte[] { 5, 5, 5, 5, 5 });
-
-        CredentialReplaceResult result = await CreateService().TryReenterAsync(NewSecret);
-
-        Assert.Equal(CredentialReplaceOutcome.Replaced, result.Outcome);
-
-        SqliteConnection.ClearAllPools();
-
-        byte[] databaseBytes = ReadDatabaseDirectoryBytes();
-
-        Assert.False(ContainsText(databaseBytes, NewSecret));
-        Assert.False(ContainsText(databaseBytes, StoredSecret));
     }
 
     private EmailCredentialService CreateService(ILogger<EmailCredentialService>? logger = null) =>
-        new(_database.Factory, _provider, logger ?? NullLogger<EmailCredentialService>.Instance);
-
-    private void SeedSecret(string secret) => SeedRaw(_provider.Protect(secret).Value!);
-
-    private void SeedRaw(byte[] cipher)
-    {
-        using AppDbContext context = _database.CreateContext();
-        context.EmailConfigurations.Add(new EmailConfiguration
-        {
-            Id = 1,
-            PasswordCipher = cipher,
-            PasswordUpdatedAtUtc = InitialUtc,
-            UpdatedAtUtc = InitialUtc,
-        });
-        context.SaveChanges();
-    }
-
-    /// <summary>La fila única puede existir sólo con los parámetros de correo, sin secreto.</summary>
-    private void SeedEmailSettingsOnly()
-    {
-        using AppDbContext context = _database.CreateContext();
-        EmailConfiguration? configuration = context.EmailConfigurations
-            .SingleOrDefault(row => row.Id == 1);
-
-        if (configuration is null)
-        {
-            configuration = new EmailConfiguration { Id = 1 };
-            context.EmailConfigurations.Add(configuration);
-        }
-
-        configuration.Host = "smtp.ejemplo.test";
-        configuration.Port = 587;
-        configuration.Security = "StartTls";
-        configuration.SenderAddress = "seguros@ejemplo.test";
-        configuration.UpdatedAtUtc = InitialUtc;
-        context.SaveChanges();
-    }
-
-    private byte[] ReadCipher()
-    {
-        using AppDbContext context = _database.CreateContext();
-
-        return context.EmailConfigurations.AsNoTracking().Single(row => row.Id == 1).PasswordCipher!;
-    }
+        new(
+            new EmailSettingsStore(_database.Factory, _provider, NullLogger<EmailSettingsStore>.Instance),
+            _database.Factory,
+            _provider,
+            logger ?? NullLogger<EmailCredentialService>.Instance);
 
     private IReadOnlyList<EmailConfiguration> ReadRows()
     {
         using AppDbContext context = _database.CreateContext();
 
-        return context.EmailConfigurations.AsNoTracking().ToList();
+        return context.EmailConfigurations.AsNoTracking().OrderBy(row => row.Id).ToList();
     }
 
-    /// <summary>Disparadores que registran cada escritura de la tabla: prueban que un rechazo no escribe.</summary>
+    /// <summary>Disparadores que registran cada escritura de la tabla: prueban qué operación llegó a la base.</summary>
     private void InstallWriteProbe()
     {
-        ExecuteRaw("CREATE TABLE probe_log (op TEXT NOT NULL)");
-        ExecuteRaw("CREATE TRIGGER probe_upd AFTER UPDATE ON EmailConfiguration BEGIN INSERT INTO probe_log VALUES ('UPDATE'); END");
-        ExecuteRaw("CREATE TRIGGER probe_ins AFTER INSERT ON EmailConfiguration BEGIN INSERT INTO probe_log VALUES ('INSERT'); END");
-        ExecuteRaw("CREATE TRIGGER probe_del AFTER DELETE ON EmailConfiguration BEGIN INSERT INTO probe_log VALUES ('DELETE'); END");
+        ExecuteRaw("CREATE TABLE IF NOT EXISTS probe_log (op TEXT NOT NULL)");
+        ExecuteRaw("CREATE TRIGGER IF NOT EXISTS probe_upd AFTER UPDATE ON EmailConfiguration BEGIN INSERT INTO probe_log VALUES ('UPDATE'); END");
+        ExecuteRaw("CREATE TRIGGER IF NOT EXISTS probe_ins AFTER INSERT ON EmailConfiguration BEGIN INSERT INTO probe_log VALUES ('INSERT'); END");
+        ExecuteRaw("CREATE TRIGGER IF NOT EXISTS probe_del AFTER DELETE ON EmailConfiguration BEGIN INSERT INTO probe_log VALUES ('DELETE'); END");
     }
 
     private IReadOnlyList<string> ReadProbeLog()

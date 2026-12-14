@@ -189,13 +189,14 @@ namespace FonPrebel.Infrastructure.Database.Migrations
             modelBuilder.Entity("FonPrebel.Domain.Entities.EmailConfiguration", b =>
                 {
                     b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Account")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Host")
-                        .HasColumnType("TEXT");
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
 
                     b.Property<byte[]>("PasswordCipher")
                         .HasColumnType("BLOB");
@@ -203,13 +204,10 @@ namespace FonPrebel.Infrastructure.Database.Migrations
                     b.Property<string>("PasswordUpdatedAtUtc")
                         .HasColumnType("TEXT");
 
-                    b.Property<int?>("Port")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("Security")
+                    b.Property<string>("SessionCheckedAtUtc")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("SenderAddress")
+                    b.Property<string>("SessionState")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("UpdatedAtUtc")
@@ -218,10 +216,12 @@ namespace FonPrebel.Infrastructure.Database.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("EmailConfiguration", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_EmailConfiguration_SingleRow", "\"Id\" = 1");
-                        });
+                    b.HasIndex("IsActive")
+                        .IsUnique()
+                        .HasDatabaseName("IX_EmailConfiguration_IsActive")
+                        .HasFilter("\"IsActive\" = 1");
+
+                    b.ToTable("EmailConfiguration", (string)null);
                 });
 
             modelBuilder.Entity("FonPrebel.Domain.Entities.ExecutionInputFingerprint", b =>

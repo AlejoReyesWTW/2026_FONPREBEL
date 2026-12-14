@@ -15,19 +15,19 @@ public sealed class ValidationIndicatorTimingTests
         using ConfigurationTestContext context = new(TimeSpan.FromMilliseconds(200));
         await context.LoadAsync();
 
-        ValidatedFieldViewModel host = context.Settings.Email.Host;
-        host.BeginEditCommand.Execute(null);
+        ValidatedFieldViewModel account = context.Settings.Email.Account;
+        account.BeginEditCommand.Execute(null);
 
         Stopwatch watch = Stopwatch.StartNew();
-        host.Value = "smtp.ejemplo.test";
+        account.Value = "seguros.fonprebel@ejemplo.test";
 
         // La comprobación del servidor es instantánea, pero el indicador todavía tiene que verse.
-        Assert.True(host.IsValidating);
-        await host.PendingValidation;
+        Assert.True(account.IsValidating);
+        await account.PendingValidation;
         watch.Stop();
 
-        Assert.False(host.IsValidating);
-        Assert.True(host.IsValid);
+        Assert.False(account.IsValidating);
+        Assert.True(account.IsValid);
         Assert.True(
             watch.Elapsed >= TimeSpan.FromMilliseconds(150),
             $"El indicador se vio {watch.ElapsedMilliseconds} ms y no llega a ser perceptible.");
@@ -47,12 +47,12 @@ public sealed class ValidationIndicatorTimingTests
         using ConfigurationTestContext context = new(TimeSpan.Zero);
         await context.LoadAsync();
 
-        ValidatedFieldViewModel host = context.Settings.Email.Host;
-        host.Value = "smtp.ejemplo.test";
-        await host.PendingValidation;
+        ValidatedFieldViewModel account = context.Settings.Email.Account;
+        account.Value = "seguros.fonprebel@ejemplo.test";
+        await account.PendingValidation;
 
-        Assert.False(host.IsValidating);
-        Assert.True(host.IsValid);
-        Assert.True(host.ShowsSuccess);
+        Assert.False(account.IsValidating);
+        Assert.True(account.IsValid);
+        Assert.True(account.ShowsSuccess);
     }
 }

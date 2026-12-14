@@ -1,37 +1,64 @@
+using FonPrebel.Domain.Enums;
+
 namespace FonPrebel.Application.Interfaces;
 
 /// <summary>
-/// Configuración de correo de la fila única de <c>EmailConfiguration</c> (§3.5 del diseño de datos).
-/// Todos los valores están pendientes de confirmar con TI (§2.9.1), así que pueden ser nulos.
+/// §2.9.3 (spec 0.31): lo que la pantalla sabe del correo activo —la cuenta, si hay una contraseña
+/// guardada, el estado de la sesión de Outlook y cuándo se comprobó (§2.30 r5)—. La contraseña en claro
+/// nunca viaja por acá.
 /// </summary>
-/// <param name="Host">Servidor de correo.</param>
-/// <param name="Port">Puerto; el único de estos campos que es obligatorio siempre (§2.9.2 r8).</param>
-/// <param name="Security">Seguridad de la conexión; sus valores siguen pendientes (§2.9.1).</param>
-/// <param name="Account">Cuenta; nula si el mecanismo de autenticación no la exige (§2.10).</param>
-/// <param name="SenderAddress">Remitente visible.</param>
+/// <param name="Account">Cuenta del correo activo; nula si no hay ninguno.</param>
+/// <param name="HasPassword">Verdadero si el correo activo tiene una contraseña cifrada guardada.</param>
+/// <param name="SessionState">Estado de la sesión de Outlook, o nulo si todavía no se comprobó.</param>
+/// <param name="SessionCheckedAtUtc">Momento de la última comprobación de la sesión, en UTC.</param>
 public sealed record EmailSettings(
-    string? Host,
-    int? Port,
-    string? Security,
     string? Account,
-    string? SenderAddress)
+    bool HasPassword,
+    EmailSessionState? SessionState,
+    DateTime? SessionCheckedAtUtc)
 {
-    /// <summary>Configuración sin ningún valor confirmado: es el estado del primer arranque.</summary>
-    public static EmailSettings Empty { get; } = new(null, null, null, null, null);
+    /// <summary>Sin correo activo: es el estado del primer arranque y el de después de eliminar.</summary>
+    public static EmailSettings Empty { get; } = new(null, false, null, null);
 }
 
 /// <summary>
-/// S6: lectura y escritura de la configuración de correo. La contraseña no viaja por acá: se gestiona
-/// cifrada con DPAPI en <see cref="IEmailCredentialService"/> (S7).
+/// §2.9.3: lectura y escritura de la tabla <c>EmailConfiguration</c>. La tabla conserva una fila por cada
+/// correo que se haya puesto y una sola activa a la vez; la escritura guarda la pareja correo y contraseña
+/// con el cifrado DPAPI dentro del almacén, así ningún otro camino puede dejar el secreto en claro.
 /// </summary>
 public interface IEmailSettingsStore
 {
-    /// <summary>Lee la fila única de correo; el valor es <see cref="EmailSettings.Empty"/> si no existe.</summary>
+    /// <summary>Lee el correo activo; el valor es <see cref="EmailSettings.Empty"/> si no hay ninguno.</summary>
     Task<ConfigurationReadResult<EmailSettings>> ReadAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Guarda la configuración de correo en la fila única sin tocar el secreto cifrado ni su fecha de
-    /// actualización. Una base inaccesible se informa en el resultado y no como excepción.
+    /// §2.9.3 r1, r4 y r5: guarda la pareja correo y contraseña. Cuenta nueva o distinta deja inactiva la
+    /// fila activa anterior e inserta una fila nueva; la misma cuenta actualiza su fila y conserva la
+    /// contraseña guardada si la nueva viene vacía; la cuenta vacía deja inactiva la fila activa y limpia
+    /// el secreto. Una contraseña vacía es válida: la fila queda sin secreto.
     /// </summary>
-    Task<ConfigurationWriteResult> WriteAsync(EmailSettings settings, CancellationToken cancellationToken = default);
+    /// <param name="account">Correo escrito por el analista; vacío significa "sin correo activo".</param>
+    /// <param name="password">Contraseña escrita por el analista; vacía conserva la guardada.</param>
+    Task<ConfigurationWriteResult> WriteAsync(
+        string? account,
+        string? password,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// §2.9.3 r3: elimina el correo <b>sin borrar la fila</b>: la marca inactiva y limpia el secreto
+    /// cifrado y su fecha, conservando la cuenta para trazabilidad. La pantalla queda vacía.
+    /// </summary>
+    Task<ConfigurationWriteResult> DeleteAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Cuántas filas hay: cuántos correos se han puesto en la aplicación (§2.9.3 r3).</summary>
+    Task<ConfigurationIntResult> CountAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// §2.30 r5: anota el estado de la sesión y el momento en que se comprobó. Sin correo activo no hay
+    /// fila que actualizar: el resultado es <see cref="ConfigurationStoreOutcome.InvalidValue"/>.
+    /// </summary>
+    Task<ConfigurationWriteResult> UpdateSessionStateAsync(
+        EmailSessionState state,
+        DateTime checkedAtUtc,
+        CancellationToken cancellationToken = default);
 }

@@ -21,7 +21,6 @@ public sealed class SettingsCancelTests
     public async Task The_cancel_button_is_not_shown_while_there_is_nothing_to_discard()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         await context.FillAndSaveAsync();
 
@@ -36,12 +35,11 @@ public sealed class SettingsCancelTests
     public async Task The_cancel_button_appears_as_soon_as_save_is_enabled()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         await context.FillAndSaveAsync();
 
-        context.Settings.Email.Host.Value = "smtp.otro.test";
-        await context.Settings.Email.Host.PendingValidation;
+        context.Settings.Email.Account.Value = "otro.correo@ejemplo.test";
+        await context.Settings.Email.Account.PendingValidation;
 
         Assert.True(context.Settings.CanSave);
 
@@ -60,18 +58,17 @@ public sealed class SettingsCancelTests
     public async Task One_cancel_discards_the_edits_of_every_card_and_returns_to_the_saved_values()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         await context.FillAndSaveAsync();
 
-        context.Settings.Email.Host.Value = "smtp.otro.test";
+        context.Settings.Email.Account.Value = "otro.correo@ejemplo.test";
         context.Settings.Output.Folder.Value = context.Database.Paths.Root;
 
-        await context.Settings.Email.Host.PendingValidation;
+        await context.Settings.Email.Account.PendingValidation;
         await context.Settings.Output.Folder.PendingValidation;
 
         Assert.True(context.Settings.CanSave);
-        Assert.True(context.Settings.Email.Host.HasValueChanged);
+        Assert.True(context.Settings.Email.Account.HasValueChanged);
         Assert.True(context.Settings.Output.Folder.HasValueChanged);
 
         int writes = context.WriteCount;
@@ -82,9 +79,9 @@ public sealed class SettingsCancelTests
 
             await cancel.ExecuteAsync(null);
 
-            Assert.Equal("smtp.ejemplo.test", context.Settings.Email.Host.Value);
+            Assert.Equal("seguros.fonprebel@ejemplo.test", context.Settings.Email.Account.Value);
             Assert.Equal(context.OutputFolder, context.Settings.Output.Folder.Value);
-            Assert.False(context.Settings.Email.Host.HasValueChanged);
+            Assert.False(context.Settings.Email.Account.HasValueChanged);
             Assert.False(context.Settings.Output.Folder.HasValueChanged);
 
             Assert.False(context.Settings.CanSave);
@@ -105,12 +102,11 @@ public sealed class SettingsCancelTests
     public async Task Cancelling_twice_keeps_the_saved_values_and_enables_nothing()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         await context.FillAndSaveAsync();
 
-        context.Settings.Email.Host.Value = "smtp.otro.test";
-        await context.Settings.Email.Host.PendingValidation;
+        context.Settings.Email.Account.Value = "otro.correo@ejemplo.test";
+        await context.Settings.Email.Account.PendingValidation;
 
         await RunOnUiThreadAsync(async () =>
         {
@@ -118,15 +114,15 @@ public sealed class SettingsCancelTests
 
             await cancel.ExecuteAsync(null);
 
-            Assert.Equal("smtp.ejemplo.test", context.Settings.Email.Host.Value);
+            Assert.Equal("seguros.fonprebel@ejemplo.test", context.Settings.Email.Account.Value);
             Assert.False(context.Settings.CanSave);
 
-            context.Settings.Email.Host.Value = "smtp.otro.test";
-            await context.Settings.Email.Host.PendingValidation;
+            context.Settings.Email.Account.Value = "otro.correo@ejemplo.test";
+            await context.Settings.Email.Account.PendingValidation;
 
             await cancel.ExecuteAsync(null);
 
-            Assert.Equal("smtp.ejemplo.test", context.Settings.Email.Host.Value);
+            Assert.Equal("seguros.fonprebel@ejemplo.test", context.Settings.Email.Account.Value);
             Assert.False(context.Settings.CanSave);
         });
     }

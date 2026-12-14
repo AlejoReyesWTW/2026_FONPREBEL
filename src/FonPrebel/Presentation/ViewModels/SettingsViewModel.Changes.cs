@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FonPrebel.Application.Interfaces;
 using FonPrebel.Presentation.ViewModels.Config;
 using Microsoft.Extensions.Logging;
 
@@ -91,11 +92,79 @@ public sealed partial class SettingsViewModel
     private void AnnounceSavedConfiguration() =>
         _confirmationDialog.Acknowledge(SavedAcknowledgeTitle, SavedAcknowledgeMessage);
 
+    /// <summary>Título del modal de eliminación del correo (§2.9.3 r3).</summary>
+    public const string DeleteEmailTitle = "Eliminar correo";
+
+    /// <summary>Pregunta del modal: dice exactamente qué hace eliminar y qué no (§2.9.3 r3 y §2.29).</summary>
+    public const string DeleteEmailMessage =
+        "El correo quedará inactivo en la base y los campos de correo y contraseña quedarán vacíos. " +
+        "La fila no se borra: queda como antecedente. ¿Deseas eliminar el correo?";
+
+    /// <summary>Etiqueta del botón que confirma la eliminación (§2.29: los botones dicen qué hacen).</summary>
+    public const string DeleteEmailConfirmLabel = "Sí, eliminar el correo";
+
+    /// <summary>Etiqueta del botón que rechaza la eliminación.</summary>
+    public const string DeleteEmailDeclineLabel = "No, dejarlo";
+
+    /// <summary>Estado informado cuando el correo quedó inactivo y los campos vacíos.</summary>
+    public const string EmailDeletedMessage =
+        "Correo eliminado: quedó inactivo en la base y los campos de correo y contraseña están vacíos.";
+
     /// <summary>
-    /// Los datos del correo están completos cuando hay con qué enviar: servidor y remitente. Sin ellos el
-    /// proceso corre igual, pero no se envían correos.
+    /// §2.9.3 r3: eliminar el correo pregunta antes en un modal y sólo si el analista confirma marca la fila
+    /// inactiva en la base, limpia el secreto cifrado y vacía los campos. Cerrar el modal sin confirmar no
+    /// cambia nada.
     /// </summary>
-    private bool HasEmailData() => Email.Host.IsFilled && Email.Sender.IsFilled;
+    [RelayCommand]
+    public async Task DeleteEmailAsync(CancellationToken cancellationToken = default)
+    {
+        bool confirmed = _confirmationDialog.Confirm(
+            DeleteEmailTitle,
+            DeleteEmailMessage,
+            DeleteEmailConfirmLabel,
+            DeleteEmailDeclineLabel);
+
+        if (!confirmed)
+        {
+            return;
+        }
+
+        IsBusy = true;
+
+        try
+        {
+            ConfigurationWriteResult result = await Email
+                .DeleteAsync(cancellationToken)
+                .ConfigureAwait(true);
+
+            if (!result.Succeeded)
+            {
+                HasStorageError = true;
+                SetStatus(StorageErrorMessage, isError: true);
+                PublishReadiness();
+
+                return;
+            }
+
+            HasStorageError = false;
+            SetStatus(EmailDeletedMessage, isError: false);
+            Email.ClearIndicators();
+            _logger.LogInformation("Correo eliminado por el analista: quedó inactivo en la base local");
+            NotifySaveStateChanged();
+            PublishReadiness();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// Los datos del correo están completos cuando hay con qué enviar: una cuenta activa y su contraseña
+    /// guardada o recién escrita (§2.9.3). Sin eso el proceso corre igual, pero no se envían correos.
+    /// </summary>
+    private bool HasEmailData() =>
+        Email.Account.IsFilled && (Email.Password.IsFilled || Email.Credentials.HasStoredPassword);
 
     /// <summary>§2.9.2 r10: verdadero sólo si algún valor difiere del almacenado, incluida la hoja elegida.</summary>
     public bool HasChanges =>

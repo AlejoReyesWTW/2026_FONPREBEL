@@ -35,7 +35,6 @@ public sealed class SettingsViewModelTests
     public async Task The_start_gate_opens_when_all_mandatory_configuration_is_valid_and_saved()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
 
         await context.FillAndSaveAsync();
@@ -50,7 +49,6 @@ public sealed class SettingsViewModelTests
     public async Task The_start_gate_closes_again_when_a_value_is_invalidated()
     {
         using ConfigurationTestContext context = new();
-        context.SeedCredential("contrasena-de-prueba");
         await context.LoadAsync();
         await context.FillAndSaveAsync();
 
@@ -71,16 +69,16 @@ public sealed class SettingsViewModelTests
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
 
-        context.Settings.Email.Port.Value = "abc";
-        await context.Settings.Email.Port.PendingValidation;
+        context.Settings.Email.Account.Value = "no-es-un-correo";
+        await context.Settings.Email.Account.PendingValidation;
 
-        Assert.False(context.Settings.Email.Port.IsValid);
+        Assert.False(context.Settings.Email.Account.IsValid);
         // S34: el correo es opcional, así que un valor escrito inválido se marca en amarillo y nunca en rojo;
         // sigue impidiendo guardarlo.
-        Assert.True(context.Settings.Email.Port.ShowsWarning);
-        Assert.False(context.Settings.Email.Port.ShowsError);
-        Assert.True(context.Settings.Email.Port.IsBlocking);
-        Assert.Contains(EmailSettingsValidation.PortParameter, context.Settings.Email.Port.Message, StringComparison.Ordinal);
+        Assert.True(context.Settings.Email.Account.ShowsWarning);
+        Assert.False(context.Settings.Email.Account.ShowsError);
+        Assert.True(context.Settings.Email.Account.IsBlocking);
+        Assert.Contains(EmailSettingsValidation.AccountParameter, context.Settings.Email.Account.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -105,7 +103,7 @@ public sealed class SettingsViewModelTests
 
         ConfigurationReadResult<EmailSettings> stored = await context.EmailStore.ReadAsync();
 
-        Assert.Null(stored.Value?.Host);
+        Assert.Null(stored.Value?.Account);
         Assert.Null((await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.PlanillaPath)).Value);
         Assert.False(context.Execution.CanStart);
     }
@@ -119,8 +117,7 @@ public sealed class SettingsViewModelTests
         await context.LoadAsync();
 
         Assert.Equal("2", context.Settings.Intervals.AutoCheckMinutes.Value);
-        Assert.Equal(string.Empty, context.Settings.Email.Host.Value);
-        Assert.Equal(string.Empty, context.Settings.Email.Port.Value);
+        Assert.Equal(string.Empty, context.Settings.Email.Account.Value);
         Assert.Equal(string.Empty, context.Settings.SharePoint.TenantId.Value);
         Assert.Equal(string.Empty, context.Settings.SharePoint.ClientId.Value);
         Assert.Equal(string.Empty, context.Settings.Fill.ConsolidadoFile.Value);
@@ -139,8 +136,8 @@ public sealed class SettingsViewModelTests
 
         Assert.Equal("2", (await context.ConfigurationStore.ReadIntAsync(AppConfigurationKeys.AutoCheckMinutes)).Value?.ToString());
         Assert.Equal(
-            "seguros@ejemplo.test",
-            (await context.EmailStore.ReadAsync()).Value?.SenderAddress);
+            "seguros.fonprebel@ejemplo.test",
+            (await context.EmailStore.ReadAsync()).Value?.Account);
         Assert.Equal(
             context.ConsolidadoInputFile,
             (await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.ConsolidadoPath)).Value);
@@ -153,22 +150,29 @@ public sealed class SettingsViewModelTests
         Assert.Equal(
             "11111111-1111-1111-1111-111111111111",
             (await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.SharePointTenantId)).Value);
-        Assert.Equal(30, (await context.ConfigurationStore.ReadIntAsync(AppConfigurationKeys.SendTimeoutSeconds)).Value);
+        // La clave del tiempo de espera sigue registrada aunque la pantalla ya no tenga su campo (§2.9.3 r5).
+        Assert.True(AppConfigurationKeys.IsRegistered(AppConfigurationKeys.SendTimeoutSeconds));
+        Assert.Null((await context.ConfigurationStore.ReadIntAsync(AppConfigurationKeys.SendTimeoutSeconds)).Value);
     }
 
     /// <summary>
-    /// S34 (A41) y S35 (A42): la credencial de correo salió del gate. Con los cuatro obligatorios cargados y
-    /// guardados, INICIAR se habilita aunque no haya ninguna credencial de correo registrada.
+    /// S34 (A41) y S35 (A42): el correo salió del gate. Con los dos obligatorios cargados y guardados, INICIAR
+    /// se habilita aunque no haya ningún correo activo: sin correo no hay envío, pero el proceso corre
+    /// (§2.9.3 r2).
     /// </summary>
     [Fact]
-    public async Task The_start_gate_does_not_need_the_email_credentials()
+    public async Task The_start_gate_does_not_need_an_active_email()
     {
         using ConfigurationTestContext context = new();
 
         await context.LoadAsync();
-        await context.FillAndSaveAsync();
+        context.FillValidValues();
+        context.Settings.Email.Account.Value = string.Empty;
+        context.Settings.Email.Password.Value = string.Empty;
 
-        Assert.False(context.Settings.Credentials.HasCredential);
+        Assert.True(await context.Settings.SaveAsync());
+        Assert.Equal(EmailSettings.Empty, (await context.EmailStore.ReadAsync()).Value);
+        Assert.False(context.Settings.HasActiveEmail);
         Assert.True(context.Gate.IsConfigurationComplete);
         Assert.True(context.Execution.CanStart);
     }
@@ -184,7 +188,7 @@ public sealed class SettingsViewModelTests
         await context.LoadAsync();
         context.FillValidValues();
 
-        ValidatedFieldViewModel host = context.Settings.Email.Host;
+        ValidatedFieldViewModel host = context.Settings.Email.Account;
         host.BeginEditCommand.Execute(null);
         host.Value = string.Empty;
         await WaitForValidationsAsync(context.Settings);
@@ -254,11 +258,7 @@ public sealed class SettingsViewModelTests
 
         SettingsViewModel settings = new(
             new AppConfigurationStore(factory, NullLogger<AppConfigurationStore>.Instance),
-            new EmailSettingsStore(factory, NullLogger<EmailSettingsStore>.Instance),
-            new EmailCredentialService(
-                factory,
-                new DpapiCredentialProvider(),
-                NullLogger<EmailCredentialService>.Instance),
+            new EmailSettingsStore(factory, new DpapiCredentialProvider(), NullLogger<EmailSettingsStore>.Instance),
             gate,
             new FakeConnectionMonitor(),
             new FakeConfirmationDialog(),

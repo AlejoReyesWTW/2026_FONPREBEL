@@ -1,9 +1,9 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.31 -- El envío de correos por Edge y Outlook web, y las dos paradas**\
+**Versión 0.32 -- Sin SharePoint: la 1.0.0 trabaja local**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.30.\
-**Fecha de actualización:** 14 de diciembre de 2026.
+**Documento base:** Versión 0.31.\
+**Fecha de actualización:** 15 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
 > incorpora las decisiones acordadas durante la revisión. Los puntos no
@@ -30,10 +30,9 @@ No es un bot desatendido: un analista opera la aplicación y confirma los
 pasos entre fases.
 
 La aplicación se ejecutará en una sola máquina: el equipo del analista.
-Los archivos de trabajo (Excel y PDF) estarán en un sitio de SharePoint
-de la empresa, no en un servidor de archivos: la aplicación los lee y
-los escribe con un registro de aplicación de Entra ID y un certificado
-(apartado 2.12 y Anexo G).
+Los archivos de trabajo (Excel y PDF) viven en rutas locales del equipo
+del analista (apartado 2.12): la aplicación los lee y los escribe ahí.
+SharePoint queda fuera de la versión 1.0.0 (retirado en la versión 0.32).
 La base de datos SQLite será local al equipo y se utilizará
 para configuración, historial y seguimiento de lotes y ejecuciones. Los
 logs permanecerán en archivos `.log`, no en SQLite. El acceso a datos
@@ -68,14 +67,16 @@ pueda y dice exactamente dónde se detuvo (apartados 2.24 y Anexo D).
     de nombres no coinciden entre esos archivos, de modo que el cruce
     automático todavía no es confiable. Queda para una etapa posterior; el
     detalle de lo que implicaría está en el apartado 5.1 como postergado.
--   **El acceso a SharePoint.** La aplicación se conecta y valida la
-    conexión, pero en la 1.0.0 los insumos se leen desde una ruta local
-    configurada. El acceso a SharePoint (apartado 2.12 y Anexo G) se suma
-    después, como una capa de acceso, sin cambiar el flujo de las fases.
 -   **El inicio de sesión contra la base central** (apartado 2.23).
 
 Nada de lo postergado se elimina de esta especificación: queda con su
 nombre y su motivo, para que no se implemente por error ni se pierda.
+
+**Retirado en la versión 0.32 — SharePoint.** El acceso a SharePoint (el
+antiguo apartado 2.10.3, el 5.9 y el Anexo G) queda fuera del producto:
+TI no entregó el Tenant ID ni el Client ID del registro de aplicación, así
+que la versión 1.0.0 trabaja con rutas locales en el equipo del analista y
+no hay una capa de acceso a la nube prevista.
 
 ## 2. Especificación técnica
 
@@ -109,10 +110,6 @@ nombre y su motivo, para que no se implemente por error ni se pierda.
 -   Protección de credenciales: DPAPI de Windows para cifrar los
     secretos antes de almacenarlos en SQLite. No almacenar contraseñas
     en texto plano.
--   Acceso a SharePoint: Microsoft Graph sobre .NET, con autenticación
-    solo aplicación de Entra ID por certificado. No se usan enlaces
-    compartidos con token ni la cuenta de una persona (apartado 2.12 y
-    Anexo G).
 -   Lectura y escritura de Excel: **OpenXml SDK**, la librería de Microsoft,
     sin costo, aislada detrás de una interfaz propia para que el resto del
     código no dependa de ella. Se eligió por la prueba de fidelidad del
@@ -255,11 +252,8 @@ utilizará para información operativa que necesita persistencia y
 consulta:
 
 -   Configuración de la aplicación.
--   Configuración del correo (servidor, puerto, seguridad, cuenta y
-    remitente) y credenciales cifradas.
--   Configuración de SharePoint (sitio, Tenant ID, Client ID y huella
-    del certificado), las rutas de carpetas y demás parámetros
-    editables.
+-   Configuración del correo (cuenta y contraseña cifrada).
+-   Las rutas de carpetas y demás parámetros editables.
 -   Identificación y estado de los lotes.
 -   Historial de ejecuciones.
 -   Estado de las fases.
@@ -270,9 +264,8 @@ consulta:
 SQLite **no** se utilizará para almacenar los archivos Excel ni los PDF.
 Tampoco se utilizará como destino de los logs.
 
-La base de datos no será compartida por varios equipos ni se ubicará en
-SharePoint: será local al equipo del analista. Los archivos Excel y PDF
-sí viven en SharePoint (apartado 2.12); la base de datos no.
+La base de datos no será compartida por varios equipos: será local al
+equipo del analista, igual que los archivos Excel y PDF (apartado 2.12).
 
 Esta base local es independiente de la base central de SQL Server
 prevista para el inicio de sesión (apartado 2.23). No contiene los
@@ -386,10 +379,9 @@ Tablas candidatas identificadas hasta el momento:
                                       DPAPI.
 
   `AppConfiguration`                  Guardar configuraciones generales
-                                      de la aplicación, incluidas la
-                                      configuración de SharePoint (sitio,
-                                      Tenant ID, Client ID, huella del
-                                      certificado) y las rutas de carpetas.
+                                      de la aplicación, incluidas las
+                                      rutas de carpetas y demás parámetros
+                                      editables.
   -----------------------------------------------------------------------
 
 Esta lista es preliminar. Las relaciones, columnas, claves,
@@ -454,8 +446,8 @@ tratarse de forma explícita para evitar duplicados.
 
 ### 2.9 Configuración de la aplicación
 
-La configuración que puede cambiar con el tiempo (servidor de correo,
-puerto, sitio y rutas de SharePoint y similares) se administra desde
+La configuración que puede cambiar con el tiempo (cuenta de correo,
+rutas de los insumos y de salida y similares) se administra desde
 la sección **Configuración** de la interfaz y se guarda en SQLite.
 **No se utiliza un archivo `.env`.**
 
@@ -466,8 +458,6 @@ Razones de la decisión:
 -   La aplicación valida los valores y puede probar la conexión al
     guardar, lo que evita que un error de tipeo en un archivo detenga el
     envío.
--   Es coherente con los datos de acceso de SharePoint (apartado 2.10.3),
-    que viven en esa misma sección.
 -   Hay un solo analista y una sola máquina; no existe un entorno de
     despliegue que justifique archivos de configuración externos.
 -   Un `.env` incluido en el compilado no sería editable sin recompilar,
@@ -498,11 +488,8 @@ definen al diseñar el modelo de datos.
 | Insumos | Hoja del Consolidado 2 | `AppConfiguration` | Obligatoria; se elige de un desplegable después de validar la ruta |
 | Salida | Carpeta de PDFs e informe | `AppConfiguration` | Opcional; sin ella el proceso termina en la fase 2 (apartado 2.24) |
 | Salida | Carpeta de PDFs descartados (§2.28 r10) | `AppConfiguration` | Opcional; por omisión `Descartados` dentro de la carpeta de salida |
-| SharePoint | Tenant ID | `AppConfiguration` | Fuera de la 1.0.0. Se configura cuando TI lo entregue (Anexo G) |
-| SharePoint | Client ID | `AppConfiguration` | Fuera de la 1.0.0 (Anexo G) |
-| SharePoint | Huella del certificado (thumbprint) | `AppConfiguration` | Fuera de la 1.0.0 (apartado 2.10.3) |
-| SharePoint | Sitio (URL o identificador) | `AppConfiguration` | Fuera de la 1.0.0 (Anexo G) |
-| Servidor de archivos | — | — | **Descartado en la versión 0.15:** reemplazado por SharePoint (apartado 2.12) |
+| Servidor de archivos | — | — | **Descartado en la versión 0.15** |
+| SharePoint | — | — | **Retirado en la versión 0.32:** TI no entregó Tenant ID ni Client ID y la 1.0.0 trabaja con rutas locales (apartado 2.12) |
 | Conexiones | Intervalo de verificación automática | `AppConfiguration` | 2 minutos (requisito actual) |
 | Conexiones | Umbral de conexión lenta (ms) | — | **Retirado en la versión 0.17:** la pantalla ya no lo muestra y la conexión sólo informa verde, rojo o gris (S44) |
 | Concurrencia | Trabajadores para PDFs y para correos | — | **Retirado en la versión 0.17:** los campos ya no existen en Configuración (S35) |
@@ -568,7 +555,7 @@ Lo que **no** es configuración editable:
     guardado como hasta ahora.
 13. Cada guardado **sobrescribe** el valor anterior de la clave: no hay
     historial de configuraciones ni versiones. Es el mecanismo previsto
-    para las rutas de SharePoint, que pueden cambiar.
+    para las rutas de los insumos y las carpetas, que pueden cambiar.
 14. Los campos de los formularios se muestran en **sólo lectura**. Cada
     campo tiene un ícono de **lápiz** que habilita su edición; mientras no
     se habilite, el campo no se puede editar y no cuenta como cambio para
@@ -579,12 +566,10 @@ Lo que **no** es configuración editable:
 15. Al editar un campo de **ruta**, la aplicación comprueba en el acto que
     exista y que se pueda leer o escribir según corresponda, y muestra un
     **indicador de progreso (spinner) dentro del mismo campo** mientras la
-    comprueba. Con las rutas en SharePoint (apartado 2.12), la comprobación
-    se hace contra el sitio con el registro de aplicación y el certificado,
-    no contra una ruta de disco o de red. Si la comprobación falla, el
-    campo queda marcado como inválido con su motivo y el guardado no se
-    completa: nunca se inicia un proceso con una ruta inexistente, sin
-    acceso o sin permiso de escritura.
+    comprueba. La comprobación se hace contra la ruta local (apartado 2.12).
+    Si la comprobación falla, el campo queda marcado como inválido con su
+    motivo y el guardado no se completa: nunca se inicia un proceso con una
+    ruta inexistente, sin acceso o sin permiso de escritura.
 
 16. Un campo **vacío** y un campo **inválido** no son lo mismo. Vacío es un
     obligatorio que todavía no se completó: **no impide guardar**, cuenta como
@@ -752,28 +737,6 @@ Comportamiento visual y funcional acordado:
 -   La lista definitiva de credenciales obligatorias depende de
     confirmar el protocolo y la infraestructura del banco.
 
-#### 2.10.3 Certificado del registro de aplicación
-
-El acceso a SharePoint no usa contraseña. La aplicación se autentica con
-un certificado, no con un secreto de cliente:
-
--   El certificado se instala en el almacén de certificados de Windows de
-    la máquina del analista, con la clave privada marcada como no
-    exportable.
--   En la configuración solo se guarda la **huella** del certificado, que
-    no es un secreto y por eso no requiere cifrado.
--   La aplicación nunca lee ni copia la clave privada: la usa a través del
-    proveedor de Windows.
--   Si el certificado vence o se quita del almacén, la aplicación no puede
-    acceder a SharePoint. Debe avisarlo con un mensaje claro y bloquear el
-    inicio del proceso, no fallar a mitad de una ejecución.
--   La renovación del certificado es una tarea de TI. La aplicación debe
-    mostrar la fecha de vencimiento en la pantalla de Configuración y
-    advertir con antelación suficiente (umbral pendiente, apartado 5.9).
--   Se prefiere el certificado al secreto de cliente porque el secreto es
-    un texto con vencimiento que termina guardado o compartido, mientras
-    que la clave privada del certificado no sale del almacén de Windows.
-
 ### 2.11 Seguridad de los PDFs
 
 -   Cada PDF se protege con contraseña apenas termina de generarse.
@@ -784,88 +747,50 @@ un certificado, no con un secreto de cliente:
     políticas de seguridad y protección de datos del banco. No asumir
     que esta medida, por sí sola, constituye protección suficiente.
 
-### 2.12 Ubicación de los archivos: SharePoint y rutas
+### 2.12 Ubicación de los archivos: rutas locales
 
-**Decisión (versión 0.15):** los archivos de trabajo se guardan en un
-sitio de SharePoint de la empresa. El servidor de archivos compartido
-queda descartado y no se implementa. La base SQLite sigue siendo local
-(apartado 2.6) y las carpetas locales se usan solo como espacio de
-trabajo temporal.
-
-El motivo es concreto: un enlace compartido de SharePoint no es un
-mecanismo de acceso para una aplicación. El enlace lleva un token
-asociado a la cuenta de la persona que lo generó, con los permisos de esa
-persona y su fecha de vencimiento. Si la aplicación se ejecuta en el
-equipo de otra persona, o cuando ese token vence, el acceso desaparece
-sin que nadie haya cambiado nada en el aplicativo. La aplicación no puede
-depender de la cuenta de un analista.
-
-#### 2.12.1 Cómo accede la aplicación
-
--   La aplicación se registra como aplicación en Entra ID, el directorio
-    de Microsoft 365 de la empresa. TI entrega el **Tenant ID** y el
-    **Client ID** de ese registro.
--   La autenticación es **solo aplicación** (*client credentials*): no hay
-    usuario ni contraseña en el circuito y ningún inicio de sesión queda
-    asociado a una persona.
--   La credencial es un **certificado** instalado en la máquina, no un
-    secreto de cliente (apartado 2.10.3).
--   El permiso es el mínimo posible: `Sites.Selected`. Con ese permiso la
-    aplicación no ve ningún sitio por defecto; TI concede el acceso solo
-    sobre el sitio de este proceso y la aplicación queda sin acceso al
-    resto del inquilino.
--   El consentimiento de administrador lo otorga TI una vez. Sin ese
-    consentimiento, el permiso queda registrado pero no opera.
--   El trámite completo, lo que se le pide a TI y los criterios de
-    aceptación están en el Anexo G.
-
-#### 2.12.2 Estructura de carpetas en el sitio
-
-Cuando el acceso a SharePoint esté disponible, el sitio tendrá una carpeta
-raíz del proceso mensual con tres carpetas. La aplicación no arma rutas a
-mano: recibe el sitio y los nombres de carpeta desde la pantalla de
-Configuración (apartado 2.9) y los resuelve contra SharePoint.
+**Decisión (versión 0.32):** en la versión 1.0.0 los dos insumos y las
+salidas viven en **rutas locales del equipo del analista**, configuradas en
+la pantalla de Configuración (apartado 2.9). El acceso a SharePoint queda
+**retirado**: TI no entregó el Tenant ID ni el Client ID del registro de
+aplicación, así que no hay capa de acceso a la nube. La base SQLite también
+es local (apartado 2.6).
 
 -   **Consolidado 1:** el Excel consolidado anual, con una hoja por mes. Se
     llama `BASE DE ASEGURADOS CONSOLIDADA TODAS LAS PÓLIZAS_2026` (lleva el
-    año al final). Sus columnas están en el Anexo A.
+    año al final). Sus columnas están en el Anexo A. Se configura su ruta
+    local completa, con nombre y extensión.
 -   **Consolidado 2:** el Excel que el analista llena manualmente y donde la
     aplicación completa los valores en la fase 2. Se llama
     `FINAL PLANILLA REPORTE MENSUAL NÓMINA JUBILADOS FONPREBEL`. Sus
-    columnas están en el Anexo B.
--   **Salida:** recibe los PDFs de la fase 3 y el informe de la fase 5.
+    columnas están en el Anexo B. Se configura su ruta local completa.
+-   **Salida:** la carpeta local que recibe los PDFs de la fase 3, el
+    informe de la fase 5 y la carpeta de descartados (apartado 2.28).
 
 La carpeta de los archivos de pólizas **ya no existe en el alcance**: la
 aplicación no los lee (apartados 1.1 y 1.2).
 
-En la versión 1.0.0 estas tres ubicaciones se configuran como **rutas
-locales completas, con nombre de archivo**. Pasar a SharePoint consiste en
-cambiar el origen configurado, no el flujo de las fases.
+#### 2.12.1 Cómo se leen y escriben los archivos
 
-#### 2.12.3 Cómo se leen y escriben los archivos
-
--   La aplicación **descarga** el archivo desde SharePoint a una carpeta
-    temporal local antes de procesarlo, y trabaja sobre esa copia. No se
-    procesa el archivo en la nube: el procesamiento de Excel y la
-    generación de PDFs son locales y no cambian por esta decisión.
--   Al terminar, **sube** el resultado a la carpeta que corresponda. Se
-    reemplaza el archivo existente del mismo nombre; no se crean versiones
-    paralelas ni sufijos automáticos.
--   Cada descarga y cada carga deja su entrada en la bitácora (apartado
-    2.17), con el archivo y el resultado.
--   La carpeta temporal local se limpia al cerrar el proceso. Lo que se
-    conserva es el resultado ya subido, no la copia local.
+-   La aplicación trabaja directamente sobre los archivos locales: lee el
+    insumo, calcula en memoria y escribe el resultado en la ruta configurada
+    (Anexo H).
+-   La escritura de la PLANILLA reemplaza el archivo en un solo paso, previa
+    verificación del paquete escrito y con respaldo verificado (Anexo H.5.6
+    y apartado 2.28 r9).
+-   La aplicación **no borra archivos**: al cancelar mueve los PDFs a la
+    carpeta de descartados y restaura la PLANILLA (apartado 2.28).
 -   El informe en Excel de la fase 5 se escribe en la carpeta de salida
-    configurada, igual que los PDFs. La carpeta local `Salida/` queda
-    únicamente como espacio de trabajo temporal.
+    configurada, igual que los PDFs.
 
-#### 2.12.4 Qué pasa si SharePoint no responde
+#### 2.12.2 Qué pasa si un archivo no está disponible
 
-La aplicación no sustituye una lectura fallida por datos viejos. Si el
-sitio no responde, el permiso fue revocado, el certificado venció o una
-carpeta dejó de existir, la fase no arranca y se muestra el motivo. Si el
-corte ocurre durante la ejecución, aplica el Anexo F: se detiene de forma
-controlada y se conserva el último punto de control confirmado.
+La aplicación no sustituye una lectura fallida por datos viejos. Si un
+archivo no existe, no se puede abrir, está bloqueado por otro programa o
+una carpeta dejó de existir, la fase no arranca y se muestra el motivo
+nombrando el archivo. Si el corte ocurre durante la ejecución, aplica el
+Anexo F: se detiene de forma controlada y se conserva el último punto de
+control confirmado.
 
 ### 2.13 Validaciones previas
 
@@ -894,10 +819,9 @@ guardada meses atrás no prueba nada sobre el archivo de hoy.
 ### 2.14 Conexiones
 
 -   Sección con un botón "Comprobar conexión" para los archivos y otro
-    para el servidor de correo. La prueba de archivos abre los dos insumos
+    para el correo. La prueba de archivos abre los dos insumos
     configurados, verifica que la hoja elegida exista y que el Consolidado
-    2 se pueda escribir. En la 1.0.0 son rutas locales; con SharePoint
-    autentica además con el registro de aplicación y el certificado.
+    2 se pueda escribir. Los dos insumos son rutas locales.
 -   Debajo del botón, un log pequeño muestra la ejecución de la
     validación mientras corre.
 -   Al final aparece un punto de estado: verde si la conexión está bien,
@@ -1085,15 +1009,13 @@ estas secciones:
     resultados, estados de fases y correos enviados/fallidos/pendientes.
 -   **Logs:** log de ejecución, log de errores y log de inconsistencias,
     cada uno en su propio panel (apartado 2.17).
--   **Configuración:** servidor de correo, puerto y seguridad, cuenta y
-    remitente, registro de aplicación (Tenant ID, Client ID y huella del
-    certificado), sitio y rutas de SharePoint, intervalos y demás
-    parámetros editables (apartado 2.9). La tarjeta Credenciales se retiró en
-    la versión 0.17 (S35).
+-   **Configuración:** correo y credenciales, rutas de los insumos y de la
+    carpeta de salida, intervalos y demás parámetros editables (apartado
+    2.9).
 -   **Métricas:** sección aparte, porque su contenido es distinto al de
     la operación diaria (ver apartado 2.22).
--   **Conexiones:** pruebas de SharePoint y del servidor de correo (ver
-    apartado 2.14).
+-   **Conexiones:** pruebas de los archivos y del correo (ver apartado
+    2.14).
 -   **Inicio de sesión:** pantalla de acceso a la aplicación. Se
     desarrolla al final (ver apartado 2.23).
 
@@ -2154,9 +2076,9 @@ Reglas de negocio conocidas hasta ahora; se irán afinando.
 -   Los logs técnicos permanecen en archivos `.log` diarios, no en
     SQLite.
 -   Las credenciales se cifran con DPAPI antes de almacenarse en SQLite.
--   La configuración (servidor de correo, puerto, seguridad, registro de
-    aplicación y rutas de SharePoint) se edita desde la pantalla de
-    Configuración y se guarda en SQLite; no se usa archivo `.env`.
+-   La configuración (correo y credenciales, rutas de los insumos y de la
+    carpeta de salida) se edita desde la pantalla de Configuración y se
+    guarda en SQLite; no se usa archivo `.env`.
 -   El acceso a la aplicación requerirá inicio de sesión con un usuario
     validado contra una base central de la empresa. Se desarrollará
     al final.
@@ -2187,7 +2109,6 @@ los dos insumos: el Consolidado 1 (la BASE) y el Consolidado 2 (la PLANILLA).
 Los pendientes que sí aplican a la 1.0.0 son los nombres y extensiones de
 los dos consolidados y todo lo que depende de ellos.
 
--   Rutas exactas de SharePoint: ver el apartado 5.9.
 -   Columnas de origen de cada uno de los 13 archivos y su
     correspondencia con las 8 columnas del consolidado (Anexo A).
 -   Confirmar si la reducción de 16 a 13 insumos corresponde también a
@@ -2272,8 +2193,7 @@ los dos consolidados y todo lo que depende de ellos.
     autorizada.
 -   Confirmar arquitectura objetivo de Windows y permisos de ejecución.
 -   Confirmar si el equipo dispone de las dependencias y políticas
-    necesarias para acceder a SharePoint y al correo, incluida la
-    instalación del certificado en el almacén de Windows.
+    necesarias para acceder al correo y a las rutas locales.
 -   Validar con seguridad/TI el almacenamiento local de datos,
     protección DPAPI, permisos de SQLite y tratamiento de información de
     jubilados.
@@ -2295,11 +2215,9 @@ los dos consolidados y todo lo que depende de ellos.
 
 ### 5.7 Configuración y carpeta de salida
 
--   Valores reales del servidor de correo, puerto, seguridad, cuenta y
-    remitente (los entregan TI y el analista).
+-   Cuenta y contraseña de correo reales (las entrega el analista).
 -   Rutas locales de los dos insumos y sus nombres de archivo: los entrega
-    el analista para el mes en curso y se configuran (apartado 2.9). Para
-    SharePoint, ver el apartado 5.9.
+    el analista para el mes en curso y se configuran (apartado 2.9).
 -   Duda funcional pendiente de aclarar con el funcional; se incorporará
     cuando se resuelva.
 -   Confirmar la lista final de parámetros editables (apartado 2.9.1).
@@ -2338,31 +2256,7 @@ los dos consolidados y todo lo que depende de ellos.
     bloquear el acceso).
 -   Si habrá cierre de sesión por inactividad.
 
-### 5.9 SharePoint y registro de aplicación
-
-Decisión tomada en la versión 0.15 (apartado 2.12 y Anexo G); lo que
-sigue está pendiente de confirmación con TI:
-
--   Confirmar que se autoriza el registro de aplicación, y con qué Tenant
-    ID y Client ID.
--   Confirmar que se aprueba `Sites.Selected` con consentimiento de
-    administrador, y no un permiso de inquilino completo.
--   Confirmar la emisión del certificado, su vigencia y quién lo renueva.
--   Confirmar la URL o el identificador del sitio y el nombre de la
-    carpeta raíz del proceso mensual.
--   Confirmar los nombres reales de las tres carpetas del apartado 2.12.2.
--   Confirmar que la aplicación puede escribir y no solo leer: la carpeta
-    de salida y el Consolidado 2 exigen escritura.
--   Definir con cuánta antelación se advierte el vencimiento del
-    certificado.
--   Confirmar el comportamiento esperado cuando SharePoint limita la
-    cantidad de solicitudes por minuto (*throttling*).
--   Confirmar si el sitio admite archivos del tamaño de los Excel del
-    proceso.
--   Confirmar si el sitio ya existe o hay que crearlo, y quién administra
-    los permisos dentro de él.
-
-### 5.10 Lectura y llenado de los consolidados
+### 5.9 Lectura y llenado de los consolidados
 
 -   Confirmar el nombre y la extensión del archivo de cada mes y de cada
     año, que se configuran (apartado 2.9).
@@ -2463,6 +2357,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.28 | **El detalle se abre desde toda la fase y las divisiones se ven siempre** (apartado 2.25): la tarjeta se abre al pasar el puntero sobre la fase completa y al pulsarla, con medio segundo de retardo; las divisiones del anillo se distinguen con el máximo de ocho subprocesos; y el anillo crece dentro de su columna sin romper la fila de cinco. | Borrador actualizado |
 | 0.29 | **Las bitácoras se leen por color y se pueden vaciar de a una** (apartado 2.29): cada bitácora muestra sólo lo suyo; las advertencias en ámbar y los errores en rojo, y todas las inconsistencias en ámbar; todos los pasos de la corrida quedan en la bitácora de ejecución con su hora; cada bitácora tiene su botón de borrar, el vaciado pasa por el escritor de la aplicación y lo borrado no vuelve al reabrir. Apartado 2.27: los dos botones del modal de cancelación dicen «Sí, descartar el lote» y «No, dejarlo». | Borrador actualizado |
 | 0.30 | **Las bitácoras en español, más altas, con vaciado que avisa** (apartado 2.29): los tres archivos se llaman `ejecucion.log`, `errores.log` e `inconsistencias.log` y los días anteriores conservan su nombre; cada panel tiene alto suficiente para leer con el desplazamiento interno intacto; toda inconsistencia detectada deja su línea, y si no queda es defecto; y vaciar una bitácora pide confirmación diciendo cuántas líneas se pierden. | Borrador actualizado |
+| 0.32 | **Sin SharePoint: la 1.0.0 trabaja local** (apartado 2.12 reescrito; se retiran 2.10.3, 5.9 y el Anexo G): TI no entregó el Tenant ID ni el Client ID del registro de aplicación, así que la 1.0.0 trabaja con rutas locales en el equipo del analista y SharePoint queda fuera del producto. Se quitan las filas de SharePoint de 2.9.1, la tarjeta de Configuración (2.19), las menciones de 1.1, 1.2, 2.1, 2.6, 2.7, 2.9, 2.9.2 r13/r15, 2.14, 4, 5.1, 5.5, 5.7, Anexo A.1, Anexo E.3/E.5; la 0.31 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.31.md`. | Borrador actualizado |
 | 0.31 | **El envío de correos por Edge y Outlook web** (apartado 2.30, nuevo; 2.9.3, nuevo; 2.10, 2.27, 2.28, 2.29, 3 Fase 4 y 5.2 actualizados): el banco no habilitó SMTP y el envío usa Microsoft Edge con un perfil persistente; Playwright completa usuario y contraseña y envía cada correo con su PDF; la base guarda el estado de la sesión (Activa o Caducada); la verificación en dos pasos se completa en Edge y nunca pasa por la aplicación; tras dos intentos fallidos de ingreso se detiene el envío y el lote queda reanudable; un fallo individual no frena la tanda; la pantalla muestra la lista de destinatarios y el contador de enviados. Configuración gana la tarjeta «Correo y credenciales» con vacío permitido, leyenda «Para enviar correos, debe configurar un correo», eliminar que marca inactivo en la base y un solo correo activo; se retiran servidor, puerto, seguridad y remitente. Se agrega «Detener aquí», la parada que no borra nada; la 0.30 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.30.md`. | Borrador actualizado |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
@@ -2477,9 +2372,8 @@ las partes que dependan de ellos.
 
 -   **Es un insumo, no un resultado.** En la versión 1.0.0 la aplicación lo
     lee y no lo modifica (apartados 1.1 y 1.2).
--   Ubicación: la ruta configurada en el apartado 2.9. En la 1.0.0 es una
-    ruta local; cuando llegue el acceso a SharePoint será una carpeta del
-    sitio (apartado 2.12.2).
+-   Ubicación: la ruta local configurada en el apartado 2.9, con nombre y
+    extensión (apartado 2.12).
 -   Nombre registrado: `BASE DE ASEGURADOS CONSOLIDADA TODAS LAS PÓLIZAS_2026`.
     El nombre real **no va en el código**: se configura junto con la ruta y
     la extensión, porque lleva el año al final y cambia cada año.
@@ -2909,10 +2803,8 @@ Cada una de las rutas configuradas debe verificarse individualmente:
 
 1. Comprobar que la ruta tenga un formato válido.
 2. Comprobar que la ubicación exista y sea accesible desde el contexto
-   en el que se ejecuta la aplicación. Con las rutas en SharePoint
-   (apartado 2.12), esto significa autenticar con el registro de
-   aplicación y el certificado, y resolver la carpeta dentro del sitio:
-   una ruta que solo existe en el disco no es una ruta válida.
+   en el que se ejecuta la aplicación: una ruta que solo existe en otro
+   equipo no es una ruta válida.
 3. Comprobar los permisos necesarios de lectura y/o escritura según el
    uso de esa ruta dentro del proceso.
 4. Cuando la ruta corresponda a un archivo requerido, comprobar que el
@@ -2971,7 +2863,7 @@ Como mínimo, debe detectar estas situaciones:
 -   Un archivo configurado fue eliminado.
 -   Un archivo cambió de nombre o fue movido.
 -   Una ruta dejó de existir.
--   Una carpeta o el sitio de SharePoint dejó de estar disponible.
+-   Una carpeta configurada dejó de estar disponible.
 -   La aplicación perdió permisos de lectura o escritura.
 -   El archivo existe, pero ya no puede abrirse o leerse.
 -   El servidor de correo dejó de estar disponible o rechazó la
@@ -3240,92 +3132,6 @@ La aplicación deberá implementar un comportamiento idempotente: repetir una op
 ## F.11. Regla general
 
 La aplicación deberá priorizar la integridad de los datos y la trazabilidad sobre la continuidad inmediata del procesamiento. Ante cualquier duda sobre la identidad de un insumo o la validez de un resultado, deberá detener la reanudación automática y solicitar revisión. La regla principal es reanudar desde el último punto confirmado, conservar lo válido y no duplicar resultados.
-
-## Anexo G. Registro de aplicación y acceso a SharePoint (versión 0.15)
-
-### G.1. Decisión
-
-Los archivos de trabajo se alojan en un sitio de SharePoint de la empresa.
-La aplicación accede con un registro de aplicación propio en Entra ID,
-autenticado con un certificado, y con el permiso mínimo sobre ese sitio.
-El servidor de archivos compartido queda descartado y no se implementa.
-
-### G.2. Por qué no el enlace compartido
-
-Un enlace compartido de SharePoint (`https://…?e=…`) no es un mecanismo de
-acceso para una aplicación:
-
--   El token del enlace representa un permiso concedido a una persona, no
-    a la aplicación. En los registros del sitio la lectura figura como esa
-    persona.
--   El enlace deja de funcionar cuando esa cuenta pierde el acceso, cuando
-    el enlace se regenera o cuando el token vence. La aplicación fallaría
-    sin que nadie hubiera tocado su configuración.
--   En el equipo de otra persona el enlace puede no servir, aunque el
-    equipo tenga el resto de las dependencias.
--   Un enlace no permite escribir con trazabilidad ni distinguir qué hizo
-    la aplicación de qué hizo una persona.
-
-### G.3. Por qué no una cuenta genérica
-
-Una cuenta compartida sin segundo factor requiere contraseña, no tiene
-rotación, no permite saber quién hizo qué y suele estar bloqueada por las
-políticas del inquilino. El registro de aplicación evita la contraseña por
-completo: no hay credencial humana en el circuito.
-
-### G.4. Qué se solicita a TI
-
-1. Registrar la aplicación en Entra ID, en el inquilino de la empresa.
-2. Entregar el **Tenant ID** y el **Client ID** del registro.
-3. Emitir o aprobar el **certificado** con el que se autentica la
-   aplicación, y autorizar su instalación en el equipo del analista.
-4. Conceder el permiso de aplicación `Sites.Selected` y **otorgar el
-   consentimiento de administrador**. Sin ese consentimiento el permiso
-   queda registrado pero no opera.
-5. Conceder a la aplicación acceso de lectura y escritura **solo sobre el
-   sitio del proceso**. `Sites.Selected` no da acceso a ningún sitio hasta
-   que se hace esta concesión explícita.
-6. Confirmar la URL o el identificador del sitio y la carpeta raíz del
-   proceso mensual.
-
-No se solicitan permisos de inquilino completo (`Sites.ReadWrite.All`,
-`Files.ReadWrite.All`). Si TI solo aprueba un permiso amplio, la decisión
-vuelve a revisión antes de implementar.
-
-### G.5. Certificado
-
--   Se instala en el almacén de certificados de Windows del equipo del
-    analista, con la clave privada marcada como no exportable.
--   En la configuración se guarda solo la huella (thumbprint), que no es un
-    secreto.
--   La aplicación no lee ni copia la clave privada: la usa a través del
-    proveedor de Windows (apartado 2.10.3).
-
-### G.6. Alcance de esta versión
-
-La versión 0.15 **define el comportamiento esperado; no lo implementa.**
-Nada de lo descrito en este anexo ni en el apartado 2.12 se implementa
-hasta que exista una orden explícita.
-
-### G.7. Pendientes
-
-Los pendientes de esta decisión están en el apartado 5.9.
-
-### G.8. Criterios de aceptación
-
-1. **Sin certificado instalado:** la aplicación no accede a SharePoint e
-   informa el motivo con precisión.
-2. **Con certificado y permiso concedido:** la aplicación resuelve las
-   cuatro carpetas del apartado 2.12.2.
-3. **Permiso revocado:** la aplicación informa "acceso denegado" y no
-   confunde ese caso con un sitio inexistente.
-4. **Alcance:** la aplicación no accede a ningún otro sitio del inquilino.
-5. **Vencimiento:** la configuración muestra la fecha de vencimiento del
-   certificado y advierte antes de que venza.
-6. **Credenciales:** ninguna credencial de SharePoint queda guardada en
-   texto plano ni en el código.
-7. **Sin SharePoint:** el proceso no arranca y el motivo nombra el sitio o
-   la carpeta que falló, no un mensaje genérico.
 
 ## Anexo H. Lectura y llenado de los dos consolidados (versión 0.16)
 

@@ -41,11 +41,11 @@ public sealed class SettingsCardCompletionGlowTests
     {
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
-        await FillSharePointAsync(context);
+        await FillOutputAsync(context);
 
-        Assert.True(context.Settings.SharePoint.IsComplete);
+        Assert.True(context.Settings.Output.IsComplete);
 
-        Glow? glow = GlowOf(context, context.Settings.SharePoint);
+        Glow? glow = GlowOf(context, context.Settings.Output);
 
         Assert.NotNull(glow);
         Assert.Equal(ExpectedGlowColor, glow.Value.Color);
@@ -62,8 +62,8 @@ public sealed class SettingsCardCompletionGlowTests
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
 
-        Assert.False(context.Settings.SharePoint.IsComplete);
-        Assert.Null(GlowOf(context, context.Settings.SharePoint));
+        Assert.False(context.Settings.Output.IsComplete);
+        Assert.Null(GlowOf(context, context.Settings.Output));
     }
 
     [Fact]
@@ -72,11 +72,11 @@ public sealed class SettingsCardCompletionGlowTests
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
 
-        context.Settings.SharePoint.TenantId.Value = "tenant-de-prueba";
-        await context.Settings.SharePoint.TenantId.PendingValidation;
+        context.Settings.Output.Folder.Value = context.OutputFolder;
+        await context.Settings.Output.Folder.PendingValidation;
 
-        Assert.False(context.Settings.SharePoint.IsComplete);
-        Assert.Null(GlowOf(context, context.Settings.SharePoint));
+        Assert.False(context.Settings.Output.IsComplete);
+        Assert.Null(GlowOf(context, context.Settings.Output));
     }
 
     /// <summary>
@@ -88,9 +88,9 @@ public sealed class SettingsCardCompletionGlowTests
     {
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
-        await FillSharePointAsync(context);
+        await FillOutputAsync(context);
 
-        Glow? glow = GlowOf(context, context.Settings.SharePoint);
+        Glow? glow = GlowOf(context, context.Settings.Output);
 
         Assert.NotNull(glow);
         Assert.DoesNotContain(glow.Value.Color, ProgressGreens);
@@ -132,13 +132,13 @@ public sealed class SettingsCardCompletionGlowTests
         });
     }
 
-    private static async Task FillSharePointAsync(ConfigurationTestContext context)
+    private static async Task FillOutputAsync(ConfigurationTestContext context)
     {
-        context.Settings.SharePoint.TenantId.Value = "tenant-de-prueba";
-        context.Settings.SharePoint.ClientId.Value = "cliente-de-prueba";
+        context.Settings.Output.Folder.Value = context.OutputFolder;
+        context.Settings.Output.Discarded.Value = context.OutputFolder;
 
-        await context.Settings.SharePoint.TenantId.PendingValidation;
-        await context.Settings.SharePoint.ClientId.PendingValidation;
+        await context.Settings.Output.Folder.PendingValidation;
+        await context.Settings.Output.Discarded.PendingValidation;
     }
 
     /// <summary>

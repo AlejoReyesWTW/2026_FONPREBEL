@@ -3,9 +3,9 @@ using FonPrebel.Application.Interfaces;
 namespace FonPrebel.Tests.Configuration;
 
 /// <summary>
-/// §2.9.2 r2: al guardar la configuración se ofrece comprobar las conexiones. Se ofrece y no se ejecuta
-/// sola, porque una comprobación real toca la red y tarda; y cuando la sonda no se pudo hacer, la pantalla
-/// informa el motivo en lugar de presentarla como un éxito.
+/// §2.9.2 r2 y S68: al guardar la configuración se ofrece comprobar la conexión del correo. Se ofrece y no
+/// se ejecuta sola, porque una comprobación real toca la red y tarda; y cuando la sonda no se pudo hacer, la
+/// pantalla informa el motivo en lugar de presentarla como un éxito.
 /// </summary>
 public sealed class SettingsConnectionOfferTests
 {
@@ -36,7 +36,7 @@ public sealed class SettingsConnectionOfferTests
     }
 
     [Fact]
-    public async Task Accepting_the_offer_checks_every_declared_target_once_and_shows_the_result()
+    public async Task Accepting_the_offer_checks_only_the_email_target_once_and_shows_the_result()
     {
         using ConfigurationTestContext context = new();
         context.FillValidValues();
@@ -44,14 +44,16 @@ public sealed class SettingsConnectionOfferTests
 
         await context.Settings.OfferConnectionTestCommand.ExecuteAsync(null);
 
-        Assert.Equal(new[] { "file-server", "email" }, context.Monitor.CheckedKeys);
+        Assert.Equal(new[] { "email" }, context.Monitor.CheckedKeys);
         Assert.False(context.Settings.HasConnectionOffer);
         Assert.True(context.Settings.HasConnectionOfferResult);
 
         string result = context.Settings.ConnectionOfferResultText;
 
-        Assert.Contains("Servidor de archivos: Responde", result, StringComparison.Ordinal);
         Assert.Contains("Correo: Responde", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("SharePoint", result, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Archivos", result, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Servidor de archivos", result, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -63,18 +65,30 @@ public sealed class SettingsConnectionOfferTests
 
         context.Monitor.ResultFactory = key => ConnectionProbeResult.Unchecked(
             key,
-            key == "email" ? "Correo" : "Servidor de archivos",
+            key == "email" ? "Correo" : "Archivos",
             DateTimeOffset.UnixEpoch,
-            reason: key == "email" ? "faltan el servidor o el puerto" : "sin configurar",
+            reason: "sin configurar",
             message: "No se pudo comprobar.");
 
         await context.Settings.OfferConnectionTestCommand.ExecuteAsync(null);
 
         string result = context.Settings.ConnectionOfferResultText;
 
-        Assert.Contains("Sin comprobar — sin configurar", result, StringComparison.Ordinal);
-        Assert.Contains("Sin comprobar — faltan el servidor o el puerto", result, StringComparison.Ordinal);
+        Assert.Equal("Correo: Sin comprobar — sin configurar.", result);
         Assert.DoesNotContain("Responde", result, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_offer_message_is_only_about_the_email()
+    {
+        using ConfigurationTestContext context = new();
+        await context.LoadAsync();
+
+        string message = context.Settings.ConnectionOfferMessage;
+
+        Assert.Contains("correo", message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SharePoint", message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("archivos", message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

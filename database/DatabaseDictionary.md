@@ -178,7 +178,7 @@ Modelo clave/valor a propósito: la lista de parámetros está **pendiente de co
 | `UpdatedBy` | TEXT | sí | Usuario que actualizó el parámetro |
 
 Claves que el diseño registra en §3.6 y que `AppConfigurationKeys` declara como únicas admitidas. La tabla no
-arranca vacía: al iniciar, `AppConfigurationStore.EnsureDefaultsAsync` siembra las 13 claves registradas si
+arranca vacía: al iniciar, `AppConfigurationStore.EnsureDefaultsAsync` siembra las 12 claves registradas si
 faltan, sin duplicar las que ya existen y sin tocar su valor. Las únicas dos que se siembran con valor son las
 que el spec confirma (`Connections.AutoCheckMinutes` y `Database.WalEnabled`); el resto queda nulo.
 
@@ -189,8 +189,6 @@ que el spec confirma (`Connections.AutoCheckMinutes` y `Database.WalEnabled`); e
 | `Inputs.ConsolidadoSheet` | nulo | Hoja del Consolidado 1 que se lee |
 | `Inputs.PlanillaSheet` | nulo | Hoja del Consolidado 2 que se llena |
 | `Output.Folder` | `%LOCALAPPDATA%\FonPrebel\Salida` | Carpeta de informes (§2.6) |
-| `SharePoint.TenantId` | nulo | Tenant ID del registro de aplicación (§2.10.3, Anexo G) |
-| `SharePoint.ClientId` | nulo | Client ID del mismo registro (§2.10.3, Anexo G) |
 | `Connections.AutoCheckMinutes` | `2` | Único valor que el spec confirma |
 | `Mail.ProxyEnabled` | nulo | Interruptor de proxy (§2.9.1) |
 | `Mail.ProxyText` | nulo | Texto del proxy; obligatorio sólo si el proxy está activado |
@@ -202,6 +200,10 @@ Las claves `FileServer.Route1` a `FileServer.Route4`, `Connections.SlowThreshold
 `Workers.EmailCount` **ya no existen**: las versiones 0.15 y 0.16 retiraron el servidor de archivos, el umbral
 de conexión lenta y los dos contadores de trabajadores (S31, S32, S35 y S36). Los dos insumos se guardan en
 las claves `Inputs.*`.
+
+Las claves `SharePoint.TenantId` y `SharePoint.ClientId` **se retiraron en la versión 0.32** (S68): TI no
+entregó Tenant ID ni Client ID y la 1.0.0 trabaja con rutas locales (§2.12). Ya no se siembran ni se leen; las
+filas que ya existan en una base anterior no se tocan y no hacen falta migración.
 
 ## 11. `ExecutionInputFingerprint` — huellas de archivos de entrada
 

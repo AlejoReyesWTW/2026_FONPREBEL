@@ -20,6 +20,7 @@ public sealed class FileServerConnectionProbeTests
         ConnectionProbeResult result = await probe.ProbeAsync();
 
         Assert.Equal(FileServerConnectionProbe.DisplayName, result.TargetName);
+        Assert.Equal(ConnectionHosting.Local, result.Hosting);
         Assert.Equal(ConnectionProbeStatus.Unknown, result.Status);
         Assert.Equal("sin configurar", result.Reason);
         Assert.Contains("sin configurar", result.Message);
@@ -38,6 +39,7 @@ public sealed class FileServerConnectionProbeTests
         ConnectionProbeResult result = await context.CreateFileProbe().ProbeAsync();
 
         Assert.Equal(ConnectionProbeStatus.Online, result.Status);
+        Assert.Equal(ConnectionHosting.Local, result.Hosting);
         Assert.True(result.Responded);
         Assert.NotNull(result.DurationMilliseconds);
         Assert.Null(result.Reason);
@@ -57,6 +59,20 @@ public sealed class FileServerConnectionProbeTests
 
         Assert.Equal(ConnectionProbeStatus.Online, result.Status);
         Assert.Contains("3 de 3", result.Message);
+    }
+
+    [Fact]
+    public async Task The_probe_always_reports_local_even_with_old_sharepoint_rows_in_the_database()
+    {
+        using ConnectionProbeTestContext context = new();
+        await context.SetRouteAsync(AppConfigurationKeys.ConsolidadoPath, context.CreateFile("base.xlsx"));
+        await context.SetLegacyRowAsync("SharePoint.TenantId", "tenant-viejo");
+        await context.SetLegacyRowAsync("SharePoint.ClientId", "client-viejo");
+
+        ConnectionProbeResult result = await context.CreateFileProbe().ProbeAsync();
+
+        Assert.Equal(ConnectionProbeStatus.Online, result.Status);
+        Assert.Equal(ConnectionHosting.Local, result.Hosting);
     }
 
     [Fact]

@@ -189,7 +189,7 @@ public sealed partial class SettingsViewModel
     /// inválido para su propia regla, así que el inicio queda cerrado aunque el guardado parcial sí se
     /// permita (§2.9.2 r16); un campo opcional vacío no cierra el inicio, porque el primer proceso —leer la
     /// BASE y completar la PLANILLA— corre sin él. A42 dejó las credenciales fuera del gate: INICIAR no las
-    /// exige. S42 (A50) dejó a SharePoint, el correo, el proxy y la carpeta de PDFs como opcionales: los únicos
+    /// exige. S42 (A50) y S68 dejaron el correo, el proxy y la carpeta de PDFs como opcionales: los únicos
     /// obligatorios son las dos rutas de los libros, y el texto del proxy sólo mientras su interruptor está
     /// encendido (§2.9.2 r7).
     /// </summary>

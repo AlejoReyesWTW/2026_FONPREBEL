@@ -120,8 +120,8 @@ internal sealed class ConfigurationTestContext : IDisposable
 
     /// <summary>
     /// Escribe en los campos una configuración completa de prueba. Los obligatorios son sólo la BASE y la
-    /// PLANILLA (S42, A50); SharePoint, el correo, el proxy y la carpeta de PDFs son opcionales y se completan
-    /// para que los flujos que necesitan valores válidos escritos los tengan.
+    /// PLANILLA (S42, A50); el correo, el proxy y la carpeta de PDFs son opcionales y se completan para que
+    /// los flujos que necesitan valores válidos escritos los tengan.
     /// </summary>
     public void FillValidValues()
     {
@@ -129,11 +129,6 @@ internal sealed class ConfigurationTestContext : IDisposable
         Settings.Email.Password.Value = "contrasena-de-prueba";
 
         Settings.Proxy.IsProxyEnabled = false;
-
-        // S42 (A50): los datos de acceso a SharePoint son opcionales; se completan sólo para cubrir su
-        // persistencia y el guardado con todos los valores escritos.
-        Settings.SharePoint.TenantId.Value = "11111111-1111-1111-1111-111111111111";
-        Settings.SharePoint.ClientId.Value = "22222222-2222-2222-2222-222222222222";
 
         // §2.9.1 (versión 0.16): sin las dos rutas de insumo la configuración no alcanza para operar, así
         // que una configuración completa también las completa.
@@ -144,6 +139,23 @@ internal sealed class ConfigurationTestContext : IDisposable
         Settings.Output.Folder.Value = OutputFolder;
 
         Settings.Intervals.AutoCheckMinutes.Value = "2";
+    }
+
+    /// <summary>
+    /// Inserta una fila heredada directamente en la tabla, sin pasar por las claves registradas: así se simula
+    /// una base existente que conserva datos viejos de SharePoint después de la versión 0.32.
+    /// </summary>
+    public async Task SeedLegacyRowAsync(string key, string value)
+    {
+        using AppDbContext context = Database.CreateContext();
+
+        context.AppConfigurations.Add(new AppConfiguration
+        {
+            Key = key,
+            Value = value,
+            UpdatedAtUtc = DateTime.UtcNow,
+        });
+        await context.SaveChangesAsync();
     }
 
     /// <summary>Deja la configuración completa, válida y guardada.</summary>

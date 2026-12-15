@@ -118,8 +118,9 @@ public sealed class SettingsViewModelTests
 
         Assert.Equal("2", context.Settings.Intervals.AutoCheckMinutes.Value);
         Assert.Equal(string.Empty, context.Settings.Email.Account.Value);
-        Assert.Equal(string.Empty, context.Settings.SharePoint.TenantId.Value);
-        Assert.Equal(string.Empty, context.Settings.SharePoint.ClientId.Value);
+        Assert.DoesNotContain(
+            context.Settings.AllFields,
+            field => field.Label is "Tenant ID" or "Client ID");
         Assert.Equal(string.Empty, context.Settings.Fill.ConsolidadoFile.Value);
         Assert.Equal(string.Empty, context.Settings.Fill.PlanillaFile.Value);
         Assert.Equal(string.Empty, context.Settings.Output.Folder.Value);
@@ -147,9 +148,8 @@ public sealed class SettingsViewModelTests
         Assert.Equal(
             context.OutputFolder,
             (await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.OutputFolder)).Value);
-        Assert.Equal(
-            "11111111-1111-1111-1111-111111111111",
-            (await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.SharePointTenantId)).Value);
+        Assert.False(AppConfigurationKeys.IsRegistered("SharePoint.TenantId"));
+        Assert.False(AppConfigurationKeys.IsRegistered("SharePoint.ClientId"));
         // La clave del tiempo de espera sigue registrada aunque la pantalla ya no tenga su campo (§2.9.3 r5).
         Assert.True(AppConfigurationKeys.IsRegistered(AppConfigurationKeys.SendTimeoutSeconds));
         Assert.Null((await context.ConfigurationStore.ReadIntAsync(AppConfigurationKeys.SendTimeoutSeconds)).Value);
@@ -205,8 +205,8 @@ public sealed class SettingsViewModelTests
 
     /// <summary>
     /// S34 (A41) y S42 (A50): un campo obligatorio vacío sigue en rojo y sigue cerrando el inicio. Sigue sin
-    /// bloquear el guardado parcial (§2.9.2 r16). El obligatorio es la ruta de la PLANILLA: SharePoint, el
-    /// correo y la carpeta de PDFs ya no lo son.
+    /// bloquear el guardado parcial (§2.9.2 r16). El obligatorio es la ruta de la PLANILLA: el correo y la
+    /// carpeta de PDFs ya no lo son.
     /// </summary>
     [Fact]
     public async Task An_empty_required_field_stays_red_and_blocks_the_start()

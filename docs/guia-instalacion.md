@@ -84,21 +84,20 @@ En la máquina donde están los dos archivos insumo:
 
 1. Abrir **Configuración**.
 2. Cargar la ruta de la BASE y la de la PLANILLA, cada una con su hoja. De forma
-   opcional: el correo (servidor, puerto, seguridad, remitente, proxy y tiempo de
-   espera), la carpeta de PDFs de salida y los datos de acceso de SharePoint. Cada
-   campo se habilita con el lápiz; al editar una ruta la aplicación comprueba en
-   el acto que exista y que se pueda leer o escribir, con el indicador dentro del campo.
-3. La tarjeta **Credenciales** se retiró en la versión 0.17 (S35): no hay contraseña de
-   correo que registrar en pantalla. Los datos de acceso son el **Tenant ID** y el
-   **Client ID**, dentro de la tarjeta SharePoint, vacíos hasta que TI los entregue.
+   opcional: el correo y su contraseña (con el proxy si aplica), la carpeta de PDFs de
+   salida y la carpeta de PDFs descartados. Cada campo se habilita con el lápiz; al
+   editar una ruta la aplicación comprueba en el acto que exista y que se pueda leer o
+   escribir, con el indicador dentro del campo.
+3. La tarjeta **Correo y credenciales** permite dejar el correo vacío: sin un correo
+   activo el envío queda inactivo y la pantalla lo avisa. La contraseña se guarda
+   cifrada y nunca se muestra en claro.
 4. Guardar. El botón está inactivo hasta que cambie algún valor. Si falta algún
    obligatorio, la aplicación avisa con un diálogo que la información se guarda pero no
    alcanza para ejecutar el aplicativo.
 5. Ir a **Conexiones** y usar "Comprobar conexión" en la tarjeta *Archivos alojados en:
-   local* (o *…: SharePoint* cuando corresponda): debe responder si las rutas
-   configuradas —las de los dos insumos y, si está cargada, la de PDFs— existen y se
-   pueden leer. El rechequeo automático corre cada 2 minutos por omisión; el intervalo
-   se cambia en Configuración.
+   local*: debe responder si las rutas configuradas —las de los dos insumos y, si está
+   cargada, la de PDFs— existen y se pueden leer. El rechequeo automático corre cada 2
+   minutos por omisión; el intervalo se cambia en Configuración.
 6. **INICIAR**, en Ejecución, se habilita cuando están las dos rutas de insumo con su
    hoja. Al pulsarlo lee la hoja de la BASE y la de la PLANILLA, cuenta las filas,
    calcula el llenado, pide confirmación y escribe; muestra el avance de las fases 1 y 2.

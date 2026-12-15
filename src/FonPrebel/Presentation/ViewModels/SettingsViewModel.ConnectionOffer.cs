@@ -7,17 +7,17 @@ namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
 /// Oferta de comprobación de conexiones posterior al guardado (§2.9.2 r2, tarea A12): con los datos ya
-/// guardados la pantalla ofrece probar SharePoint y el correo. Se ofrece y no se ejecuta sola, porque una
+/// guardados la pantalla ofrece probar el correo (S68). Se ofrece y no se ejecuta sola, porque una
 /// comprobación real toca la red y tarda.
 /// </summary>
 public sealed partial class SettingsViewModel
 {
     /// <summary>
-    /// Texto de la oferta que aparece tras guardar (§2.9.2 r2): comprobar las conexiones con los datos
-    /// recién guardados. Se ofrece, no se ejecuta sola, porque una comprobación real toca la red y tarda.
+    /// Texto de la oferta que aparece tras guardar (§2.9.2 r2): comprobar el correo con los datos recién
+    /// guardados. Se ofrece, no se ejecuta sola, porque una comprobación real toca la red y tarda.
     /// </summary>
     public string ConnectionOfferMessage { get; } =
-        "¿Quieres comprobar ahora SharePoint y el correo con los datos guardados?";
+        "¿Quieres comprobar ahora el correo con los datos guardados?";
 
     /// <summary>Verdadero mientras la oferta de comprobar las conexiones está a la vista.</summary>
     [ObservableProperty]
@@ -32,13 +32,13 @@ public sealed partial class SettingsViewModel
     private bool _hasConnectionOfferResult;
 
     /// <summary>
-    /// Corre la comprobación de los destinos que el monitor ya declara, sin repetir sus claves acá, y deja
-    /// el resultado visible con el motivo de los que no se pudieron comprobar.
+    /// S68: corre la comprobación del correo, el único destino de la oferta tras guardar. No repite su clave
+    /// acá: excluye el destino de archivos con la clave estable que ya declara el monitor.
     /// </summary>
     [RelayCommand]
     private async Task OfferConnectionTest()
     {
-        IReadOnlyList<ConnectionTargetSnapshot> targets = _connectionMonitor.Snapshots;
+        IReadOnlyList<ConnectionTargetSnapshot> targets = EmailTargets();
 
         if (targets.Count == 0)
         {
@@ -57,7 +57,7 @@ public sealed partial class SettingsViewModel
                 await _connectionMonitor.CheckNowAsync(target.TargetKey).ConfigureAwait(true);
             }
 
-            ConnectionOfferResultText = DescribeConnectionOfferResult(_connectionMonitor.Snapshots);
+            ConnectionOfferResultText = DescribeConnectionOfferResult(EmailTargets());
         }
         finally
         {
@@ -66,6 +66,12 @@ public sealed partial class SettingsViewModel
 
         HasConnectionOfferResult = ConnectionOfferResultText.Length > 0;
     }
+
+    /// <summary>Destinos de la oferta: todos menos los archivos, que en la 1.0.0 no tienen comprobación ofrecida.</summary>
+    private IReadOnlyList<ConnectionTargetSnapshot> EmailTargets() =>
+        _connectionMonitor.Snapshots
+            .Where(target => !string.Equals(target.TargetKey, ConnectionProbeKeys.Files, StringComparison.Ordinal))
+            .ToArray();
 
     /// <summary>Cierra la oferta sin comprobar nada.</summary>
     [RelayCommand]

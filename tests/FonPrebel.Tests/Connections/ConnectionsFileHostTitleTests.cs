@@ -12,18 +12,16 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace FonPrebel.Tests.Connections;
 
 /// <summary>
-/// S52 (A63): la tarjeta de archivos de Conexiones dice dónde están alojados —«Archivos alojados en:
-/// local» o «Archivos alojados en: SharePoint»— y la expresión «Servidor de archivos» no queda en ningún
-/// texto visible de la pantalla. El modo lo decide el dato cargado: con tenant ID y client ID de
-/// SharePoint el destino es SharePoint; sin ellos es local.
+/// S52 (A63) y S68: la tarjeta de archivos de Conexiones dice que los archivos están en local —con su ícono
+/// de carpeta— y la expresión «Servidor de archivos» no queda en ningún texto visible. En la 1.0.0 las rutas
+/// son locales: aunque una base vieja conserve filas de SharePoint, la sonda y la tarjeta informan local.
 /// </summary>
 public sealed class ConnectionsFileHostTitleTests
 {
     private const string RetiredLabel = "Servidor de archivos";
 
-    /// <summary>Sin datos de SharePoint cargados el destino es local, y el archivo no se llama «servidor».</summary>
     [Fact]
-    public async Task Without_sharepoint_data_the_file_card_says_the_files_are_local()
+    public async Task Without_old_rows_the_file_card_says_the_files_are_local()
     {
         using ConnectionProbeTestContext context = new();
         await context.SetRouteAsync(AppConfigurationKeys.ConsolidadoPath, context.CreateFile("base.xlsx"));
@@ -35,24 +33,23 @@ public sealed class ConnectionsFileHostTitleTests
 
         Assert.Equal("Archivos alojados en: local", card.Title);
         Assert.True(card.IsLocalHosted);
-        Assert.False(card.IsSharePointHosted);
 
         await monitor.CheckNowAsync(FileServerConnectionProbe.Key).ConfigureAwait(true);
 
         Assert.Equal("Archivos alojados en: local", card.Title);
         Assert.True(card.IsLocalHosted);
-        Assert.False(card.IsSharePointHosted);
     }
 
-    /// <summary>
-    /// Con tenant ID y client ID cargados el destino es SharePoint, y el rótulo sigue a la configuración
-    /// guardada en el mismo ciclo del rechequeo, sin reiniciar.
-    /// </summary>
     [Fact]
-    public async Task With_tenant_and_client_the_file_card_says_the_files_are_in_sharepoint()
+    public async Task With_old_sharepoint_rows_the_probe_and_the_file_card_stay_local()
     {
         using ConnectionProbeTestContext context = new();
         await context.SetRouteAsync(AppConfigurationKeys.ConsolidadoPath, context.CreateFile("base.xlsx"));
+        await SetOldSharePointRowsAsync(context);
+
+        ConnectionProbeResult probe = await context.CreateFileProbe().ProbeAsync();
+
+        Assert.Equal(ConnectionHosting.Local, probe.Hosting);
 
         using StepConnectionMonitorDelay delay = new();
         using ConnectionMonitor monitor = CreateMonitor(context, delay);
@@ -60,25 +57,17 @@ public sealed class ConnectionsFileHostTitleTests
         ConnectionTargetViewModel card = FileCardOf(viewModel);
 
         await monitor.CheckNowAsync(FileServerConnectionProbe.Key).ConfigureAwait(true);
+
         Assert.Equal("Archivos alojados en: local", card.Title);
-
-        await context.SetRouteAsync(AppConfigurationKeys.SharePointTenantId, "tenant-de-prueba");
-        await context.SetRouteAsync(AppConfigurationKeys.SharePointClientId, "client-de-prueba");
-
-        await monitor.CheckNowAsync(FileServerConnectionProbe.Key).ConfigureAwait(true);
-
-        Assert.Equal("Archivos alojados en: SharePoint", card.Title);
-        Assert.True(card.IsSharePointHosted);
-        Assert.False(card.IsLocalHosted);
+        Assert.True(card.IsLocalHosted);
     }
 
-    /// <summary>Sólo los dos datos juntos cambian el modo: con uno solo el destino sigue siendo local.</summary>
     [Fact]
-    public async Task A_single_sharepoint_datum_keeps_the_files_local()
+    public async Task The_host_icon_is_a_folder_for_local_files_even_with_old_sharepoint_rows()
     {
         using ConnectionProbeTestContext context = new();
         await context.SetRouteAsync(AppConfigurationKeys.ConsolidadoPath, context.CreateFile("base.xlsx"));
-        await context.SetRouteAsync(AppConfigurationKeys.SharePointTenantId, "tenant-de-prueba");
+        await SetOldSharePointRowsAsync(context);
 
         using StepConnectionMonitorDelay delay = new();
         using ConnectionMonitor monitor = CreateMonitor(context, delay);
@@ -86,31 +75,30 @@ public sealed class ConnectionsFileHostTitleTests
 
         await monitor.CheckNowAsync(FileServerConnectionProbe.Key).ConfigureAwait(true);
 
-        Assert.Equal("Archivos alojados en: local", FileCardOf(viewModel).Title);
-    }
-
-    /// <summary>El ícono del alojamiento es una carpeta para local y una nube para SharePoint (S52).</summary>
-    [Fact]
-    public async Task The_host_icon_is_a_folder_for_local_files_and_a_cloud_for_sharepoint()
-    {
-        using ConnectionProbeTestContext context = new();
-        await context.SetRouteAsync(AppConfigurationKeys.ConsolidadoPath, context.CreateFile("base.xlsx"));
-
-        using StepConnectionMonitorDelay delay = new();
-        using ConnectionMonitor monitor = CreateMonitor(context, delay);
-        using ConnectionsViewModel viewModel = new(monitor);
-
-        await monitor.CheckNowAsync(FileServerConnectionProbe.Key).ConfigureAwait(true);
         Assert.Equal("\uE8B7", VisibleHostIcon(viewModel));
-
-        await context.SetRouteAsync(AppConfigurationKeys.SharePointTenantId, "tenant-de-prueba");
-        await context.SetRouteAsync(AppConfigurationKeys.SharePointClientId, "client-de-prueba");
-        await monitor.CheckNowAsync(FileServerConnectionProbe.Key).ConfigureAwait(true);
-
-        Assert.Equal("\uE753", VisibleHostIcon(viewModel));
     }
 
-    /// <summary>La tarjeta de correo conserva su rótulo de siempre: el cambio es sólo del destino de archivos.</summary>
+    [Fact]
+    public void The_cloud_icon_is_gone_from_the_file_card()
+    {
+        using ConnectionProbeTestContext context = new();
+        using StepConnectionMonitorDelay delay = new();
+        using ConnectionMonitor monitor = CreateMonitor(context, delay);
+        using ConnectionsViewModel viewModel = new(monitor);
+
+        IReadOnlyList<string?> tooltips = StaTest.Run(() =>
+        {
+            ConnectionsView view = CreateView(viewModel);
+
+            return HostIconGlyphs(view)
+                .Select(icon => icon.ToolTip as string)
+                .ToArray();
+        });
+
+        Assert.DoesNotContain("Archivos en SharePoint", tooltips);
+        Assert.Contains("Archivos en el equipo", tooltips);
+    }
+
     [Fact]
     public void The_email_card_keeps_its_name_and_has_no_host_icon()
     {
@@ -123,15 +111,15 @@ public sealed class ConnectionsFileHostTitleTests
 
         Assert.Equal("Correo", card.TargetName);
         Assert.Equal("Correo", card.Title);
-        Assert.False(card.IsSharePointHosted);
         Assert.False(card.IsLocalHosted);
     }
 
     [Fact]
-    public async Task No_visible_text_in_the_connections_screen_says_servidor_de_archivos()
+    public async Task No_visible_text_in_the_connections_screen_mentions_sharepoint_or_servidor_de_archivos()
     {
         using ConnectionProbeTestContext context = new();
         await context.SetRouteAsync(AppConfigurationKeys.ConsolidadoPath, context.CreateFile("base.xlsx"));
+        await SetOldSharePointRowsAsync(context);
 
         using StepConnectionMonitorDelay delay = new();
         using ConnectionMonitor monitor = CreateMonitor(context, delay);
@@ -162,11 +150,7 @@ public sealed class ConnectionsFileHostTitleTests
 
         StaTest.Run(() =>
         {
-            ConnectionsView view = new() { DataContext = viewModel };
-
-            view.Measure(new Size(1180, 760));
-            view.Arrange(new Rect(0, 0, 1180, 760));
-            view.UpdateLayout();
+            ConnectionsView view = CreateView(viewModel);
 
             visible.AddRange(RenderedTexts(view));
         });
@@ -174,31 +158,45 @@ public sealed class ConnectionsFileHostTitleTests
         Assert.All(
             visible,
             text => Assert.DoesNotContain(RetiredLabel, text, StringComparison.OrdinalIgnoreCase));
+        Assert.All(
+            visible,
+            text => Assert.DoesNotContain("SharePoint", text, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static async Task SetOldSharePointRowsAsync(ConnectionProbeTestContext context)
+    {
+        await context.SetLegacyRowAsync("SharePoint.TenantId", "tenant-viejo");
+        await context.SetLegacyRowAsync("SharePoint.ClientId", "client-viejo");
     }
 
     private static ConnectionTargetViewModel FileCardOf(ConnectionsViewModel viewModel) =>
         Assert.Single(viewModel.Targets, target => target.TargetKey == FileServerConnectionProbe.Key);
 
+    private static ConnectionsView CreateView(ConnectionsViewModel viewModel)
+    {
+        ConnectionsView view = new() { DataContext = viewModel };
+
+        view.Measure(new Size(1180, 760));
+        view.Arrange(new Rect(0, 0, 1180, 760));
+        view.UpdateLayout();
+
+        return view;
+    }
+
     /// <summary>
-    /// Ícono de alojamiento que la vista deja a la vista: uno por tarjeta de archivos y nunca los dos a la
-    /// vez. Se reconocen por su descripción, porque el control copiable trae su propio ícono.
+    /// Ícono de alojamiento que la vista deja a la vista: se reconoce por su descripción, porque el control
+    /// copiable trae su propio ícono.
     /// </summary>
     private static string VisibleHostIcon(ConnectionsViewModel viewModel) =>
         StaTest.Run(() =>
         {
-            ConnectionsView view = new() { DataContext = viewModel };
+            ConnectionsView view = CreateView(viewModel);
 
-            view.Measure(new Size(1180, 760));
-            view.Arrange(new Rect(0, 0, 1180, 760));
-            view.UpdateLayout();
-
-            // El glifo va en un TextBlock con la fuente de íconos de Windows: la fuente de WPF-UI no
-            // trae carpeta ni nube y dejaba el lugar vacío sin error (S52).
+            // El glifo va en un TextBlock con la fuente de íconos de Windows (S52).
             List<TextBlock> hostIcons = HostIconGlyphs(view)
-                .Where(icon => icon.ToolTip is "Archivos en el equipo" or "Archivos en SharePoint")
+                .Where(icon => icon.ToolTip as string == "Archivos en el equipo")
                 .ToList();
 
-            // Cada tarjeta instancia los dos íconos y los deja colapsados: a la vista queda uno solo.
             TextBlock visible = Assert.Single(hostIcons, icon => icon.Visibility == Visibility.Visible);
 
             return visible.Text;
@@ -222,7 +220,6 @@ public sealed class ConnectionsFileHostTitleTests
         }
     }
 
-
     /// <summary>Monitor real con las dos sondas, sobre la base temporal de la prueba.</summary>
     private static ConnectionMonitor CreateMonitor(ConnectionProbeTestContext context, StepConnectionMonitorDelay delay) =>
         new(
@@ -230,7 +227,6 @@ public sealed class ConnectionsFileHostTitleTests
             context.ConfigurationStore,
             delay,
             NullLogger<ConnectionMonitor>.Instance);
-
 
     /// <summary>Todo el texto visible de la pantalla, para comprobar que un rótulo retirado no quedó en ningún lado.</summary>
     private static IReadOnlyList<string> RenderedTexts(DependencyObject root)
@@ -253,5 +249,4 @@ public sealed class ConnectionsFileHostTitleTests
 
         return texts;
     }
-
 }

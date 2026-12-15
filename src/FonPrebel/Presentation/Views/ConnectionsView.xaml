@@ -68,11 +68,9 @@
                                              Fill="{Binding StatusBrush}" />
 
                                     <!--
-                                        S52: el ícono dice dónde están alojados los archivos —carpeta si son
-                                        locales, nube si están en SharePoint—. Se dibuja con la fuente de
-                                        íconos de Windows (Segoe MDL2 Assets), que siempre trae ambos glifos;
-                                        la de WPF-UI no los incluía y dejaba el lugar vacío sin error.
-                                        Lo decide la vista a partir de los booleanos del ViewModel.
+                                        S52 y S68: el ícono indica que los archivos están en local. Se dibuja con
+                                        la fuente de íconos de Windows (Segoe MDL2 Assets): la de WPF-UI no
+                                        traía el glifo de carpeta y dejaba el lugar vacío sin error.
                                     -->
                                     <TextBlock Text="&#xE8B7;"
                                                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
@@ -85,24 +83,6 @@
                                                 <Setter Property="Visibility" Value="Collapsed" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsLocalHosted}" Value="True">
-                                                        <Setter Property="Visibility" Value="Visible" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-
-                                    <TextBlock Text="&#xE753;"
-                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                               FontSize="16"
-                                               Margin="8,0,0,0"
-                                               VerticalAlignment="Center"
-                                               ToolTip="Archivos en SharePoint">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsSharePointHosted}" Value="True">
                                                         <Setter Property="Visibility" Value="Visible" />
                                                     </DataTrigger>
                                                 </Style.Triggers>

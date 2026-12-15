@@ -21,10 +21,9 @@ namespace FonPrebel.Infrastructure.FileStorage;
 /// <c>Output.Folder</c>.
 /// </para>
 /// <para>
-/// S52 (A63): en la misma pasada en que lee las rutas, la sonda informa dónde están alojados los archivos en
-/// <see cref="ConnectionProbeResult.Hosting"/>. Es SharePoint cuando la configuración guardada tiene tenant ID
-/// y client ID de SharePoint, y local en cualquier otro caso. Así la pantalla Conexiones sigue un guardado
-/// sin reiniciar, en el mismo ciclo del rechequeo al que ya está suscrita.
+/// S52 (A63) y S68 (versión 0.32): la sonda informa el alojamiento en
+/// <see cref="ConnectionProbeResult.Hosting"/> y en la 1.0.0 es siempre local. SharePoint quedó retirado: la
+/// sonda no lee claves de SharePoint ni tiene una rama para ese alojamiento.
 /// </para>
 /// <para>
 /// La comprobación es de lectura: abre los archivos para leer y enumera las carpetas, sin crear ni
@@ -74,7 +73,6 @@ public sealed class FileServerConnectionProbe : IConnectionProbe
         DateTimeOffset attemptedAt = DateTimeOffset.UtcNow;
         Stopwatch stopwatch = Stopwatch.StartNew();
         List<(RouteTarget Target, string Path)> configuredRoutes = new();
-        ConnectionHosting hosting = await ResolveHostingAsync(cancellationToken).ConfigureAwait(false);
 
         foreach (RouteTarget target in RouteTargets)
         {
@@ -89,8 +87,7 @@ public sealed class FileServerConnectionProbe : IConnectionProbe
                     TargetName,
                     attemptedAt,
                     ConfigurationUnavailableReason,
-                    $"Sin comprobar: no se pudo leer la configuración ({read.Outcome}).",
-                    hosting);
+                    $"Sin comprobar: no se pudo leer la configuración ({read.Outcome}).");
             }
 
             if (!string.IsNullOrWhiteSpace(read.Value))
@@ -106,8 +103,7 @@ public sealed class FileServerConnectionProbe : IConnectionProbe
                 TargetName,
                 attemptedAt,
                 NotConfiguredReason,
-                "Sin comprobar: sin configurar. Configurá la ruta de la BASE, la de la PLANILLA o la carpeta de salida en Configuración.",
-                hosting);
+                "Sin comprobar: sin configurar. Configurá la ruta de la BASE, la de la PLANILLA o la carpeta de salida en Configuración.");
         }
 
         List<string> failures = new();
@@ -135,8 +131,7 @@ public sealed class FileServerConnectionProbe : IConnectionProbe
                 attemptedAt,
                 durationMilliseconds,
                 reason,
-                $"No responde: {reason}",
-                hosting);
+                $"No responde: {reason}");
         }
 
         return ConnectionProbeResult.Online(
@@ -144,31 +139,7 @@ public sealed class FileServerConnectionProbe : IConnectionProbe
             TargetName,
             attemptedAt,
             durationMilliseconds,
-            $"Responde: {configuredRoutes.Count} de {RouteTargets.Length} rutas configuradas existen y se pueden leer.",
-            hosting);
-    }
-
-    /// <summary>
-    /// S52: los archivos son de SharePoint sólo cuando la configuración guardada tiene los dos datos del
-    /// registro de aplicación, tenant ID y client ID. Sin ellos el destino es local. Si la lectura falla se
-    /// informa local, que es lo que la pantalla muestra sin datos de SharePoint.
-    /// </summary>
-    private async Task<ConnectionHosting> ResolveHostingAsync(CancellationToken cancellationToken)
-    {
-        ConfigurationReadResult<string> tenant = await _configurationStore
-            .ReadTextAsync(AppConfigurationKeys.SharePointTenantId, cancellationToken)
-            .ConfigureAwait(false);
-
-        ConfigurationReadResult<string> client = await _configurationStore
-            .ReadTextAsync(AppConfigurationKeys.SharePointClientId, cancellationToken)
-            .ConfigureAwait(false);
-
-        return tenant.Succeeded
-            && client.Succeeded
-            && !string.IsNullOrWhiteSpace(tenant.Value)
-            && !string.IsNullOrWhiteSpace(client.Value)
-            ? ConnectionHosting.SharePoint
-            : ConnectionHosting.Local;
+            $"Responde: {configuredRoutes.Count} de {RouteTargets.Length} rutas configuradas existen y se pueden leer.");
     }
 
     /// <summary>Abre el archivo para lectura: es el permiso real que la aplicación necesita en la ruta.</summary>

@@ -1,5 +1,6 @@
 using System.IO;
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Domain.Entities;
 using FonPrebel.Infrastructure.Database;
 using FonPrebel.Infrastructure.Security;
 using FonPrebel.Infrastructure.Email;
@@ -71,6 +72,23 @@ internal sealed class ConnectionProbeTestContext : IDisposable
         ConfigurationWriteResult result = await ConfigurationStore.WriteTextAsync(key, value);
 
         Assert.True(result.Succeeded, $"La ruta {key} debe guardarse en la base temporal.");
+    }
+
+    /// <summary>
+    /// Inserta una fila heredada directamente en la tabla, sin pasar por las claves registradas: así se simula
+    /// una base existente que conserva datos viejos de SharePoint después de la versión 0.32.
+    /// </summary>
+    public async Task SetLegacyRowAsync(string key, string value)
+    {
+        using AppDbContext context = Database.CreateContext();
+
+        context.AppConfigurations.Add(new AppConfiguration
+        {
+            Key = key,
+            Value = value,
+            UpdatedAtUtc = DateTime.UtcNow,
+        });
+        await context.SaveChangesAsync();
     }
 
     /// <summary>Deja un correo activo guardado, como después de guardar la tarjeta «Correo y credenciales».</summary>

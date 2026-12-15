@@ -5,10 +5,9 @@ using FonPrebel.Presentation.ViewModels.Config;
 namespace FonPrebel.Tests.Configuration;
 
 /// <summary>
-/// S42 (A50): el requisito inicial real son las dos rutas de insumo. SharePoint —tenant ID y client ID—,
-/// el correo, el proxy y la carpeta de PDFs son opcionales en esta etapa, porque las rutas todavía son
-/// locales y SharePoint se conecta después: con sólo la BASE y la PLANILLA cargadas y válidas, INICIAR
-/// queda habilitado y un guardado no pide confirmación de configuración incompleta.
+/// S42 (A50) y S68: el requisito inicial real son las dos rutas de insumo. El correo, el proxy y la
+/// carpeta de PDFs son opcionales: con sólo la BASE y la PLANILLA cargadas y válidas, INICIAR queda
+/// habilitado y un guardado no pide confirmación de configuración incompleta.
 /// </summary>
 public sealed class SettingsInitialRequirementTests
 {
@@ -20,12 +19,13 @@ public sealed class SettingsInitialRequirementTests
 
         await FillOnlyTheTwoPathsAsync(context);
 
-        // Ningún otro campo tiene valor: ni SharePoint, ni correo, ni proxy, ni carpeta de PDFs.
-        Assert.Equal(string.Empty, context.Settings.SharePoint.TenantId.Value);
-        Assert.Equal(string.Empty, context.Settings.SharePoint.ClientId.Value);
+        // Ningún otro campo tiene valor: ni correo, ni proxy, ni carpeta de PDFs.
         Assert.Equal(string.Empty, context.Settings.Email.Account.Value);
         Assert.Equal(string.Empty, context.Settings.Output.Folder.Value);
         Assert.False(context.Settings.Proxy.IsProxyEnabled);
+        Assert.DoesNotContain(
+            context.Settings.AllFields,
+            field => field.Label is "Tenant ID" or "Client ID");
 
         Assert.True(context.Gate.IsConfigurationComplete, "sólo las dos rutas son obligatorias (S42).");
         Assert.True(context.Execution.CanStart);
@@ -62,10 +62,12 @@ public sealed class SettingsInitialRequirementTests
             },
             context.Settings.RequiredFields.Select(field => field.Label).ToArray());
 
+        Assert.DoesNotContain(
+            context.Settings.AllFields,
+            field => field.Label is "Tenant ID" or "Client ID");
+
         ValidatedFieldViewModel[] optional =
         [
-            context.Settings.SharePoint.TenantId,
-            context.Settings.SharePoint.ClientId,
             context.Settings.Email.Account,
             context.Settings.Email.Password,
             context.Settings.Proxy.ProxyText,

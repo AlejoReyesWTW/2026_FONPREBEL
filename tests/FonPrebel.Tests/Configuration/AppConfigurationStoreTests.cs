@@ -20,8 +20,6 @@ public sealed class AppConfigurationStoreTests
         "Inputs.PlanillaSheet",
         "Output.Folder",
         "Output.DiscardedFolder",
-        "SharePoint.TenantId",
-        "SharePoint.ClientId",
         "Connections.AutoCheckMinutes",
         "Mail.ProxyEnabled",
         "Mail.ProxyText",
@@ -173,6 +171,8 @@ public sealed class AppConfigurationStoreTests
             "Connections.SlowThresholdMs",
             "Workers.PdfCount",
             "Workers.EmailCount",
+            "SharePoint.TenantId",
+            "SharePoint.ClientId",
         };
 
         Assert.All(retired, key => Assert.False(AppConfigurationKeys.IsRegistered(key)));
@@ -185,6 +185,46 @@ public sealed class AppConfigurationStoreTests
         }
 
         Assert.Empty(ReadRows(database));
+    }
+
+    [Fact]
+    public async Task EnsureDefaults_does_not_seed_sharepoint_and_leaves_old_rows_untouched()
+    {
+        using TestDatabase database = new();
+        database.Migrate();
+
+        using (AppDbContext context = database.CreateContext())
+        {
+            context.AppConfigurations.AddRange(
+                new AppConfiguration
+                {
+                    Key = "SharePoint.TenantId",
+                    Value = "tenant-viejo",
+                    UpdatedAtUtc = DateTime.UnixEpoch,
+                },
+                new AppConfiguration
+                {
+                    Key = "SharePoint.ClientId",
+                    Value = "client-viejo",
+                    UpdatedAtUtc = DateTime.UnixEpoch,
+                });
+            await context.SaveChangesAsync();
+        }
+
+        AppConfigurationStore store = CreateStore(database);
+
+        ConfigurationWriteResult result = await store.EnsureDefaultsAsync();
+
+        Assert.True(result.Succeeded);
+
+        Dictionary<string, string?> rows = ReadRows(database);
+
+        Assert.False(AppConfigurationKeys.IsRegistered("SharePoint.TenantId"));
+        Assert.False(AppConfigurationKeys.IsRegistered("SharePoint.ClientId"));
+        Assert.Equal("tenant-viejo", rows["SharePoint.TenantId"]);
+        Assert.Equal("client-viejo", rows["SharePoint.ClientId"]);
+        Assert.All(ExpectedKeys, key => Assert.Contains(key, rows.Keys));
+        Assert.Equal(ExpectedKeys.Length + 2, rows.Count);
     }
 
     private static AppConfigurationStore CreateStore(TestDatabase database) =>

@@ -18,7 +18,8 @@ namespace FonPrebel.Application.Interfaces;
 /// <param name="Message">Mensaje para el mini-log y para la tarjeta.</param>
 /// <param name="Reason">Motivo del fallo o de la falta de comprobación; nulo cuando respondió.</param>
 /// <param name="Hosting">
-/// Dónde están alojados los archivos del destino, cuando la sonda lo puede saber (S52); por omisión, local.
+/// Dónde están alojados los archivos del destino (S52). En la versión 0.32 la 1.0.0 trabaja con rutas
+/// locales, así que la sonda informa siempre <see cref="ConnectionHosting.Local"/> (S68).
 /// </param>
 public sealed record ConnectionProbeResult(
     string TargetKey,
@@ -140,15 +141,11 @@ public sealed record ConnectionProbeResult(
 }
 
 /// <summary>
-/// Dónde están alojados los archivos de un destino comprobado (S52): en el equipo o en una biblioteca de
-/// SharePoint. La sonda lo informa y la pantalla Conexiones lo usa sólo para su rótulo y su ícono, así el
-/// ViewModel no necesita conocer tipos de la interfaz gráfica.
+/// Dónde están alojados los archivos de un destino comprobado (S52). S68 (versión 0.32) retiró SharePoint:
+/// la 1.0.0 trabaja con rutas locales, así que el único valor es <see cref="Local"/>.
 /// </summary>
 public enum ConnectionHosting
 {
     /// <summary>Los archivos viven en el equipo o en una unidad local.</summary>
     Local,
-
-    /// <summary>Los archivos viven en una biblioteca de SharePoint.</summary>
-    SharePoint,
 }

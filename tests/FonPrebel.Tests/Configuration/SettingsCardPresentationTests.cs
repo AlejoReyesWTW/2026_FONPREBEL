@@ -19,7 +19,6 @@ public sealed class SettingsCardPresentationTests
     private static readonly string[] CardTitles =
     [
         "Correo y credenciales",
-        "SharePoint",
         "Lectura de la BASE y completado de la PLANILLA DE COBROS",
         "Carpeta de PDFs de salida",
         "Intervalos y concurrencia",
@@ -33,6 +32,7 @@ public sealed class SettingsCardPresentationTests
         "se habilita el desplegable",
         "consolidado 2",
         "insumo",
+        "sharepoint",
     ];
 
     /// <summary>A48: el paso a paso de la tarjeta de lectura y completado, que ahora manda a Ejecución.</summary>
@@ -102,13 +102,13 @@ public sealed class SettingsCardPresentationTests
             Assert.Equal(CardTitles, headers.Select(header => header.Text).ToArray());
 
             int emailHeader = IndexOfHeader(elements, context.Settings.Email);
-            int sharePointHeader = IndexOfHeader(elements, context.Settings.SharePoint);
+            int fillHeader = IndexOfHeader(elements, context.Settings.Fill);
             int proxyText = elements.FindIndex(
                 element => element is TextBox textBox && ReferenceEquals(textBox.DataContext, context.Settings.Proxy.ProxyText));
 
-            Assert.True(emailHeader >= 0 && sharePointHeader > emailHeader);
+            Assert.True(emailHeader >= 0 && fillHeader > emailHeader);
             Assert.True(
-                proxyText > emailHeader && proxyText < sharePointHeader,
+                proxyText > emailHeader && proxyText < fillHeader,
                 "los campos del proxy van dentro de la tarjeta Correo y credenciales, después de sus campos (S37).");
         });
     }

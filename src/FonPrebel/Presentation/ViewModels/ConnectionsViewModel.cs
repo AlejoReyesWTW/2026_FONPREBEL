@@ -126,18 +126,14 @@ public sealed partial class ConnectionsViewModel : SectionViewModel, IDisposable
             : "Última revisión automática: todavía no se ejecutó.";
 }
 
-/// <summary>Rótulos del destino de los archivos en la tarjeta de Conexiones (S52).</summary>
+/// <summary>
+/// Rótulo del destino de los archivos en la tarjeta de Conexiones (S52 y S68): en la 1.0.0 las rutas son
+/// locales, así que el destino dice que los archivos están en local.
+/// </summary>
 internal static class FileHostLabel
 {
     /// <summary>Los archivos están en el equipo.</summary>
     public const string Local = "Archivos alojados en: local";
-
-    /// <summary>Los archivos están en una biblioteca de SharePoint.</summary>
-    public const string SharePoint = "Archivos alojados en: SharePoint";
-
-    /// <summary>Rótulo que corresponde al modo informado por la sonda.</summary>
-    public static string For(ConnectionHosting hosting) =>
-        hosting == ConnectionHosting.SharePoint ? SharePoint : Local;
 }
 
 /// <summary>Textos y colores visibles de los estados de una conexión (§2.14, V6, S44).</summary>
@@ -192,9 +188,9 @@ internal static class ConnectionStatusText
 /// "Comprobar conexión" y mini-log acotado de intentos.
 /// </summary>
 /// <remarks>
-/// S52 (A63): la tarjeta de los archivos no se llama "servidor de archivos"; su rótulo dice dónde están
-/// alojados y la vista elige el ícono con <see cref="IsLocalHosted"/> o <see cref="IsSharePointHosted"/>.
-/// El ViewModel no conoce ningún tipo de la interfaz gráfica: expone los dos booleanos y la vista decide.
+/// S52 (A63) y S68: la tarjeta de los archivos no se llama "servidor de archivos"; su rótulo dice que están
+/// alojados en local y la vista muestra el ícono de carpeta. El ViewModel expone <see cref="IsLocalHosted"/> y
+/// la vista decide el ícono sin que el ViewModel conozca tipos de la interfaz gráfica.
 /// </remarks>
 public sealed partial class ConnectionTargetViewModel : ObservableObject
 {
@@ -205,9 +201,6 @@ public sealed partial class ConnectionTargetViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isLocalHosted;
-
-    [ObservableProperty]
-    private bool _isSharePointHosted;
 
     [ObservableProperty]
     private string _statusText = ConnectionStatusText.Unknown;
@@ -241,7 +234,7 @@ public sealed partial class ConnectionTargetViewModel : ObservableObject
         IsFileHost = isFileHost;
         _check = check;
 
-        // S52: sin comprobación todavía el destino de los archivos es local, que es lo que hay configurado.
+        // S52 y S68: el destino de los archivos es local siempre en la 1.0.0.
         Title = isFileHost ? FileHostLabel.Local : targetName;
         IsLocalHosted = isFileHost;
 
@@ -298,23 +291,7 @@ public sealed partial class ConnectionTargetViewModel : ObservableObject
         ReasonText = snapshot.LastResult?.Reason ?? string.Empty;
         HasReason = !string.IsNullOrWhiteSpace(ReasonText);
 
-        // S52: la sonda informa el alojamiento en cada intento, así el rótulo sigue un guardado de
-        // configuración dentro del mismo ciclo del rechequeo, sin reiniciar la aplicación.
-        if (IsFileHost)
-        {
-            ApplyHosting(snapshot.LastResult?.Hosting ?? ConnectionHosting.Local);
-        }
-
         ReplaceLog(snapshot.Entries);
-    }
-
-    private void ApplyHosting(ConnectionHosting hosting)
-    {
-        bool sharePoint = hosting == ConnectionHosting.SharePoint;
-
-        IsSharePointHosted = sharePoint;
-        IsLocalHosted = !sharePoint;
-        Title = FileHostLabel.For(hosting);
     }
 
     private void OnLogLinesChanged(object? sender, NotifyCollectionChangedEventArgs eventArgs) =>

@@ -7,7 +7,7 @@ namespace FonPrebel.Tests.Configuration;
 /// S26 (§2.9.2 r12): un guardado cuyos campos son válidos pero deja la configuración incompleta para
 /// operar se persiste, pero antes pide confirmación en un diálogo modal. Si el analista cancela no se
 /// escribe nada y los valores quedan en pantalla; con la configuración completa el diálogo no aparece.
-/// Desde S42 (A50) lo incompleto son las dos rutas de insumo —BASE y PLANILLA—, no SharePoint ni el correo.
+/// Desde S42 (A50) lo incompleto son las dos rutas de insumo —BASE y PLANILLA—, no el correo.
 /// </summary>
 public sealed class SettingsIncompleteSaveTests
 {

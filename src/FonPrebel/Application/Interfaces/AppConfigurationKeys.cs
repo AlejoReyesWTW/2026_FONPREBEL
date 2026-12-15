@@ -12,7 +12,8 @@ namespace FonPrebel.Application.Interfaces;
 /// <para>
 /// S31, S32, S35 y S36 (versiones 0.15 y 0.16) retiraron las cuatro claves <c>FileServer.Route1..Route4</c>,
 /// el umbral de conexión lenta y los dos contadores de trabajadores: el servidor de archivos quedó
-/// descartado y los dos insumos viven en sus propias claves de <c>Inputs.*</c>.
+/// descartado y los dos insumos viven en sus propias claves de <c>Inputs.*</c>. S68 (versión 0.32) retiró
+/// <c>SharePoint.TenantId</c> y <c>SharePoint.ClientId</c>: la 1.0.0 trabaja con rutas locales.
 /// </para>
 /// </remarks>
 public static class AppConfigurationKeys
@@ -42,17 +43,6 @@ public static class AppConfigurationKeys
     /// </summary>
     public const string DiscardedFolder = "Output.DiscardedFolder";
 
-    /// <summary>
-    /// Tenant ID del registro de aplicación de Entra ID con el que la aplicación accede a SharePoint
-    /// (§2.10.3 y Anexo G, versión 0.15). Sin valor por defecto: lo entrega TI.
-    /// </summary>
-    public const string SharePointTenantId = "SharePoint.TenantId";
-
-    /// <summary>
-    /// Client ID del mismo registro de aplicación (§2.10.3 y Anexo G). Sin valor por defecto: lo entrega TI.
-    /// </summary>
-    public const string SharePointClientId = "SharePoint.ClientId";
-
     /// <summary>Intervalo de verificación automática en minutos; único valor confirmado: 2 (§2.9.1).</summary>
     public const string AutoCheckMinutes = "Connections.AutoCheckMinutes";
 
@@ -80,8 +70,6 @@ public static class AppConfigurationKeys
         PlanillaSheet,
         OutputFolder,
         DiscardedFolder,
-        SharePointTenantId,
-        SharePointClientId,
         AutoCheckMinutes,
         ProxyEnabled,
         ProxyText,

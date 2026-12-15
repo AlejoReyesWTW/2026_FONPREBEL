@@ -145,21 +145,6 @@ public sealed class ConfigurationValidationTests
     }
 
     [Fact]
-    public void The_sharepoint_access_data_is_required()
-    {
-        ValidationResult tenant = SharePointSettingsValidation.ValidateTenantId(string.Empty);
-        ValidationResult client = SharePointSettingsValidation.ValidateClientId("   ");
-
-        Assert.False(tenant.IsValid);
-        Assert.Contains(SharePointSettingsValidation.TenantIdParameter, tenant.Message, StringComparison.Ordinal);
-        Assert.False(client.IsValid);
-        Assert.Contains(SharePointSettingsValidation.ClientIdParameter, client.Message, StringComparison.Ordinal);
-
-        Assert.True(SharePointSettingsValidation.ValidateTenantId("11111111-1111-1111-1111-111111111111").IsValid);
-        Assert.True(SharePointSettingsValidation.ValidateClientId("22222222-2222-2222-2222-222222222222").IsValid);
-    }
-
-    [Fact]
     public void The_auto_check_interval_is_a_positive_integer()
     {
         Assert.True(ConcurrencySettingsValidation.ValidateAutoCheckMinutes("2").IsValid);
@@ -192,8 +177,6 @@ public sealed class ConfigurationValidationTests
             (ProxySettingsValidation.ProxyTextParameter, ProxySettingsValidation.ValidateText(true, null)),
             (FileRouteValidation.ConsolidadoInputParameter, FileRouteValidation.ValidateConsolidadoInput(null)),
             (FileRouteValidation.PlanillaInputParameter, FileRouteValidation.ValidatePlanillaInput(null)),
-            (SharePointSettingsValidation.TenantIdParameter, SharePointSettingsValidation.ValidateTenantId(null)),
-            (SharePointSettingsValidation.ClientIdParameter, SharePointSettingsValidation.ValidateClientId(null)),
             (ConcurrencySettingsValidation.AutoCheckParameter, ConcurrencySettingsValidation.ValidateAutoCheckMinutes(null)),
         };
 

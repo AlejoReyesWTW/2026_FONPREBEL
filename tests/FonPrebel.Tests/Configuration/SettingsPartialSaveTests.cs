@@ -11,7 +11,7 @@ namespace FonPrebel.Tests.Configuration;
 /// como configuración incompleta y dispara el aviso del punto 12—, un valor escrito que no pasa su
 /// comprobación sí bloquea y nunca se persiste, y el rechazo nombra los campos que lo causan con su
 /// motivo. El gate de INICIAR sigue exigiendo todos los obligatorios completos y válidos, y desde S42 (A50)
-/// los únicos obligatorios son las dos rutas de insumo: SharePoint, el correo, el proxy y la carpeta de PDFs
+/// los únicos obligatorios son las dos rutas de insumo: el correo, el proxy y la carpeta de PDFs
 /// son opcionales y no lo cierran.
 /// </summary>
 public sealed class SettingsPartialSaveTests
@@ -23,7 +23,7 @@ public sealed class SettingsPartialSaveTests
         await context.LoadAsync();
 
         // El escenario del analista: completa el correo y deja vacíos los obligatorios de verdad —la BASE y la
-        // PLANILLA—. SharePoint y la carpeta de PDFs también quedan vacíos, pero son opcionales (S42).
+        // PLANILLA—. La carpeta de PDFs también queda vacía, pero es opcional (S42).
         context.Settings.Email.Account.Value = "seguros.fonprebel@ejemplo.test";
         context.Settings.Email.Password.Value = "contrasena-de-prueba";
         await WaitForValidationsAsync(context.Settings);
@@ -33,8 +33,6 @@ public sealed class SettingsPartialSaveTests
             {
                 context.Settings.Fill.ConsolidadoFile,
                 context.Settings.Fill.PlanillaFile,
-                context.Settings.SharePoint.TenantId,
-                context.Settings.SharePoint.ClientId,
                 context.Settings.Output.Folder,
             },
             required => Assert.Equal(string.Empty, required.Value));

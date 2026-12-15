@@ -170,6 +170,52 @@ public sealed class ConnectionMonitorTests
         await monitor.StopAsync(CancellationToken.None);
     }
 
+    /// <summary>
+    /// §2.14: un destino que ya se está comprobando no se comprueba dos veces a la vez. La comprobación manual
+    /// espera su turno y el ciclo automático salta el destino ocupado y lo reintenta en el ciclo siguiente.
+    /// </summary>
+    [Fact]
+    public async Task The_automatic_cycle_skips_a_target_in_flight_while_a_manual_check_waits_its_turn()
+    {
+        using ConnectionProbeTestContext context = new();
+        using StepConnectionMonitorDelay delay = new();
+        TaskCompletionSource<bool> started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<bool> release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        FakeConnectionProbe probe = new(
+            "email",
+            "Correo",
+            async cancellationToken =>
+            {
+                started.TrySetResult(true);
+                await release.Task.WaitAsync(cancellationToken);
+
+                return ProbeResults.Online("email", "Correo", call: 1);
+            });
+        using ConnectionMonitor monitor = CreateMonitor(new IConnectionProbe[] { probe }, context, delay);
+
+        Task manual = monitor.CheckNowAsync("email");
+        await started.Task.WaitAsync(WaitBudget);
+
+        await monitor.StartAsync(CancellationToken.None);
+        await StepConnectionMonitorDelay.WaitUntilAsync(() => monitor.LastCycleAtUtc is not null, WaitBudget);
+
+        // El ciclo automático pasó por el destino ocupado y lo saltó en vez de comprobarlo por segunda vez.
+        Assert.Equal(1, probe.Calls);
+
+        release.TrySetResult(true);
+        await manual.WaitAsync(WaitBudget);
+
+        Assert.Equal(1, probe.Calls);
+        Assert.Equal(ConnectionProbeStatus.Online, monitor.Snapshots[0].Status);
+
+        delay.Release();
+        await StepConnectionMonitorDelay.WaitUntilAsync(() => probe.Calls >= 2, WaitBudget);
+
+        Assert.Equal(2, probe.Calls);
+
+        await monitor.StopAsync(CancellationToken.None);
+    }
+
     [Fact]
     public async Task The_mini_log_keeps_the_last_entries_in_order()
     {

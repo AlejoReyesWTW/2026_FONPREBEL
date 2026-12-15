@@ -262,5 +262,36 @@ public sealed class OutlookSessionServiceTests
         Assert.Contains(nameof(InvalidOperationException), errors, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// §2.14 y §2.30: la sonda de conexión puede pedir la sesión mientras otra comprobación o una tanda de
+    /// envío ya la está pidiendo. Sólo una comprobación de sesión corre a la vez para no abrir dos ventanas de
+    /// Edge sobre el mismo perfil: la segunda espera su turno y luego comprueba con su propio navegador.
+    /// </summary>
+    [Fact]
+    public async Task Two_concurrent_session_checks_do_not_open_two_browsers_at_the_same_time()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        context.Browser.Gate = OutlookBrowserGate.LoginRequired;
+        context.Browser.EnqueueSignIn(OutlookSignInOutcome.TwoFactorRequired);
+
+        Task<OutlookSessionResult> first = context.Service.EnsureSessionAsync();
+        await context.Browser.WaitStarted.Task;
+        Task<OutlookSessionResult> second = context.Service.EnsureSessionAsync();
+
+        await Task.Delay(200);
+
+        Assert.Equal(1, context.Browsers.Created);
+        Assert.False(second.IsCompleted);
+
+        context.Browser.SessionSignal.SetResult(true);
+        OutlookSessionResult firstResult = await first;
+        OutlookSessionResult secondResult = await second;
+
+        Assert.Equal(OutlookSessionOutcome.Active, firstResult.Outcome);
+        Assert.Equal(OutlookSessionOutcome.Active, secondResult.Outcome);
+        Assert.Equal(2, context.Browsers.Created);
+    }
+
     private static string Join(string[] lines) => string.Join('\n', lines);
 }

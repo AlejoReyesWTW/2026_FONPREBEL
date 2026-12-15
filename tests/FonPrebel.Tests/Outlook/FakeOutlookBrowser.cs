@@ -45,6 +45,12 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
     public Func<OutlookEmailMessage, OutlookSendResult>? SendHandler { get; set; }
 
     /// <summary>
+    /// Envío a medida que puede esperar sin bloquear un hilo: lo usa la prueba del arriendo del perfil (S69).
+    /// Nulo usa <see cref="SendHandler"/>, la cola de <see cref="EnqueueSend"/> o «enviado».
+    /// </summary>
+    public Func<OutlookEmailMessage, CancellationToken, Task<OutlookSendResult>>? SendAsyncHandler { get; set; }
+
+    /// <summary>
     /// Falla a pedido dentro del ingreso; recibe la contraseña para poder armar un mensaje que la incluya, como
     /// una excepción de Playwright que arrastra lo tecleado (B2).
     /// </summary>
@@ -128,7 +134,7 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
         return await SessionSignal.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public Task<OutlookSendResult> SendEmailAsync(
+    public async Task<OutlookSendResult> SendEmailAsync(
         OutlookEmailMessage message,
         CancellationToken cancellationToken = default)
     {
@@ -138,13 +144,17 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
         SentMessages.Add(message);
         OnSend?.Invoke(message);
 
-        if (SendHandler is not null)
+        if (SendAsyncHandler is not null)
         {
-            return Task.FromResult(SendHandler(message));
+            return await SendAsyncHandler(message, cancellationToken).ConfigureAwait(false);
         }
 
-        return Task.FromResult(
-            _sendResults.Count > 0 ? _sendResults.Dequeue() : OutlookSendResult.Sent);
+        if (SendHandler is not null)
+        {
+            return SendHandler(message);
+        }
+
+        return _sendResults.Count > 0 ? _sendResults.Dequeue() : OutlookSendResult.Sent;
     }
 
     public ValueTask DisposeAsync()

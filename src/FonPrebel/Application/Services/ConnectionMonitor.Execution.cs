@@ -10,53 +10,70 @@ namespace FonPrebel.Application.Services;
 /// </summary>
 public sealed partial class ConnectionMonitor
 {
-    private async Task<ConnectionProbeResult> RunProbeAsync(
+    private async Task RunProbeAsync(
         TargetState state,
+        bool manualCheck,
         CancellationToken cancellationToken)
     {
-        SetChecking(state, isChecking: true);
-        NotifyUpdated();
-
-        _logger.LogInformation("Comprobando conexión con {Destino}", state.Probe.TargetName);
-
-        ConnectionProbeResult result;
+        // Un destino se comprueba de a uno por vez: la comprobación manual espera su turno y el ciclo
+        // automático salta el destino ocupado y lo reintenta en el ciclo siguiente.
+        if (manualCheck)
+        {
+            await state.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        else if (!await state.Gate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
 
         try
         {
-            result = await state.Probe.ProbeAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
+            SetChecking(state, isChecking: true);
+            NotifyUpdated();
+
+            _logger.LogInformation("Comprobando conexión con {Destino}", state.Probe.TargetName);
+
+            ConnectionProbeResult result;
+
+            try
+            {
+                result = await state.Probe.ProbeAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                SetChecking(state, isChecking: false);
+                throw;
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(
+                    exception,
+                    "La comprobación de {Destino} falló con un error no controlado",
+                    state.Probe.TargetName);
+
+                result = ConnectionProbeResult.Failed(
+                    state.Probe.TargetKey,
+                    state.Probe.TargetName,
+                    DateTimeOffset.UtcNow,
+                    exception);
+            }
+
+            // A52 (S44): la decisión entre responder y fallar tiene un solo dueño en ConnectionStatePolicy. No
+            // hay umbral de lentitud que aplicar, así que una respuesta lenta sigue siendo verde.
+            result = ConnectionStatePolicy.Resolve(result);
+            Record(state, result);
             SetChecking(state, isChecking: false);
-            throw;
-        }
-        catch (Exception exception)
-        {
-            _logger.LogError(
-                exception,
-                "La comprobación de {Destino} falló con un error no controlado",
-                state.Probe.TargetName);
 
-            result = ConnectionProbeResult.Failed(
-                state.Probe.TargetKey,
+            _logger.LogInformation(
+                "Conexión con {Destino}: {Estado}. {Mensaje}",
                 state.Probe.TargetName,
-                DateTimeOffset.UtcNow,
-                exception);
+                result.Status,
+                result.Message);
         }
-
-        // A52 (S44): la decisión entre responder y fallar tiene un solo dueño en ConnectionStatePolicy. No
-        // hay umbral de lentitud que aplicar, así que una respuesta lenta sigue siendo verde.
-        result = ConnectionStatePolicy.Resolve(result);
-        Record(state, result);
-        SetChecking(state, isChecking: false);
-
-        _logger.LogInformation(
-            "Conexión con {Destino}: {Estado}. {Mensaje}",
-            state.Probe.TargetName,
-            result.Status,
-            result.Message);
-
-        return result;
+        finally
+        {
+            state.Gate.Release();
+        }
     }
 
     /// <summary>Intervalo vigente leído de SQLite; si no se puede leer, el confirmado por la spec.</summary>

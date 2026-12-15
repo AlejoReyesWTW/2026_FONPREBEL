@@ -12,6 +12,21 @@ namespace FonPrebel.Application.Services;
 /// </summary>
 public sealed partial class EmailSendingService
 {
+    /// <inheritdoc />
+    public async Task<EmailSendRunResult> SendBatchAsync(
+        EmailSendRequest request,
+        EmailBatchCheckpoint? checkpoint = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        // La tanda toma el perfil de Edge de Outlook mientras dura entera: la comprobación de conexión no abre
+        // un segundo navegador sobre la misma carpeta y lee el estado que la base ya guarda (S69).
+        using IDisposable profile = await _profileLock.EnterAsync(cancellationToken).ConfigureAwait(false);
+
+        return await SendBatchCoreAsync(request, checkpoint, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Envía un correo de un destinatario; una excepción del navegador se vuelve un fallo con su motivo.</summary>
     private async Task<OutlookSendResult> SendOneAsync(
         IOutlookBrowser browser,

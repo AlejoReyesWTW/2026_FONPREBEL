@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Enums;
@@ -5,16 +7,28 @@ using FonPrebel.Domain.Enums;
 namespace FonPrebel.Infrastructure.Outlook;
 
 /// <summary>
-/// §2.14, §2.9.3 y §2.30 r5 (spec 0.31, S67): comprobación del correo con el estado de la sesión de Outlook que
-/// la base local ya guarda. <b>No abre Edge</b>: la sonda de conexiones corre sola cada dos minutos y abrir una
-/// ventana del navegador para eso molestaría al analista en medio de su trabajo.
+/// §2.14, §2.9.3 y §2.30 r5 (spec 0.31, S67): comprobación del correo. Por omisión valida la sesión de Outlook
+/// de verdad a través del motor de la trampilla (<see cref="OutlookSessionService"/>), que abre Edge con el
+/// perfil propio, igual que el destino de archivos valida su carpeta. Mientras una tanda de envío tiene tomado
+/// el perfil de Edge de Outlook, la comprobación lee el estado de la sesión que la base local ya guarda para no
+/// abrir un segundo Edge sobre el mismo perfil.
 /// </summary>
 /// <remarks>
-/// El estado de la sesión lo anota el motor de la trampilla (<see cref="OutlookSessionService"/>) cada vez que
-/// comprueba la sesión (§2.30 r5). Lo que la sonda dice es la verdad guardada: sin correo activo es
-/// «sin configurar»; con la sesión <see cref="EmailSessionState.ACTIVA"/> el correo responde; con la sesión
-/// <see cref="EmailSessionState.CADUCADA"/> falla con el motivo «sesión de Outlook caducada»; y si todavía no se
-/// comprobó, sigue desconocido en vez de afirmar que funciona.
+/// <para>
+/// El estado de la sesión lo anota el motor (<see cref="OutlookSessionService"/>) cada vez que comprueba la
+/// sesión (§2.30 r5), y también cada comprobación real de esta clase, porque pasa por el mismo motor.
+/// </para>
+/// <para>
+/// La comprobación tiene tope de espera (R4-001, S69): si no termina dentro de <see cref="ValidationWaitLimit"/>,
+/// se cancela y lo informa en vez de esperar para siempre; el envío conserva su espera sin tope (§2.30 r4).
+/// </para>
+/// <para>
+/// La regla es la misma de siempre: nunca verde sin comprobación real. Sin correo activo es «sin configurar»
+/// y no se pide la sesión; si la sesión queda activa, el correo responde; si no queda activa tras los intentos
+/// de ingreso o si Edge falla, falla con su motivo; sin contraseña utilizable sigue desconocido en vez de
+/// afirmar que funciona. Sólo el camino de respaldo —con el perfil de Edge tomado por una tanda de envío—
+/// informa lo que la base ya tenía guardado, sin abrir el navegador.
+/// </para>
 /// </remarks>
 public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
 {
@@ -27,12 +41,52 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
     /// <summary>Motivo cuando la sesión de Outlook todavía no se ha comprobado.</summary>
     public const string UncheckedReason = "sesión sin comprobar";
 
+    /// <summary>Motivo cuando Edge no permitió comprobar la sesión de Outlook.</summary>
+    public const string BrowserFailureReason = "no se pudo comprobar la sesión en Edge";
+
+    /// <summary>Motivo cuando el correo activo no tiene una contraseña utilizable en este perfil de Windows.</summary>
+    public const string CredentialsUnavailableReason = "sin contraseña utilizable";
+
+    /// <summary>Motivo cuando la validación de la sesión no terminó dentro del tope de espera.</summary>
+    public const string NotFinishedReason = "comprobación sin terminar";
+
+    /// <summary>
+    /// Tope de espera de la validación de la conexión (R4-001, S69): si Outlook pide verificación en dos pasos
+    /// o Edge se cuelga, la comprobación no puede bloquear el rechequeo de cada dos minutos ni la tanda de envío
+    /// que espera el perfil. Sólo acota esta comprobación; el envío conserva su espera sin tope (§2.30 r4).
+    /// </summary>
+    public static readonly TimeSpan ValidationWaitLimit = TimeSpan.FromMinutes(2);
+
     private const string TargetKey = "email";
 
     private const string TargetName = "Correo";
 
+    private readonly IOutlookSessionService _session;
+    private readonly IOutlookProfileLock _profileLock;
+    private readonly TimeSpan _waitLimit;
+
+    /// <param name="session">Motor de la sesión de Outlook: es quien valida de verdad la sesión por Edge.</param>
+    /// <param name="profileLock">Arriendo del perfil de Edge: mientras una tanda de envío lo tiene tomado, la
+    /// comprobación lee el estado guardado y no abre otro navegador sobre la misma carpeta.</param>
+    /// <param name="waitLimit">Tope de espera de la validación; por omisión <see cref="ValidationWaitLimit"/>.</param>
+    public OutlookSessionConnectionCheck(
+        IOutlookSessionService session,
+        IOutlookProfileLock profileLock,
+        TimeSpan? waitLimit = null)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(profileLock);
+
+        TimeSpan limit = waitLimit ?? ValidationWaitLimit;
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(limit, TimeSpan.Zero);
+
+        _session = session;
+        _profileLock = profileLock;
+        _waitLimit = limit;
+    }
+
     /// <inheritdoc />
-    public Task<ConnectionProbeResult> CheckAsync(
+    public async Task<ConnectionProbeResult> CheckAsync(
         EmailSettings settings,
         CancellationToken cancellationToken = default)
     {
@@ -43,47 +97,156 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
 
         if (string.IsNullOrWhiteSpace(settings.Account))
         {
-            return Task.FromResult(ConnectionProbeResult.Unchecked(
+            return NotConfigured(attemptedAt);
+        }
+
+        // El arriendo se toma sin esperar: si una tanda de envío tiene el perfil de Edge, la comprobación lee la
+        // verdad guardada en la base y no abre un segundo navegador sobre la misma carpeta (S69). Tomado el
+        // arriendo, se sostiene mientras dura la comprobación real: un envío que arranque mientras tanto espera.
+        using IDisposable? lease = _profileLock.TryEnter();
+
+        if (lease is null)
+        {
+            return StoredState(settings, attemptedAt);
+        }
+
+        Stopwatch stopwatch = Stopwatch.StartNew();
+
+        using CancellationTokenSource wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        wait.CancelAfter(_waitLimit);
+
+        OutlookSessionResult result;
+
+        try
+        {
+            result = await _session.EnsureSessionAsync(wait.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (wait.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            // La validación no terminó dentro del tope: el motor cerró Edge y soltó su compuerta, el arriendo del
+            // perfil se suelta al salir, y la tarjeta informa que no se pudo comprobar en vez de bloquear el
+            // rechequeo de cada dos minutos o la tanda de envío que espera el perfil (R4-001, S69).
+            return ConnectionProbeResult.Unchecked(
                 TargetKey,
                 TargetName,
                 attemptedAt,
-                NotConfiguredReason,
-                "Sin comprobar: sin configurar. Falta el correo activo en Configuración."));
+                NotFinishedReason,
+                $"Sin comprobar: la validación del correo no terminó en {Minutes(_waitLimit)} y se canceló. " +
+                "Si Outlook pide verificación en dos pasos, complétala con «Comprobar conexión».");
         }
+
+        stopwatch.Stop();
+
+        long duration = (long)Math.Round(stopwatch.Elapsed.TotalMilliseconds, MidpointRounding.AwayFromZero);
+
+        return result.Outcome switch
+        {
+            OutlookSessionOutcome.Active => ConnectionProbeResult.Online(
+                TargetKey,
+                TargetName,
+                attemptedAt,
+                duration,
+                "Responde: " + LowerFirst(result.Message)),
+            OutlookSessionOutcome.Failed when result.FailedAttempts > 0 => ConnectionProbeResult.Offline(
+                TargetKey,
+                TargetName,
+                attemptedAt,
+                duration,
+                SessionExpiredReason,
+                "No responde: sesión de Outlook caducada. " + result.Message),
+            OutlookSessionOutcome.Failed => ConnectionProbeResult.Offline(
+                TargetKey,
+                TargetName,
+                attemptedAt,
+                duration,
+                BrowserFailureReason,
+                "No responde: " + LowerFirst(result.Message)),
+            OutlookSessionOutcome.CredentialsUnavailable => ConnectionProbeResult.Unchecked(
+                TargetKey,
+                TargetName,
+                attemptedAt,
+                CredentialsUnavailableReason,
+                "Sin comprobar: " + LowerFirst(result.Message)),
+            _ => NotConfigured(attemptedAt),
+        };
+    }
+
+    /// <summary>Sin correo activo no hay sesión que comprobar: no se abre el navegador.</summary>
+    private static ConnectionProbeResult NotConfigured(DateTimeOffset attemptedAt) =>
+        ConnectionProbeResult.Unchecked(
+            TargetKey,
+            TargetName,
+            attemptedAt,
+            NotConfiguredReason,
+            "Sin comprobar: sin configurar. Falta el correo activo en Configuración.");
+
+    /// <summary>
+    /// Lectura pasiva del estado que la base ya guarda: es el camino de respaldo mientras una tanda de envío
+    /// tiene tomado el perfil de Edge. Como no hay red que medir, informa cero.
+    /// </summary>
+    private static ConnectionProbeResult StoredState(EmailSettings settings, DateTimeOffset attemptedAt)
+    {
+        const long durationMilliseconds = 0;
 
         if (settings.SessionState is not { } state)
         {
-            return Task.FromResult(ConnectionProbeResult.Unchecked(
+            return ConnectionProbeResult.Unchecked(
                 TargetKey,
                 TargetName,
                 attemptedAt,
                 UncheckedReason,
                 "Sin comprobar: la sesión de Outlook todavía no se ha comprobado. " +
-                "Se comprueba al enviar correos."));
+                "Se comprueba al enviar correos.");
         }
-
-        // El estado ya está en la base: no hay red que medir. La sonda del correo reestima su propio tiempo con
-        // este resultado, así que aquí se informa cero.
-        const long durationMilliseconds = 0;
 
         if (state == EmailSessionState.ACTIVA)
         {
-            return Task.FromResult(ConnectionProbeResult.Online(
+            return ConnectionProbeResult.Online(
                 TargetKey,
                 TargetName,
                 attemptedAt,
                 durationMilliseconds,
-                $"Responde: la sesión de Outlook está activa (comprobada {When(settings)})."));
+                $"Responde: la sesión de Outlook está activa (comprobada {When(settings)}).");
         }
 
-        return Task.FromResult(ConnectionProbeResult.Offline(
+        return ConnectionProbeResult.Offline(
             TargetKey,
             TargetName,
             attemptedAt,
             durationMilliseconds,
             SessionExpiredReason,
             $"No responde: sesión de Outlook caducada (comprobada {When(settings)}). " +
-            "Hay que ingresar de nuevo al enviar correos."));
+            "Hay que ingresar de nuevo al enviar correos.");
+    }
+
+    /// <summary>
+    /// Tope legible para el mensaje: minutos cuando llega a un minuto, segundos cuando es menor, con singular
+    /// y plural.
+    /// </summary>
+    private static string Minutes(TimeSpan limit)
+    {
+        if (limit >= TimeSpan.FromMinutes(1))
+        {
+            long minutes = (long)Math.Round(limit.TotalMinutes, MidpointRounding.AwayFromZero);
+            return minutes == 1 ? "1 minuto" : minutes.ToString(CultureInfo.InvariantCulture) + " minutos";
+        }
+
+        long seconds = (long)Math.Round(limit.TotalSeconds, MidpointRounding.AwayFromZero);
+        return seconds == 1 ? "1 segundo" : seconds.ToString(CultureInfo.InvariantCulture) + " segundos";
+    }
+
+    /// <summary>
+    /// Pasa a minúscula sólo la primera letra, para encadenar el texto del motor tras «Responde: » o
+    /// «Sin comprobar: » sin tocar el resto del mensaje.
+    /// </summary>
+    private static string LowerFirst(string text)
+    {
+        if (string.IsNullOrEmpty(text) || !char.IsLetter(text[0]))
+        {
+            return text;
+        }
+
+        return char.ToLower(text[0], CultureInfo.InvariantCulture) + text[1..];
     }
 
     /// <summary>Hora legible de la comprobación guardada, en la hora local del equipo.</summary>
@@ -94,6 +257,6 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
             return "sin hora";
         }
 
-        return checkedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+        return checkedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
     }
 }

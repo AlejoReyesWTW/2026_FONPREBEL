@@ -73,6 +73,11 @@ public sealed partial class EmailSettingsStore
                 {
                     active.PasswordCipher = cipher;
                     active.PasswordUpdatedAtUtc = now;
+
+                    // El veredicto de sesión guardado era del secreto anterior: con la contraseña nueva la
+                    // sesión queda sin comprobar hasta el próximo intento, que valida lo recién guardado.
+                    active.SessionState = null;
+                    active.SessionCheckedAtUtc = null;
                 }
 
                 active.Account = normalizedAccount;

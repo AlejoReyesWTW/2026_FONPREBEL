@@ -34,6 +34,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
     private readonly IOutlookSessionService _session;
     private readonly IOutlookBrowserFactory _browsers;
     private readonly IBatchRecipientService _recipients;
+    private readonly IOutlookProfileLock _profileLock;
     private readonly ILogger<EmailSendingService> _logger;
 
     /// <inheritdoc />
@@ -44,29 +45,33 @@ public sealed partial class EmailSendingService : IEmailSendingService
         IOutlookSessionService session,
         IOutlookBrowserFactory browsers,
         IBatchRecipientService recipients,
+        IOutlookProfileLock profileLock,
         ILogger<EmailSendingService> logger)
     {
         ArgumentNullException.ThrowIfNull(emailSettings);
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(browsers);
         ArgumentNullException.ThrowIfNull(recipients);
+        ArgumentNullException.ThrowIfNull(profileLock);
         ArgumentNullException.ThrowIfNull(logger);
 
         _emailSettings = emailSettings;
         _session = session;
         _browsers = browsers;
         _recipients = recipients;
+        _profileLock = profileLock;
         _logger = logger;
     }
 
-    /// <inheritdoc />
-    public async Task<EmailSendRunResult> SendBatchAsync(
+    /// <summary>
+    /// Recorre la tanda que ya viene de <c>SendBatchAsync</c>, que es quien toma el perfil de Edge de Outlook
+    /// mientras dura el navegador abierto.
+    /// </summary>
+    private async Task<EmailSendRunResult> SendBatchCoreAsync(
         EmailSendRequest request,
         EmailBatchCheckpoint? checkpoint = null,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
         string batch = BatchLabel(request);
 
         // §2.30 r13: sin correo activo la fase no arranca; no se abre Edge ni se toca ningún destinatario.

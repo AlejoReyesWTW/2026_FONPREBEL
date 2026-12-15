@@ -26,7 +26,7 @@ internal sealed class EmailSendingFixture : IDisposable
     private readonly ServiceProvider _provider;
     private readonly Serilog.Core.Logger _serilog;
 
-    public EmailSendingFixture()
+    public EmailSendingFixture(IOutlookProfileLock? profileLock = null)
     {
         _database.Migrate();
         Paths = new AppPaths(_logs.Path);
@@ -46,11 +46,13 @@ internal sealed class EmailSendingFixture : IDisposable
         Recipients = _provider.GetRequiredService<IBatchRecipientService>();
         Session = new FakeOutlookSessionService();
         Browsers = new FakeOutlookBrowserFactory(Browser);
+        ProfileLock = profileLock ?? new OutlookProfileLock();
         Service = new EmailSendingService(
             Store,
             Session,
             Browsers,
             Recipients,
+            ProfileLock,
             _provider.GetRequiredService<ILogger<EmailSendingService>>());
     }
 
@@ -67,6 +69,9 @@ internal sealed class EmailSendingFixture : IDisposable
     public FakeOutlookBrowserFactory Browsers { get; }
 
     public FakeOutlookSessionService Session { get; }
+
+    /// <summary>Arriendo del perfil de Edge de Outlook: uno solo a la vez (S69).</summary>
+    public IOutlookProfileLock ProfileLock { get; }
 
     public EmailSendingService Service { get; }
 

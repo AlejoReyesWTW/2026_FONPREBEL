@@ -10,9 +10,9 @@ namespace FonPrebel.Infrastructure.Email;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Con una cuenta activa la sonda delega en <see cref="IEmailConnectionCheck"/> y ya no habla de un «protocolo
-/// de correo pendiente»: desde la versión 0.31 el envío usa Edge y Outlook web (§2.30) y la comprobación lee
-/// el estado de la sesión de Outlook que la base local ya guarda (T12).
+/// Con una cuenta activa la sonda delega en <see cref="IEmailConnectionCheck"/>: desde la versión 0.31 el envío
+/// usa Edge y Outlook web (§2.30) y la comprobación valida la sesión de Outlook de verdad a través del motor de
+/// sesión (S69); mientras una tanda de envío tiene abierto el navegador, lee el estado que la base ya guarda.
 /// </para>
 /// <para>
 /// La sonda nunca afirma verde por su cuenta: el estado lo decide la comprobación real, y sin comprobación
@@ -38,8 +38,8 @@ public sealed class EmailConnectionProbe : IConnectionProbe
 
     /// <param name="settingsStore">Lectura del correo activo.</param>
     /// <param name="connectionCheck">
-    /// Comprobación real del correo: lee el estado de la sesión de Outlook y no abre el navegador
-    /// (<c>OutlookSessionConnectionCheck</c>).
+    /// Comprobación del correo (<c>OutlookSessionConnectionCheck</c>): valida la sesión de Outlook de verdad
+    /// por el motor de sesión y, con una tanda de envío en curso, lee el estado guardado en la base.
     /// </param>
     public EmailConnectionProbe(IEmailSettingsStore settingsStore, IEmailConnectionCheck connectionCheck)
     {

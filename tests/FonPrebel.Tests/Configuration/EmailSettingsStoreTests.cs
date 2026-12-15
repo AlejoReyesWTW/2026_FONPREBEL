@@ -271,6 +271,52 @@ public sealed class EmailSettingsStoreTests
         Assert.Empty(ReadRows(database));
     }
 
+    /// <summary>
+    /// §2.30 r5: el veredicto de sesión guardado era del secreto anterior. Al guardar la misma cuenta con una
+    /// contraseña nueva la sesión queda sin comprobar hasta el próximo intento, que valida lo recién guardado.
+    /// </summary>
+    [Fact]
+    public async Task Writing_the_same_account_with_a_new_password_clears_the_stored_session_verdict()
+    {
+        using TestDatabase database = new();
+        database.Migrate();
+        EmailSettingsStore store = CreateStore(database);
+
+        Assert.True((await store.WriteAsync(Account, Secret)).Succeeded);
+        Assert.True((await store.UpdateSessionStateAsync(EmailSessionState.CADUCADA, CheckedUtc)).Succeeded);
+
+        Assert.True((await store.WriteAsync(Account, NewSecret)).Succeeded);
+
+        EmailSettings read = (await store.ReadAsync()).Value!;
+
+        Assert.Equal(Account, read.Account);
+        Assert.True(read.HasPassword);
+        Assert.Null(read.SessionState);
+        Assert.Null(read.SessionCheckedAtUtc);
+    }
+
+    /// <summary>
+    /// §2.9.3 r1: guardar la misma cuenta con la contraseña vacía conserva el secreto guardado y también el
+    /// veredicto de sesión que ya se tenía.
+    /// </summary>
+    [Fact]
+    public async Task Writing_the_same_account_with_an_empty_password_keeps_the_stored_session_verdict()
+    {
+        using TestDatabase database = new();
+        database.Migrate();
+        EmailSettingsStore store = CreateStore(database);
+
+        Assert.True((await store.WriteAsync(Account, Secret)).Succeeded);
+        Assert.True((await store.UpdateSessionStateAsync(EmailSessionState.ACTIVA, CheckedUtc)).Succeeded);
+
+        Assert.True((await store.WriteAsync(Account, null)).Succeeded);
+
+        EmailSettings read = (await store.ReadAsync()).Value!;
+
+        Assert.Equal(EmailSessionState.ACTIVA, read.SessionState);
+        Assert.Equal(CheckedUtc, read.SessionCheckedAtUtc);
+    }
+
     private static EmailConfiguration NewRow(string account, bool isActive) => new()
     {
         Account = account,

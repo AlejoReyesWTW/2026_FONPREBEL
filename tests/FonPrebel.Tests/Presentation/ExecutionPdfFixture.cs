@@ -124,6 +124,7 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
             EmailSession,
             EmailBrowsers,
             Recipients,
+            new OutlookProfileLock(),
             NullLogger<EmailSendingService>.Instance);
 
         Execution = new ExecutionViewModel(

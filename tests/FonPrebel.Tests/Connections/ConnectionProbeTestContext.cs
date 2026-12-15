@@ -1,11 +1,13 @@
 using System.IO;
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Infrastructure.Database;
 using FonPrebel.Infrastructure.Security;
 using FonPrebel.Infrastructure.Email;
 using FonPrebel.Infrastructure.FileStorage;
 using FonPrebel.Infrastructure.Outlook;
+using FonPrebel.Tests.Outlook;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FonPrebel.Tests.Connections;
@@ -43,8 +45,15 @@ internal sealed class ConnectionProbeTestContext : IDisposable
 
     public FileServerConnectionProbe CreateFileProbe() => new(ConfigurationStore);
 
-    public EmailConnectionProbe CreateEmailProbe(IEmailConnectionCheck? check = null) =>
-        new(EmailStore, check ?? new OutlookSessionConnectionCheck());
+    public EmailConnectionProbe CreateEmailProbe(
+        IEmailConnectionCheck? check = null,
+        IOutlookProfileLock? profile = null,
+        FakeOutlookSessionService? session = null) =>
+        new(
+            EmailStore,
+            check ?? new OutlookSessionConnectionCheck(
+                session ?? new FakeOutlookSessionService(),
+                profile ?? new OutlookProfileLock()));
 
     /// <summary>Crea un archivo real dentro de la raíz y devuelve su ruta.</summary>
     public string CreateFile(string name)

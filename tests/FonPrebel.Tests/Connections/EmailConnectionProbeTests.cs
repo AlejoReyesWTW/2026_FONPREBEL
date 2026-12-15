@@ -1,16 +1,16 @@
 using FonPrebel.Application.Interfaces;
-using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Email;
 using FonPrebel.Infrastructure.Outlook;
+using FonPrebel.Tests.Outlook;
 
 namespace FonPrebel.Tests.Connections;
 
 /// <summary>
 /// §2.14, §2.9.3 y §2.30 r5 (spec 0.31): la sonda de correo nunca afirma que el correo funciona sin una
 /// comprobación real. Sin correo activo el estado es desconocido con el motivo "sin configurar"; con un correo
-/// activo, la comprobación del correo lee el estado de la sesión de Outlook que la base ya guarda: sin
-/// comprobar sigue desconocido, la sesión activa responde y la sesión caducada falla con su motivo. El ingreso
-/// por Edge y Outlook web ya existe (T12), así que la sonda ya no habla de un "protocolo pendiente".
+/// activo la sonda corre la comprobación de verdad —la sesión de Outlook por Edge y Outlook web— y reestampa su
+/// resultado con la clave y el nombre del correo. El respaldo de leer el estado guardado mientras una tanda de
+/// envío tiene abierto el navegador se prueba en <see cref="OutlookConnectionCheckTests"/>.
 /// </summary>
 public sealed class EmailConnectionProbeTests
 {
@@ -46,51 +46,45 @@ public sealed class EmailConnectionProbeTests
         Assert.NotEqual(ConnectionProbeStatus.Offline, result.Status);
     }
 
+    /// <summary>
+    /// Con un correo activo la sonda corre la comprobación real de la sesión de Outlook y publica su resultado
+    /// con la clave y el nombre del correo: verde cuando la sesión está activa y rojo con su motivo cuando la
+    /// sesión caducó.
+    /// </summary>
     [Fact]
-    public async Task With_an_active_account_and_an_unchecked_session_it_does_not_claim_success()
+    public async Task With_an_active_account_the_probe_runs_the_real_check_and_restamps_its_outcome()
     {
         using ConnectionProbeTestContext context = new();
         await context.SetEmailAsync(Account, "contrasena-de-prueba");
+        FakeOutlookSessionService session = new();
+        EmailConnectionProbe probe = context.CreateEmailProbe(session: session);
 
-        ConnectionProbeResult result = await context.CreateEmailProbe().ProbeAsync();
+        ConnectionProbeResult online = await probe.ProbeAsync();
 
-        Assert.Equal(ConnectionProbeStatus.Unknown, result.Status);
-        Assert.Equal(OutlookSessionConnectionCheck.UncheckedReason, result.Reason);
-        Assert.NotEqual("protocolo de correo pendiente", result.Reason);
-        Assert.NotEqual(ConnectionProbeStatus.Online, result.Status);
-        Assert.False(result.Responded);
-    }
+        Assert.Equal(1, session.EnsureCalls);
+        Assert.Equal(ConnectionProbeStatus.Online, online.Status);
+        Assert.Equal(EmailConnectionProbe.Key, online.TargetKey);
+        Assert.Equal(EmailConnectionProbe.DisplayName, online.TargetName);
+        Assert.Null(online.Reason);
+        Assert.NotNull(online.DurationMilliseconds);
+        Assert.True(online.Responded);
 
-    [Fact]
-    public async Task With_an_activa_session_the_email_probe_is_green()
-    {
-        using ConnectionProbeTestContext context = new();
-        await context.SetEmailAsync(Account, "contrasena-de-prueba");
-        Assert.True((await context.EmailStore.UpdateSessionStateAsync(EmailSessionState.ACTIVA, DateTime.UtcNow)).Succeeded);
+        session.Enqueue(new OutlookSessionResult(
+            OutlookSessionOutcome.Failed,
+            2,
+            "Outlook no quedó con la sesión activa después de dos intentos: el envío de correos se detiene."));
 
-        ConnectionProbeResult result = await context.CreateEmailProbe().ProbeAsync();
+        ConnectionProbeResult offline = await probe.ProbeAsync();
 
-        Assert.Equal(ConnectionProbeStatus.Online, result.Status);
-        Assert.Equal(EmailConnectionProbe.Key, result.TargetKey);
-        Assert.Equal(EmailConnectionProbe.DisplayName, result.TargetName);
-        Assert.Null(result.Reason);
-        Assert.NotNull(result.DurationMilliseconds);
-        Assert.True(result.Responded);
-    }
-
-    [Fact]
-    public async Task With_a_caducada_session_the_email_probe_is_red_with_its_reason()
-    {
-        using ConnectionProbeTestContext context = new();
-        await context.SetEmailAsync(Account, "contrasena-de-prueba");
-        Assert.True((await context.EmailStore.UpdateSessionStateAsync(EmailSessionState.CADUCADA, DateTime.UtcNow)).Succeeded);
-
-        ConnectionProbeResult result = await context.CreateEmailProbe().ProbeAsync();
-
-        Assert.Equal(ConnectionProbeStatus.Offline, result.Status);
-        Assert.Equal("sesión de Outlook caducada", result.Reason);
-        Assert.False(result.Responded);
-        Assert.Contains("caducada", result.Message, StringComparison.Ordinal);
+        Assert.Equal(2, session.EnsureCalls);
+        Assert.Equal(ConnectionProbeStatus.Offline, offline.Status);
+        Assert.Equal(OutlookSessionConnectionCheck.SessionExpiredReason, offline.Reason);
+        Assert.Equal("sesión de Outlook caducada", offline.Reason);
+        Assert.Equal(EmailConnectionProbe.Key, offline.TargetKey);
+        Assert.Equal(EmailConnectionProbe.DisplayName, offline.TargetName);
+        Assert.NotNull(offline.DurationMilliseconds);
+        Assert.False(offline.Responded);
+        Assert.Contains("caducada", offline.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -108,7 +102,7 @@ public sealed class EmailConnectionProbeTests
         Assert.NotNull(result.DurationMilliseconds);
     }
 
-    /// <summary>Comprobación de mentira que representa el mecanismo que T12 todavía no construyó.</summary>
+    /// <summary>Comprobación de mentira: devuelve un resultado propio para ver que la sonda la usa y lo reestampa.</summary>
     private sealed class FakeEmailConnectionCheck : IEmailConnectionCheck
     {
         public EmailSettings? Received { get; private set; }

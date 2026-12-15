@@ -66,6 +66,10 @@ public partial class App : System.Windows.Application
                 services.AddSingleton<IOutlookBrowserFactory>(provider =>
                     new PlaywrightOutlookBrowserFactory(provider.GetRequiredService<AppPaths>()));
                 services.AddSingleton<IOutlookSessionService, OutlookSessionService>();
+
+                // §2.14 y §2.30 (S69): un solo uso del perfil de Edge de Outlook a la vez — la tanda de envío o
+                // la comprobación de conexión. La tanda lo toma mientras dura entera.
+                services.AddSingleton<IOutlookProfileLock, OutlookProfileLock>();
                 services.AddSingleton<IEmailSendingService, EmailSendingService>();
 
                 // §2.14: las dos sondas de conexión y su rechequeo automático en segundo plano. El
@@ -74,8 +78,10 @@ public partial class App : System.Windows.Application
                 // no haya comprobado.
                 services.AddSingleton<IConnectionProbe, FileServerConnectionProbe>();
 
-                // El correo se comprueba con el estado de la sesión de Outlook que la base ya guarda (§2.30 r5):
-                // no abre el navegador para no molestar al analista con una ventana cada dos minutos.
+                // §2.14 y §2.30: el rechequeo automático valida el correo de verdad por Edge y Outlook web, igual
+                // que el destino de archivos, y la comprobación manual usa el mismo camino. Mientras una tanda de
+                // envío tiene tomado el perfil de Edge de Outlook, la sonda lee el estado de la sesión que la base
+                // ya guarda (§2.30 r5) para no abrir un segundo Edge sobre el mismo perfil.
                 services.AddSingleton<IEmailConnectionCheck, OutlookSessionConnectionCheck>();
                 services.AddSingleton<IConnectionProbe>(provider => new EmailConnectionProbe(
                     provider.GetRequiredService<IEmailSettingsStore>(),

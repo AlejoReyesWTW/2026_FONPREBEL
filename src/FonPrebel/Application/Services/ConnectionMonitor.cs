@@ -187,7 +187,7 @@ public sealed partial class ConnectionMonitor : IConnectionMonitor, IHostedServi
             return;
         }
 
-        await RunProbeAsync(state, cancellationToken).ConfigureAwait(false);
+        await RunProbeAsync(state, manualCheck: true, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -245,7 +245,7 @@ public sealed partial class ConnectionMonitor : IConnectionMonitor, IHostedServi
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            await RunProbeAsync(state, cancellationToken).ConfigureAwait(false);
+            await RunProbeAsync(state, manualCheck: false, cancellationToken).ConfigureAwait(false);
         }
 
         lock (_sync)
@@ -290,5 +290,8 @@ public sealed partial class ConnectionMonitor : IConnectionMonitor, IHostedServi
         public bool IsChecking { get; set; }
 
         public List<ConnectionProbeResult> Entries { get; } = new();
+
+        /// <summary>Permite una sola comprobación por vez en este destino.</summary>
+        public SemaphoreSlim Gate { get; } = new(1, 1);
     }
 }

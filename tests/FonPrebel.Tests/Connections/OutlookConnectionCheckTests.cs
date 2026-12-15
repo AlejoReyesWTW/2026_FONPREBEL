@@ -1,14 +1,21 @@
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Services;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Outlook;
+using FonPrebel.Tests.Outlook;
 
 namespace FonPrebel.Tests.Connections;
 
 /// <summary>
-/// §2.14, §2.9.3 y §2.30 r5 (spec 0.31, S67): la comprobación de conexión del correo usa el estado de la
-/// sesión que la base ya guarda y no abre el navegador para no molestar al analista. Sin correo activo es
-/// «sin configurar»; con sesión Activa responde; con la sesión Caducada falla con su motivo; sin comprobar,
-/// sigue desconocida.
+/// §2.14, §2.9.3 y §2.30 r5 (spec 0.31, S67): la comprobación de conexión del correo valida la sesión de
+/// Outlook de verdad por el motor de la trampilla —Edge y Outlook web, igual que el destino de archivos—.
+/// Sin correo activo es «sin configurar» y no pide la sesión; con la sesión activa responde; con la sesión
+/// caducada o una falla de Edge no responde con su motivo; sin contraseña utilizable sigue desconocida.
+/// Mientras una tanda de envío tiene tomado el perfil de Edge de Outlook, la comprobación lee el estado
+/// guardado y no abre un segundo Edge sobre el mismo perfil; y mientras dura la comprobación real, el perfil
+/// queda tomado para que un envío espere su turno. La comprobación tiene tope de espera (R4-001, S69): si la
+/// validación no termina dentro del tope, se cancela, lo informa y suelta el perfil; la cancelación del
+/// llamador sigue propagándose.
 /// </summary>
 public sealed class OutlookConnectionCheckTests
 {
@@ -16,10 +23,17 @@ public sealed class OutlookConnectionCheckTests
 
     private static readonly DateTimeOffset CheckedAt = new(2026, 12, 14, 15, 30, 0, TimeSpan.Zero);
 
-    private readonly OutlookSessionConnectionCheck _check = new();
+    private readonly FakeOutlookSessionService _session = new();
+    private readonly OutlookProfileLock _profile = new();
+    private readonly OutlookSessionConnectionCheck _check;
+
+    public OutlookConnectionCheckTests()
+    {
+        _check = new OutlookSessionConnectionCheck(_session, _profile);
+    }
 
     [Fact]
-    public async Task Without_an_active_email_the_check_is_unknown_sin_configurar()
+    public async Task Without_an_active_email_the_check_is_unknown_sin_configurar_and_does_not_ask_the_session()
     {
         ConnectionProbeResult result = await _check.CheckAsync(EmailSettings.Empty);
 
@@ -28,12 +42,14 @@ public sealed class OutlookConnectionCheckTests
         Assert.Equal(OutlookSessionConnectionCheck.NotConfiguredReason, result.Reason);
         Assert.False(result.Responded);
         Assert.Null(result.DurationMilliseconds);
+        Assert.Equal("Sin comprobar: sin configurar. Falta el correo activo en Configuración.", result.Message);
+        Assert.Equal(0, _session.EnsureCalls);
     }
 
     [Fact]
-    public async Task An_activa_session_responds_and_is_green()
+    public async Task An_active_session_is_green_after_the_real_check()
     {
-        EmailSettings settings = new(Account, true, EmailSessionState.ACTIVA, CheckedAt.UtcDateTime);
+        EmailSettings settings = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
 
         ConnectionProbeResult result = await _check.CheckAsync(settings);
 
@@ -41,13 +57,19 @@ public sealed class OutlookConnectionCheckTests
         Assert.True(result.Responded);
         Assert.Null(result.Reason);
         Assert.NotNull(result.DurationMilliseconds);
-        Assert.Contains("sesión de Outlook está activa", result.Message, StringComparison.Ordinal);
+        Assert.Equal(1, _session.EnsureCalls);
+        Assert.StartsWith("Responde:", result.Message, StringComparison.Ordinal);
+        Assert.Contains("la sesión de Outlook ya estaba activa", result.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_caducada_session_fails_with_the_reason_sesion_de_Outlook_caducada()
+    public async Task A_session_that_did_not_stay_active_is_offline_with_the_reason_sesion_de_Outlook_caducada()
     {
-        EmailSettings settings = new(Account, true, EmailSessionState.CADUCADA, CheckedAt.UtcDateTime);
+        EmailSettings settings = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
+        _session.Enqueue(new OutlookSessionResult(
+            OutlookSessionOutcome.Failed,
+            2,
+            "Outlook no quedó con la sesión activa después de dos intentos: el envío de correos se detiene."));
 
         ConnectionProbeResult result = await _check.CheckAsync(settings);
 
@@ -57,38 +79,185 @@ public sealed class OutlookConnectionCheckTests
         Assert.Equal(OutlookSessionConnectionCheck.SessionExpiredReason, result.Reason);
         Assert.Contains("caducada", result.Message, StringComparison.Ordinal);
         Assert.NotNull(result.DurationMilliseconds);
+        Assert.Equal(1, _session.EnsureCalls);
     }
 
     [Fact]
-    public async Task A_session_that_was_never_checked_stays_unknown()
+    public async Task A_browser_failure_without_sign_in_attempts_is_offline_because_the_session_could_not_be_checked()
     {
         EmailSettings settings = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
+        _session.Enqueue(new OutlookSessionResult(
+            OutlookSessionOutcome.Failed,
+            0,
+            OutlookSessionService.UnavailableMessage));
+
+        ConnectionProbeResult result = await _check.CheckAsync(settings);
+
+        Assert.Equal(ConnectionProbeStatus.Offline, result.Status);
+        Assert.False(result.Responded);
+        Assert.Equal(OutlookSessionConnectionCheck.BrowserFailureReason, result.Reason);
+        Assert.Contains("no se pudo comprobar", result.Message, StringComparison.Ordinal);
+        Assert.NotNull(result.DurationMilliseconds);
+        Assert.Equal(1, _session.EnsureCalls);
+    }
+
+    [Fact]
+    public async Task A_password_that_cannot_be_used_stays_unknown_with_its_reason()
+    {
+        EmailSettings settings = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
+        _session.Enqueue(new OutlookSessionResult(
+            OutlookSessionOutcome.CredentialsUnavailable,
+            0,
+            OutlookSessionService.CredentialsUnavailableMessage));
 
         ConnectionProbeResult result = await _check.CheckAsync(settings);
 
         Assert.Equal(ConnectionProbeStatus.Unknown, result.Status);
-        Assert.Equal(OutlookSessionConnectionCheck.UncheckedReason, result.Reason);
         Assert.False(result.Responded);
+        Assert.Equal(OutlookSessionConnectionCheck.CredentialsUnavailableReason, result.Reason);
+        Assert.Contains("Configuración", result.Message, StringComparison.Ordinal);
         Assert.Null(result.DurationMilliseconds);
+        Assert.Equal(1, _session.EnsureCalls);
     }
 
     /// <summary>
-    /// La comprobación no abre Edge: es una función del estado guardado, así que dos llamadas con los mismos
-    /// datos dan el mismo resultado y ninguna toca el perfil del navegador.
+    /// Mientras una tanda de envío tiene tomado el perfil de Edge de Outlook, la comprobación lee el estado
+    /// guardado y no pide la sesión: abrir un segundo navegador sobre el mismo perfil estorbaría el envío.
     /// </summary>
     [Fact]
-    public async Task The_check_depends_only_on_the_saved_session_state_and_never_opens_the_browser()
+    public async Task While_a_send_batch_holds_the_browser_the_check_reads_the_stored_state_without_asking_the_session()
     {
-        EmailSettings caducada = new(Account, true, EmailSessionState.CADUCADA, CheckedAt.UtcDateTime);
+        using IDisposable lease = await _profile.EnterAsync();
+
         EmailSettings activa = new(Account, true, EmailSessionState.ACTIVA, CheckedAt.UtcDateTime);
+        ConnectionProbeResult online = await _check.CheckAsync(activa);
 
-        ConnectionProbeResult first = await _check.CheckAsync(caducada);
-        ConnectionProbeResult second = await _check.CheckAsync(activa);
-        ConnectionProbeResult third = await _check.CheckAsync(caducada);
+        Assert.Equal(ConnectionProbeStatus.Online, online.Status);
+        Assert.True(online.Responded);
+        Assert.Null(online.Reason);
+        Assert.Equal(0L, online.DurationMilliseconds);
+        Assert.Contains("la sesión de Outlook está activa", online.Message, StringComparison.Ordinal);
+        Assert.Equal(0, _session.EnsureCalls);
 
-        Assert.Equal(ConnectionProbeStatus.Offline, first.Status);
-        Assert.Equal(ConnectionProbeStatus.Online, second.Status);
-        Assert.Equal(ConnectionProbeStatus.Offline, third.Status);
-        Assert.IsType<OutlookSessionConnectionCheck>(_check);
+        EmailSettings sinComprobar = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
+        ConnectionProbeResult unknown = await _check.CheckAsync(sinComprobar);
+
+        Assert.Equal(ConnectionProbeStatus.Unknown, unknown.Status);
+        Assert.Equal(OutlookSessionConnectionCheck.UncheckedReason, unknown.Reason);
+        Assert.False(unknown.Responded);
+        Assert.Null(unknown.DurationMilliseconds);
+        Assert.Contains("todavía no se ha comprobado", unknown.Message, StringComparison.Ordinal);
+        Assert.Equal(0, _session.EnsureCalls);
+
+        EmailSettings caducada = new(Account, true, EmailSessionState.CADUCADA, CheckedAt.UtcDateTime);
+        ConnectionProbeResult offline = await _check.CheckAsync(caducada);
+
+        Assert.Equal(ConnectionProbeStatus.Offline, offline.Status);
+        Assert.Equal(OutlookSessionConnectionCheck.SessionExpiredReason, offline.Reason);
+        Assert.Equal(0L, offline.DurationMilliseconds);
+        Assert.Equal(0, _session.EnsureCalls);
+    }
+
+    /// <summary>
+    /// El otro lado de la carrera (S69): mientras la comprobación real valida la sesión, el perfil de Edge
+    /// queda tomado, así que una tanda de envío que arranque en ese lapso espera su turno en vez de abrir un
+    /// segundo navegador sobre la misma carpeta.
+    /// </summary>
+    [Fact]
+    public async Task The_check_holds_the_profile_while_it_validates_so_a_send_waits_its_turn()
+    {
+        BlockingSession session = new();
+        OutlookSessionConnectionCheck check = new(session, _profile);
+        EmailSettings settings = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
+
+        Task<ConnectionProbeResult> running = check.CheckAsync(settings);
+
+        await session.Started.Task;
+        Assert.Null(_profile.TryEnter());
+
+        session.Release.SetResult(true);
+
+        ConnectionProbeResult result = await running;
+
+        Assert.Equal(ConnectionProbeStatus.Online, result.Status);
+        Assert.True(result.Responded);
+
+        using IDisposable lease = Assert.IsAssignableFrom<IDisposable>(_profile.TryEnter());
+    }
+
+    /// <summary>
+    /// R4-001 (S69): si Outlook pide verificación en dos pasos o Edge se cuelga, la comprobación no puede
+    /// esperar para siempre. Pasado el tope se cancela, se informa como «sin terminar» en vez de bloquear el
+    /// rechequeo de cada dos minutos o la tanda de envío, y el perfil de Edge queda libre.
+    /// </summary>
+    [Fact]
+    public async Task A_validation_that_does_not_finish_within_the_limit_is_cancelled_and_reports_it_without_holding_the_profile()
+    {
+        BlockingSession session = new();
+        OutlookSessionConnectionCheck check = new(session, _profile, TimeSpan.FromMilliseconds(80));
+        EmailSettings settings = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
+
+        ConnectionProbeResult result = await check.CheckAsync(settings).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ConnectionProbeStatus.Unknown, result.Status);
+        Assert.Equal(OutlookSessionConnectionCheck.NotFinishedReason, result.Reason);
+        Assert.False(result.Responded);
+        Assert.Null(result.DurationMilliseconds);
+        Assert.Contains("no terminó", result.Message, StringComparison.Ordinal);
+        Assert.Equal(1, session.EnsureCalls);
+
+        using IDisposable lease = Assert.IsAssignableFrom<IDisposable>(_profile.TryEnter());
+    }
+
+    /// <summary>
+    /// El tope es sólo de la comprobación: la cancelación del propio llamador no se la traga el tope ni se
+    /// confunde con él, y el perfil de Edge queda libre igual.
+    /// </summary>
+    [Fact]
+    public async Task A_caller_cancellation_still_propagates_even_with_a_long_limit()
+    {
+        BlockingSession session = new();
+        OutlookSessionConnectionCheck check = new(session, _profile, TimeSpan.FromSeconds(30));
+        EmailSettings settings = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
+        using CancellationTokenSource cts = new();
+
+        Task<ConnectionProbeResult> running = check.CheckAsync(settings, cts.Token);
+
+        await session.Started.Task;
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        using IDisposable lease = Assert.IsAssignableFrom<IDisposable>(_profile.TryEnter());
+    }
+
+    /// <summary>
+    /// Doble de la sesión que se queda esperando dentro de <see cref="EnsureSessionAsync"/>: la prueba decide
+    /// cuándo termina la comprobación real.
+    /// </summary>
+    private sealed class BlockingSession : IOutlookSessionService
+    {
+        public TaskCompletionSource<bool> Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int EnsureCalls { get; private set; }
+
+        public TaskCompletionSource<bool> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public OutlookSessionStatus Status { get; } = new(OutlookSessionPhase.Idle, string.Empty, DateTime.UtcNow);
+
+        public event EventHandler<OutlookSessionStatus>? StatusChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public async Task<OutlookSessionResult> EnsureSessionAsync(CancellationToken cancellationToken = default)
+        {
+            EnsureCalls++;
+            Started.TrySetResult(true);
+            await Release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            return new OutlookSessionResult(OutlookSessionOutcome.Active, 0, "La sesión de Outlook ya estaba activa.");
+        }
     }
 }

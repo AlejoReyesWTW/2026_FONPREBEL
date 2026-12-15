@@ -52,6 +52,8 @@ public sealed class OutlookSessionService : IOutlookSessionService
     private readonly IOutlookBrowserFactory _browserFactory;
     private readonly ILogger<OutlookSessionService> _logger;
 
+    private readonly SemaphoreSlim _sessionGate = new(1, 1);
+
     private OutlookSessionStatus _status = OutlookSessionStatus.Idle;
 
     public OutlookSessionService(
@@ -76,6 +78,23 @@ public sealed class OutlookSessionService : IOutlookSessionService
 
     /// <inheritdoc />
     public async Task<OutlookSessionResult> EnsureSessionAsync(CancellationToken cancellationToken = default)
+    {
+        // Sólo una comprobación de sesión corre a la vez: ahora la sonda de conexión puede pedirla junto a una
+        // tanda de envío o a un clic manual, y dos ventanas de Edge sobre el mismo perfil se estorban.
+        await _sessionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            return await EnsureSessionAsyncCore(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _sessionGate.Release();
+        }
+    }
+
+    /// <summary>Abre el navegador y deja la sesión comprobada, con el permiso de un solo intento a la vez.</summary>
+    private async Task<OutlookSessionResult> EnsureSessionAsyncCore(CancellationToken cancellationToken)
     {
         EmailLoginResult login = await _credentials
             .ReadActiveLoginAsync(cancellationToken)

@@ -19,7 +19,7 @@ namespace FonPrebel.Infrastructure.Email;
 /// previa de la sesión el resultado sigue siendo <see cref="ConnectionProbeStatus.Unknown"/>.
 /// </para>
 /// </remarks>
-public sealed class EmailConnectionProbe : IConnectionProbe
+public sealed class EmailConnectionProbe : IConnectionProbe, IEmailAccountProbe
 {
     /// <summary>Clave estable del destino.</summary>
     public const string Key = "email";
@@ -55,6 +55,25 @@ public sealed class EmailConnectionProbe : IConnectionProbe
 
     /// <inheritdoc />
     public string TargetName => DisplayName;
+
+    /// <summary>
+    /// §2.14 (spec 0.33, S71): cuenta activa que el chequeo va a validar, para que la bitácora de ejecución
+    /// la nombre también en la línea de arranque. Nula cuando no hay correo configurado: no se inventa una
+    /// cuenta. Nunca devuelve la contraseña.
+    /// </summary>
+    public async Task<string?> ReadAccountAsync(CancellationToken cancellationToken = default)
+    {
+        ConfigurationReadResult<EmailSettings> read = await _settingsStore
+            .ReadAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!read.Succeeded || read.Value is null || string.IsNullOrWhiteSpace(read.Value.Account))
+        {
+            return null;
+        }
+
+        return read.Value.Account.Trim();
+    }
 
     /// <inheritdoc />
     public async Task<ConnectionProbeResult> ProbeAsync(CancellationToken cancellationToken = default)

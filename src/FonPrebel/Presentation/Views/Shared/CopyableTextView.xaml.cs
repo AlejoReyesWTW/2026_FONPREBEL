@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace FonPrebel.Presentation.Views.Shared;
 
@@ -84,6 +85,9 @@ public partial class CopyableTextView : UserControl
         typeof(ScrollBarVisibility),
         typeof(CopyableTextView),
         new PropertyMetadata(ScrollBarVisibility.Auto, OnHorizontalScrollBarChanged));
+
+    public static readonly DependencyProperty FollowNewestProperty = DependencyProperty.Register(
+        nameof(FollowNewest), typeof(bool), typeof(CopyableTextView), new PropertyMetadata(false, OnFollowNewestChanged));
 
     /// <summary>
     /// La barra que el cuadro de texto usa de verdad: la pedida, salvo que el texto se ajuste, cuando no hay
@@ -170,6 +174,13 @@ public partial class CopyableTextView : UserControl
     {
         get => (TextWrapping)GetValue(WrappingProperty);
         set => SetValue(WrappingProperty, value);
+    }
+
+    /// <summary>Sigue el último registro: cada cambio de texto baja la vista al final (§2.14, S70).</summary>
+    public bool FollowNewest
+    {
+        get => (bool)GetValue(FollowNewestProperty);
+        set => SetValue(FollowNewestProperty, value);
     }
 
     /// <summary>El texto que se llevaría el portapapeles: la selección, o todo si no hay ninguna.</summary>
@@ -260,6 +271,16 @@ public partial class CopyableTextView : UserControl
     private static void OnHorizontalScrollBarChanged(DependencyObject sender, DependencyPropertyChangedEventArgs eventArgs) =>
         ((CopyableTextView)sender).ApplyScrollBars();
 
+    /// <summary>Al activar el seguimiento se pide el desplazamiento aunque el texto haya llegado antes.</summary>
+    private static void OnFollowNewestChanged(DependencyObject sender, DependencyPropertyChangedEventArgs eventArgs)
+    {
+        if (eventArgs.NewValue is true)
+        {
+            CopyableTextView view = (CopyableTextView)sender;
+            view.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(view.ScrollToEnd));
+        }
+    }
+
     private void ApplyMonospace(bool monospaced)
     {
         FontFamily font = monospaced ? MonospaceFont : ProportionalFont;
@@ -293,6 +314,10 @@ public partial class CopyableTextView : UserControl
     {
         UpdateEmptyText();
         RenderLines();
+        if (FollowNewest)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(ScrollToEnd));
+        }
     }
 
     /// <summary>

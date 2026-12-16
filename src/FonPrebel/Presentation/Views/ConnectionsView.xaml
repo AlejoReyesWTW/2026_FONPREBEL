@@ -151,7 +151,8 @@
                                            FontWeight="SemiBold" />
 
                                 <!-- Mini-log con alto acotado y desplazamiento propio: no empuja la tarjeta. El
-                                     texto va en el control copiable para poder seleccionar una línea (A62). -->
+                                     texto va en el control copiable para poder seleccionar una línea (A62) y
+                                     sigue siempre el último registro, que es el más reciente (S70). -->
                                 <Border Margin="0,8,0,0"
                                         Padding="8"
                                         Height="180"
@@ -161,6 +162,7 @@
                                                              EmptyText="{Binding EmptyLogText, Mode=OneWay}"
                                                              IsMonospaced="True"
                                                              Wrapping="Wrap"
+                                                             FollowNewest="True"
                                                              AutomationProperties.Name="Historial de intentos de la conexión" />
                                 </Border>
                             </StackPanel>

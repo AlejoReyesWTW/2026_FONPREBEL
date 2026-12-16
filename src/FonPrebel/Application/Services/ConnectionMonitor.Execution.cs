@@ -31,7 +31,20 @@ public sealed partial class ConnectionMonitor
             SetChecking(state, isChecking: true);
             NotifyUpdated();
 
-            _logger.LogInformation("Comprobando conexión con {Destino}", state.Probe.TargetName);
+            string? account = await ReadAccountAsync(state.Probe, cancellationToken).ConfigureAwait(false);
+
+            // S71 (spec 0.33): la línea de arranque del chequeo del correo nombra la cuenta que se valida.
+            if (account is null)
+            {
+                _logger.LogInformation("Comprobando conexión con {Destino}", state.Probe.TargetName);
+            }
+            else
+            {
+                _logger.LogInformation(
+                    "Comprobando conexión con {Destino} de la cuenta {Cuenta}",
+                    state.Probe.TargetName,
+                    account);
+            }
 
             ConnectionProbeResult result;
 
@@ -73,6 +86,34 @@ public sealed partial class ConnectionMonitor
         finally
         {
             state.Gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Cuenta que la sonda de correo va a validar, si la sabe antes de comprobar (S71). Si la sonda no la
+    /// informa o no se puede leer, la línea de arranque sale como siempre y la comprobación sigue igual.
+    /// </summary>
+    private async Task<string?> ReadAccountAsync(IConnectionProbe probe, CancellationToken cancellationToken)
+    {
+        if (probe is not IEmailAccountProbe described)
+        {
+            return null;
+        }
+
+        try
+        {
+            string? account = await described.ReadAccountAsync(cancellationToken).ConfigureAwait(false);
+
+            return string.IsNullOrWhiteSpace(account) ? null : account.Trim();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _logger.LogWarning(
+                exception,
+                "No se pudo leer la cuenta del chequeo de {Destino}",
+                probe.TargetName);
+
+            return null;
         }
     }
 

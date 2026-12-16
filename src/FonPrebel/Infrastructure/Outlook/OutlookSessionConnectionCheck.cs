@@ -100,6 +100,9 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
             return NotConfigured(attemptedAt);
         }
 
+        // S71 (spec 0.33): cada línea del chequeo dice qué cuenta se está probando; nunca la contraseña.
+        string account = AccountOf(settings);
+
         // El arriendo se toma sin esperar: si una tanda de envío tiene el perfil de Edge, la comprobación lee la
         // verdad guardada en la base y no abre un segundo navegador sobre la misma carpeta (S69). Tomado el
         // arriendo, se sostiene mientras dura la comprobación real: un envío que arranque mientras tanto espera.
@@ -131,8 +134,8 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
                 TargetName,
                 attemptedAt,
                 NotFinishedReason,
-                $"Sin comprobar: la validación del correo no terminó en {Minutes(_waitLimit)} y se canceló. " +
-                "Si Outlook pide verificación en dos pasos, complétala con «Comprobar conexión».");
+                $"Sin comprobar: la validación del correo de la cuenta {account} no terminó en {Minutes(_waitLimit)} " +
+                "y se canceló. Si Outlook pide verificación en dos pasos, complétala con «Comprobar conexión».");
         }
 
         stopwatch.Stop();
@@ -146,27 +149,27 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
                 TargetName,
                 attemptedAt,
                 duration,
-                "Responde: " + LowerFirst(result.Message)),
+                $"Responde: {LowerFirst(result.Message)} (cuenta {account})."),
             OutlookSessionOutcome.Failed when result.FailedAttempts > 0 => ConnectionProbeResult.Offline(
                 TargetKey,
                 TargetName,
                 attemptedAt,
                 duration,
                 SessionExpiredReason,
-                "No responde: sesión de Outlook caducada. " + result.Message),
+                $"No responde: sesión de Outlook caducada para la cuenta {account}. {result.Message}"),
             OutlookSessionOutcome.Failed => ConnectionProbeResult.Offline(
                 TargetKey,
                 TargetName,
                 attemptedAt,
                 duration,
                 BrowserFailureReason,
-                "No responde: " + LowerFirst(result.Message)),
+                $"No responde: {LowerFirst(result.Message)} (cuenta {account})."),
             OutlookSessionOutcome.CredentialsUnavailable => ConnectionProbeResult.Unchecked(
                 TargetKey,
                 TargetName,
                 attemptedAt,
                 CredentialsUnavailableReason,
-                "Sin comprobar: " + LowerFirst(result.Message)),
+                $"Sin comprobar: {LowerFirst(result.Message)} (cuenta {account})."),
             _ => NotConfigured(attemptedAt),
         };
     }
@@ -188,6 +191,8 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
     {
         const long durationMilliseconds = 0;
 
+        string account = AccountOf(settings);
+
         if (settings.SessionState is not { } state)
         {
             return ConnectionProbeResult.Unchecked(
@@ -195,7 +200,7 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
                 TargetName,
                 attemptedAt,
                 UncheckedReason,
-                "Sin comprobar: la sesión de Outlook todavía no se ha comprobado. " +
+                $"Sin comprobar: la sesión de Outlook de la cuenta {account} todavía no se ha comprobado. " +
                 "Se comprueba al enviar correos.");
         }
 
@@ -206,7 +211,7 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
                 TargetName,
                 attemptedAt,
                 durationMilliseconds,
-                $"Responde: la sesión de Outlook está activa (comprobada {When(settings)}).");
+                $"Responde: la sesión de Outlook está activa para la cuenta {account} (comprobada {When(settings)}).");
         }
 
         return ConnectionProbeResult.Offline(
@@ -215,9 +220,15 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
             attemptedAt,
             durationMilliseconds,
             SessionExpiredReason,
-            $"No responde: sesión de Outlook caducada (comprobada {When(settings)}). " +
+            $"No responde: sesión de Outlook caducada para la cuenta {account} (comprobada {When(settings)}). " +
             "Hay que ingresar de nuevo al enviar correos.");
     }
+
+    /// <summary>
+    /// La cuenta que se está probando, tal como la guarda Configuración (S71). Las líneas del chequeo
+    /// nombran la cuenta y nunca la contraseña.
+    /// </summary>
+    private static string AccountOf(EmailSettings settings) => settings.Account?.Trim() ?? string.Empty;
 
     /// <summary>
     /// Tope legible para el mensaje: minutos cuando llega a un minuto, segundos cuando es menor, con singular

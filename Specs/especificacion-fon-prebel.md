@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.32 -- Sin SharePoint: la 1.0.0 trabaja local**\
+**Versión 0.33 -- Conexiones y correo: el log sigue el último registro, dice qué correo se prueba, la contraseña se ve con su ojo y el ingreso elige «Usar otra cuenta»**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.31.\
+**Documento base:** Versión 0.32.\
 **Fecha de actualización:** 15 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -480,7 +480,7 @@ definen al diseñar el modelo de datos.
 | Correo | Proxy (campo de texto) | `AppConfiguration` | Obligatorio solo si el proxy está activado; formato por confirmar con TI |
 | Correo | Cuenta (usuario) | `EmailConfiguration` | Tarjeta «Correo y credenciales» (§2.9.3); vacío permitido: sin correo no hay envío |
 | Correo | Remitente | — | **Retirado en la versión 0.31:** el remitente es la cuenta misma (§2.9.3 r5) |
-| Correo | Contraseña | `EmailConfiguration`, cifrada con DPAPI | Tarjeta «Correo y credenciales» (§2.9.3); vacío permitido; se muestra enmascarada y nunca se lee en claro |
+| Correo | Contraseña | `EmailConfiguration`, cifrada con DPAPI | Tarjeta «Correo y credenciales» (§2.9.3); vacío permitido; se muestra enmascarada con su botón de ojo, que la revela (§2.9.3 r6) |
 | Correo | Tiempo máximo de espera por envío | `AppConfiguration` | Valor pendiente |
 | Insumos | Ruta del Consolidado 1 | `AppConfiguration` | Obligatoria; archivo completo con nombre y extensión. En la 1.0.0 la ruta es local |
 | Insumos | Hoja del Consolidado 1 | `AppConfiguration` | Obligatoria; se elige de un desplegable después de validar la ruta |
@@ -614,9 +614,14 @@ dos campos editables: **Correo** y **Contraseña**.
     (apartado 2.30 r5). **El servidor, el puerto, la seguridad de la conexión y el
     remitente visible se retiran** de la pantalla y de la base en la versión 0.31:
     con Edge y Outlook web no hay SMTP que configurar.
-6.  **La contraseña no se muestra.** Al reabrir Configuración la contraseña no se
-    muestra en claro: el campo indica que hay una contraseña guardada y se
-    reemplaza editando. Nunca se escribe en la bitácora ni en un mensaje de error.
+6.  **La contraseña guardada se ve enmascarada, con su ojo.** Al abrir Configuración,
+    o al volver a la sección después de cambiar de apartado, el campo Contraseña
+    trae la contraseña guardada enmascarada (los puntos del campo de contraseña) y
+    su botón de ojo la revela mientras se mantiene pulsado; se edita con el lápiz,
+    como los demás campos, o escribiendo una nueva. Guardar sin tocarla conserva la
+    misma contraseña guardada. Historia: hasta la versión 0.32 el campo se abría
+    vacío y sólo avisaba que había una contraseña guardada. Nunca se escribe en la
+    bitácora ni en un mensaje de error.
 
 ### 2.10 Credenciales y seguridad
 
@@ -838,6 +843,12 @@ guardada meses atrás no prueba nada sobre el archivo de hoy.
     2.9) y se pueden lanzar desde la propia pantalla de Configuración.
 -   Si el proxy está activado en Configuración (apartado 2.9.2), las
     pruebas de correo se hacen a través de él.
+-   El log pequeño de Conexiones queda siempre mostrando el último registro:
+    cada vez que se agrega o se reemplaza un registro, el desplazamiento baja
+    hasta el final (versión 0.33).
+-   Las líneas del chequeo del correo dicen qué cuenta de correo se está
+    probando, tanto en el log de Conexiones como en la bitácora; nunca la
+    contraseña (versión 0.33).
 
 ### 2.15 Concurrencia y rendimiento
 
@@ -1839,6 +1850,13 @@ navegador. Esta es la trampilla acordada y reemplaza al servidor SMTP.
     pidió la verificación en dos pasos, que el analista la completó, el cambio de
     estado de la sesión, el envío de cada correo —enviado o fallido con su motivo— y la
     parada por sesión vencida. Sin contraseñas ni códigos.
+16. **La selección de la cuenta.** Cuando la pantalla de ingreso de Microsoft es la
+    selección de cuenta (la que ofrece las cuentas ya conocidas por Windows o Edge y
+    la opción «Usar otra cuenta», sin campo de correo), la aplicación pulsa «Usar otra
+    cuenta» y continúa el ingreso con la cuenta y la contraseña guardadas, igual que
+    en la regla 3; desde ahí valen la verificación en dos pasos, los dos intentos y el
+    estado de la sesión de las reglas 4 a 6. Si la página no ofrece «Usar otra
+    cuenta», el intento falla con su motivo como hasta ahora.
 
 ## 3. Flujo de fases
 
@@ -2359,6 +2377,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.30 | **Las bitácoras en español, más altas, con vaciado que avisa** (apartado 2.29): los tres archivos se llaman `ejecucion.log`, `errores.log` e `inconsistencias.log` y los días anteriores conservan su nombre; cada panel tiene alto suficiente para leer con el desplazamiento interno intacto; toda inconsistencia detectada deja su línea, y si no queda es defecto; y vaciar una bitácora pide confirmación diciendo cuántas líneas se pierden. | Borrador actualizado |
 | 0.32 | **Sin SharePoint: la 1.0.0 trabaja local** (apartado 2.12 reescrito; se retiran 2.10.3, 5.9 y el Anexo G): TI no entregó el Tenant ID ni el Client ID del registro de aplicación, así que la 1.0.0 trabaja con rutas locales en el equipo del analista y SharePoint queda fuera del producto. Se quitan las filas de SharePoint de 2.9.1, la tarjeta de Configuración (2.19), las menciones de 1.1, 1.2, 2.1, 2.6, 2.7, 2.9, 2.9.2 r13/r15, 2.14, 4, 5.1, 5.5, 5.7, Anexo A.1, Anexo E.3/E.5; la 0.31 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.31.md`. | Borrador actualizado |
 | 0.31 | **El envío de correos por Edge y Outlook web** (apartado 2.30, nuevo; 2.9.3, nuevo; 2.10, 2.27, 2.28, 2.29, 3 Fase 4 y 5.2 actualizados): el banco no habilitó SMTP y el envío usa Microsoft Edge con un perfil persistente; Playwright completa usuario y contraseña y envía cada correo con su PDF; la base guarda el estado de la sesión (Activa o Caducada); la verificación en dos pasos se completa en Edge y nunca pasa por la aplicación; tras dos intentos fallidos de ingreso se detiene el envío y el lote queda reanudable; un fallo individual no frena la tanda; la pantalla muestra la lista de destinatarios y el contador de enviados. Configuración gana la tarjeta «Correo y credenciales» con vacío permitido, leyenda «Para enviar correos, debe configurar un correo», eliminar que marca inactivo en la base y un solo correo activo; se retiran servidor, puerto, seguridad y remitente. Se agrega «Detener aquí», la parada que no borra nada; la 0.30 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.30.md`. | Borrador actualizado |
+| 0.33 | **Conexiones y correo: el log sigue al último registro y dice qué correo se prueba; la contraseña guardada se ve enmascarada con su ojo; el ingreso elige «Usar otra cuenta»** (apartados 2.14, 2.9.3 r6 y 2.30 r16): el mini-log de Conexiones baja solo hasta el último registro cada vez que se agrega o reemplaza uno; las líneas del chequeo del correo dicen la cuenta que se está probando (nunca la contraseña); el campo Contraseña de Configuración abre con la contraseña guardada enmascarada y su botón de ojo; y cuando Microsoft muestra la selección de cuenta, la aplicación pulsa «Usar otra cuenta» y continúa el ingreso con la cuenta y la contraseña guardadas. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

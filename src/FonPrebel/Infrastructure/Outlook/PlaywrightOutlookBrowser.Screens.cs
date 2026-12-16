@@ -81,6 +81,35 @@ public static class OutlookScreenMarkers
         "input[type=\"submit\"][value=\"Yes\"]",
     ];
 
+    /// <summary>
+    /// Hosts de Outlook web autenticado (§2.30 r3 y r5, S78/T26): si la ventana de Edge está en uno de estos
+    /// hosts y no muestra pantalla de ingreso, la sesión de Outlook está activa aunque el DOM de la bandeja no
+    /// coincida con los marcadores. Fuera de estos hosts (o en un parecido) no cuenta.
+    /// </summary>
+    public static readonly string[] MailboxHosts =
+    [
+        "outlook.office.com",
+        "outlook.office365.com",
+        "outlook.cloud.microsoft",
+        "outlook.live.com",
+    ];
+
+    /// <summary>Dice si la dirección pertenece a un host de Outlook web (él mismo o un subdominio suyo).</summary>
+    public static bool IsMailboxHost(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)
+            || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out Uri? uri)
+            || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            return false;
+        }
+
+        string host = uri.Host.ToLowerInvariant();
+
+        return MailboxHosts.Any(candidate => host == candidate
+            || host.EndsWith("." + candidate, StringComparison.Ordinal));
+    }
+
     /// <summary>Dice si un texto visible es la verificación en dos pasos, en español o en inglés.</summary>
     public static bool IsTwoFactorText(string? visibleText) => ContainsPhrase(visibleText, TwoFactorPhrases);
 

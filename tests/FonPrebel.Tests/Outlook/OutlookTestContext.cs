@@ -66,6 +66,10 @@ internal sealed class OutlookTestContext : IDisposable
     /// <summary>Motor de sesión bajo prueba.</summary>
     public OutlookSessionService Service { get; }
 
+    /// <summary>Motor de sesión con otro navegador (T23: el doble que expone el diagnóstico opcional).</summary>
+    public OutlookSessionService ServiceFor(IOutlookBrowser browser) =>
+        new(Credentials, new FixedBrowserFactory(browser), _loggerFactory.CreateLogger<OutlookSessionService>());
+
     private DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
 
     /// <summary>Deja un correo activo guardado como lo deja la tarjeta «Correo y credenciales».</summary>
@@ -101,5 +105,17 @@ internal sealed class OutlookTestContext : IDisposable
         _serilog.Dispose();
         _database.Dispose();
         _logs.Dispose();
+    }
+
+    private sealed class FixedBrowserFactory : IOutlookBrowserFactory
+    {
+        private readonly IOutlookBrowser _browser;
+
+        public FixedBrowserFactory(IOutlookBrowser browser)
+        {
+            _browser = browser;
+        }
+
+        public IOutlookBrowser Create() => _browser;
     }
 }

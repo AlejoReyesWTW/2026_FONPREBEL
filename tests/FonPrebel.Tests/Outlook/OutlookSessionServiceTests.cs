@@ -114,6 +114,31 @@ public sealed class OutlookSessionServiceTests
     }
 
     [Fact]
+    public async Task An_open_window_already_asking_for_verification_waits_without_typing_credentials_or_counting_an_attempt()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        context.Browser.Gate = OutlookBrowserGate.TwoFactorRequired;
+
+        Task<OutlookSessionResult> running = context.Service.EnsureSessionAsync();
+        await context.Browser.WaitStarted.Task;
+        context.Browser.SessionSignal.SetResult(true);
+        OutlookSessionResult result = await running;
+
+        // §2.30 r4 y r6 (S74): la verificación pendiente no teclea credenciales ni cuenta como intento.
+        Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
+        Assert.Equal(0, result.FailedAttempts);
+        Assert.Equal(0, context.Browser.SignInCalls);
+        Assert.True(context.Browser.Waited);
+        Assert.Equal(EmailSessionState.ACTIVA, (await context.ReadEmailAsync()).SessionState);
+
+        string log = Join(context.ExecutionLogLines());
+        Assert.Contains("verificación en dos pasos", log, StringComparison.Ordinal);
+        Assert.Contains("completada por el analista", log, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, log, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Two_failed_attempts_leave_the_session_Caducada_logged_and_the_result_Failed()
     {
         using OutlookTestContext context = new();

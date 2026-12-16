@@ -44,7 +44,7 @@ public sealed class PlaywrightOutlookBrowserFactory : IOutlookBrowserFactory
 /// (§2.30 r4). La contraseña se escribe en el campo y no se registra en ningún lado (§2.29 r3).
 /// </para>
 /// </remarks>
-public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser
+public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagnostics
 {
     /// <summary>Bandeja de entrada de Outlook web; el perfil persistente conserva la sesión que la abra.</summary>
     public const string OutlookMailUrl = "https://outlook.office.com/mail/";
@@ -83,23 +83,6 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser
         "#i0118",
         "input[name=\"passwd\"]",
         "input[type=\"password\"]",
-    ];
-
-    // Pantalla de verificación en dos pasos (§2.30 r4): código del autenticador, SMS o llave. Se reconoce por
-    // sus campos y por los textos en español y en inglés; el código lo escribe el analista en la ventana.
-    private static readonly string[] TwoFactorMarkers =
-    [
-        "#idTxtBx_SAOTCC_OTC",
-        "#idDiv_SAOTCC_Description",
-        "#idDiv_SAOTCAS_Description",
-        "input[name=\"otc\"]",
-        "input[autocomplete=\"one-time-code\"]",
-        "text=/Escriba el código/i",
-        "text=/Enter code/i",
-        "text=/Verify your identity/i",
-        "text=/Compruebe su identidad/i",
-        "text=/Apruebe la solicitud/i",
-        "text=/Approve sign in/i",
     ];
 
     // Buzón de Outlook web: la sesión está activa cuando se ve la bandeja y no hay ingreso de por medio.
@@ -159,24 +142,17 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser
         // El orden importa: el doble factor puede convivir con el campo de la cuenta, y el buzón nunca se mira
         // antes que el ingreso para no confundir la pantalla de inicio con una sesión activa. La «Selección de
         // la cuenta» (§2.30 r16) también es ingreso: no trae campo de correo, sólo azulejos y «Usar otra cuenta».
-        if (await AnyVisibleAsync(TwoFactorMarkers).ConfigureAwait(false))
-        {
-            return OutlookBrowserGate.TwoFactorRequired;
-        }
+        bool twoFactor = await AnyVisibleAsync(OutlookScreenMarkers.TwoFactorMarkers).ConfigureAwait(false);
+        bool login = !twoFactor
+            && (await AnyVisibleAsync(AccountFields).ConfigureAwait(false)
+                || await AnyVisibleAsync(PasswordFields).ConfigureAwait(false)
+                || await AnyVisibleAsync(OutlookAccountChooser.PageSelectors).ConfigureAwait(false));
+        bool mailbox = !twoFactor && !login && await AnyVisibleAsync(MailboxMarkers).ConfigureAwait(false);
 
-        if (await AnyVisibleAsync(AccountFields).ConfigureAwait(false)
-            || await AnyVisibleAsync(PasswordFields).ConfigureAwait(false)
-            || await AnyVisibleAsync(OutlookAccountChooser.PageSelectors).ConfigureAwait(false))
-        {
-            return OutlookBrowserGate.LoginRequired;
-        }
+        OutlookBrowserGate gate = OutlookScreenMarkers.ClassifyScreen(twoFactor, login, mailbox);
+        await RecordLastScreenAsync(gate).ConfigureAwait(false);
 
-        if (await AnyVisibleAsync(MailboxMarkers).ConfigureAwait(false))
-        {
-            return OutlookBrowserGate.SessionActive;
-        }
-
-        return OutlookBrowserGate.Unknown;
+        return gate;
     }
 
     /// <inheritdoc />
@@ -231,6 +207,14 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            // §2.30 r4 (S74): si después de la verificación aparece «¿Mantener la sesión iniciada?», se pulsa
+            // «Sí» y la espera sigue; la sesión todavía no está activa.
+            if (await TryAcceptKeepSignedInAsync().ConfigureAwait(false))
+            {
+                await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
 
             OutlookBrowserGate gate = await InspectAsync(cancellationToken).ConfigureAwait(false);
 
@@ -298,6 +282,14 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser
         while (DateTime.UtcNow < deadline)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            // §2.30 r4 (S74): la página «¿Mantener la sesión iniciada?» puede salir después de la contraseña o
+            // de la verificación; se pulsa «Sí» y se sigue esperando el estado reconocible.
+            if (await TryAcceptKeepSignedInAsync().ConfigureAwait(false))
+            {
+                await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
 
             gate = await InspectAsync(cancellationToken).ConfigureAwait(false);
 

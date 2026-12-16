@@ -166,6 +166,11 @@ public sealed class OutlookSessionService : IOutlookSessionService
 
         OutlookBrowserGate gate = await browser.InspectAsync(cancellationToken).ConfigureAwait(false);
 
+        if (gate == OutlookBrowserGate.Unknown)
+        {
+            LogUnrecognizedScreen(browser, "al abrir Outlook");
+        }
+
         if (gate == OutlookBrowserGate.SessionActive)
         {
             _logger.LogInformation(
@@ -257,9 +262,12 @@ public sealed class OutlookSessionService : IOutlookSessionService
                 "no quedó una sesión activa.",
                 attempt,
                 MaxSignInAttempts);
+            LogUnrecognizedScreen(browser, $"intento {attempt} sin sesión activa");
 
             failedAttempts++;
         }
+
+        LogUnrecognizedScreen(browser, "dos intentos fallidos");
 
         // §2.30 r6: tras dos intentos fallidos la sesión queda Caducada en la base y el resultado es Fallido para
         // que la tanda de envío se detenga y el lote quede reanudable.
@@ -293,8 +301,26 @@ public sealed class OutlookSessionService : IOutlookSessionService
         }
 
         _logger.LogWarning("La verificación en dos pasos terminó sin una sesión activa en Outlook.");
+        LogUnrecognizedScreen(browser, "la verificación en dos pasos terminó sin sesión activa");
 
         return false;
+    }
+
+    /// <summary>
+    /// §2.29 y §2.30 r15 (S75): cuando la pantalla no se reconoce o el ingreso falla, la bitácora dice qué
+    /// pantalla se vio —título y dirección ya saneados por el navegador— sin contraseña, códigos ni consulta.
+    /// </summary>
+    private void LogUnrecognizedScreen(IOutlookBrowser browser, string context)
+    {
+        if (browser is IOutlookScreenDiagnostics { LastScreen: { } screen })
+        {
+            _logger.LogWarning(
+                "Pantalla de Outlook no reconocida: título «{Titulo:l}», dirección {Direccion:l} (estado {Estado:l}; {Contexto:l}).",
+                screen.Title,
+                screen.Url,
+                screen.StateLabel,
+                context);
+        }
     }
 
     /// <summary>Anota la sesión Activa en la base y publica el estado para la pantalla.</summary>

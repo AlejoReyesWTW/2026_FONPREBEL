@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.34 -- Copia (CC) en el correo: la tarjeta Correo y credenciales gana el campo Copia (CC) y la fase 4 pone esas direcciones en copia visible de Outlook**\
+**Versión 0.35 -- Salida y descartes por año y mes: los PDFs y los respaldos van en carpetas <AÑO>/<MM> y los descartes se mueven por corrida a su carpeta enumerada**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.33.\
+**Documento base:** Versión 0.34.\
 **Fecha de actualización:** 16 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -790,6 +790,9 @@ aplicación no los lee (apartados 1.1 y 1.2).
 -   La escritura de la PLANILLA reemplaza el archivo en un solo paso, previa
     verificación del paquete escrito y con respaldo verificado (Anexo H.5.6
     y apartado 2.28 r9).
+-   Los respaldos del libro (`Respaldo`, junto a la PLANILLA) se guardan con el mismo
+    orden de año y mes: `Respaldo\<AÑO>\<MM>\<archivo>` (apartado 2.28 r15); el formato y
+    el nombre del respaldo no cambian.
 -   La aplicación **no borra archivos**: al cancelar mueve los PDFs a la
     carpeta de descartados y restaura la PLANILLA (apartado 2.28).
 -   El informe en Excel de la fase 5 se escribe en la carpeta de salida
@@ -1351,7 +1354,8 @@ cédula y póliza, grupos, cuota mensual y total del grupo.
 con archivo, hoja, fila, cédula, póliza y motivo.
 3.  Pide confirmación antes de escribir: ruta, grupos, cuotas, totales
 y combinaciones.
-4.  Guarda un respaldo del libro, verificado por tamaño y hash.
+4.  Guarda un respaldo del libro, verificado por tamaño y hash, dentro de
+    `Respaldo\<AÑO>\<MM>\` (apartados 2.12.1 y 2.28 r15).
 5.  Escribe las cuotas, los totales y las combinaciones sobre una copia
 temporal.
 6.  Comprueba lo que quedó escrito: valores, totales, combinaciones y
@@ -1651,8 +1655,12 @@ una cosa y a veces otra.
 9.  **Cancelar antes de terminar no deja rastro usable.** La aplicación no borra: mueve y
     restaura.
     - **Los PDFs ya generados se mueven** a la **carpeta de PDFs descartados**, en una
-      subcarpeta con el código del lote. Dejan de estar en la carpeta de salida, para que
-      esa carpeta signifique «PDFs de una corrida que terminó».
+      subcarpeta por año y mes: dos carpetas, el año y dentro el mes en número de dos
+      dígitos (por ejemplo `2026\12`). Si esa carpeta del mes ya existe en la carpeta de
+      descartados, se usa la siguiente enumerada: `12 (1)`, `12 (2)`… Sólo se mueven los
+      PDFs generados por esa corrida: los de otras corridas no se tocan. Dejan de estar en
+      la carpeta de salida, para que esa carpeta signifique «PDFs de una corrida que
+      terminó».
     - Cada jubilado queda con su PDF marcado **`DESCARTADO`** en la base, apuntando a la
       ruta nueva.
     - **Antes de restaurar**, se guarda en esa misma carpeta una copia de la PLANILLA tal
@@ -1676,6 +1684,12 @@ una cosa y a veces otra.
     subcarpeta `Descartados` dentro de la carpeta de salida; si tampoco hay carpeta de
     salida, dentro de la carpeta local de la aplicación. Nunca se dejan los descartados
     mezclados con los válidos.
+15. **Año y mes de las carpetas.** El año y el mes de las carpetas de salida, de respaldo y
+    de descartados salen de la pestaña de la PLANILLA que se procesa: si la pestaña trae
+    un mes reconocible en español (por ejemplo «NOVIEMBRE» o «NOVIEMBRE 2026») se usan ese
+    mes y su año, o el año de la corrida si la pestaña no lo trae; si la pestaña no trae
+    un mes reconocible, se usan el mes y el año de la corrida. Es la misma regla del
+    asunto y el cuerpo del correo. El mes de la carpeta es el número de dos dígitos.
 13. **Las fases 4 y 5 todavía no están construidas** (B5, B6, B7). Mientras no lo estén,
 15. **El objetivo de esta entrega es que un lote nunca deje la pantalla trabada y que la lectura, el copiado, el llenado, el cálculo de totales y la generación de PDFs queden sin errores.** Las fases 4 y 5 quedan fuera de alcance hasta que se construyan.
 14. **Mientras las fases 4 y 5 no estén construidas, el lote se cierra `COMPLETADO` al
@@ -1965,9 +1979,11 @@ y la columna TOTAL MENSUAL POLIZA es la que calcula la aplicación.
     contraseña es la cédula del jubilado asociado a las pólizas.
 3.  Hoy son 70 jubilados, es decir, 70 PDFs, pero la cantidad es
     variable.
-4.  Los PDFs se guardan en la carpeta de salida configurada. **Si no hay
-    carpeta configurada, la fase 3 y la fase 4 se omiten** y el proceso
-    termina después de la fase 2 informándolo (apartado 2.24.1).
+4.  Los PDFs se guardan en la carpeta de salida configurada, dentro de dos carpetas: la
+    del año y, dentro, la del mes en número de dos dígitos (por ejemplo `2026\12`), con
+    el año y el mes de la pestaña de la PLANILLA (apartado 2.28 r15). El título del PDF
+    usa ese mismo período. **Si no hay carpeta configurada, la fase 3 y la fase 4 se
+    omiten** y el proceso termina después de la fase 2 informándolo (apartado 2.24.1).
 5.  La generación corre en segundo plano y su barra de progreso muestra
     los PDFs generados sobre el total.
 6.  El resultado por jubilado y el estado de la fase se registran en
@@ -2392,6 +2408,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.31 | **El envío de correos por Edge y Outlook web** (apartado 2.30, nuevo; 2.9.3, nuevo; 2.10, 2.27, 2.28, 2.29, 3 Fase 4 y 5.2 actualizados): el banco no habilitó SMTP y el envío usa Microsoft Edge con un perfil persistente; Playwright completa usuario y contraseña y envía cada correo con su PDF; la base guarda el estado de la sesión (Activa o Caducada); la verificación en dos pasos se completa en Edge y nunca pasa por la aplicación; tras dos intentos fallidos de ingreso se detiene el envío y el lote queda reanudable; un fallo individual no frena la tanda; la pantalla muestra la lista de destinatarios y el contador de enviados. Configuración gana la tarjeta «Correo y credenciales» con vacío permitido, leyenda «Para enviar correos, debe configurar un correo», eliminar que marca inactivo en la base y un solo correo activo; se retiran servidor, puerto, seguridad y remitente. Se agrega «Detener aquí», la parada que no borra nada; la 0.30 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.30.md`. | Borrador actualizado |
 | 0.33 | **Conexiones y correo: el log sigue al último registro y dice qué correo se prueba; la contraseña guardada se ve enmascarada con su ojo; el ingreso elige «Usar otra cuenta»** (apartados 2.14, 2.9.3 r6 y 2.30 r16): el mini-log de Conexiones baja solo hasta el último registro cada vez que se agrega o reemplaza uno; las líneas del chequeo del correo dicen la cuenta que se está probando (nunca la contraseña); el campo Contraseña de Configuración abre con la contraseña guardada enmascarada y su botón de ojo; y cuando Microsoft muestra la selección de cuenta, la aplicación pulsa «Usar otra cuenta» y continúa el ingreso con la cuenta y la contraseña guardadas. | Vigente |
 | 0.34 | **Copia (CC) en el correo** (apartados 2.9.3 r7 y 2.30 r17): la tarjeta Correo y credenciales gana el campo Copia (CC), con una o varias direcciones separadas por `;` o `,` (vacío permitido); todos los correos de la fase 4 las escriben en el campo Cc de Outlook web como copia visible; si no se puede poner la copia, el envío de ese destinatario falla y no sale sin ella. | Vigente |
+| 0.35 | **Salida y descartes por año y mes** (apartados 2.28 r9 y r15, 2.12.1, 3 Fase 2 paso 4 y Fase 3 paso 4): los PDFs se guardan en `<carpeta de salida>\<AÑO>\<MM>\` y el título del PDF usa ese período; los respaldos del libro van en `Respaldo\<AÑO>\<MM>\` conservando su nombre y formato; al cancelar y deshacer, sólo los PDFs de esa corrida se mueven a la carpeta de descartados en `<AÑO>\<MM>\`, enumerando `MM (1)`, `MM (2)`… si ya existe; año y mes salen de la pestaña de la PLANILLA. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

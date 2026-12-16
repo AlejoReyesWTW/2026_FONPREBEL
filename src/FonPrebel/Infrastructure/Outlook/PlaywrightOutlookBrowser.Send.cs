@@ -25,11 +25,13 @@ namespace FonPrebel.Infrastructure.Outlook;
 /// </remarks>
 public sealed partial class PlaywrightOutlookBrowser
 {
-    // Pantalla de ingreso: la misma que usa el motor de sesión (T12).
+    // Pantalla de ingreso: la misma que usa el motor de sesión (T12), incluida la «Selección de la cuenta»
+    // de Microsoft, que también significa que no hay sesión (T21, §2.30 r16).
     private static readonly string[] LoginMarkers =
     [
         .. AccountFields,
         .. PasswordFields,
+        .. OutlookAccountChooser.PageSelectors,
     ];
 
     // Botón de nuevo mensaje: «Nuevo mensaje» / «Nuevo correo» / «New message» / «New mail».

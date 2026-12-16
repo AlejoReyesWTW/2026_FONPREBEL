@@ -157,14 +157,16 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser
         cancellationToken.ThrowIfCancellationRequested();
 
         // El orden importa: el doble factor puede convivir con el campo de la cuenta, y el buzón nunca se mira
-        // antes que el ingreso para no confundir la pantalla de inicio con una sesión activa.
+        // antes que el ingreso para no confundir la pantalla de inicio con una sesión activa. La «Selección de
+        // la cuenta» (§2.30 r16) también es ingreso: no trae campo de correo, sólo azulejos y «Usar otra cuenta».
         if (await AnyVisibleAsync(TwoFactorMarkers).ConfigureAwait(false))
         {
             return OutlookBrowserGate.TwoFactorRequired;
         }
 
         if (await AnyVisibleAsync(AccountFields).ConfigureAwait(false)
-            || await AnyVisibleAsync(PasswordFields).ConfigureAwait(false))
+            || await AnyVisibleAsync(PasswordFields).ConfigureAwait(false)
+            || await AnyVisibleAsync(OutlookAccountChooser.PageSelectors).ConfigureAwait(false))
         {
             return OutlookBrowserGate.LoginRequired;
         }
@@ -184,6 +186,12 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(account) || string.IsNullOrEmpty(password))
+        {
+            return OutlookSignInOutcome.Rejected;
+        }
+
+        // Paso 0 (§2.30 r16): en la «Selección de la cuenta» se pulsa «Usar otra cuenta» y sigue el ingreso.
+        if (!await TryLeaveAccountChooserAsync(cancellationToken).ConfigureAwait(false))
         {
             return OutlookSignInOutcome.Rejected;
         }
@@ -307,8 +315,8 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser
         return sawLogin ? OutlookBrowserGate.LoginRequired : gate;
     }
 
-    /// <summary>Espera a que uno de los campos esté visible en la ventana.</summary>
-    private async Task WaitForAnyVisibleAsync(string[] selectors, CancellationToken cancellationToken)
+    /// <summary>Espera a que uno de los campos esté visible en la ventana; falso si venció el plazo del paso.</summary>
+    private async Task<bool> WaitForAnyVisibleAsync(string[] selectors, CancellationToken cancellationToken)
     {
         DateTime deadline = DateTime.UtcNow.Add(StepTimeout);
 
@@ -318,11 +326,13 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser
 
             if (await AnyVisibleAsync(selectors).ConfigureAwait(false))
             {
-                return;
+                return true;
             }
 
             await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
         }
+
+        return false;
     }
 
     private async Task<bool> AnyVisibleAsync(string[] selectors)

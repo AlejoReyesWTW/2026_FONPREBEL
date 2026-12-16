@@ -1,9 +1,9 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.33 -- Conexiones y correo: el log sigue el último registro, dice qué correo se prueba, la contraseña se ve con su ojo y el ingreso elige «Usar otra cuenta»**\
+**Versión 0.34 -- Copia (CC) en el correo: la tarjeta Correo y credenciales gana el campo Copia (CC) y la fase 4 pone esas direcciones en copia visible de Outlook**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.32.\
-**Fecha de actualización:** 15 de diciembre de 2026.
+**Documento base:** Versión 0.33.\
+**Fecha de actualización:** 16 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
 > incorpora las decisiones acordadas durante la revisión. Los puntos no
@@ -481,6 +481,7 @@ definen al diseñar el modelo de datos.
 | Correo | Cuenta (usuario) | `EmailConfiguration` | Tarjeta «Correo y credenciales» (§2.9.3); vacío permitido: sin correo no hay envío |
 | Correo | Remitente | — | **Retirado en la versión 0.31:** el remitente es la cuenta misma (§2.9.3 r5) |
 | Correo | Contraseña | `EmailConfiguration`, cifrada con DPAPI | Tarjeta «Correo y credenciales» (§2.9.3); vacío permitido; se muestra enmascarada con su botón de ojo, que la revela (§2.9.3 r6) |
+| Correo | Copia (CC) | `EmailConfiguration` | Tarjeta «Correo y credenciales» (§2.9.3 r7); vacío permitido; una o varias direcciones separadas por `;` o `,` |
 | Correo | Tiempo máximo de espera por envío | `AppConfiguration` | Valor pendiente |
 | Insumos | Ruta del Consolidado 1 | `AppConfiguration` | Obligatoria; archivo completo con nombre y extensión. En la 1.0.0 la ruta es local |
 | Insumos | Hoja del Consolidado 1 | `AppConfiguration` | Obligatoria; se elige de un desplegable después de validar la ruta |
@@ -589,9 +590,9 @@ Lo que **no** es configuración editable:
 #### 2.9.3 Correo y credenciales
 
 La tarjeta **Correo y credenciales**, en la sección Correo de Configuración, tiene
-dos campos editables: **Correo** y **Contraseña**.
+tres campos editables: **Correo**, **Contraseña** y **Copia (CC)**.
 
-1.  **Se permite el vacío.** Los dos campos se pueden dejar vacíos y guardar; un
+1.  **Se permite el vacío.** Los campos se pueden dejar vacíos y guardar; un
     vacío no es un valor inválido (comportamiento general del apartado 2.9.2).
     La contraseña se muestra enmascarada con su botón de ojo y se edita con el
     lápiz, como el resto de los campos (apartado 2.9.2 r14).
@@ -622,6 +623,12 @@ dos campos editables: **Correo** y **Contraseña**.
     misma contraseña guardada. Historia: hasta la versión 0.32 el campo se abría
     vacío y sólo avisaba que había una contraseña guardada. Nunca se escribe en la
     bitácora ni en un mensaje de error.
+7.  **Copia (CC).** El campo **Copia (CC)** guarda una o varias direcciones de correo
+    separadas por `;` o `,` que se agregan como copia visible en todos los correos
+    que envíe la aplicación mientras el campo tenga valor. Vacío permitido: sin
+    valor no se agrega copia. Cada dirección se valida con formato de correo; una
+    dirección inválida no deja guardar la tarjeta y muestra su aviso (apartado
+    2.9.2). La copia no altera la cuenta ni la contraseña guardadas.
 
 ### 2.10 Credenciales y seguridad
 
@@ -1857,6 +1864,12 @@ navegador. Esta es la trampilla acordada y reemplaza al servidor SMTP.
     en la regla 3; desde ahí valen la verificación en dos pasos, los dos intentos y el
     estado de la sesión de las reglas 4 a 6. Si la página no ofrece «Usar otra
     cuenta», el intento falla con su motivo como hasta ahora.
+17. **La copia (CC).** Si la tarjeta Correo y credenciales tiene direcciones en
+    **Copia (CC)** (§2.9.3 r7), cada correo de la fase 4 las escribe en el campo Cc de
+    Outlook web (copia visible), además del destinatario en Para. Si Outlook no deja
+    abrir o llenar el campo Cc, el envío de ese destinatario queda Fallido con el
+    motivo «No se pudo agregar la copia (CC) en Outlook.» y no sale sin la copia. Sin
+    direcciones de copia, el envío no toca el campo Cc.
 
 ## 3. Flujo de fases
 
@@ -2378,6 +2391,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.32 | **Sin SharePoint: la 1.0.0 trabaja local** (apartado 2.12 reescrito; se retiran 2.10.3, 5.9 y el Anexo G): TI no entregó el Tenant ID ni el Client ID del registro de aplicación, así que la 1.0.0 trabaja con rutas locales en el equipo del analista y SharePoint queda fuera del producto. Se quitan las filas de SharePoint de 2.9.1, la tarjeta de Configuración (2.19), las menciones de 1.1, 1.2, 2.1, 2.6, 2.7, 2.9, 2.9.2 r13/r15, 2.14, 4, 5.1, 5.5, 5.7, Anexo A.1, Anexo E.3/E.5; la 0.31 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.31.md`. | Borrador actualizado |
 | 0.31 | **El envío de correos por Edge y Outlook web** (apartado 2.30, nuevo; 2.9.3, nuevo; 2.10, 2.27, 2.28, 2.29, 3 Fase 4 y 5.2 actualizados): el banco no habilitó SMTP y el envío usa Microsoft Edge con un perfil persistente; Playwright completa usuario y contraseña y envía cada correo con su PDF; la base guarda el estado de la sesión (Activa o Caducada); la verificación en dos pasos se completa en Edge y nunca pasa por la aplicación; tras dos intentos fallidos de ingreso se detiene el envío y el lote queda reanudable; un fallo individual no frena la tanda; la pantalla muestra la lista de destinatarios y el contador de enviados. Configuración gana la tarjeta «Correo y credenciales» con vacío permitido, leyenda «Para enviar correos, debe configurar un correo», eliminar que marca inactivo en la base y un solo correo activo; se retiran servidor, puerto, seguridad y remitente. Se agrega «Detener aquí», la parada que no borra nada; la 0.30 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.30.md`. | Borrador actualizado |
 | 0.33 | **Conexiones y correo: el log sigue al último registro y dice qué correo se prueba; la contraseña guardada se ve enmascarada con su ojo; el ingreso elige «Usar otra cuenta»** (apartados 2.14, 2.9.3 r6 y 2.30 r16): el mini-log de Conexiones baja solo hasta el último registro cada vez que se agrega o reemplaza uno; las líneas del chequeo del correo dicen la cuenta que se está probando (nunca la contraseña); el campo Contraseña de Configuración abre con la contraseña guardada enmascarada y su botón de ojo; y cuando Microsoft muestra la selección de cuenta, la aplicación pulsa «Usar otra cuenta» y continúa el ingreso con la cuenta y la contraseña guardadas. | Vigente |
+| 0.34 | **Copia (CC) en el correo** (apartados 2.9.3 r7 y 2.30 r17): la tarjeta Correo y credenciales gana el campo Copia (CC), con una o varias direcciones separadas por `;` o `,` (vacío permitido); todos los correos de la fase 4 las escriben en el campo Cc de Outlook web como copia visible; si no se puede poner la copia, el envío de ese destinatario falla y no sale sin ella. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

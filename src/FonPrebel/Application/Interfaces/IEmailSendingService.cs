@@ -27,7 +27,11 @@ public enum EmailSendRunOutcome
 /// <summary>Lote que se va a enviar y su identificador legible para la bitácora (§2.29 r2).</summary>
 /// <param name="BatchId">Clave técnica del lote.</param>
 /// <param name="BatchCode">Código legible del lote; nulo si no se conoce.</param>
-public sealed record EmailSendRequest(int BatchId, string? BatchCode = null);
+/// <param name="PlanillaSheet">
+/// Pestaña de la PLANILLA que se procesó (S79/T27); de su nombre salen el mes y el año del asunto y del cuerpo
+/// del correo. Nula cuando no se conoce: se usa el mes del envío.
+/// </param>
+public sealed record EmailSendRequest(int BatchId, string? BatchCode = null, string? PlanillaSheet = null);
 
 /// <summary>
 /// §2.30 r12: punto de control entre un correo y el siguiente. Devuelve verdadero cuando la corrida debe

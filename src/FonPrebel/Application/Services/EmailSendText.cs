@@ -1,13 +1,22 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
 namespace FonPrebel.Application.Services;
 
+/// <summary>Periodo del correo de la fase 4: el mes (en mayúsculas) y el año que van en el asunto y el cuerpo.</summary>
+/// <param name="MonthName">Nombre del mes en español y en mayúsculas, por ejemplo <c>NOVIEMBRE</c>.</param>
+/// <param name="Year">Año del periodo.</param>
+public sealed record EmailSendPeriod(string MonthName, int Year);
+
 /// <summary>
-/// Textos de la fase 4 —envío de correos— (T13, §2.30 y §3 Fase 4): la leyenda sin correo configurado, el
+/// Textos de la fase 4 —envío de correos— (T13/T27, §2.30 y §3 Fase 4): la leyenda sin correo configurado, el
 /// motivo con el que un envío a medias se marca incierto y el asunto y el cuerpo del correo.
 /// </summary>
 /// <remarks>
-/// PROVISIONAL (T13): la spec no define el asunto ni el cuerpo del correo. Todo el texto del mensaje vive acá,
-/// en este único lugar, para que el analista lo ajuste sin tocar el servicio ni la pantalla. El asunto y el
-/// cuerpo son una copia breve de ejemplo: asunto «Cuenta de cobro» y un saludo que menciona el archivo adjunto.
+/// S79/T27: el asunto y el cuerpo son los que pidió el analista. El mes sale de la pestaña de la PLANILLA que
+/// se procesa y el año de esa misma pestaña o, si no lo trae, del momento del envío. Todo el texto vive acá,
+/// en este único lugar, para que el analista lo ajuste sin tocar el servicio ni la pantalla.
 /// </remarks>
 public static class EmailSendText
 {
@@ -36,19 +45,68 @@ public static class EmailSendText
     /// </summary>
     public const string UnexpectedFailureReason = "No se pudo continuar el envío de correos.";
 
-    /// <summary>PROVISIONAL (T13): asunto del correo; el analista lo ajusta aquí.</summary>
-    public const string ProvisionalSubject = "Cuenta de cobro";
+    /// <summary>Los meses en español y en mayúsculas, en el orden de <see cref="DateTime.Month"/>.</summary>
+    private static readonly string[] MonthNames =
+    [
+        "ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO",
+        "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE",
+    ];
 
-    /// <summary>PROVISIONAL (T13): cuerpo breve del correo, que menciona el archivo PDF adjunto.</summary>
-    public static string ProvisionalBody(string? fullName)
+    /// <summary>
+    /// S79/T27: el mes sale de la pestaña de la PLANILLA que se procesa (por ejemplo «NOVIEMBRE» o
+    /// «NOVIEMBRE 2026»); el año, de esa misma pestaña si lo trae y, si no, del momento del envío. Sin un mes
+    /// reconocible en la pestaña, se usa el mes del momento del envío.
+    /// </summary>
+    public static EmailSendPeriod PeriodFromSheet(string? planillaSheet, DateTime now)
     {
-        string greeting = string.IsNullOrWhiteSpace(fullName)
-            ? "Buen día:"
-            : $"Buen día, {fullName.Trim()}:";
+        string normalized = Normalize(planillaSheet);
+        string? month = MonthNames.FirstOrDefault(name => Regex.IsMatch(normalized, $@"\b{name}\b"));
+        Match yearMatch = Regex.Match(normalized, @"\b(20\d{2})\b");
+        int year = yearMatch.Success
+            ? int.Parse(yearMatch.Value, CultureInfo.InvariantCulture)
+            : now.Year;
 
-        return $"{greeting}\n\n" +
-               "Adjuntamos su cuenta de cobro en el archivo PDF adjunto.\n\n" +
-               "Por favor revise el documento y comuníquese con nosotros si tiene alguna inquietud.\n\n" +
-               "Fonprebel";
+        return new EmailSendPeriod(month ?? MonthNames[Math.Clamp(now.Month, 1, 12) - 1], year);
+    }
+
+    /// <summary>
+    /// S79/T27: asunto del correo, con el mes, el año y el nombre completo del jubilado en mayúsculas, como lo
+    /// pidió el analista: <c>Cuenta de cobro NOVIEMBRE AÑO 2026_NOMBRE COMPLETO</c>.
+    /// </summary>
+    public static string Subject(EmailSendPeriod period, string? fullName) =>
+        $"Cuenta de cobro {period.MonthName} AÑO {period.Year}_{Name(fullName)}";
+
+    /// <summary>S79/T27: cuerpo íntegro del correo del analista, con el mes y el año del periodo.</summary>
+    public static string Body(EmailSendPeriod period) =>
+        "Cordial saludo Estimado Afiliad@ Adjunto encontrará la cuenta de cobro correspondiente al mes de " +
+        $"{period.MonthName} de {period.Year} con relación a los compromisos adquiridos con FONPREBEL. " +
+        "La contraseña del documento es su documento de Identidad sin puntos ni comas. " +
+        "Nota: Importante realizar la consignación a la cuenta corriente número 016-924-379-06, el soporte de pago " +
+        "debe ser enviado al correo: lina.cardona@prebel.com.co Agradecemos abstenerse de efectuar el pago hasta " +
+        "recibir la correspondiente cuenta de cobro Cualquier duda e inquietud con gusto será atendida. Cordialmente;";
+
+    /// <summary>Nombre del jubilado en mayúsculas y sin espacios sobrantes, para el final del asunto.</summary>
+    private static string Name(string? fullName) => (fullName ?? string.Empty).Trim().ToUpperInvariant();
+
+    /// <summary>Texto en mayúsculas y sin tildes, para buscar el nombre del mes dentro del nombre de la hoja.</summary>
+    private static string Normalize(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        string decomposed = text.Trim().Normalize(NormalizationForm.FormD);
+        StringBuilder builder = new(decomposed.Length);
+
+        foreach (char character in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark)
+            {
+                builder.Append(char.ToUpperInvariant(character));
+            }
+        }
+
+        return builder.ToString();
     }
 }

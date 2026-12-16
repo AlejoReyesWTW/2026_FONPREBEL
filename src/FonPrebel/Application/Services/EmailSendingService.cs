@@ -246,6 +246,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
                         batch,
                         current,
                         email,
+                        EmailSendText.PeriodFromSheet(request.PlanillaSheet, DateTime.Now),
                         CancellationToken.None)
                     .ConfigureAwait(false);
 

@@ -31,7 +31,7 @@ public sealed class EmailSendingServiceTests
         DateTime before = DateTime.UtcNow;
 
         EmailSendRunResult result = await fixture.Service.SendBatchAsync(
-            new EmailSendRequest(batchId, "2026-11-001"));
+            new EmailSendRequest(batchId, "2026-11-001", "NOVIEMBRE 2026"));
 
         Assert.Equal(EmailSendRunOutcome.Completed, result.Outcome);
         Assert.Equal(1, result.Sent);
@@ -51,8 +51,12 @@ public sealed class EmailSendingServiceTests
         // §2.30 r7: un correo por jubilado, con su destinatario, asunto, cuerpo y el PDF adjunto.
         OutlookEmailMessage message = Assert.Single(fixture.Browser.SentMessages);
         Assert.Equal(email, message.To);
-        Assert.Equal(EmailSendText.ProvisionalSubject, message.Subject);
-        Assert.Contains("adjunto", message.Body, StringComparison.OrdinalIgnoreCase);
+        // S79/T27: asunto con el mes y el año de la pestaña de la PLANILLA y el nombre del jubilado; cuerpo del
+        // analista con ese mismo mes y año.
+        Assert.Equal("Cuenta de cobro NOVIEMBRE AÑO 2026_JUBILADO 8123456", message.Subject);
+        Assert.Contains("correspondiente al mes de NOVIEMBRE de 2026", message.Body, StringComparison.Ordinal);
+        Assert.Contains("Adjunto encontrará la cuenta de cobro", message.Body, StringComparison.Ordinal);
+        Assert.EndsWith("Cordialmente;", message.Body, StringComparison.Ordinal);
         Assert.EndsWith(cedula + ".pdf", message.AttachmentPath, StringComparison.Ordinal);
 
         string log = Join(fixture.ExecutionLogLines());

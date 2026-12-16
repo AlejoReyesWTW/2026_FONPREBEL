@@ -33,12 +33,15 @@ public sealed partial class EmailSendingService
         string batch,
         BatchRecipient recipient,
         string email,
+        EmailSendPeriod period,
         CancellationToken cancellationToken)
     {
+        // S79/T27: asunto con mes, año y nombre del jubilado; cuerpo con el texto del analista y el mes y año
+        // de la pestaña de la PLANILLA que se procesó.
         OutlookEmailMessage message = new(
             email,
-            EmailSendText.ProvisionalSubject,
-            EmailSendText.ProvisionalBody(recipient.FullName),
+            EmailSendText.Subject(period, recipient.FullName),
+            EmailSendText.Body(period),
             recipient.PdfPath!);
 
         try

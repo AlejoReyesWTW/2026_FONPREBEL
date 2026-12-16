@@ -17,7 +17,7 @@ public sealed class EmailSendSafetyTests
     private const string Secret = "Clave-De-Prueba-2026";
 
     /// <summary>Fragmento del cuerpo provisional: no puede aparecer en ninguna bitácora ni en la base.</summary>
-    private const string BodyFragment = "Adjuntamos su cuenta de cobro";
+    private const string BodyFragment = "Adjunto encontrará la cuenta de cobro";
 
     [Fact]
     public async Task A_browser_exception_carrying_the_body_leaves_no_content_in_the_logs_or_the_database()
@@ -28,12 +28,12 @@ public sealed class EmailSendSafetyTests
         int batchId = await fixture.CreateBatchAsync(new RecipientSeed("1001", "uno@ejemplo.test"));
 
         const string failure = "el navegador no pudo escribir el cuerpo";
-        string body = EmailSendText.ProvisionalBody("Jubilado 1001");
+        string body = EmailSendText.Body(new EmailSendPeriod("NOVIEMBRE", 2026));
 
         fixture.Browser.SendHandler = _ => throw new InvalidOperationException($"{failure}: {body}");
 
         EmailSendRunResult result = await fixture.Service.SendBatchAsync(
-            new EmailSendRequest(batchId, "2026-11-101"));
+            new EmailSendRequest(batchId, "2026-11-101", "NOVIEMBRE 2026"));
 
         Assert.Equal(EmailSendRunOutcome.Completed, result.Outcome);
         Assert.Equal(1, result.Failed);
@@ -52,7 +52,10 @@ public sealed class EmailSendSafetyTests
         {
             Assert.DoesNotContain(failure, log, StringComparison.Ordinal);
             Assert.DoesNotContain(BodyFragment, log, StringComparison.Ordinal);
-            Assert.DoesNotContain(EmailSendText.ProvisionalSubject, log, StringComparison.Ordinal);
+            Assert.DoesNotContain(
+                EmailSendText.Subject(new EmailSendPeriod("NOVIEMBRE", 2026), "Jubilado 1001"),
+                log,
+                StringComparison.Ordinal);
             Assert.DoesNotContain(Secret, log, StringComparison.Ordinal);
         }
 

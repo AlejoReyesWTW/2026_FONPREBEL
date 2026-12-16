@@ -119,11 +119,14 @@ public sealed partial class ExecutionViewModel
         CancellationTokenSource stopWait = new();
         _stopWaitCancellation = stopWait;
 
+        // S79/T27: el mes y el año del asunto y del cuerpo salen de la pestaña de la PLANILLA que se procesó.
+        string? planillaSheet = await ReadSettingAsync(AppConfigurationKeys.PlanillaSheet).ConfigureAwait(true);
+
         try
         {
             EmailSendRunResult result = await Task.Run(
                     () => _emailSender.SendBatchAsync(
-                        new EmailSendRequest(batchId, recorder.Code),
+                        new EmailSendRequest(batchId, recorder.Code, planillaSheet),
                         EmailCheckpointAsync,
                         stopWait.Token),
                     CancellationToken.None)

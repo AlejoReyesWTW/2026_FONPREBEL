@@ -12,6 +12,7 @@ sources:
   - src/FonPrebel/Infrastructure/Database/Configurations/EnumTextConversion.cs
   - src/FonPrebel/Infrastructure/Database/EmailSettingsStore*.cs
   - src/FonPrebel/Infrastructure/Database/Migrations/20261214210324_EmailCardAndDeletedRow.cs
+  - src/FonPrebel/Infrastructure/Database/Migrations/20261215120000_AddEmailCc.cs
   - src/FonPrebel/Infrastructure/Database/Migrations/AppDbContextModelSnapshot.cs
   - src/FonPrebel/Application/Validation/EmailSettingsValidation.cs
   - src/FonPrebel/Presentation/ViewModels/Config/EmailSettingsViewModel.cs
@@ -35,6 +36,7 @@ erDiagram
         int Id PK "autoincremento; una fila por cada correo puesto"
         string Account "cuenta de Outlook web; nula si la fila quedó sin cuenta"
         blob PasswordCipher "contraseña cifrada con DPAPI; nula si no hay secreto"
+        string Cc "copia visible (CC); una o varias direcciones separadas por ; o ,; nula sin copia"
         datetime PasswordUpdatedAtUtc "UTC ISO-8601; nula sin secreto"
         bool IsActive "1 sólo en el correo activo; índice único filtrado"
         string SessionState "ACTIVA o CADUCADA; nula sin comprobar"
@@ -54,6 +56,7 @@ El índice único filtrado `IX_EmailConfiguration_IsActive` (`WHERE "IsActive" =
 | `emailconfiguration.Id` | `INTEGER` PK, autoincremento | Identificador y orden de alta de cada fila de correo configurado | entero ≥ 1 | — | SQLite al insertar la fila nueva (`src/FonPrebel/Infrastructure/Database/EmailSettingsStore.Saving.cs:91-114`; `EmailConfigurationEntityConfiguration.cs:34`) |
 | `emailconfiguration.Account` | `TEXT`, nulo | Cuenta de correo con la que se ingresa a Outlook web | Vacío/nulo (sin correo activo) o dirección de correo válida; se guarda recortada | — | `EmailSettingsStore.WriteAsync` (`EmailSettingsStore.Saving.cs:34,102`), invocado desde `EmailSettingsViewModel.SaveAsync` (`EmailSettingsViewModel.cs:96-135`); validación en `EmailSettingsValidation.ValidateAccount` (`src/FonPrebel/Application/Validation/EmailSettingsValidation.cs:25-35`) |
 | `emailconfiguration.PasswordCipher` | `BLOB`, nulo | Contraseña de la cuenta cifrada con DPAPI `CurrentUser` | Bytes cifrados de DPAPI, o `NULL` si la fila no tiene secreto | bytes | `EmailSettingsStore.WriteAsync` vía `ICredentialProvider.Protect` (`EmailSettingsStore.Saving.cs:54-66`); se pone en `NULL` en `MarkInactive` (`EmailSettingsStore.Saving.cs:151-157`). Detalle de DPAPI en [clasificación de datos](../../security/data-classification.md) |
+| `emailconfiguration.Cc` | `TEXT`, nulo | Direcciones de copia visible (CC) del correo activo (spec 0.34, §2.9.3 r7) | Una o varias direcciones separadas por `;` o `,`, o `NULL` sin copia | Texto | `EmailSettingsViewModel` vía `EmailSettingsStore.WriteAsync` (`EmailSettingsStore.Saving.cs`); la migración `20261215120000_AddEmailCc` agrega la columna (nula en filas previas); `MarkInactive` la limpia |
 | `emailconfiguration.PasswordUpdatedAtUtc` | `TEXT` (UTC ISO-8601), nulo | Momento del último cambio del secreto | fecha UTC o `NULL` | ISO-8601 «O» | `EmailSettingsStore.WriteAsync` al escribir contraseña nueva (`EmailSettingsStore.Saving.cs:74-76`); se limpia en `MarkInactive` (`:151-157`) |
 | `emailconfiguration.IsActive` | `INTEGER` (bool), NOT NULL | Marca la fila del correo activo; el índice único filtrado admite una sola | `0` o `1`; como máximo una fila con `1` | — | Alta: `EmailSettingsStore.WriteAsync` (`EmailSettingsStore.Saving.cs:103`). Baja: `MarkInactive` (`:151-157`), invocado por `DeleteAsync` (`EmailSettingsStore.cs:103-136`), `DeactivateAsync` (`Saving.cs:128-145`) y el cambio de cuenta (`Saving.cs:95-98`) |
 | `emailconfiguration.SessionState` | `TEXT`, nulo | Veredicto de la última comprobación de la sesión de Outlook | `ACTIVA`, `CADUCADA` o `NULL` (sin comprobar) | — | `EmailSettingsStore.UpdateSessionStateAsync` (`src/FonPrebel/Infrastructure/Database/EmailSettingsStore.cs:185`), invocado por `OutlookSessionService.MarkSessionAsync` (`src/FonPrebel/Application/Services/OutlookSessionService.cs:315-322`). Se limpia al guardar contraseña nueva de la misma cuenta (`EmailSettingsStore.Saving.cs:78-81`) |

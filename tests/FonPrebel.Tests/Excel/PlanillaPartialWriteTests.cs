@@ -66,7 +66,7 @@ public sealed class PlanillaPartialWriteTests : IDisposable
 
         IReadOnlyDictionary<string, string> before = WorkbookSnapshot.Cells(planillaPath, PlanillaSheet);
 
-        WorkbookWriteResult result = _writer.Apply(planillaPath, target, plan);
+        WorkbookWriteResult result = _writer.Apply(planillaPath, target, plan, 2026, 8);
 
         Assert.NotNull(result.Backup);
         Assert.NotNull(result.Verification);
@@ -123,7 +123,7 @@ public sealed class PlanillaPartialWriteTests : IDisposable
         string hashBefore = WorkbookSnapshot.Sha256(planillaPath);
 
         WorkbookWriteException error = Assert.Throws<WorkbookWriteException>(
-            () => _writer.Apply(planillaPath, target, blocked));
+            () => _writer.Apply(planillaPath, target, blocked, 2026, 8));
 
         Assert.Contains("columnas", error.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(hashBefore, WorkbookSnapshot.Sha256(planillaPath));

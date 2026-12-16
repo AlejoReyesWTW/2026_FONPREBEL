@@ -41,7 +41,7 @@ public sealed class OpenXmlWorkbookWriterFidelityTests : IDisposable
         IReadOnlyDictionary<string, string> editedBefore = WorkbookSnapshot.Cells(path, PlanillaSample.SheetName);
         IReadOnlyDictionary<string, string> otherBefore = WorkbookSnapshot.Cells(path, PlanillaSample.OtherSheet);
 
-        _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan());
+        _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), 2026, 8);
 
         Assert.Equal([PlanillaSample.SheetName, PlanillaSample.OtherSheet], WorkbookSnapshot.SheetNames(path));
 
@@ -105,7 +105,7 @@ public sealed class OpenXmlWorkbookWriterFidelityTests : IDisposable
             [],
             []);
 
-        _writer.Apply(path, target, plan);
+        _writer.Apply(path, target, plan, 2026, 8);
 
         Assert.Equal(("H5", "795060"), WorkbookSnapshot.Formula(path, PlanillaSample.SheetName, "I5"));
         Assert.Equal([PlanillaSample.ExistingMerge], WorkbookSnapshot.Merges(path, PlanillaSample.SheetName));
@@ -118,11 +118,11 @@ public sealed class OpenXmlWorkbookWriterFidelityTests : IDisposable
     public void A_second_write_does_not_duplicate_values_or_merges()
     {
         string path = PlanillaSample.Create(_folder);
-        _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan());
+        _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), 2026, 8);
 
         IReadOnlyDictionary<string, string> afterFirst = WorkbookSnapshot.Cells(path, PlanillaSample.SheetName);
 
-        _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan());
+        _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), 2026, 8);
 
         IReadOnlyDictionary<string, string> afterSecond = WorkbookSnapshot.Cells(path, PlanillaSample.SheetName);
 

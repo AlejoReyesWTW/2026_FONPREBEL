@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using FonPrebel.Application.Interfaces;
 
@@ -41,6 +42,20 @@ public static class PdfReportFiles
     public static string FileName(string cedula) => cedula + Extension;
 
     /// <summary>
+    /// §3 Fase 3 paso 4 y §2.28 r15: la carpeta de salida del período, con dos carpetas —año y mes en número de
+    /// dos dígitos—, por ejemplo <c>2026\12</c>.
+    /// </summary>
+    public static string PeriodFolder(string folder, int periodYear, int periodMonth)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+
+        return Path.Combine(
+            folder,
+            periodYear.ToString("0000", CultureInfo.InvariantCulture),
+            periodMonth.ToString("00", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
     /// La carpeta de salida configurada, creada si falta. Lanza <see cref="IOException"/> o
     /// <see cref="UnauthorizedAccessException"/> cuando no se puede crear, y quien llama lo informa.
     /// </summary>
@@ -66,7 +81,8 @@ public static class PdfReportFiles
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(retiree);
 
-        string path = Path.Combine(folder, FileName(retiree.Cedula));
+        string periodFolder = PeriodFolder(folder, periodYear, periodMonth);
+        string path = Path.Combine(periodFolder, FileName(retiree.Cedula));
 
         try
         {
@@ -77,7 +93,9 @@ public static class PdfReportFiles
                 return new PdfReportFileResult(retiree.Cedula, null, "El generador devolvió un archivo vacío");
             }
 
-            // El archivo se escribe de una sola vez y ya cifrado: no queda un PDF sin contraseña en la carpeta.
+            // Las dos carpetas del período se crean si faltan y el archivo se escribe de una sola vez y ya cifrado:
+            // no queda un PDF sin contraseña en la carpeta.
+            Directory.CreateDirectory(periodFolder);
             File.WriteAllBytes(path, pdf);
 
             return new PdfReportFileResult(retiree.Cedula, path, null);

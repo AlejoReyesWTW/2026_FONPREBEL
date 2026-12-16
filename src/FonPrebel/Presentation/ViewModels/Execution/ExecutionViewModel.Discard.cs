@@ -59,9 +59,17 @@ public sealed partial class ExecutionViewModel
         try
         {
             string folder = await ResolveDiscardedFolderAsync().ConfigureAwait(true);
+            string? planillaSheet = await ReadSettingAsync(AppConfigurationKeys.PlanillaSheet).ConfigureAwait(true);
+            EmailSendPeriod period = EmailSendText.PeriodFromSheet(planillaSheet, DateTime.Now);
 
             BatchDiscardResult result = await _discard
-                .DiscardAsync(new BatchDiscardRequest(batchId, executionId, batchCode, folder))
+                .DiscardAsync(new BatchDiscardRequest(
+                    batchId,
+                    executionId,
+                    batchCode,
+                    folder,
+                    period.Year,
+                    period.MonthNumber))
                 .ConfigureAwait(true);
 
             Log.Information(

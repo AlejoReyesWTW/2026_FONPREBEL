@@ -1,4 +1,5 @@
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Services;
 
 namespace FonPrebel.Infrastructure.Excel;
 
@@ -36,8 +37,26 @@ public sealed class OpenXmlWorkbookWriter : IWorkbookWriter
         _verifier = verifier;
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Aplica el plan tomando el período de la hoja destino: se conserva para las herramientas que no reciben el
+    /// período por separado. La corrida de la aplicación usa la sobrecarga con el período ya resuelto de la hoja.
+    /// </summary>
     public WorkbookWriteResult Apply(string path, WorkbookSheet target, PlanillaFillPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+
+        EmailSendPeriod period = EmailSendText.PeriodFromSheet(target.SheetName, DateTime.Now);
+
+        return Apply(path, target, plan, period.Year, period.MonthNumber);
+    }
+
+    /// <inheritdoc />
+    public WorkbookWriteResult Apply(
+        string path,
+        WorkbookSheet target,
+        PlanillaFillPlan plan,
+        int periodYear,
+        int periodMonth)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(plan);
@@ -48,7 +67,7 @@ public sealed class OpenXmlWorkbookWriter : IWorkbookWriter
 
         // 1. Respaldo obligatorio y verificado. Si no se puede crear, la corrida se detiene acá y el original
         //    no se tocó.
-        WorkbookBackupResult backup = _backup.Create(path);
+        WorkbookBackupResult backup = _backup.Create(path, periodYear, periodMonth);
 
         // 2. El trabajo se hace sobre un temporal en la misma carpeta: el original no se abre para escribir y
         //    nunca se puede observar a medio escribir. Antes de crear el temporal se recogen los que pudo dejar

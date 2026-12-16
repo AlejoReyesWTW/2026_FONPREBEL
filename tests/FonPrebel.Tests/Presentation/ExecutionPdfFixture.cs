@@ -46,6 +46,12 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
     /// <summary>Hoja de la PLANILLA que la fase 2 escribe y la fase 3 vuelve a leer.</summary>
     internal const string PlanillaSheet = "AGOSTO 2026";
 
+    /// <summary>Carpeta del año que corresponde al período de la hoja de la PLANILLA por omisión.</summary>
+    internal const string PeriodYearFolder = "2026";
+
+    /// <summary>Carpeta del mes en dos dígitos que corresponde al período de la hoja por omisión.</summary>
+    internal const string PeriodMonthFolder = "08";
+
     /// <summary>Jubilado con todas sus filas completas: tiene documento.</summary>
     internal const string CompleteCedula = "8123456";
 
@@ -66,6 +72,7 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
     private bool _seeded;
     private readonly bool _withIncompleteRetiree;
     private readonly string? _planillaEmail;
+    private readonly string _planillaSheet;
 
     /// <param name="withOutputFolder">Indica si la corrida configura la carpeta de salida (§2.24.1).</param>
     /// <param name="reports">
@@ -80,10 +87,12 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
         bool withOutputFolder = true,
         IPdfReportBuilder? reports = null,
         bool withIncompleteRetiree = true,
-        string? planillaEmail = null)
+        string? planillaEmail = null,
+        string planillaSheet = PlanillaSheet)
     {
         _withIncompleteRetiree = withIncompleteRetiree;
         _planillaEmail = planillaEmail;
+        _planillaSheet = planillaSheet;
         Reports = reports ?? new PdfReportBuilder();
 
         _database.Migrate();
@@ -157,6 +166,12 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
 
     /// <summary>Carpeta de salida configurada; la fase 3 la crea si no existe.</summary>
     internal string OutputFolder { get; }
+
+    /// <summary>Carpeta del período de la hoja por omisión: <c><salida>\2026\08</c>.</summary>
+    internal string PeriodFolder => Path.Combine(OutputFolder, PeriodYearFolder, PeriodMonthFolder);
+
+    /// <summary>Ruta del PDF de un jubilado dentro de la carpeta del período por omisión.</summary>
+    internal string PdfPathFor(string cedula) => Path.Combine(PeriodFolder, cedula + ".pdf");
 
     /// <summary>Rutas de las bitácoras de la corrida.</summary>
     internal AppPaths Paths { get; }
@@ -274,7 +289,7 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
         await Store.WriteTextAsync(AppConfigurationKeys.ConsolidadoPath, BasePath);
         await Store.WriteTextAsync(AppConfigurationKeys.PlanillaPath, PlanillaPath);
         await Store.WriteTextAsync(AppConfigurationKeys.ConsolidatedSheet, BaseSheet);
-        await Store.WriteTextAsync(AppConfigurationKeys.PlanillaSheet, PlanillaSheet);
+        await Store.WriteTextAsync(AppConfigurationKeys.PlanillaSheet, _planillaSheet);
 
         if (WithOutputFolder)
         {
@@ -322,7 +337,7 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
                 ConceptRow(4, CompleteCedula, "JUBILADO COMPLETO"),
             ];
 
-        return SheetPlan.With(PlanillaSheet, rows);
+        return SheetPlan.With(_planillaSheet, rows);
     }
 
     private static RowPlan BaseRow(uint row, string poliza, string cuota) => RowPlan.At(

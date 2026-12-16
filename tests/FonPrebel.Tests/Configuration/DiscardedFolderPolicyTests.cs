@@ -46,12 +46,46 @@ public sealed class DiscardedFolderPolicyTests
         Assert.Equal(configured, resolved);
     }
 
-    /// <summary>§2.28 regla 9: los descartados de un lote van en la subcarpeta de su código, no sueltos.</summary>
+    /// <summary>§2.28 reglas 9 y 15: los descartados van en dos carpetas, año y mes en dos dígitos.</summary>
     [Fact]
-    public void The_batch_folder_is_a_subfolder_named_with_the_batch_code()
+    public void The_period_folder_is_year_then_two_digit_month()
     {
         string root = Path.Combine(Path.GetTempPath(), "descartados");
 
-        Assert.Equal(Path.Combine(root, "2026-12-001"), DiscardedFolderPolicy.BatchFolder(root, "2026-12-001"));
+        Assert.Equal(
+            Path.Combine(root, "2026", "12"),
+            DiscardedFolderPolicy.PeriodFolder(root, 2026, 12));
+        Assert.Equal(
+            Path.Combine(root, "2026", "08"),
+            DiscardedFolderPolicy.PeriodFolder(root, 2026, 8));
+    }
+
+    /// <summary>Sin una carpeta previa del mes, el descarte usa la del año y el mes.</summary>
+    [Fact]
+    public void The_first_discard_of_a_month_uses_the_month_folder()
+    {
+        using TempDirectory temp = new();
+        string root = Path.Combine(temp.Path, "descartados");
+
+        Assert.Equal(Path.Combine(root, "2026", "12"), DiscardedFolderPolicy.NextPeriodFolder(root, 2026, 12));
+    }
+
+    /// <summary>
+    /// §2.28 regla 9: si la carpeta del mes ya existe se usa la siguiente enumerada, empezando por <c>(1)</c>.
+    /// </summary>
+    [Fact]
+    public void An_existing_month_folder_is_enumerated_starting_at_one()
+    {
+        using TempDirectory temp = new();
+        string root = Path.Combine(temp.Path, "descartados");
+        string month = Path.Combine(root, "2026", "12");
+
+        Directory.CreateDirectory(month);
+
+        Assert.Equal(month + " (1)", DiscardedFolderPolicy.NextPeriodFolder(root, 2026, 12));
+
+        Directory.CreateDirectory(month + " (1)");
+
+        Assert.Equal(month + " (2)", DiscardedFolderPolicy.NextPeriodFolder(root, 2026, 12));
     }
 }

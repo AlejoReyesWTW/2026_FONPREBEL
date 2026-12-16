@@ -32,7 +32,10 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
         }
     }
 
-    /// <summary>Regla 1: antes de escribir queda una copia del original, junto a él y verificada.</summary>
+    /// <summary>
+    /// Regla 1 y §2.28 r15: antes de escribir queda una copia del original, junto a él, dentro de
+    /// <c>Respaldo\año\MM</c> y verificada.
+    /// </summary>
     [Fact]
     public void The_writer_creates_a_verified_backup_next_to_the_original_before_writing()
     {
@@ -40,10 +43,11 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
         string hashBefore = WorkbookSnapshot.Sha256(path);
         byte[] bytesBefore = File.ReadAllBytes(path);
 
-        WorkbookWriteResult result = _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan());
+        WorkbookWriteResult result = _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), 2026, 8);
 
-        string backupFolder = Path.Combine(_folder, "Respaldo");
-        Assert.True(Directory.Exists(backupFolder), "No se creó la carpeta Respaldo junto al original.");
+        string backupFolder = Path.Combine(_folder, "Respaldo", "2026", "08");
+        Assert.True(Directory.Exists(backupFolder), "No se creó la carpeta Respaldo\\2026\\08 junto al original.");
+        Assert.Empty(Directory.GetFiles(Path.Combine(_folder, "Respaldo"), "*.xlsx"));
 
         string backup = Assert.Single(Directory.GetFiles(backupFolder));
         Assert.Matches(
@@ -74,10 +78,10 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
             new OpenXmlWorkbookWriteVerifier(_reader));
 
         string path = PlanillaSample.Create(_folder);
-        writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan());
-        writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan());
+        writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), 2026, 8);
+        writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), 2026, 8);
 
-        string[] backups = Directory.GetFiles(Path.Combine(_folder, "Respaldo"));
+        string[] backups = Directory.GetFiles(Path.Combine(_folder, "Respaldo", "2026", "08"));
 
         Assert.Equal(2, backups.Length);
         Assert.Contains(backups, backup => Path.GetFileName(backup) == "PLANILLA DE COBROS 2026 - 2026-08-31 14-05-09.xlsx");
@@ -98,7 +102,7 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
         byte[] bytesBefore = File.ReadAllBytes(path);
 
         WorkbookBackupException error = Assert.Throws<WorkbookBackupException>(
-            () => _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan()));
+            () => _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), 2026, 8));
 
         Assert.Contains("respaldo", error.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("no se escribió nada", error.Message, StringComparison.OrdinalIgnoreCase);
@@ -124,7 +128,7 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
         byte[] bytesBefore = File.ReadAllBytes(path);
 
         WorkbookWriteException error = Assert.Throws<WorkbookWriteException>(
-            () => _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan()));
+            () => _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), 2026, 8));
 
         Assert.Contains("I5:I7", error.Message, StringComparison.Ordinal);
         Assert.Contains("combinación", error.Message, StringComparison.OrdinalIgnoreCase);
@@ -135,7 +139,7 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
 
         // El respaldo se había creado antes de escribir, así que la prueba de la falla también lo deja: es la
         // copia del estado intacto del original.
-        string backup = Assert.Single(Directory.GetFiles(Path.Combine(_folder, "Respaldo")));
+        string backup = Assert.Single(Directory.GetFiles(Path.Combine(_folder, "Respaldo", "2026", "08")));
         Assert.Equal(hashBefore, WorkbookSnapshot.Sha256(backup));
 
         // El temporal no queda en la carpeta del analista.
@@ -148,7 +152,7 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
     {
         string path = PlanillaSample.Create(_folder);
 
-        WorkbookWriteResult result = _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan());
+        WorkbookWriteResult result = _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), 2026, 8);
 
         Assert.NotNull(result.Verification);
         Assert.True(result.Verification!.Succeeded, string.Join(" ", result.Verification.Failures));
@@ -176,7 +180,7 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
             []);
 
         WorkbookWriteException error = Assert.Throws<WorkbookWriteException>(
-            () => _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), plan));
+            () => _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), plan, 2026, 8));
 
         Assert.Contains("fórmula guardada como texto", error.Message, StringComparison.Ordinal);
         Assert.Equal(hashBefore, WorkbookSnapshot.Sha256(path));

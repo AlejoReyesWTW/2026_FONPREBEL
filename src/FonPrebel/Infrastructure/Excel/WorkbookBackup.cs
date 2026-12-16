@@ -8,8 +8,8 @@ namespace FonPrebel.Infrastructure.Excel;
 /// <summary>
 /// Copia de respaldo obligatoria del libro antes de escribirlo (A32).
 ///
-/// Copia el archivo entero, byte a byte, a una carpeta <c>Respaldo</c> junto al original, y verifica la copia
-/// contra el original: mismo tamaño y mismo sha256. Si algo no coincide, la escritura no empieza.
+/// Copia el archivo entero, byte a byte, a <c>Respaldo\{año}\{MM}</c> junto al original (§2.28 r15), y verifica la
+/// copia contra el original: mismo tamaño y mismo sha256. Si algo no coincide, la escritura no empieza.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -39,12 +39,19 @@ public sealed class WorkbookBackup : IWorkbookBackup
     /// <summary>Respaldo con un reloj propio, para que la prueba del nombre sea determinista.</summary>
     public WorkbookBackup(Func<DateTime>? clock) => _clock = clock ?? (() => DateTime.Now);
 
-    /// <summary>Ruta de la carpeta de respaldo que corresponde a un libro: <c>Respaldo</c>, junto a él.</summary>
-    public static string FolderFor(string path) =>
-        System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)) ?? ".", FolderName);
+    /// <summary>
+    /// Ruta de la carpeta de respaldo que corresponde a un libro: <c>Respaldo\{año}\{MM}</c> junto a él, con el
+    /// año y el mes del período de la PLANILLA (§2.28 r15).
+    /// </summary>
+    public static string FolderFor(string path, int periodYear, int periodMonth) =>
+        System.IO.Path.Combine(
+            System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)) ?? ".",
+            FolderName,
+            periodYear.ToString("0000", CultureInfo.InvariantCulture),
+            periodMonth.ToString("00", CultureInfo.InvariantCulture));
 
     /// <inheritdoc />
-    public WorkbookBackupResult Create(string path)
+    public WorkbookBackupResult Create(string path, int periodYear, int periodMonth)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -58,7 +65,7 @@ public sealed class WorkbookBackup : IWorkbookBackup
         }
 
         string fileName = System.IO.Path.GetFileName(path);
-        string folder = FolderFor(path);
+        string folder = FolderFor(path, periodYear, periodMonth);
 
         try
         {

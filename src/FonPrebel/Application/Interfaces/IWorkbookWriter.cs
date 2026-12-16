@@ -21,7 +21,12 @@ public interface IWorkbookWriter
     /// Lanza <see cref="WorkbookBackupException"/> si el respaldo no se pudo crear o verificar y
     /// <see cref="WorkbookWriteException"/> si la escritura o la verificación posterior fallaron.
     /// </summary>
-    WorkbookWriteResult Apply(string path, WorkbookSheet target, PlanillaFillPlan plan);
+    /// <param name="path">Libro que se va a escribir.</param>
+    /// <param name="target">Hoja destino de la PLANILLA.</param>
+    /// <param name="plan">Plan calculado que se aplica.</param>
+    /// <param name="periodYear">Año del período de la PLANILLA: nombra la carpeta del respaldo.</param>
+    /// <param name="periodMonth">Mes del período, de 1 a 12: nombra la carpeta del respaldo en dos dígitos.</param>
+    WorkbookWriteResult Apply(string path, WorkbookSheet target, PlanillaFillPlan plan, int periodYear, int periodMonth);
 }
 
 /// <summary>

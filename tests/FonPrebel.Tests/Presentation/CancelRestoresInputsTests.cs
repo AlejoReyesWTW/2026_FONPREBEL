@@ -51,8 +51,12 @@ public sealed class CancelRestoresInputsTests
         // El consolidado BASE no se toca nunca: la aplicación sólo abre para escribir la PLANILLA.
         Assert.Equal(baseBefore, await File.ReadAllBytesAsync(fixture.BasePath));
 
-        // El respaldo queda donde estaba: no se renombra ni se mueve (§2.28 regla 9).
-        string backupFolder = Path.Combine(Path.GetDirectoryName(fixture.PlanillaPath)!, "Respaldo");
+        // El respaldo queda donde estaba: no se renombra ni se mueve (§2.28 regla 9), dentro de Respaldo\año\MM.
+        string backupFolder = Path.Combine(
+            Path.GetDirectoryName(fixture.PlanillaPath)!,
+            "Respaldo",
+            ExecutionPdfFixture.PeriodYearFolder,
+            ExecutionPdfFixture.PeriodMonthFolder);
         string[] backups = Directory.GetFiles(backupFolder, "*.xlsx");
 
         Assert.Single(backups);
@@ -76,8 +80,11 @@ public sealed class CancelRestoresInputsTests
 
         await fixture.RunAsync();
 
-        string batchCode = await BatchCodeAsync(fixture);
-        string batchFolder = Path.Combine(fixture.OutputFolder, DiscardedFolderPolicy.DefaultFolderName, batchCode);
+        string batchFolder = Path.Combine(
+            fixture.OutputFolder,
+            DiscardedFolderPolicy.DefaultFolderName,
+            ExecutionPdfFixture.PeriodYearFolder,
+            ExecutionPdfFixture.PeriodMonthFolder);
         string[] evidence = Directory.GetFiles(batchFolder);
 
         // El archivo de evidencia es la PLANILLA escrita, y su nombre dice cuándo se guardó.
@@ -94,8 +101,8 @@ public sealed class CancelRestoresInputsTests
     }
 
     /// <summary>
-    /// §2.28 regla 9: los PDFs ya generados se mueven a la carpeta de descartados, en una subcarpeta con el código
-    /// del lote, y dejan de estar en la carpeta de salida.
+    /// §2.28 regla 9: los PDFs ya generados se mueven a la carpeta de descartados, en año y mes, y dejan de estar
+    /// en la carpeta de salida.
     /// </summary>
     [Fact]
     public async Task The_generated_pdfs_end_up_in_the_discarded_folder_and_leave_the_output_folder()
@@ -107,17 +114,17 @@ public sealed class CancelRestoresInputsTests
 
         await fixture.RunAsync();
 
-        string batchCode = await BatchCodeAsync(fixture);
         string discarded = Path.Combine(
             fixture.OutputFolder,
             DiscardedFolderPolicy.DefaultFolderName,
-            batchCode,
+            ExecutionPdfFixture.PeriodYearFolder,
+            ExecutionPdfFixture.PeriodMonthFolder,
             ExecutionPdfFixture.CompleteCedula + ".pdf");
 
         Assert.True(File.Exists(discarded), $"el PDF del lote no quedó en la carpeta de descartados: {discarded}");
 
-        // La carpeta de salida significa «PDFs de una corrida que terminó»: ya no hay PDFs ahí.
-        Assert.Empty(Directory.GetFiles(fixture.OutputFolder, "*.pdf"));
+        // La carpeta de salida significa «PDFs de una corrida que terminó»: ya no hay PDFs en la del período.
+        Assert.Empty(Directory.GetFiles(fixture.PeriodFolder, "*.pdf"));
 
         // El archivo se movió, no se reescribió: se sigue abriendo con la cédula del jubilado.
         using PdfDocument pdf = PdfReader.Open(
@@ -142,7 +149,12 @@ public sealed class CancelRestoresInputsTests
 
         await fixture.RunAsync();
 
-        string batchCode = await BatchCodeAsync(fixture);
+        string expected = Path.Combine(
+            fixture.OutputFolder,
+            DiscardedFolderPolicy.DefaultFolderName,
+            ExecutionPdfFixture.PeriodYearFolder,
+            ExecutionPdfFixture.PeriodMonthFolder,
+            ExecutionPdfFixture.CompleteCedula + ".pdf");
 
         using AppDbContext context = fixture.Context();
         List<BatchRecipient> recipients = await context.BatchRecipients
@@ -152,9 +164,7 @@ public sealed class CancelRestoresInputsTests
         BatchRecipient generated = recipients.Single(recipient => recipient.Cedula == ExecutionPdfFixture.CompleteCedula);
 
         Assert.Equal(PdfStatus.DESCARTADO, generated.PdfStatus);
-        Assert.NotNull(generated.PdfPath);
-        Assert.Contains(batchCode, generated.PdfPath!, StringComparison.Ordinal);
-        Assert.Contains(DiscardedFolderPolicy.DefaultFolderName, generated.PdfPath!, StringComparison.Ordinal);
+        Assert.Equal(expected, generated.PdfPath);
         Assert.True(File.Exists(generated.PdfPath), $"la base apunta a un archivo que no está: {generated.PdfPath}");
 
         // El jubilado que no tenía documento no cambia: no había nada suyo que descartar, y sigue sin PDF.
@@ -209,10 +219,12 @@ public sealed class CancelRestoresInputsTests
 
         await fixture.RunAsync();
 
-        string batchCode = await BatchCodeAsync(fixture);
-
         Assert.True(
-            File.Exists(Path.Combine(configured, batchCode, ExecutionPdfFixture.CompleteCedula + ".pdf")),
+            File.Exists(Path.Combine(
+                configured,
+                ExecutionPdfFixture.PeriodYearFolder,
+                ExecutionPdfFixture.PeriodMonthFolder,
+                ExecutionPdfFixture.CompleteCedula + ".pdf")),
             "el PDF tiene que quedar en la carpeta de descartados configurada.");
 
         Assert.False(
@@ -291,13 +303,6 @@ public sealed class CancelRestoresInputsTests
 
         Assert.True(regenerable.Succeeded);
         Assert.DoesNotContain(regenerable.Value!, recipient => recipient.PdfStatus == PdfStatus.DESCARTADO);
-    }
-
-    private static async Task<string> BatchCodeAsync(ExecutionPdfFixture fixture)
-    {
-        using AppDbContext context = fixture.Context();
-
-        return (await context.Batches.SingleAsync()).Code;
     }
 
     private static async Task<int> BatchIdAsync(ExecutionPdfFixture fixture)

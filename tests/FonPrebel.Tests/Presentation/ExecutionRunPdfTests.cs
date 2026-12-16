@@ -44,7 +44,7 @@ public sealed class ExecutionRunPdfTests
 
         await fixture.RunAsync();
 
-        string path = Path.Combine(fixture.OutputFolder, ExecutionPdfFixture.CompleteCedula + ".pdf");
+        string path = fixture.PdfPathFor(ExecutionPdfFixture.CompleteCedula);
 
         Assert.True(File.Exists(path), $"No se generó el PDF del jubilado completo: {path}");
 
@@ -75,7 +75,7 @@ public sealed class ExecutionRunPdfTests
 
         await fixture.RunAsync();
 
-        string path = Path.Combine(fixture.OutputFolder, ExecutionPdfFixture.IncompleteCedula + ".pdf");
+        string path = fixture.PdfPathFor(ExecutionPdfFixture.IncompleteCedula);
 
         Assert.False(File.Exists(path), $"Se generó un documento para un jubilado con datos incompletos: {path}");
 
@@ -146,7 +146,7 @@ public sealed class ExecutionRunPdfTests
 
         await fixture.RunAsync();
 
-        string[] files = Directory.GetFiles(fixture.OutputFolder, "*.pdf");
+        string[] files = Directory.GetFiles(fixture.PeriodFolder, "*.pdf");
 
         Assert.Single(files);
         Assert.Equal($"{files.Length} de 1 PDFs", fixture.Execution.PdfProgressText);
@@ -187,11 +187,12 @@ public sealed class ExecutionRunPdfTests
         string path = Path.Combine(
             fixture.OutputFolder,
             DiscardedFolderPolicy.DefaultFolderName,
-            batchCode,
+            ExecutionPdfFixture.PeriodYearFolder,
+            ExecutionPdfFixture.PeriodMonthFolder,
             ExecutionPdfFixture.CompleteCedula + ".pdf");
 
         Assert.True(File.Exists(path), $"La cancelación no dejó el PDF en la carpeta de descartados: {path}");
-        Assert.Empty(Directory.GetFiles(fixture.OutputFolder, "*.pdf"));
+        Assert.Empty(Directory.GetFiles(fixture.PeriodFolder, "*.pdf"));
 
         using (PdfDocument pdf = PdfReader.Open(
             new MemoryStream(File.ReadAllBytes(path)),

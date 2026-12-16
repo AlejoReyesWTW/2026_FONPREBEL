@@ -20,7 +20,7 @@ public sealed class ExecutionWriteSafetyNoticeTests
             1,
             [],
             new WorkbookBackupResult(
-                @"C:\datos\Respaldo\PLANILLA DE COBROS 2026 - 2026-08-31 14-05-09.xlsx",
+                @"C:\datos\Respaldo\2026\08\PLANILLA DE COBROS 2026 - 2026-08-31 14-05-09.xlsx",
                 20480,
                 "A1B2C3"),
             new WorkbookVerification(3, 1, 1, []));
@@ -65,6 +65,7 @@ public sealed class ExecutionWriteSafetyNoticeTests
 
         Assert.Contains("copia de respaldo", message, StringComparison.Ordinal);
         Assert.Contains("carpeta Respaldo", message, StringComparison.Ordinal);
+        Assert.Contains($"Respaldo\\{DateTime.Now.Year:0000}\\08", message, StringComparison.Ordinal);
         Assert.Contains("no se toca", message, StringComparison.Ordinal);
     }
 }

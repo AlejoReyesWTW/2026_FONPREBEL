@@ -27,10 +27,11 @@ public sealed partial class ExecutionViewModel
         PdfTools pdfTools,
         int batchId,
         PdfReportDocumentSet documents,
-        string folder)
+        string folder,
+        EmailSendPeriod period)
     {
-        int year = _batch?.Period.Year ?? DateTime.Now.Year;
-        int month = _batch?.Period.Month ?? DateTime.Now.Month;
+        int year = period.Year;
+        int month = period.MonthNumber;
         int generated = 0;
         int attempted = 0;
 

@@ -20,7 +20,7 @@ namespace FonPrebel.Presentation.ViewModels;
 public sealed partial class ExecutionViewModel
 {
     /// <summary>La escritura nunca arranca sola: el analista ve la ruta y los conteos antes de confirmar.</summary>
-    private static bool ConfirmWrite(IConfirmationDialog dialog, string planillaPath, PlanillaFillPlan plan)
+    private static bool ConfirmWrite(IConfirmationDialog dialog, string planillaPath, PlanillaFillPlan plan, EmailSendPeriod period)
     {
         string message =
             $"Se va a escribir en este archivo:\n\n{planillaPath}\n\n" +
@@ -28,8 +28,8 @@ public sealed partial class ExecutionViewModel
             $"Cuotas a completar: {plan.Values.Count}.\n" +
             $"Totales por grupo: {plan.Totals.Count}.\n" +
             $"Celdas a combinar: {RunTrace.Combinations(plan)}.\n\n" +
-            "Antes de escribir se guarda una copia de respaldo del archivo, junto a él, en la carpeta Respaldo. " +
-            "Si algo falla, el archivo original no se toca.\n\n" +
+            "Antes de escribir se guarda una copia de respaldo del archivo, junto a él, en la carpeta " +
+            $"Respaldo\\{period.Year:0000}\\{period.MonthNumber:00}. Si algo falla, el archivo original no se toca.\n\n" +
             "El archivo se sobrescribe en el lugar y no se puede deshacer. ¿Escribir?";
 
         return dialog.Confirm("Escribir la PLANILLA", message);
@@ -57,7 +57,7 @@ public sealed partial class ExecutionViewModel
             return null;
         }
 
-        return new RunSettings(basePath, baseSheet, planillaPath, planillaSheet);
+        return new RunSettings(basePath, baseSheet, planillaPath, planillaSheet, EmailSendText.PeriodFromSheet(planillaSheet, DateTime.Now));
     }
 
     /// <summary>
@@ -382,8 +382,8 @@ public sealed partial class ExecutionViewModel
     private const string StoppedAfterWriteNote =
         "Te detuviste después de reemplazar el archivo: la escritura ya estaba hecha y verificada.";
 
-    /// <summary>Rutas y hojas tal como quedaron guardadas en Configuración al pulsar INICIAR.</summary>
-    private sealed record RunSettings(string BasePath, string BaseSheet, string PlanillaPath, string PlanillaSheet);
+    /// <summary>Rutas, hojas y período de la pestaña de la PLANILLA tal como quedaron al pulsar INICIAR.</summary>
+    private sealed record RunSettings(string BasePath, string BaseSheet, string PlanillaPath, string PlanillaSheet, EmailSendPeriod Period);
 
     /// <summary>Lo que la pantalla necesita para leer, calcular y escribir la PLANILLA.</summary>
     private sealed record RunTools(

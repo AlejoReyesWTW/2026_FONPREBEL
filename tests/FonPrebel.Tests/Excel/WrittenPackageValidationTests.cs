@@ -135,7 +135,7 @@ public sealed class WrittenPackageValidationTests : IDisposable
         WorkbookSheet target = _reader.ReadSheet(path, SchemaFixtures.PlanillaSheet);
         PlanillaFillPlan plan = _calculator.Build(_reader.ReadSheet(_base, SchemaFixtures.BaseSheet), target);
 
-        return _writer.Apply(path, target, plan);
+        return _writer.Apply(path, target, plan, 2026, 8);
     }
 
     /// <summary>Nombre de los libros de la carpeta de trabajo, para probar que no quedan temporales.</summary>

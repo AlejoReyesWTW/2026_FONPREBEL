@@ -125,10 +125,8 @@ public sealed class ExecutionSendEmailsTests
         }
 
         string secondCedula = "9999999";
-        string secondPdf = Path.Combine(fixture.OutputFolder, secondCedula + ".pdf");
-        File.Copy(
-            Path.Combine(fixture.OutputFolder, ExecutionPdfFixture.CompleteCedula + ".pdf"),
-            secondPdf);
+        string secondPdf = fixture.PdfPathFor(secondCedula);
+        File.Copy(fixture.PdfPathFor(ExecutionPdfFixture.CompleteCedula), secondPdf);
 
         BatchOperationResult registered = await fixture.Recipients.RegisterAsync(
             batchId,

@@ -169,7 +169,7 @@ public sealed class MergeCellsSchemaOrderTests : IDisposable
         WorkbookSheet target = _reader.ReadSheet(path, SchemaFixtures.PlanillaSheet);
         PlanillaFillPlan plan = _calculator.Build(_reader.ReadSheet(_base, SchemaFixtures.BaseSheet), target);
 
-        return _writer.Apply(path, target, plan);
+        return _writer.Apply(path, target, plan, 2026, 8);
     }
 
     /// <summary>El <c>count</c> declarado y el número de hijos que tiene el contenedor en el archivo escrito.</summary>

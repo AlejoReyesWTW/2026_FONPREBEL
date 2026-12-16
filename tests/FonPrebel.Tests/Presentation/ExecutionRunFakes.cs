@@ -194,7 +194,12 @@ internal sealed class FakeWorkbookWriter : IWorkbookWriter
     /// <summary>Se ejecuta dentro de la escritura, para observar el estado de la pantalla mientras escribe.</summary>
     internal Action? WhileWriting { get; set; }
 
-    public WorkbookWriteResult Apply(string path, WorkbookSheet target, PlanillaFillPlan plan)
+    public WorkbookWriteResult Apply(
+        string path,
+        WorkbookSheet target,
+        PlanillaFillPlan plan,
+        int periodYear,
+        int periodMonth)
     {
         ApplyCalls++;
         LastPath = path;

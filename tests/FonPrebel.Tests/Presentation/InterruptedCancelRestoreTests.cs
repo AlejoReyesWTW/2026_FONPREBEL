@@ -25,8 +25,8 @@ public sealed class InterruptedCancelRestoreTests
 {
     /// <summary>
     /// §2.28 reglas 9 y 10: cancelar la corrida interrumpida devuelve la PLANILLA byte a byte a su ruta, mueve el PDF
-    /// a la subcarpeta del lote dentro de los descartados y deja a su jubilado en <c>DESCARTADO</c> con la ruta nueva,
-    /// leída de la base con un contexto nuevo.
+    /// a la carpeta del año y el mes dentro de los descartados y deja a su jubilado en <c>DESCARTADO</c> con la ruta
+    /// nueva, leída de la base con un contexto nuevo.
     /// </summary>
     [Fact]
     public async Task Cancelling_an_interrupted_run_returns_the_planilla_and_discards_its_pdfs()
@@ -47,11 +47,12 @@ public sealed class InterruptedCancelRestoreTests
         // El respaldo se queda donde estaba: no se renombra ni se mueve.
         Assert.Equal(fixture.OriginalPlanillaBytes, await File.ReadAllBytesAsync(fixture.BackupPath));
 
-        // El PDF sale de la carpeta de salida y aparece en la subcarpeta del lote dentro de los descartados.
+        // El PDF sale de la carpeta de salida y aparece en la carpeta del período dentro de los descartados.
         string discarded = Path.Combine(
             fixture.OutputFolder,
             DiscardedFolderPolicy.DefaultFolderName,
-            run.Code,
+            ExecutionPdfFixture.PeriodYearFolder,
+            ExecutionPdfFixture.PeriodMonthFolder,
             StaleExecutionFixture.Cedula + ".pdf");
 
         Assert.True(File.Exists(discarded), $"el PDF no quedó en la carpeta de descartados: {discarded}");

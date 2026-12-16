@@ -27,7 +27,7 @@ internal sealed partial class ExecutionPdfFixture
     /// </summary>
     private void AddEmailColumn(WorkbookPart workbookPart, string sheetName, Worksheet worksheet)
     {
-        if (_planillaEmail is null || sheetName != PlanillaSheet)
+        if (_planillaEmail is null || sheetName != _planillaSheet)
         {
             return;
         }
@@ -78,7 +78,7 @@ internal sealed partial class ExecutionPdfFixture
                     batchId,
                     cedula,
                     pdfStatus,
-                    pdfStatus == PdfStatus.GENERADO ? Path.Combine(OutputFolder, cedula + ".pdf") : null));
+                    pdfStatus == PdfStatus.GENERADO ? PdfPathFor(cedula) : null));
 
             Assert.True(pdf.Succeeded, pdf.Detail);
         }

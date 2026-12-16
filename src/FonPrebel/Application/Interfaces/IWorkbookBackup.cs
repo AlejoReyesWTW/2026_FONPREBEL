@@ -7,18 +7,21 @@ namespace FonPrebel.Application.Interfaces;
 ///
 /// Es una obligación, no una comodidad: el archivo del analista son datos de dinero y no se escribe nada
 /// sin un respaldo comprobado. La copia va entera, tal cual está el archivo, a una carpeta <c>Respaldo</c>
-/// junto al original.
+/// junto al original y, dentro, a las carpetas del año y el mes del período (§2.28 r15).
 /// </summary>
 public interface IWorkbookBackup
 {
     /// <summary>
-    /// Copia el libro a la carpeta <c>Respaldo</c> de su misma ubicación y verifica que la copia tenga el
+    /// Copia el libro a <c>Respaldo\{año}\{MM}</c> junto a su ubicación y verifica que la copia tenga el
     /// mismo tamaño y el mismo sha256 que el original.
     ///
     /// Nunca pisa un respaldo anterior. Lanza <see cref="WorkbookBackupException"/> si la carpeta no se
     /// puede crear, si la copia falla o si la verificación no coincide; en ese caso el original no se tocó.
     /// </summary>
-    WorkbookBackupResult Create(string path);
+    /// <param name="path">Libro que se va a respaldar.</param>
+    /// <param name="periodYear">Año del período de la PLANILLA (§2.28 r15).</param>
+    /// <param name="periodMonth">Mes del período, de 1 a 12 (§2.28 r15).</param>
+    WorkbookBackupResult Create(string path, int periodYear, int periodMonth);
 }
 
 /// <summary>Respaldo creado y verificado: dónde quedó, cuánto ocupa y su huella.</summary>

@@ -204,7 +204,7 @@ public sealed class GroupTotalFormulaTests : IDisposable
         WorkbookSheet source = _reader.ReadSheet(_base, BaseSheet);
         WorkbookSheet target = _reader.ReadSheet(path, PlanillaSheet);
         PlanillaFillPlan plan = _calculator.Build(source, target);
-        result = _writer.Apply(path, target, plan);
+        result = _writer.Apply(path, target, plan, 2026, 8);
 
         return plan;
     }

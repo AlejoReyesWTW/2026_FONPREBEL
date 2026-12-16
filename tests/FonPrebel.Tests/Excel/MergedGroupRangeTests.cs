@@ -145,7 +145,7 @@ public sealed class MergedGroupRangeTests : IDisposable
         PlanillaFillPlan plan = _calculator.Build(source, target);
 
         WorkbookWriteException error = Assert.Throws<WorkbookWriteException>(
-            () => _writer.Apply(path, target, plan));
+            () => _writer.Apply(path, target, plan, 2026, 8));
 
         Assert.Contains("I5:I8", error.Message, StringComparison.Ordinal);
         Assert.Contains("no abarca exactamente las filas 5 a 8", error.Message, StringComparison.Ordinal);
@@ -167,7 +167,7 @@ public sealed class MergedGroupRangeTests : IDisposable
         WorkbookSheet target = _reader.ReadSheet(path, PlanillaSheet);
         plan = _calculator.Build(source, target);
 
-        return _writer.Apply(path, target, plan);
+        return _writer.Apply(path, target, plan, 2026, 8);
     }
 
     /// <summary>Combinaciones de la hoja de la PLANILLA, en el orden en que quedaron en el archivo.</summary>

@@ -4,10 +4,14 @@ using System.Text.RegularExpressions;
 
 namespace FonPrebel.Application.Services;
 
-/// <summary>Periodo del correo de la fase 4: el mes (en mayúsculas) y el año que van en el asunto y el cuerpo.</summary>
+/// <summary>Periodo de la corrida: el mes (en mayúsculas) y el año que van en el asunto, el cuerpo y las carpetas.</summary>
 /// <param name="MonthName">Nombre del mes en español y en mayúsculas, por ejemplo <c>NOVIEMBRE</c>.</param>
 /// <param name="Year">Año del periodo.</param>
-public sealed record EmailSendPeriod(string MonthName, int Year);
+public sealed record EmailSendPeriod(string MonthName, int Year)
+{
+    /// <summary>Número del mes, de 1 a 12: es el que nombra la carpeta en dos dígitos.</summary>
+    public int MonthNumber => EmailSendText.MonthNumber(MonthName);
+}
 
 /// <summary>
 /// Textos de la fase 4 —envío de correos— (T13/T27, §2.30 y §3 Fase 4): la leyenda sin correo configurado, el
@@ -59,9 +63,10 @@ public static class EmailSendText
     ];
 
     /// <summary>
-    /// S79/T27: el mes sale de la pestaña de la PLANILLA que se procesa (por ejemplo «NOVIEMBRE» o
-    /// «NOVIEMBRE 2026»); el año, de esa misma pestaña si lo trae y, si no, del momento del envío. Sin un mes
-    /// reconocible en la pestaña, se usa el mes del momento del envío.
+    /// S79/T27 y S83/T31: el mes sale de la pestaña de la PLANILLA que se procesa (por ejemplo «NOVIEMBRE» o
+    /// «NOVIEMBRE 2026»); el año, de esa misma pestaña si lo trae y, si no, del momento de la corrida. Sin un mes
+    /// reconocible en la pestaña, se usa el mes del momento de la corrida. Es la misma regla para el correo, los
+    /// PDFs, los respaldos y los descartados (§2.28 r15).
     /// </summary>
     public static EmailSendPeriod PeriodFromSheet(string? planillaSheet, DateTime now)
     {
@@ -74,6 +79,10 @@ public static class EmailSendText
 
         return new EmailSendPeriod(month ?? MonthNames[Math.Clamp(now.Month, 1, 12) - 1], year);
     }
+
+    /// <summary>Número del mes en español, de 1 a 12; 0 si el nombre no es uno de los doce meses.</summary>
+    internal static int MonthNumber(string monthName) =>
+        Array.FindIndex(MonthNames, name => string.Equals(name, monthName, StringComparison.OrdinalIgnoreCase)) + 1;
 
     /// <summary>
     /// S79/T27: asunto del correo, con el mes, el año y el nombre completo del jubilado en mayúsculas, como lo

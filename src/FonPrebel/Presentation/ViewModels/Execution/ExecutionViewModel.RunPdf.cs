@@ -85,6 +85,9 @@ public sealed partial class ExecutionViewModel
             return true;
         }
 
+        EmailSendPeriod period = settings.Period;
+        string periodFolder = PdfReportFiles.PeriodFolder(folder, period.Year, period.MonthNumber);
+
         WorkbookSheet? written = await ReadWrittenPlanillaAsync(tools, settings).ConfigureAwait(true);
 
         if (written is null)
@@ -137,13 +140,13 @@ public sealed partial class ExecutionViewModel
 
         try
         {
-            PdfReportFiles.EnsureFolder(folder);
+            PdfReportFiles.EnsureFolder(periodFolder);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             return await FailPdfPhaseAsync(
                 PdfNotices.FolderFailedDetail(exception.Message),
-                PdfNotices.FolderFailedOutcome(folder, exception.Message),
+                PdfNotices.FolderFailedOutcome(periodFolder, exception.Message),
                 "CARPETA",
                 documents.Total).ConfigureAwait(true);
         }
@@ -180,7 +183,7 @@ public sealed partial class ExecutionViewModel
             InconsistencyLog.Write(Log.Logger, PdfNotices.WithoutDocumentLine(written.SheetName, skipped));
         }
 
-        int? writtenPdfs = await WritePdfsAsync(pdfTools, batch, documents, folder).ConfigureAwait(true);
+        int? writtenPdfs = await WritePdfsAsync(pdfTools, batch, documents, folder, period).ConfigureAwait(true);
 
         if (writtenPdfs is null)
         {
@@ -204,7 +207,7 @@ public sealed partial class ExecutionViewModel
 
         // §2.29 regla 3: el paso se escribe antes de cerrar la fase, para que el archivo siga la corrida en
         // orden y no muestre el cierre primero.
-        LogStep(RunTrace.PdfsGenerated(generated, documents.Retirees.Count, folder));
+        LogStep(RunTrace.PdfsGenerated(generated, documents.Retirees.Count, periodFolder));
 
         if (complete)
         {
@@ -214,8 +217,8 @@ public sealed partial class ExecutionViewModel
             }
 
             writing.MarkFinished();
-            PdfPhase.Complete(PdfNotices.Complete(generated, folder));
-            ShowPdfOutcome(PdfNotices.Complete(generated, folder));
+            PdfPhase.Complete(PdfNotices.Complete(generated, periodFolder));
+            ShowPdfOutcome(PdfNotices.Complete(generated, periodFolder));
         }
         else
         {

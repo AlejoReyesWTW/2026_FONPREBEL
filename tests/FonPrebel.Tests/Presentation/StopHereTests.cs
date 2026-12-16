@@ -72,7 +72,7 @@ public sealed class StopHereTests
         foreach (string cedula in new[] { ExecutionPdfFixture.CompleteCedula, "9999997", "9999998" })
         {
             Assert.True(
-                File.Exists(Path.Combine(fixture.OutputFolder, cedula + ".pdf")),
+                File.Exists(fixture.PdfPathFor(cedula)),
                 $"el PDF de {cedula} debía quedarse donde estaba.");
         }
 
@@ -152,7 +152,7 @@ public sealed class StopHereTests
 
         await fixture.RunAsync();
 
-        string generatedPdf = Path.Combine(fixture.OutputFolder, ExecutionPdfFixture.CompleteCedula + ".pdf");
+        string generatedPdf = fixture.PdfPathFor(ExecutionPdfFixture.CompleteCedula);
 
         Assert.True(File.Exists(generatedPdf), "el PDF generado tiene que quedarse en la carpeta de salida.");
         Assert.False(
@@ -206,13 +206,11 @@ public sealed class StopHereTests
         await fixture.SetActiveEmailAsync();
         await fixture.RunAsync();
 
-        string source = Path.Combine(
-            fixture.OutputFolder,
-            ExecutionPdfFixture.CompleteCedula + ".pdf");
+        string source = fixture.PdfPathFor(ExecutionPdfFixture.CompleteCedula);
 
         foreach (string cedula in new[] { "9999997", "9999998" })
         {
-            File.Copy(source, Path.Combine(fixture.OutputFolder, cedula + ".pdf"));
+            File.Copy(source, fixture.PdfPathFor(cedula));
             await fixture.AddRecipientAsync(cedula, cedula + "@ejemplo.test");
         }
 

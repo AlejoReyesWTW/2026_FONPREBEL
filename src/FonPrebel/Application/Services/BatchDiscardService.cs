@@ -12,10 +12,10 @@ namespace FonPrebel.Application.Services;
 /// </summary>
 /// <remarks>
 /// <para>
-/// La aplicación no borra: mueve los PDFs ya generados a la carpeta de descartados, en una subcarpeta con el
-/// código del lote, los marca <c>DESCARTADO</c> en la base apuntando a su ruta nueva, guarda una copia de la
-/// PLANILLA tal como quedó escrita —con fecha y hora— y recién entonces devuelve la PLANILLA a su ruta y con su
-/// nombre original desde el respaldo que esa misma corrida verificó.
+/// La aplicación no borra: mueve los PDFs ya generados a la carpeta de descartados, en dos carpetas —año y mes en
+/// número de dos dígitos—, enumerando la del mes si ya existe, los marca <c>DESCARTADO</c> en la base apuntando a
+/// su ruta nueva, guarda una copia de la PLANILLA tal como quedó escrita —con fecha y hora— y recién entonces
+/// devuelve la PLANILLA a su ruta y con su nombre original desde el respaldo que esa misma corrida verificó.
 /// </para>
 /// <para>
 /// El respaldo se copia encima del original y se queda donde estaba (§2.28 regla 9): no se renombra ni se mueve,
@@ -59,7 +59,10 @@ public sealed class BatchDiscardService : IBatchDiscardService
         ArgumentNullException.ThrowIfNull(request);
 
         List<string> problems = [];
-        string batchFolder = DiscardedFolderPolicy.BatchFolder(request.DiscardedFolder, request.BatchCode);
+        string batchFolder = DiscardedFolderPolicy.NextPeriodFolder(
+            request.DiscardedFolder,
+            request.PeriodYear,
+            request.PeriodMonth);
 
         (int moved, int marked) = await MovePdfsAsync(request, batchFolder, problems, cancellationToken)
             .ConfigureAwait(false);
@@ -132,7 +135,7 @@ public sealed class BatchDiscardService : IBatchDiscardService
     }
 
     /// <summary>
-    /// Mueve el archivo del jubilado a la carpeta del lote y devuelve su ruta nueva. Un archivo que ya no está en
+    /// Mueve el archivo del jubilado a la carpeta del período y devuelve su ruta nueva. Un archivo que ya no está en
     /// la carpeta de salida se informa: el jubilado se marca igual, porque su PDF no vuelve a usarse.
     /// </summary>
     private static string? Move(BatchRecipient recipient, string batchFolder, List<string> problems)
@@ -228,8 +231,8 @@ public sealed class BatchDiscardService : IBatchDiscardService
     }
 
     /// <summary>
-    /// Copia la PLANILLA tal como quedó escrita, con fecha y hora en el nombre, dentro de la carpeta del lote. Es la
-    /// evidencia de lo que la corrida hizo y se toma **antes** de tocar el original (§2.28 regla 9).
+    /// Copia la PLANILLA tal como quedó escrita, con fecha y hora en el nombre, dentro de la carpeta del período. Es
+    /// la evidencia de lo que la corrida hizo y se toma **antes** de tocar el original (§2.28 regla 9).
     /// </summary>
     private static string? KeepEvidence(string planilla, string batchFolder, List<string> problems)
     {

@@ -167,7 +167,11 @@ internal sealed class StaleExecutionFixture : IDisposable
         // El respaldo tiene el contenido original; la PLANILLA quedó con el que la fase 2 escribió.
         OriginalPlanillaBytes = await File.ReadAllBytesAsync(PlanillaPath);
 
-        string backupFolder = Path.Combine(Path.GetDirectoryName(PlanillaPath)!, "Respaldo");
+        string backupFolder = Path.Combine(
+            Path.GetDirectoryName(PlanillaPath)!,
+            "Respaldo",
+            ExecutionPdfFixture.PeriodYearFolder,
+            ExecutionPdfFixture.PeriodMonthFolder);
 
         Directory.CreateDirectory(backupFolder);
 
@@ -180,9 +184,14 @@ internal sealed class StaleExecutionFixture : IDisposable
 
         Assert.True(recorded.Succeeded, $"La restauración tiene que quedar registrada: {recorded.Outcome} {recorded.Detail}");
 
-        Directory.CreateDirectory(OutputFolder);
+        string periodFolder = Path.Combine(
+            OutputFolder,
+            ExecutionPdfFixture.PeriodYearFolder,
+            ExecutionPdfFixture.PeriodMonthFolder);
 
-        PdfPath = Path.Combine(OutputFolder, Cedula + ".pdf");
+        Directory.CreateDirectory(periodFolder);
+
+        PdfPath = Path.Combine(periodFolder, Cedula + ".pdf");
         File.WriteAllBytes(PdfPath, PdfBytes);
 
         BatchOperationResult registered = await Recipients.RegisterAsync(
@@ -292,7 +301,7 @@ internal sealed class StaleExecutionFixture : IDisposable
         await Store.WriteTextAsync(AppConfigurationKeys.ConsolidadoPath, BasePath);
         await Store.WriteTextAsync(AppConfigurationKeys.PlanillaPath, PlanillaPath);
         await Store.WriteTextAsync(AppConfigurationKeys.ConsolidatedSheet, RunFixture.SheetName);
-        await Store.WriteTextAsync(AppConfigurationKeys.PlanillaSheet, RunFixture.SheetName);
+        await Store.WriteTextAsync(AppConfigurationKeys.PlanillaSheet, ExecutionPdfFixture.PlanillaSheet);
 
         _seeded = true;
     }

@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.36 -- Un solo botón para todo el proceso: el play es «Iniciar proceso» y, con los PDFs listos, el mismo play es «Enviar correos»; y la fase 3 queda COMPLETADA cuando todos los PDFs posibles se generaron aunque haya jubilados sin documento**\
+**Versión 0.37 -- La sección Historial: tabla de lotes con búsqueda por código o correo y detalle expandible de personas y resumen**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.35.\
+**Documento base:** Versión 0.36.\
 **Fecha de actualización:** 16 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1027,7 +1027,8 @@ estas secciones:
 -   **Ejecución:** indicador de fases, lote activo, botones de inicio,
     opción de reanudación, barras de progreso y alertas.
 -   **Historial:** consulta de lotes anteriores, ejecuciones,
-    resultados, estados de fases y correos enviados/fallidos/pendientes.
+    resultados, estados de fases y correos enviados/fallidos/pendientes, con la tabla de
+    lotes, la búsqueda y el detalle expandible del apartado 2.31.
 -   **Logs:** log de ejecución, log de errores y log de inconsistencias,
     cada uno en su propio panel (apartado 2.17).
 -   **Configuración:** correo y credenciales, rutas de los insumos y de la
@@ -1895,6 +1896,29 @@ navegador. Esta es la trampilla acordada y reemplaza al servidor SMTP.
     motivo «No se pudo agregar la copia (CC) en Outlook.» y no sale sin la copia. Sin
     direcciones de copia, el envío no toca el campo Cc.
 
+### 2.31 Historial
+
+La sección **Historial** consulta los lotes guardados en la base local, del más reciente al
+más antiguo, y es **sólo lectura**: consultar no modifica, no borra, no reanuda y no envía
+nada.
+
+-   **Una fila por lote** con: **código** del lote, **fecha** (la de la última ejecución; si
+    no hay ejecuciones, la de creación), **estado** del lote con el mismo texto y color que
+    en el resto de la aplicación, **correos** (enviados y pendientes o fallidos, por ejemplo
+    «0 enviados · 55 pendientes») y **PDFs** (generados sobre el total de jubilados del
+    lote, por ejemplo «61 PDFs»).
+-   **Detalle expandible.** Cada fila se expande y se colapsa con su indicador visible y, al
+    abrirse, muestra el **resumen** del lote (código, periodo, estado, correos y PDFs) y el
+    **listado de personas** del lote: nombre, cédula, correo, estado del correo (Enviado,
+    Fallido, Pendiente o el que corresponda) y el motivo cuando lo haya. Cada fila se
+    expande y se colapsa por su cuenta; por omisión todas empiezan colapsadas.
+-   **Búsqueda.** Una caja de búsqueda filtra la tabla por **código de lote** o por el
+    **correo** de alguna de las personas del lote; sin texto se muestran todos los lotes.
+    No hay otros filtros por ahora.
+-   La sección no tiene botones de acción: no reanuda, no envía, no descarta y no borra
+    lotes.
+-   Si no hay lotes guardados, se muestra el estado vacío de la sección.
+
 ## 3. Flujo de fases
 
 Cada corrida abre **un lote, y uno solo**, después de leer y contar los dos
@@ -2424,6 +2448,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.34 | **Copia (CC) en el correo** (apartados 2.9.3 r7 y 2.30 r17): la tarjeta Correo y credenciales gana el campo Copia (CC), con una o varias direcciones separadas por `;` o `,` (vacío permitido); todos los correos de la fase 4 las escriben en el campo Cc de Outlook web como copia visible; si no se puede poner la copia, el envío de ese destinatario falla y no sale sin ella. | Vigente |
 | 0.35 | **Salida y descartes por año y mes** (apartados 2.28 r9 y r15, 2.12.1, 3 Fase 2 paso 4 y Fase 3 paso 4): los PDFs se guardan en `<carpeta de salida>\<AÑO>\<MM>\` y el título del PDF usa ese período; los respaldos del libro van en `Respaldo\<AÑO>\<MM>\` conservando su nombre y formato; al cancelar y deshacer, sólo los PDFs de esa corrida se mueven a la carpeta de descartados en `<AÑO>\<MM>\`, enumerando `MM (1)`, `MM (2)`… si ya existe; año y mes salen de la pestaña de la PLANILLA. | Vigente |
 | 0.36 | **Un solo botón para todo el proceso y la fase 3 completada con jubilados sin documento** (apartados 2.26, 2.28 r1-r4 y 3 Fase 3): el play único hace la corrida (fases 1 a 3) y, con la fase 3 COMPLETADA y el lote esperando envío, el mismo play —con leyenda y nombre accesible «Enviar correos»— ejecuta la fase 4; se retira el botón «Enviar correos» aparte; si falta correo activo o no hay destinatarios enviables el play queda inactivo con su leyenda. La fase 3 queda COMPLETADA cuando se generaron todos los PDFs posibles aunque queden jubilados sin documento (con el aviso); Fallida sólo si falla la generación/escritura de los posibles o la lectura. | Vigente |
+| 0.37 | **La sección Historial** (apartado 2.31, nuevo; 2.19 actualizado): tabla de lotes del más reciente al más antiguo (código, fecha, estado, correos y PDFs), búsqueda por código de lote o correo de una persona, y detalle expandible por lote con el resumen y el listado de personas con el estado de su correo y su motivo; sección de sólo lectura. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

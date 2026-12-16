@@ -43,6 +43,7 @@ public sealed class OutlookConnectionCheckTests
         Assert.False(result.Responded);
         Assert.Null(result.DurationMilliseconds);
         Assert.Equal("Sin comprobar: sin configurar. Falta el correo activo en Configuración.", result.Message);
+        Assert.DoesNotContain("@", result.Message, StringComparison.Ordinal);
         Assert.Equal(0, _session.EnsureCalls);
     }
 
@@ -60,6 +61,7 @@ public sealed class OutlookConnectionCheckTests
         Assert.Equal(1, _session.EnsureCalls);
         Assert.StartsWith("Responde:", result.Message, StringComparison.Ordinal);
         Assert.Contains("la sesión de Outlook ya estaba activa", result.Message, StringComparison.Ordinal);
+        Assert.Contains(Account, result.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -78,6 +80,7 @@ public sealed class OutlookConnectionCheckTests
         Assert.Equal("sesión de Outlook caducada", result.Reason);
         Assert.Equal(OutlookSessionConnectionCheck.SessionExpiredReason, result.Reason);
         Assert.Contains("caducada", result.Message, StringComparison.Ordinal);
+        Assert.Contains(Account, result.Message, StringComparison.Ordinal);
         Assert.NotNull(result.DurationMilliseconds);
         Assert.Equal(1, _session.EnsureCalls);
     }
@@ -97,6 +100,7 @@ public sealed class OutlookConnectionCheckTests
         Assert.False(result.Responded);
         Assert.Equal(OutlookSessionConnectionCheck.BrowserFailureReason, result.Reason);
         Assert.Contains("no se pudo comprobar", result.Message, StringComparison.Ordinal);
+        Assert.Contains(Account, result.Message, StringComparison.Ordinal);
         Assert.NotNull(result.DurationMilliseconds);
         Assert.Equal(1, _session.EnsureCalls);
     }
@@ -116,6 +120,7 @@ public sealed class OutlookConnectionCheckTests
         Assert.False(result.Responded);
         Assert.Equal(OutlookSessionConnectionCheck.CredentialsUnavailableReason, result.Reason);
         Assert.Contains("Configuración", result.Message, StringComparison.Ordinal);
+        Assert.Contains(Account, result.Message, StringComparison.Ordinal);
         Assert.Null(result.DurationMilliseconds);
         Assert.Equal(1, _session.EnsureCalls);
     }
@@ -137,6 +142,7 @@ public sealed class OutlookConnectionCheckTests
         Assert.Null(online.Reason);
         Assert.Equal(0L, online.DurationMilliseconds);
         Assert.Contains("la sesión de Outlook está activa", online.Message, StringComparison.Ordinal);
+        Assert.Contains(Account, online.Message, StringComparison.Ordinal);
         Assert.Equal(0, _session.EnsureCalls);
 
         EmailSettings sinComprobar = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
@@ -147,6 +153,7 @@ public sealed class OutlookConnectionCheckTests
         Assert.False(unknown.Responded);
         Assert.Null(unknown.DurationMilliseconds);
         Assert.Contains("todavía no se ha comprobado", unknown.Message, StringComparison.Ordinal);
+        Assert.Contains(Account, unknown.Message, StringComparison.Ordinal);
         Assert.Equal(0, _session.EnsureCalls);
 
         EmailSettings caducada = new(Account, true, EmailSessionState.CADUCADA, CheckedAt.UtcDateTime);
@@ -155,7 +162,73 @@ public sealed class OutlookConnectionCheckTests
         Assert.Equal(ConnectionProbeStatus.Offline, offline.Status);
         Assert.Equal(OutlookSessionConnectionCheck.SessionExpiredReason, offline.Reason);
         Assert.Equal(0L, offline.DurationMilliseconds);
+        Assert.Contains(Account, offline.Message, StringComparison.Ordinal);
         Assert.Equal(0, _session.EnsureCalls);
+    }
+
+    /// <summary>
+    /// S71 (spec 0.33): cada línea del chequeo real del correo dice qué cuenta se está probando —éxito,
+    /// sesión caducada, falla de Edge y contraseña no utilizable— y nunca la contraseña.
+    /// </summary>
+    [Fact]
+    public async Task Every_line_of_the_real_check_names_the_account_and_never_the_password()
+    {
+        const string Password = "clave-secreta-que-no-se-escribe";
+        EmailSettings settings = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
+
+        ConnectionProbeResult active = await _check.CheckAsync(settings);
+
+        _session.Enqueue(new OutlookSessionResult(
+            OutlookSessionOutcome.Failed,
+            2,
+            OutlookSessionService.FailedMessage));
+        ConnectionProbeResult expired = await _check.CheckAsync(settings);
+
+        _session.Enqueue(new OutlookSessionResult(
+            OutlookSessionOutcome.Failed,
+            0,
+            OutlookSessionService.UnavailableMessage));
+        ConnectionProbeResult browser = await _check.CheckAsync(settings);
+
+        _session.Enqueue(new OutlookSessionResult(
+            OutlookSessionOutcome.CredentialsUnavailable,
+            0,
+            OutlookSessionService.CredentialsUnavailableMessage));
+        ConnectionProbeResult credentials = await _check.CheckAsync(settings);
+
+        foreach (ConnectionProbeResult result in new[] { active, expired, browser, credentials })
+        {
+            Assert.Contains(Account, result.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(Password, result.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(Password, result.Reason ?? string.Empty, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// S71 (spec 0.33): también el camino que lee el estado guardado mientras una tanda de envío tiene el
+    /// navegador dice la cuenta que se está probando —activa, caducada y sin comprobar— y nunca la contraseña.
+    /// </summary>
+    [Fact]
+    public async Task The_stored_state_lines_name_the_account_and_never_the_password()
+    {
+        const string Password = "clave-secreta-que-no-se-escribe";
+
+        using IDisposable lease = await _profile.EnterAsync();
+
+        EmailSettings activa = new(Account, true, EmailSessionState.ACTIVA, CheckedAt.UtcDateTime);
+        EmailSettings caducada = new(Account, true, EmailSessionState.CADUCADA, CheckedAt.UtcDateTime);
+        EmailSettings sinComprobar = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
+
+        ConnectionProbeResult online = await _check.CheckAsync(activa);
+        ConnectionProbeResult offline = await _check.CheckAsync(caducada);
+        ConnectionProbeResult unknown = await _check.CheckAsync(sinComprobar);
+
+        foreach (ConnectionProbeResult result in new[] { online, offline, unknown })
+        {
+            Assert.Contains(Account, result.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(Password, result.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(Password, result.Reason ?? string.Empty, StringComparison.Ordinal);
+        }
     }
 
     /// <summary>
@@ -204,6 +277,7 @@ public sealed class OutlookConnectionCheckTests
         Assert.False(result.Responded);
         Assert.Null(result.DurationMilliseconds);
         Assert.Contains("no terminó", result.Message, StringComparison.Ordinal);
+        Assert.Contains(Account, result.Message, StringComparison.Ordinal);
         Assert.Equal(1, session.EnsureCalls);
 
         using IDisposable lease = Assert.IsAssignableFrom<IDisposable>(_profile.TryEnter());

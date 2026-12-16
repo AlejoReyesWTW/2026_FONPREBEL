@@ -1,4 +1,5 @@
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Services;
 using FonPrebel.Infrastructure.Email;
 using FonPrebel.Infrastructure.Outlook;
 using FonPrebel.Tests.Outlook;
@@ -28,6 +29,7 @@ public sealed class EmailConnectionProbeTests
         Assert.Equal(ConnectionProbeStatus.Unknown, result.Status);
         Assert.Equal("sin configurar", result.Reason);
         Assert.Contains("sin configurar", result.Message);
+        Assert.DoesNotContain("@", result.Message, StringComparison.Ordinal);
         Assert.Null(result.DurationMilliseconds);
         Assert.False(result.Responded);
     }
@@ -85,6 +87,36 @@ public sealed class EmailConnectionProbeTests
         Assert.NotNull(offline.DurationMilliseconds);
         Assert.False(offline.Responded);
         Assert.Contains("caducada", offline.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// S71 (spec 0.33): las líneas de la sonda dicen la cuenta activa que se está probando, en el éxito y en
+    /// la falla, y nunca la contraseña guardada.
+    /// </summary>
+    [Fact]
+    public async Task The_probe_lines_name_the_active_account_and_never_the_saved_password()
+    {
+        const string Password = "Clave-Que-No-Se-Debe-Ver-123";
+
+        using ConnectionProbeTestContext context = new();
+        await context.SetEmailAsync(Account, Password);
+        FakeOutlookSessionService session = new();
+        EmailConnectionProbe probe = context.CreateEmailProbe(session: session);
+
+        ConnectionProbeResult online = await probe.ProbeAsync();
+
+        session.Enqueue(new OutlookSessionResult(
+            OutlookSessionOutcome.Failed,
+            2,
+            OutlookSessionService.FailedMessage));
+        ConnectionProbeResult expired = await probe.ProbeAsync();
+
+        foreach (ConnectionProbeResult result in new[] { online, expired })
+        {
+            Assert.Contains(Account, result.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(Password, result.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(Password, result.Reason ?? string.Empty, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

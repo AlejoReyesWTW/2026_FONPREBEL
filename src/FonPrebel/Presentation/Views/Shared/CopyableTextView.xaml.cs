@@ -342,26 +342,25 @@ public partial class CopyableTextView : UserControl
     private void OnUnloaded(object sender, RoutedEventArgs eventArgs) =>
         ApplicationThemeManager.Changed -= OnApplicationThemeChanged;
 
-    private void OnApplicationThemeChanged(ApplicationTheme theme, Color accent)
-    {
-        if (Coloring != LogColoring.None)
+    private void OnApplicationThemeChanged(ApplicationTheme theme, Color accent) =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
-            RenderLines();
-        }
-    }
+            if (Coloring != LogColoring.None)
+            {
+                RenderLines();
+            }
+        }));
 
-    /// <summary>Tema oscuro de la aplicación (§2.29, S77): las líneas usan la paleta clara sobre fondo oscuro.</summary>
-    private static bool IsDarkTheme()
+    /// <summary>
+    /// S80/T28: el tema se decide por el color de texto real heredado del control (claro = tema oscuro); así
+    /// sigue al tema aplicado aunque el aviso de cambio llegue antes de que los recursos se actualicen. Una
+    /// hoja de estilo de las pruebas no trae tema: el texto heredado es oscuro y rige la paleta clara.
+    /// </summary>
+    private bool IsDarkTheme()
     {
-        try
-        {
-            return ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Dark;
-        }
-        catch (Exception)
-        {
-            // Sin aplicación WPF viva (pruebas de la vista) el tema no está definido: se usa la paleta clara.
-            return false;
-        }
+        Color foreground = ColoredView.Foreground is SolidColorBrush brush ? brush.Color : Colors.Black;
+
+        return LogLinePalette.IsDarkForeground(foreground);
     }
 
     /// <summary>

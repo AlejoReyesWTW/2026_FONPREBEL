@@ -56,6 +56,15 @@ public sealed class LogDarkPaletteTests
         }
     }
 
+    [Fact]
+    public void A_light_text_foreground_means_dark_theme_and_a_dark_one_means_light_theme()
+    {
+        Assert.True(LogLinePalette.IsDarkForeground(Color.FromRgb(0xE8, 0xE8, 0xE8)));
+        Assert.True(LogLinePalette.IsDarkForeground(Colors.White));
+        Assert.False(LogLinePalette.IsDarkForeground(Color.FromRgb(0x1F, 0x1F, 0x1F)));
+        Assert.False(LogLinePalette.IsDarkForeground(Colors.Black));
+    }
+
     private static Color ColorOf(string line) =>
         ((SolidColorBrush)LogLinePalette.ForLine(line, allWarnings: false, dark: true)).Color;
 

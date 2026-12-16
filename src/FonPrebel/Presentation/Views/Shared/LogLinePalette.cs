@@ -44,6 +44,14 @@ internal static class LogLinePalette
 
     private static readonly Brush ErrorDark = Frozen(ErrorColorDark);
 
+    /// <summary>
+    /// S80/T28: si el color de texto heredado del control es claro, el tema es oscuro. Se decide por el color
+    /// real del texto y no por el estado del gestor de temas, que en el instante del repintado puede no estar
+    /// actualizado.
+    /// </summary>
+    internal static bool IsDarkForeground(Color foreground) =>
+        (((0.299 * foreground.R) + (0.587 * foreground.G) + (0.114 * foreground.B)) / 255.0) > 0.5;
+
     /// <summary>El pincel que le corresponde a la línea, según su nivel y el modo del panel.</summary>
     internal static Brush ForLine(string? line, bool allWarnings, bool dark = false)
     {

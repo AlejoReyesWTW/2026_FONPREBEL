@@ -22,6 +22,9 @@ public static class BatchServiceCollectionExtensions
         services.AddSingleton<IBatchCodeGenerator, BatchCodeGenerator>();
         services.AddSingleton<IBatchStore, BatchStore>();
         services.AddSingleton<IBatchStateQuery, BatchStateQuery>();
+
+        // §2.31: la consulta de sólo lectura de la sección Historial. No escribe: lee lotes, personas y conteos.
+        services.AddSingleton<IBatchHistoryQuery, BatchHistoryQuery>();
         services.AddSingleton<IBatchRecipientStore, BatchRecipientStore>();
         services.AddSingleton<IInputFingerprintStore, InputFingerprintStore>();
         services.AddSingleton<IPhaseExecutionStore, PhaseExecutionStore>();

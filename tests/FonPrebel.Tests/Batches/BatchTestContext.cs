@@ -38,6 +38,7 @@ internal sealed class BatchTestContext : IDisposable
         Batches = _provider.GetRequiredService<IBatchService>();
         Store = _provider.GetRequiredService<IBatchStore>();
         State = _provider.GetRequiredService<IBatchStateQuery>();
+        History = _provider.GetRequiredService<IBatchHistoryQuery>();
         Recipients = _provider.GetRequiredService<IBatchRecipientService>();
         Fingerprints = _provider.GetRequiredService<IInputFingerprintService>();
         Resume = _provider.GetRequiredService<IBatchResumeService>();
@@ -55,6 +56,8 @@ internal sealed class BatchTestContext : IDisposable
     public IBatchStore Store { get; }
 
     public IBatchStateQuery State { get; }
+
+    public IBatchHistoryQuery History { get; }
 
     public IBatchRecipientService Recipients { get; }
 

@@ -55,9 +55,8 @@ public partial class App : System.Windows.Application
                 // S6: parámetros en SQLite y el gate que habilita el botón INICIAR (S18).
                 services.AddFonPrebelConfiguration();
 
-                // S8 y S20: lotes, ejecuciones, destinatarios y reanudación con huellas. La sección de
-                // Historial y el cableado en pantalla llegan en la unidad siguiente; acá queda el dominio y
-                // la persistencia registrados en el contenedor.
+                // S8 y S20: lotes, ejecuciones, destinatarios, reanudación con huellas y la consulta de sólo
+                // lectura que alimenta la sección de Historial (§2.31).
                 services.AddFonPrebelBatches();
 
                 // §2.30 (spec 0.31): el envío usa Edge con Outlook web y la sesión vive en un perfil propio dentro

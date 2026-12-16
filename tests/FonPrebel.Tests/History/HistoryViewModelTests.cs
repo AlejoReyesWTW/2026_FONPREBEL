@@ -1,0 +1,231 @@
+using FonPrebel.Application.Interfaces;
+using FonPrebel.Domain.Enums;
+using FonPrebel.Presentation.ViewModels;
+using FonPrebel.Presentation.ViewModels.Execution;
+using FonPrebel.Presentation.ViewModels.History;
+using FonPrebel.Tests.Batches;
+using static FonPrebel.Tests.History.HistoryTestData;
+
+namespace FonPrebel.Tests.History;
+
+/// <summary>
+/// S85 (§2.31): la pantalla del Historial. Una fila por lote con la fecha, el estado con el mismo texto y
+/// color que el resto de la aplicación, los correos y los PDFs; la búsqueda filtra por código de lote o por
+/// el correo de alguna persona; cada fila se expande y se colapsa por su cuenta y arranca colapsada.
+/// </summary>
+public sealed class HistoryViewModelTests
+{
+    [Fact]
+    public async Task Each_row_shows_the_code_date_status_emails_and_pdfs_of_its_batch()
+    {
+        DateTime date = new(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
+        StubHistoryQuery query = new(() =>
+        [
+            Entry(
+                7,
+                "FP-2026-11-003",
+                BatchStatus.CANCELADO_POR_ANALISTA,
+                2026,
+                11,
+                date,
+                pdfGenerated: 3,
+                totalRecipients: 4,
+                emails: Emails(sent: 1, pending: 2, sending: 1, failed: 3, uncertain: 1)),
+        ]);
+
+        using HistoryViewModel viewModel = new(query);
+        await RefreshAsync(viewModel);
+
+        HistoryBatchRow row = Assert.Single(viewModel.Batches);
+
+        Assert.Equal("FP-2026-11-003", row.Code);
+        Assert.Equal(ExecutionLabels.Date(date), row.DateText);
+        Assert.Equal("Cancelado por el analista", row.StatusText);
+        Assert.Equal(ExecutionLabels.BatchStatusColor(BatchStatus.CANCELADO_POR_ANALISTA), row.StatusColor);
+        Assert.Equal("Noviembre de 2026", row.PeriodText);
+        Assert.Equal("1 enviado · 2 pendientes · 3 fallidos · 1 incierto · 1 en envío", row.EmailsText);
+        Assert.Equal("3 de 4 PDFs", row.PdfsText);
+
+        Assert.Contains("FP-2026-11-003", row.SummaryText, StringComparison.Ordinal);
+        Assert.Contains("Noviembre de 2026", row.SummaryText, StringComparison.Ordinal);
+        Assert.Contains("Cancelado por el analista", row.SummaryText, StringComparison.Ordinal);
+        Assert.Contains(row.EmailsText, row.SummaryText, StringComparison.Ordinal);
+        Assert.Contains(row.PdfsText, row.SummaryText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Zero_sends_and_pdfs_are_shown_as_real_zeros()
+    {
+        StubHistoryQuery query = new(() => [Entry(1, "FP-2026-11-001")]);
+
+        using HistoryViewModel viewModel = new(query);
+        await RefreshAsync(viewModel);
+
+        HistoryBatchRow row = Assert.Single(viewModel.Batches);
+
+        Assert.Equal("Completado", row.StatusText);
+        Assert.Equal(ExecutionLabels.BatchStatusColor(BatchStatus.COMPLETADO), row.StatusColor);
+        Assert.Equal("0 enviados · 0 pendientes", row.EmailsText);
+        Assert.Equal("0 de 0 PDFs", row.PdfsText);
+    }
+
+    [Fact]
+    public async Task The_people_of_the_batch_keep_the_app_labels_their_color_and_their_reason()
+    {
+        StubHistoryQuery query = new(() =>
+        [
+            Entry(
+                1,
+                "FP-2026-11-001",
+                recipients:
+                [
+                    new BatchHistoryRecipient("8123456", "Ana María", "ana@ejemplo.test", PdfStatus.GENERADO, SendStatus.PENDIENTE, null),
+                    new BatchHistoryRecipient("8123457", "Luis Gómez", "luis@ejemplo.test", PdfStatus.GENERADO, SendStatus.FALLIDO, "No se pudo agregar la copia (CC) en Outlook."),
+                    new BatchHistoryRecipient("8123458", "Marta Ruiz", "marta@ejemplo.test", PdfStatus.GENERADO, SendStatus.INCIERTO, "Sin confirmación del envío."),
+                    new BatchHistoryRecipient("8123459", "Pedro Díaz", "pedro@ejemplo.test", PdfStatus.DESCARTADO, SendStatus.PENDIENTE, null),
+                ]),
+        ]);
+
+        using HistoryViewModel viewModel = new(query);
+        await RefreshAsync(viewModel);
+
+        IReadOnlyList<HistoryRecipientRow> people = Assert.Single(viewModel.Batches).Recipients;
+
+        Assert.Equal(4, people.Count);
+
+        Assert.Equal("Ana María", people[0].DisplayName);
+        Assert.Equal("8123456", people[0].Cedula);
+        Assert.Equal("ana@ejemplo.test", people[0].Email);
+        Assert.Equal("Pendiente", people[0].StatusLabel);
+        Assert.Equal(ExecutionLabels.PendingColor, people[0].StatusColor);
+        Assert.False(people[0].HasReason);
+
+        Assert.Equal("Fallido", people[1].StatusLabel);
+        Assert.Equal(ExecutionLabels.FailedColor, people[1].StatusColor);
+        Assert.Equal("No se pudo agregar la copia (CC) en Outlook.", people[1].Reason);
+        Assert.True(people[1].HasReason);
+
+        Assert.Equal("Incierto", people[2].StatusLabel);
+        Assert.Equal(ExecutionLabels.WaitingColor, people[2].StatusColor);
+        Assert.Equal("Sin confirmación del envío.", people[2].Reason);
+
+        Assert.Equal("Descartado", people[3].StatusLabel);
+        Assert.Equal(ExecutionLabels.CancelledColor, people[3].StatusColor);
+        Assert.Equal("El PDF se descartó: no se envía.", people[3].Reason);
+    }
+
+    [Fact]
+    public async Task The_search_filters_by_batch_code_or_by_the_email_of_any_person()
+    {
+        StubHistoryQuery query = new(() =>
+        [
+            Entry(
+                2,
+                "FP-2026-11-002",
+                recipients:
+                [
+                    new BatchHistoryRecipient("8123456", "Ana María", "ana@ejemplo.test", PdfStatus.GENERADO, SendStatus.ENVIADO, null),
+                ]),
+            Entry(
+                1,
+                "FP-2026-10-001",
+                recipients:
+                [
+                    new BatchHistoryRecipient("7000001", "Carlos Ruiz", "carlos@otro.test", PdfStatus.GENERADO, SendStatus.PENDIENTE, null),
+                ]),
+        ]);
+
+        using HistoryViewModel viewModel = new(query);
+        await RefreshAsync(viewModel);
+
+        Assert.Equal(2, viewModel.Batches.Count);
+
+        viewModel.SearchText = "2026-11";
+
+        Assert.Equal(new[] { "FP-2026-11-002" }, Codes(viewModel));
+
+        viewModel.SearchText = "OTRO.test";
+
+        Assert.Equal(new[] { "FP-2026-10-001" }, Codes(viewModel));
+
+        viewModel.SearchText = "ana@EJEMPLO";
+
+        Assert.Equal(new[] { "FP-2026-11-002" }, Codes(viewModel));
+
+        viewModel.SearchText = "   ";
+
+        Assert.Equal(2, viewModel.Batches.Count);
+
+        viewModel.SearchText = "no-existe";
+
+        Assert.Empty(viewModel.Batches);
+        Assert.True(viewModel.HasNoResults);
+        Assert.False(viewModel.IsEmpty);
+        Assert.False(viewModel.HasVisibleBatches);
+        Assert.Contains("Ningún lote coincide", viewModel.NoResultsText, StringComparison.Ordinal);
+
+        viewModel.SearchText = string.Empty;
+
+        Assert.Equal(2, viewModel.Batches.Count);
+        Assert.False(viewModel.HasNoResults);
+        Assert.True(viewModel.HasVisibleBatches);
+    }
+
+    [Fact]
+    public async Task Rows_start_collapsed_and_each_one_expands_and_collapses_on_its_own()
+    {
+        StubHistoryQuery query = new(() => [Entry(2, "FP-2026-11-002"), Entry(1, "FP-2026-10-001")]);
+
+        using HistoryViewModel viewModel = new(query);
+        await RefreshAsync(viewModel);
+
+        Assert.All(viewModel.Batches, row => Assert.False(row.IsExpanded));
+
+        viewModel.Batches[0].IsExpanded = true;
+
+        Assert.True(viewModel.Batches[0].IsExpanded);
+        Assert.False(viewModel.Batches[1].IsExpanded);
+
+        viewModel.Batches[1].IsExpanded = true;
+        viewModel.Batches[0].IsExpanded = false;
+
+        Assert.False(viewModel.Batches[0].IsExpanded);
+        Assert.True(viewModel.Batches[1].IsExpanded);
+    }
+
+    [Fact]
+    public async Task Without_batches_the_original_empty_state_is_shown_and_no_results_state_stays_hidden()
+    {
+        StubHistoryQuery query = new(() => []);
+
+        using HistoryViewModel viewModel = new(query);
+        await RefreshAsync(viewModel);
+
+        Assert.True(viewModel.IsEmpty);
+        Assert.False(viewModel.HasNoResults);
+        Assert.False(viewModel.HasVisibleBatches);
+        Assert.Empty(viewModel.Batches);
+    }
+
+    [Fact]
+    public async Task Opening_the_section_again_brings_the_batches_created_since_the_last_read()
+    {
+        using BatchTestContext context = new();
+        BatchCreated first = await context.CreateAsync(2026, 11);
+
+        using HistoryViewModel viewModel = new(context.History);
+        await WaitUntilIdleAsync(viewModel);
+
+        Assert.Equal(new[] { first.Code }, Codes(viewModel));
+
+        BatchCreated second = await context.CreateAsync(2026, 12);
+
+        viewModel.Activate();
+        await WaitUntilIdleAsync(viewModel);
+
+        Assert.Equal(new[] { second.Code, first.Code }, Codes(viewModel));
+    }
+
+    private static string[] Codes(HistoryViewModel viewModel) =>
+        viewModel.Batches.Select(row => row.Code).ToArray();
+}

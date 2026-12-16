@@ -1,6 +1,7 @@
 <UserControl x:Class="FonPrebel.Presentation.Views.HistoryView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:history="clr-namespace:FonPrebel.Presentation.ViewModels.History"
              xmlns:layout="clr-namespace:FonPrebel.Presentation.Views.Layout"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <UserControl.Resources>
@@ -8,28 +9,270 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/FonPrebel;component/Presentation/Views/Layout/PageLayout.xaml" />
             </ResourceDictionary.MergedDictionaries>
+
+            <BooleanToVisibilityConverter x:Key="HistoryVisibility" />
+
+            <!-- Encabezado de columna de la tabla de lotes y de la lista de personas. -->
+            <Style x:Key="HistoryHeaderCell" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Opacity" Value="0.7" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="HistoryCell" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <!-- Una persona del lote en el detalle expandible: nombre, cédula, correo, estado y motivo. -->
+            <DataTemplate x:Key="HistoryRecipientTemplate" DataType="{x:Type history:HistoryRecipientRow}">
+                <Grid Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.3*" />
+                        <ColumnDefinition Width="0.9*" />
+                        <ColumnDefinition Width="1.4*" />
+                        <ColumnDefinition Width="1*" />
+                        <ColumnDefinition Width="1.4*" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0"
+                               Style="{StaticResource HistoryCell}"
+                               FontWeight="SemiBold"
+                               Text="{Binding DisplayName}" />
+                    <TextBlock Grid.Column="1"
+                               Style="{StaticResource HistoryCell}"
+                               Margin="0,0,8,0"
+                               Text="{Binding Cedula}" />
+                    <TextBlock Grid.Column="2"
+                               Style="{StaticResource HistoryCell}"
+                               Margin="0,0,8,0"
+                               Opacity="0.8"
+                               Text="{Binding Email}" />
+                    <TextBlock Grid.Column="3"
+                               Style="{StaticResource HistoryCell}"
+                               FontWeight="SemiBold"
+                               Foreground="{Binding StatusColor}"
+                               Text="{Binding StatusLabel}" />
+                    <TextBlock Grid.Column="4"
+                               Style="{StaticResource HistoryCell}"
+                               Margin="8,0,0,0"
+                               Opacity="0.8"
+                               Text="{Binding Reason}" />
+                </Grid>
+            </DataTemplate>
+
+            <!--
+                S85 (§2.31): una fila por lote. Arriba, las cinco columnas de la tabla con su indicador de
+                expandir/colapsar; abajo, el detalle que se abre sólo en esta fila con el resumen del lote y
+                el listado de personas. Nada de esto modifica el lote: la sección es de sólo lectura.
+            -->
+            <DataTemplate x:Key="HistoryBatchRowTemplate" DataType="{x:Type history:HistoryBatchRow}">
+                <ui:Card Margin="0,0,0,10" Padding="16,12">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.1*" />
+                                <ColumnDefinition Width="1.3*" />
+                                <ColumnDefinition Width="1.3*" />
+                                <ColumnDefinition Width="1.8*" />
+                                <ColumnDefinition Width="1*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0"
+                                       Style="{StaticResource HistoryCell}"
+                                       FontWeight="SemiBold"
+                                       Text="{Binding Code}" />
+                            <TextBlock Grid.Column="1"
+                                       Style="{StaticResource HistoryCell}"
+                                       Text="{Binding DateText}" />
+                            <StackPanel Grid.Column="2"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center">
+                                <Ellipse Width="10"
+                                         Height="10"
+                                         VerticalAlignment="Center"
+                                         Fill="{Binding StatusColor}" />
+                                <TextBlock Margin="6,0,0,0"
+                                           Style="{StaticResource HistoryCell}"
+                                           Foreground="{Binding StatusColor}"
+                                           Text="{Binding StatusText}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="3"
+                                       Style="{StaticResource HistoryCell}"
+                                       Text="{Binding EmailsText}" />
+                            <TextBlock Grid.Column="4"
+                                       Style="{StaticResource HistoryCell}"
+                                       Text="{Binding PdfsText}" />
+
+                            <ToggleButton Grid.Column="5"
+                                          Margin="8,0,0,0"
+                                          Padding="6"
+                                          Background="Transparent"
+                                          BorderBrush="Transparent"
+                                          BorderThickness="0"
+                                          VerticalAlignment="Center"
+                                          IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+                                          ToolTip="Mostrar u ocultar el detalle del lote"
+                                          AutomationProperties.Name="Mostrar u ocultar el detalle del lote">
+                                <ui:SymbolIcon>
+                                    <ui:SymbolIcon.Style>
+                                        <Style TargetType="ui:SymbolIcon">
+                                            <Setter Property="Symbol" Value="ChevronDown24" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                                                    <Setter Property="Symbol" Value="ChevronUp24" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:SymbolIcon.Style>
+                                </ui:SymbolIcon>
+                            </ToggleButton>
+                        </Grid>
+
+                        <!-- Detalle expandible de la fila: resumen del lote y personas. -->
+                        <Border Margin="0,12,0,0"
+                                Padding="0,12,0,0"
+                                BorderThickness="0,1,0,0"
+                                BorderBrush="#1A000000"
+                                Visibility="{Binding IsExpanded, Converter={StaticResource HistoryVisibility}}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding SummaryText}"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           TextWrapping="Wrap"
+                                           Opacity="0.85" />
+
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.3*" />
+                                        <ColumnDefinition Width="0.9*" />
+                                        <ColumnDefinition Width="1.4*" />
+                                        <ColumnDefinition Width="1*" />
+                                        <ColumnDefinition Width="1.4*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock Grid.Column="0" Style="{StaticResource HistoryHeaderCell}" Text="Nombre" />
+                                    <TextBlock Grid.Column="1" Style="{StaticResource HistoryHeaderCell}" Text="Cédula" />
+                                    <TextBlock Grid.Column="2" Style="{StaticResource HistoryHeaderCell}" Text="Correo" />
+                                    <TextBlock Grid.Column="3" Style="{StaticResource HistoryHeaderCell}" Text="Estado del correo" />
+                                    <TextBlock Grid.Column="4" Style="{StaticResource HistoryHeaderCell}" Text="Motivo" />
+                                </Grid>
+
+                                <ItemsControl ItemsSource="{Binding Recipients}"
+                                              ItemTemplate="{StaticResource HistoryRecipientTemplate}" />
+
+                                <TextBlock Text="{Binding EmptyRecipientsText}"
+                                           Margin="0,8,0,0"
+                                           FontSize="12"
+                                           Opacity="0.7"
+                                           TextWrapping="Wrap">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasRecipients}" Value="False">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ui:Card>
+            </DataTemplate>
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <!--
-        S25: marcador deliberado, no abandonado. Columna centrada de 820 con relleno de 32 y un estado vacío
-        centrado en la pantalla que explica qué va a haber aquí cuando la sección esté construida.
-    -->
     <layout:PageLayout HeaderTitle="{Binding Title}"
                        HeaderSubtitle="{Binding Description}"
-                       ContentMaxWidth="820">
-        <Grid>
-            <StackPanel MaxWidth="560"
+                       ContentMaxWidth="1100">
+        <StackPanel>
+            <!-- §2.31: búsqueda por código de lote o por el correo de alguna persona; sin texto se muestran todos. -->
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                <TextBlock Text="Buscar:"
+                           VerticalAlignment="Center"
+                           Opacity="0.7" />
+                <TextBox x:Name="SearchBox"
+                         Width="360"
+                         Margin="8,0,0,0"
+                         VerticalAlignment="Center"
+                         Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Buscar por código de lote o por correo" />
+                <ui:ProgressRing IsIndeterminate="True"
+                                 Width="18"
+                                 Height="18"
+                                 Margin="12,0,0,0"
+                                 VerticalAlignment="Center"
+                                 Visibility="{Binding IsBusy, Converter={StaticResource HistoryVisibility}}" />
+                <TextBlock Text="{Binding LastRefreshText}"
+                           Margin="12,0,0,0"
+                           VerticalAlignment="Center"
+                           TextWrapping="Wrap"
+                           Opacity="0.65" />
+            </StackPanel>
+
+            <!-- §2.31: sin lotes guardados se muestra el estado vacío de la sección. -->
+            <StackPanel x:Name="EmptyState"
+                        MaxWidth="560"
+                        Margin="0,48,0,0"
                         HorizontalAlignment="Center"
-                        VerticalAlignment="Center">
+                        Visibility="{Binding IsEmpty, Converter={StaticResource HistoryVisibility}}">
                 <ui:SymbolIcon Symbol="History24"
                                FontSize="44"
                                HorizontalAlignment="Center"
                                Opacity="0.45" />
                 <TextBlock Style="{StaticResource PageEmptyTitle}" Text="Todavía no hay lotes para consultar" />
                 <TextBlock Style="{StaticResource PageEmptyText}"
-                           Text="Cuando ejecutes el primer lote, aquí vas a ver cada ejecución con el estado de sus fases y el resultado de cada notificación, en modo consulta y sin poder modificar nada." />
+                           Text="Cuando ejecutes el primer lote, aquí vas a ver cada lote con su fecha, estado, correos y PDFs, y el detalle de sus personas, en modo consulta y sin poder modificar nada." />
             </StackPanel>
-        </Grid>
+
+            <!-- Búsqueda sin coincidencias: mensaje propio, distinto del estado sin lotes. -->
+            <StackPanel x:Name="NoResultsState"
+                        MaxWidth="560"
+                        Margin="0,48,0,0"
+                        HorizontalAlignment="Center"
+                        Visibility="{Binding HasNoResults, Converter={StaticResource HistoryVisibility}}">
+                <ui:SymbolIcon Symbol="Search24"
+                               FontSize="40"
+                               HorizontalAlignment="Center"
+                               Opacity="0.45" />
+                <TextBlock x:Name="NoResultsMessage"
+                           Style="{StaticResource PageEmptyTitle}"
+                           Text="{Binding NoResultsText}" />
+                <TextBlock Style="{StaticResource PageEmptyText}"
+                           Text="Prueba con otro código de lote o con el correo de alguna de las personas del lote." />
+            </StackPanel>
+
+            <!-- Tabla de lotes: encabezado fijo y una fila por lote, del más reciente al más antiguo. -->
+            <StackPanel x:Name="HistoryTable"
+                        Visibility="{Binding HasVisibleBatches, Converter={StaticResource HistoryVisibility}}">
+                <Grid Margin="16,0,16,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.1*" />
+                        <ColumnDefinition Width="1.3*" />
+                        <ColumnDefinition Width="1.3*" />
+                        <ColumnDefinition Width="1.8*" />
+                        <ColumnDefinition Width="1*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Style="{StaticResource HistoryHeaderCell}" Text="Código" />
+                    <TextBlock Grid.Column="1" Style="{StaticResource HistoryHeaderCell}" Text="Fecha" />
+                    <TextBlock Grid.Column="2" Style="{StaticResource HistoryHeaderCell}" Text="Estado" />
+                    <TextBlock Grid.Column="3" Style="{StaticResource HistoryHeaderCell}" Text="Correos" />
+                    <TextBlock Grid.Column="4" Style="{StaticResource HistoryHeaderCell}" Text="PDFs" />
+                </Grid>
+
+                <ItemsControl x:Name="HistoryList"
+                              ItemsSource="{Binding Batches}"
+                              ItemTemplate="{StaticResource HistoryBatchRowTemplate}" />
+            </StackPanel>
+        </StackPanel>
     </layout:PageLayout>
 </UserControl>

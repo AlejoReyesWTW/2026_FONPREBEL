@@ -1,13 +1,37 @@
+using System.Windows;
 using System.Windows.Controls;
+using FonPrebel.Presentation.ViewModels;
 
 namespace FonPrebel.Presentation.Views;
 
-/// <summary>Marcador declarado de la sección: muestra el título y la descripción del ViewModel y un estado vacío
-/// centrado que explica qué va a haber aquí. Toda la lógica vive en el ViewModel.</summary>
+/// <summary>
+/// Vista de la sección Historial (§2.31, S85): tabla de lotes con búsqueda y detalle expandible, de sólo
+/// lectura. Toda la lógica vive en el ViewModel; la vista sólo pide una lectura nueva cada vez que se muestra,
+/// para que los lotes creados desde la última vez aparezcan al abrir la sección.
+/// </summary>
 public partial class HistoryView : UserControl
 {
     public HistoryView()
     {
         InitializeComponent();
+
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is HistoryViewModel viewModel)
+        {
+            viewModel.Activate();
+        }
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is HistoryViewModel viewModel)
+        {
+            viewModel.Deactivate();
+        }
     }
 }

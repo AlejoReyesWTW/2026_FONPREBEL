@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Wpf.Ui.Appearance;
 
 namespace FonPrebel.Presentation.Views.Shared;
 
@@ -106,6 +107,9 @@ public partial class CopyableTextView : UserControl
     public CopyableTextView()
     {
         InitializeComponent();
+
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
 
         CopyButton.ToolTip = CopyToolTip;
 
@@ -321,6 +325,46 @@ public partial class CopyableTextView : UserControl
     }
 
     /// <summary>
+    /// §2.29 (S77): al entrar en la pantalla se repinta con la paleta del tema vigente y se escucha el cambio de
+    /// tema para repintar lo que ya está en pantalla; al salir se deja de escuchar.
+    /// </summary>
+    private void OnLoaded(object sender, RoutedEventArgs eventArgs)
+    {
+        ApplicationThemeManager.Changed -= OnApplicationThemeChanged;
+        ApplicationThemeManager.Changed += OnApplicationThemeChanged;
+
+        if (Coloring != LogColoring.None)
+        {
+            RenderLines();
+        }
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs eventArgs) =>
+        ApplicationThemeManager.Changed -= OnApplicationThemeChanged;
+
+    private void OnApplicationThemeChanged(ApplicationTheme theme, Color accent)
+    {
+        if (Coloring != LogColoring.None)
+        {
+            RenderLines();
+        }
+    }
+
+    /// <summary>Tema oscuro de la aplicación (§2.29, S77): las líneas usan la paleta clara sobre fondo oscuro.</summary>
+    private static bool IsDarkTheme()
+    {
+        try
+        {
+            return ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Dark;
+        }
+        catch (Exception)
+        {
+            // Sin aplicación WPF viva (pruebas de la vista) el tema no está definido: se usa la paleta clara.
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Elige cuál de las dos cajas se ve: la de un solo color o la pintada por línea, y repinta cuando cambia el
     /// modo. El resto del control —la copia, las barras, el vacío— se comporta igual en los dos casos.
     /// </summary>
@@ -352,12 +396,14 @@ public partial class CopyableTextView : UserControl
 
         if (text.Length > 0)
         {
+            bool dark = IsDarkTheme();
+
             foreach (string line in text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
             {
                 ColoredView.Document.Blocks.Add(new Paragraph(new Run(line))
                 {
                     Margin = new Thickness(0),
-                    Foreground = LogLinePalette.ForLine(line, allWarnings),
+                    Foreground = LogLinePalette.ForLine(line, allWarnings, dark),
                 });
             }
         }

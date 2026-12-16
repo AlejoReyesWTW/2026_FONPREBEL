@@ -23,18 +23,43 @@ internal static class LogLinePalette
     /// <summary>Color de un error: rojo.</summary>
     internal static readonly Color ErrorColor = Color.FromRgb(0xC4, 0x2B, 0x1C);
 
+    /// <summary>Color del texto normal en el tema oscuro: claro, legible sobre fondo oscuro (§2.29, S77).</summary>
+    internal static readonly Color InfoColorDark = Color.FromRgb(0xE8, 0xE8, 0xE8);
+
+    /// <summary>Color de una advertencia en el tema oscuro: ámbar claro.</summary>
+    internal static readonly Color WarningColorDark = Color.FromRgb(0xF5, 0xB8, 0x5C);
+
+    /// <summary>Color de un error en el tema oscuro: rojo claro.</summary>
+    internal static readonly Color ErrorColorDark = Color.FromRgb(0xFF, 0x7B, 0x72);
+
     private static readonly Brush Info = Frozen(InfoColor);
 
     private static readonly Brush Warning = Frozen(WarningColor);
 
     private static readonly Brush Error = Frozen(ErrorColor);
 
+    private static readonly Brush InfoDark = Frozen(InfoColorDark);
+
+    private static readonly Brush WarningDark = Frozen(WarningColorDark);
+
+    private static readonly Brush ErrorDark = Frozen(ErrorColorDark);
+
     /// <summary>El pincel que le corresponde a la línea, según su nivel y el modo del panel.</summary>
-    internal static Brush ForLine(string? line, bool allWarnings)
+    internal static Brush ForLine(string? line, bool allWarnings, bool dark = false)
     {
         if (allWarnings)
         {
-            return Warning;
+            return dark ? WarningDark : Warning;
+        }
+
+        if (dark)
+        {
+            return LevelOf(line) switch
+            {
+                "ERROR" or "CRITICO" => ErrorDark,
+                "AVISO" => WarningDark,
+                _ => InfoDark,
+            };
         }
 
         return LevelOf(line) switch

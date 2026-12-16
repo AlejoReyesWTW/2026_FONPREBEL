@@ -126,6 +126,8 @@
 
         <Style x:Key="CopyableTextBox" TargetType="{x:Type TextBox}">
             <Setter Property="Template" Value="{StaticResource CopyableTextBoxTemplate}" />
+            <!-- S82/T30: el texto copiable sigue al tema (claro en oscuro, oscuro en claro), no al negro por omisión. -->
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
             <Setter Property="SelectionBrush" Value="#7EB3E8" />
             <Setter Property="SelectionOpacity" Value="0.5" />
         </Style>
@@ -152,6 +154,9 @@
 
         <Style x:Key="CopyableRichTextBox" TargetType="{x:Type RichTextBox}">
             <Setter Property="Template" Value="{StaticResource CopyableRichTextBoxTemplate}" />
+            <!-- S82/T30: el color heredado del texto lo pone el tema; con tema oscuro es claro y la paleta de
+                 las bitácoras lo detecta (T28). -->
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
             <Setter Property="SelectionBrush" Value="#7EB3E8" />
             <Setter Property="SelectionOpacity" Value="0.5" />
         </Style>
@@ -203,6 +208,7 @@
         <!-- Estado vacío: se ve mientras no hay texto y no estorba el clic ni la selección. -->
         <TextBlock x:Name="EmptyTextBlock"
                    Grid.Column="0"
+                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                    Margin="4,2,0,0"
                    HorizontalAlignment="Left"
                    VerticalAlignment="Top"

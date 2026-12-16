@@ -108,11 +108,12 @@ internal sealed class CountingEmailSettingsStore : IEmailSettingsStore
     public Task<ConfigurationWriteResult> WriteAsync(
         string? account,
         string? password,
+        string? cc = null,
         CancellationToken cancellationToken = default)
     {
         WriteCount++;
 
-        return _inner.WriteAsync(account, password, cancellationToken);
+        return _inner.WriteAsync(account, password, cc, cancellationToken);
     }
 
     public Task<ConfigurationWriteResult> DeleteAsync(CancellationToken cancellationToken = default)

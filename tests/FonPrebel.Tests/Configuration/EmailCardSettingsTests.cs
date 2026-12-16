@@ -33,18 +33,18 @@ public sealed class EmailCardSettingsTests
     }
 
     /// <summary>
-    /// §2.9.3 r5: la tarjeta sólo tiene Correo y Contraseña. El servidor, el puerto, la seguridad, el
-    /// remitente y el tiempo de espera por envío se retiraron de la pantalla.
+    /// §2.9.3 r5 y r7: la tarjeta tiene Correo, Contraseña y Copia (CC). El servidor, el puerto, la
+    /// seguridad, el remitente y el tiempo de espera por envío se retiraron de la pantalla.
     /// </summary>
     [Fact]
-    public async Task The_card_only_offers_the_account_and_the_password()
+    public async Task The_card_only_offers_the_account_the_password_and_the_copy()
     {
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
 
         string[] labels = context.Settings.Email.Fields.Select(field => field.Label).ToArray();
 
-        Assert.Equal(new[] { "Correo", "Contraseña" }, labels);
+        Assert.Equal(new[] { "Correo", "Contraseña", "Copia (CC)" }, labels);
         Assert.DoesNotContain(
             context.Settings.AllFields,
             field => field.Label.Contains("Servidor", StringComparison.OrdinalIgnoreCase)

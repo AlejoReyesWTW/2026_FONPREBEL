@@ -29,9 +29,11 @@ public sealed partial class EmailSettingsStore
     public async Task<ConfigurationWriteResult> WriteAsync(
         string? account,
         string? password,
+        string? cc = null,
         CancellationToken cancellationToken = default)
     {
         string? normalizedAccount = Normalize(account);
+        string? normalizedCc = Normalize(cc);
 
         try
         {
@@ -81,6 +83,7 @@ public sealed partial class EmailSettingsStore
                 }
 
                 active.Account = normalizedAccount;
+                active.Cc = normalizedCc;
                 active.UpdatedAtUtc = now;
 
                 await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -101,6 +104,7 @@ public sealed partial class EmailSettingsStore
             context.EmailConfigurations.Add(new EmailConfiguration
             {
                 Account = normalizedAccount,
+                Cc = normalizedCc,
                 IsActive = true,
                 PasswordCipher = cipher,
                 PasswordUpdatedAtUtc = cipher is null ? null : now,
@@ -151,6 +155,7 @@ public sealed partial class EmailSettingsStore
     private static void MarkInactive(EmailConfiguration row, DateTime now)
     {
         row.IsActive = false;
+        row.Cc = null;
         row.PasswordCipher = null;
         row.PasswordUpdatedAtUtc = null;
         row.UpdatedAtUtc = now;

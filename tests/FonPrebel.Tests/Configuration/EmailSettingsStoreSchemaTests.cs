@@ -60,6 +60,38 @@ public sealed class EmailSettingsStoreSchemaTests
         Assert.Single(rows, row => row.IsActive);
     }
 
+    /// <summary>
+    /// §2.9.3 r7 (spec 0.34, S81): la migración agrega la columna opcional <c>Cc</c> a <c>EmailConfiguration</c>
+    /// y el valor se guarda como texto en la fila activa.
+    /// </summary>
+    [Fact]
+    public async Task The_migrated_table_has_the_optional_Cc_column_and_stores_the_copy()
+    {
+        using TestDatabase database = new();
+        database.Migrate();
+
+        using (AppDbContext context = database.CreateContext())
+        {
+            context.EmailConfigurations.Add(new EmailConfiguration
+            {
+                Account = "con.copia@ejemplo.test",
+                Cc = "copia.uno@ejemplo.test; copia.dos@ejemplo.test",
+                IsActive = true,
+                UpdatedAtUtc = CheckedUtc,
+            });
+            await context.SaveChangesAsync();
+        }
+
+        using Microsoft.Data.Sqlite.SqliteConnection connection = new($"Data Source={database.DatabasePath}");
+        connection.Open();
+        using Microsoft.Data.Sqlite.SqliteCommand command = connection.CreateCommand();
+
+        // Lectura directa de la columna: comprueba que la migración la creó con su nombre real.
+        command.CommandText = "SELECT \"Cc\" FROM \"EmailConfiguration\" WHERE \"IsActive\" = 1 LIMIT 1;";
+
+        Assert.Equal("copia.uno@ejemplo.test; copia.dos@ejemplo.test", command.ExecuteScalar() as string);
+    }
+
     [Fact]
     public async Task Ids_are_self_generated_so_each_account_gets_its_own_row()
     {

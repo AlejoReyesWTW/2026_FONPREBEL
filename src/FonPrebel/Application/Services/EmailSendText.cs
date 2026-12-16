@@ -45,6 +45,12 @@ public static class EmailSendText
     /// </summary>
     public const string UnexpectedFailureReason = "No se pudo continuar el envío de correos.";
 
+    /// <summary>
+    /// §2.30 r17 (spec 0.34, S81): motivo exacto y estable cuando Outlook no deja abrir o llenar el campo Cc;
+    /// el destinatario queda FALLIDO y no sale sin la copia.
+    /// </summary>
+    public const string CcFailureReason = "No se pudo agregar la copia (CC) en Outlook.";
+
     /// <summary>Los meses en español y en mayúsculas, en el orden de <see cref="DateTime.Month"/>.</summary>
     private static readonly string[] MonthNames =
     [

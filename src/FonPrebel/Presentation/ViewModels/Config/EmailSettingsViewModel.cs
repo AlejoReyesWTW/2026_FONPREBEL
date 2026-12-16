@@ -6,9 +6,10 @@ using FonPrebel.Domain.Enums;
 namespace FonPrebel.Presentation.ViewModels.Config;
 
 /// <summary>
-/// Tarjeta «Correo y credenciales» (§2.9.3, spec 0.31): dos campos editables, <b>Correo</b> y
-/// <b>Contraseña</b>, con el vacío permitido. El servidor, el puerto, la seguridad, el remitente y el
-/// tiempo de espera por envío se retiraron en la versión 0.31; el proxy sigue al final de la tarjeta (S37).
+/// Tarjeta «Correo y credenciales» (§2.9.3, spec 0.34): tres campos editables, <b>Correo</b>,
+/// <b>Contraseña</b> y <b>Copia (CC)</b>, con el vacío permitido. El servidor, el puerto, la seguridad, el
+/// remitente y el tiempo de espera por envío se retiraron en la versión 0.31; el proxy sigue al final de la
+/// tarjeta (S37).
 /// </summary>
 /// <remarks>
 /// Un solo correo activo: al guardar un correo nuevo, el anterior queda inactivo en la base (§2.9.3 r4). Sin
@@ -54,6 +55,12 @@ public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
             hint: CredentialSettingsViewModel.EmptyHint,
             isRequired: false);
 
+        Cc = AddField(
+            EmailSettingsValidation.CcParameter,
+            EmailSettingsValidation.ValidateCc,
+            hint: "Opcional. Una o varias direcciones separadas por ; o ,",
+            isRequired: false);
+
         Credentials = new CredentialSettingsViewModel(Password);
     }
 
@@ -64,6 +71,9 @@ public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
     /// Contraseña: vacía permitida, enmascarada; muestra la contraseña guardada al cargar (§2.9.3 r1 y r6).
     /// </summary>
     public ValidatedFieldViewModel Password { get; }
+
+    /// <summary>Copia (CC): opcional, una o varias direcciones separadas por ; o , (§2.9.3 r7).</summary>
+    public ValidatedFieldViewModel Cc { get; }
 
     /// <summary>Mitad de credenciales de la tarjeta: aviso de contraseña guardada y vaciado.</summary>
     public CredentialSettingsViewModel Credentials { get; }
@@ -101,6 +111,12 @@ public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
             Account.Value = account;
         }
 
+        string cc = Cc.Value.Trim();
+        if (!string.Equals(Cc.Value, cc, StringComparison.Ordinal))
+        {
+            Cc.Value = cc;
+        }
+
         // S72: si el campo sigue con la contraseña guardada precargada, se guarda vacío para conservar el mismo
         // secreto cifrado sin volver a cifrarlo ni mover su fecha (§2.9.3 r6).
         string? passwordToWrite = string.Equals(Password.Value, _prefilledPassword, StringComparison.Ordinal)
@@ -108,7 +124,7 @@ public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
             : Password.Value;
 
         ConfigurationWriteResult write = await _emailStore
-            .WriteAsync(account, passwordToWrite, cancellationToken)
+            .WriteAsync(account, passwordToWrite, cc, cancellationToken)
             .ConfigureAwait(true);
 
         if (!write.Succeeded)
@@ -154,6 +170,7 @@ public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
     private void Apply(EmailSettings values)
     {
         Account.Value = values.Account ?? string.Empty;
+        Cc.Value = values.Cc ?? string.Empty;
         _prefilledPassword = values.HasPassword && !string.IsNullOrEmpty(values.StoredPassword)
             ? values.StoredPassword
             : null;

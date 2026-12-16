@@ -12,6 +12,29 @@ namespace FonPrebel.Application.Services;
 /// </summary>
 public sealed partial class EmailSendingService
 {
+    public EmailSendingService(
+        IEmailSettingsStore emailSettings,
+        IOutlookSessionService session,
+        IOutlookBrowserFactory browsers,
+        IBatchRecipientService recipients,
+        IOutlookProfileLock profileLock,
+        ILogger<EmailSendingService> logger)
+    {
+        ArgumentNullException.ThrowIfNull(emailSettings);
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(browsers);
+        ArgumentNullException.ThrowIfNull(recipients);
+        ArgumentNullException.ThrowIfNull(profileLock);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        _emailSettings = emailSettings;
+        _session = session;
+        _browsers = browsers;
+        _recipients = recipients;
+        _profileLock = profileLock;
+        _logger = logger;
+    }
+
     /// <inheritdoc />
     public async Task<EmailSendRunResult> SendBatchAsync(
         EmailSendRequest request,
@@ -33,16 +56,20 @@ public sealed partial class EmailSendingService
         string batch,
         BatchRecipient recipient,
         string email,
+        IReadOnlyList<string> cc,
         EmailSendPeriod period,
         CancellationToken cancellationToken)
     {
         // S79/T27: asunto con mes, año y nombre del jubilado; cuerpo con el texto del analista y el mes y año
-        // de la pestaña de la PLANILLA que se procesó.
+        // de la pestaña de la PLANILLA que se procesó. §2.30 r17: la copia visible de la tanda va en Cc.
         OutlookEmailMessage message = new(
             email,
             EmailSendText.Subject(period, recipient.FullName),
             EmailSendText.Body(period),
-            recipient.PdfPath!);
+            recipient.PdfPath!)
+        {
+            Cc = cc,
+        };
 
         try
         {

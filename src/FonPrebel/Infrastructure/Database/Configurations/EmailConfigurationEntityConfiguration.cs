@@ -34,6 +34,7 @@ public sealed class EmailConfigurationEntityConfiguration : IEntityTypeConfigura
         builder.Property(configuration => configuration.Id).ValueGeneratedOnAdd();
 
         builder.Property(configuration => configuration.Account);
+        builder.Property(configuration => configuration.Cc);
         builder.Property(configuration => configuration.PasswordCipher);
         builder.Property(configuration => configuration.PasswordUpdatedAtUtc);
         builder.Property(configuration => configuration.IsActive).IsRequired();

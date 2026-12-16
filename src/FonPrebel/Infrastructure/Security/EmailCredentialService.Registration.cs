@@ -16,7 +16,7 @@ public sealed partial class EmailCredentialService
         string? account,
         string? password,
         CancellationToken cancellationToken = default) =>
-        _settingsStore.WriteAsync(account, password, cancellationToken);
+        _settingsStore.WriteAsync(account, password, null, cancellationToken);
 
     public Task<ConfigurationWriteResult> DeleteAsync(CancellationToken cancellationToken = default) =>
         _settingsStore.DeleteAsync(cancellationToken);

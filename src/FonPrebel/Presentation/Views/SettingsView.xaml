@@ -136,6 +136,9 @@
                         </StackPanel>
                     </layout:ResponsiveColumnsPanel>
 
+                    <!-- §2.9.3 r7: Copia (CC), opcional, una o varias direcciones separadas por ; o , -->
+                    <ContentControl Content="{Binding Email.Cc}" ContentTemplate="{StaticResource ValidatedFieldTemplate}" />
+
                     <!-- §2.9.3 r2: sin correo activo la fase de envío queda inactiva y la pantalla lo dice. -->
                     <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding Email.MissingEmailLegendText}"
                                Foreground="#9D5D00" FontWeight="SemiBold">

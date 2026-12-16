@@ -16,17 +16,22 @@ namespace FonPrebel.Application.Interfaces;
 /// Contraseña guardada descifrada en memoria para el campo Contraseña de Configuración (§2.9.3 r6, spec
 /// 0.33); nula si no hay secreto o no se descifra en este perfil de Windows.
 /// </param>
+/// <param name="Cc">
+/// Copia visible configurada (§2.9.3 r7, spec 0.34): una o varias direcciones separadas por <c>;</c> o
+/// <c>,</c>; nula o vacía cuando no se agrega copia.
+/// </param>
 public sealed record EmailSettings(
     string? Account,
     bool HasPassword,
     EmailSessionState? SessionState,
     DateTime? SessionCheckedAtUtc,
-    string? StoredPassword = null)
+    string? StoredPassword = null,
+    string? Cc = null)
 {
     /// <summary>Sin correo activo: es el estado del primer arranque y el de después de eliminar.</summary>
     public static EmailSettings Empty { get; } = new(null, false, null, null);
 
-    /// <summary>Nunca expone el secreto si el registro llega a escribirse en una bitácora o mensaje.</summary>
+    /// <summary>Nunca expone el secreto ni la copia si el registro llega a escribirse en una bitácora o mensaje.</summary>
     public override string ToString() =>
         $"EmailSettings {{ Account = {Account}, HasPassword = {HasPassword}, SessionState = {SessionState}, " +
         $"SessionCheckedAtUtc = {SessionCheckedAtUtc} }}";
@@ -53,9 +58,14 @@ public interface IEmailSettingsStore
     /// </summary>
     /// <param name="account">Correo escrito por el analista; vacío significa "sin correo activo".</param>
     /// <param name="password">Contraseña escrita por el analista; vacía conserva la guardada.</param>
+    /// <param name="cc">
+    /// Copia visible escrita por el analista (§2.9.3 r7): una o varias direcciones separadas por <c>;</c> o
+    /// <c>,</c>; vacía o nula deja la fila sin copia y nunca altera la cuenta ni la contraseña guardadas.
+    /// </param>
     Task<ConfigurationWriteResult> WriteAsync(
         string? account,
         string? password,
+        string? cc = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

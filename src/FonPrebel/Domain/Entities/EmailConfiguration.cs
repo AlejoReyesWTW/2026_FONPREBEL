@@ -27,6 +27,12 @@ public sealed class EmailConfiguration
     /// <summary>Cuenta de correo (el correo con el que se ingresa a Outlook web, §2.9.3 r5).</summary>
     public string? Account { get; set; }
 
+    /// <summary>
+    /// Copia visible (CC, §2.9.3 r7 y §2.30 r17): una o varias direcciones separadas por <c>;</c> o <c>,</c>;
+    /// nula o vacía cuando no se agrega copia.
+    /// </summary>
+    public string? Cc { get; set; }
+
     /// <summary>Contraseña cifrada con DPAPI <c>CurrentUser</c>: el único dato cifrado de la base.</summary>
     public byte[]? PasswordCipher { get; set; }
 

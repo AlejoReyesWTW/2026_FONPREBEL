@@ -57,7 +57,14 @@ public sealed record OutlookSendResult(OutlookSendOutcome Outcome, string? Failu
 /// §2.30 r7: un correo individual del jubilado —destinatario, asunto, cuerpo y el PDF adjunto de su
 /// <c>BatchRecipient.PdfPath</c>—. El servicio de envío lo arma y el navegador lo escribe en Outlook web.
 /// </summary>
-public sealed record OutlookEmailMessage(string To, string Subject, string Body, string AttachmentPath);
+public sealed record OutlookEmailMessage(string To, string Subject, string Body, string AttachmentPath)
+{
+    /// <summary>
+    /// §2.30 r17 (spec 0.34): direcciones de la Copia (CC) visible, ya separadas y recortadas; vacía cuando no
+    /// se configuró copia y el navegador no debe tocar el campo Cc.
+    /// </summary>
+    public IReadOnlyList<string> Cc { get; init; } = [];
+}
 
 /// <summary>§2.30 r3, r4 y r6: en qué quedó el intento de completar cuenta y contraseña en Edge.</summary>
 public enum OutlookSignInOutcome

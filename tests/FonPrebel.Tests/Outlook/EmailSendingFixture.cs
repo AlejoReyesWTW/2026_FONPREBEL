@@ -80,9 +80,10 @@ internal sealed class EmailSendingFixture : IDisposable
     /// <summary>Deja un correo activo guardado como lo deja la tarjeta «Correo y credenciales».</summary>
     public async Task SetActiveEmailAsync(
         string account = "seguros.fonprebel@ejemplo.test",
-        string? password = "Clave-De-Prueba-2026")
+        string? password = "Clave-De-Prueba-2026",
+        string? cc = null)
     {
-        ConfigurationWriteResult result = await Store.WriteAsync(account, password);
+        ConfigurationWriteResult result = await Store.WriteAsync(account, password, cc);
 
         Assert.True(result.Succeeded, "El correo de la prueba debe guardarse en la base temporal.");
     }

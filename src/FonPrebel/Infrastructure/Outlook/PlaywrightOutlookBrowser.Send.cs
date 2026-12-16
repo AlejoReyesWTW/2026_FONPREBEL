@@ -60,6 +60,38 @@ public sealed partial class PlaywrightOutlookBrowser
         "[data-automationid=\"toField\"] [contenteditable=\"true\"]",
     ];
 
+    // Botón que muestra el campo Cc en el compositor: «Cc», «Copia» o «Mostrar Cc» / «Show Cc».
+    private static readonly string[] CcButtons =
+    [
+        "[data-automationid=\"ccButton\"]",
+        "[data-automationid=\"showCcButton\"]",
+        "button[aria-label=\"Cc\"]",
+        "button[aria-label=\"Copia\"]",
+        "button[aria-label=\"Mostrar Cc\"]",
+        "button[aria-label=\"Mostrar copia\"]",
+        "button[aria-label=\"Show Cc\"]",
+        "[aria-label=\"Cc\"]",
+        "[aria-label=\"Copia\"]",
+        "button:has-text(\"Cc\")",
+        "button:has-text(\"Copia\")",
+    ];
+
+    // Campo «Cc» / «Copia»: cuadro editable que aparece al abrir la copia en el compositor.
+    private static readonly string[] CcFields =
+    [
+        "input[aria-label=\"Cc\"]",
+        "input[aria-label=\"Copia\"]",
+        "input[placeholder=\"Cc\"]",
+        "input[placeholder=\"Copia\"]",
+        "[data-automationid=\"ccField\"] input",
+        "[data-automationid=\"ccField\"] [contenteditable=\"true\"]",
+        "[data-automationid=\"ccInput\"]",
+        "[aria-label=\"Cc\"] input",
+        "[aria-label=\"Cc\"] [contenteditable=\"true\"]",
+        "[aria-label=\"Copia\"] input",
+        "[aria-label=\"Copia\"] [contenteditable=\"true\"]",
+    ];
+
     // Campo «Asunto» / «Subject».
     private static readonly string[] SubjectFields =
     [
@@ -143,6 +175,12 @@ public sealed partial class PlaywrightOutlookBrowser
             // Se confirma el destinatario para que Outlook lo resuelva antes de seguir.
             await ActOnFirstVisibleAsync(ToFields, locator => locator.PressAsync("Enter")).ConfigureAwait(false);
 
+            // §2.30 r17: con copia configurada se abre y se llena el campo Cc; sin copia no se toca.
+            if (message.Cc.Count > 0 && !await AddCcAsync(message, cancellationToken).ConfigureAwait(false))
+            {
+                return await LoginOrFailedAsync(EmailSendText.CcFailureReason).ConfigureAwait(false);
+            }
+
             if (!await FillFirstVisibleAsync(SubjectFields, message.Subject).ConfigureAwait(false))
             {
                 return await LoginOrFailedAsync("No se encontró el campo «Asunto» del correo.").ConfigureAwait(false);
@@ -206,6 +244,31 @@ public sealed partial class PlaywrightOutlookBrowser
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// §2.30 r17: abre el campo Cc con su botón si hace falta y escribe las direcciones separadas por
+    /// <c>;</c>. Devuelve falso si el botón no se puede pulsar o el campo no se puede llenar.
+    /// </summary>
+    private async Task<bool> AddCcAsync(OutlookEmailMessage message, CancellationToken cancellationToken)
+    {
+        if (!await AnyVisibleAsync(CcFields).ConfigureAwait(false))
+        {
+            if (!await ClickFirstVisibleAsync(CcButtons).ConfigureAwait(false)
+                || !await WaitVisibleAsync(CcFields, cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        if (!await FillFirstVisibleAsync(CcFields, string.Join("; ", message.Cc)).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        await ActOnFirstVisibleAsync(CcFields, locator => locator.PressAsync("Enter")).ConfigureAwait(false);
+
+        return true;
     }
 
     /// <summary>

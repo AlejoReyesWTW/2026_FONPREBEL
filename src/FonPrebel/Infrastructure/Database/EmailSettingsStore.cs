@@ -51,6 +51,7 @@ public sealed partial class EmailSettingsStore : IEmailSettingsStore
                 .Select(configuration => new
                 {
                     configuration.Account,
+                    configuration.Cc,
                     configuration.PasswordCipher,
                     configuration.SessionState,
                     configuration.SessionCheckedAtUtc,
@@ -88,7 +89,8 @@ public sealed partial class EmailSettingsStore : IEmailSettingsStore
                 hasPassword,
                 row.SessionState,
                 row.SessionCheckedAtUtc,
-                storedPassword));
+                storedPassword,
+                row.Cc));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

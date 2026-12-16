@@ -1,5 +1,6 @@
 using System.Globalization;
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Validation;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
 using Microsoft.Extensions.Logging;
@@ -40,29 +41,6 @@ public sealed partial class EmailSendingService : IEmailSendingService
     /// <inheritdoc />
     public event EventHandler<EmailRecipientStatusChange>? RecipientStatusChanged;
 
-    public EmailSendingService(
-        IEmailSettingsStore emailSettings,
-        IOutlookSessionService session,
-        IOutlookBrowserFactory browsers,
-        IBatchRecipientService recipients,
-        IOutlookProfileLock profileLock,
-        ILogger<EmailSendingService> logger)
-    {
-        ArgumentNullException.ThrowIfNull(emailSettings);
-        ArgumentNullException.ThrowIfNull(session);
-        ArgumentNullException.ThrowIfNull(browsers);
-        ArgumentNullException.ThrowIfNull(recipients);
-        ArgumentNullException.ThrowIfNull(profileLock);
-        ArgumentNullException.ThrowIfNull(logger);
-
-        _emailSettings = emailSettings;
-        _session = session;
-        _browsers = browsers;
-        _recipients = recipients;
-        _profileLock = profileLock;
-        _logger = logger;
-    }
-
     /// <summary>
     /// Recorre la tanda que ya viene de <c>SendBatchAsync</c>, que es quien toma el perfil de Edge de Outlook
     /// mientras dura el navegador abierto.
@@ -89,6 +67,9 @@ public sealed partial class EmailSendingService : IEmailSendingService
 
             return new EmailSendRunResult(EmailSendRunOutcome.NotConfigured, EmailSendText.NotConfiguredLegend);
         }
+
+        // §2.30 r17: la copia configurada se lee y se parte una sola vez para toda la tanda.
+        IReadOnlyList<string> cc = EmailSettingsValidation.SplitCcAddresses(settings.Value.Cc);
 
         // Antes de empezar: la sesión de Outlook tiene que quedar activa; si no, no se envía nada.
         OutlookSessionResult session = await _session.EnsureSessionAsync(cancellationToken).ConfigureAwait(false);
@@ -155,6 +136,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
                 initialPending,
                 available,
                 skipped,
+                cc,
                 checkpoint,
                 cancellationToken)
             .ConfigureAwait(false);
@@ -168,6 +150,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
         int initialPending,
         int available,
         int skipped,
+        IReadOnlyList<string> cc,
         EmailBatchCheckpoint? checkpoint,
         CancellationToken cancellationToken)
     {
@@ -246,6 +229,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
                         batch,
                         current,
                         email,
+                        cc,
                         EmailSendText.PeriodFromSheet(request.PlanillaSheet, DateTime.Now),
                         CancellationToken.None)
                     .ConfigureAwait(false);

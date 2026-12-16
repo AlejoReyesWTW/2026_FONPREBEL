@@ -111,6 +111,35 @@ public sealed class EmailCardViewTests
         Assert.Contains("Correo y credenciales", ReadTexts(context));
     }
 
+    /// <summary>§2.9.3 r7: la tarjeta tiene el campo Copia (CC) visible.</summary>
+    [Fact]
+    public async Task The_card_shows_the_copy_field()
+    {
+        using ConfigurationTestContext context = new();
+        await context.LoadAsync();
+
+        Assert.Contains("Copia (CC)", ReadTexts(context));
+    }
+
+    /// <summary>§2.9.3 r7: el campo Copia (CC) es un cuadro de texto enlazado al campo de la tarjeta.</summary>
+    [Fact]
+    public async Task The_copy_field_is_bound_to_a_text_box()
+    {
+        using ConfigurationTestContext context = new();
+        await context.LoadAsync();
+        context.Settings.Email.IsExpanded = true;
+
+        bool found = StaTest.Run(() =>
+        {
+            SettingsView view = CreateView(context);
+
+            return VisualTreeSearch.Find<Wpf.Ui.Controls.TextBox>(view)
+                .Any(box => ReferenceEquals(box.DataContext, context.Settings.Email.Cc));
+        });
+
+        Assert.True(found, "el campo Copia (CC) se muestra con el mismo control de texto de la tarjeta.");
+    }
+
     private static PasswordBoxState? ReadPasswordBox(ConfigurationTestContext context)
     {
         context.Settings.Email.IsExpanded = true;

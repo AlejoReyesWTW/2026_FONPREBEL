@@ -111,9 +111,10 @@ internal sealed class ConfigurationTestContext : IDisposable
     /// </summary>
     /// <param name="account">Correo activo.</param>
     /// <param name="secret">Contraseña ficticia de prueba; nula o vacía deja la fila sin secreto.</param>
-    public async Task SeedActiveEmailAsync(string account, string? secret = null)
+    /// <param name="cc">Copia (CC) opcional de prueba.</param>
+    public async Task SeedActiveEmailAsync(string account, string? secret = null, string? cc = null)
     {
-        ConfigurationWriteResult result = await EmailStore.WriteAsync(account, secret);
+        ConfigurationWriteResult result = await EmailStore.WriteAsync(account, secret, cc);
 
         Assert.True(result.Succeeded, "El correo de prueba debe guardarse en la base temporal.");
     }

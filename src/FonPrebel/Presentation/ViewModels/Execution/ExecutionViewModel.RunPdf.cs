@@ -200,7 +200,11 @@ public sealed partial class ExecutionViewModel
         writing.MarkClosed(PhaseSubprocess.Phase3ProtectsPdfs);
         writing.MarkClosed(PhaseSubprocess.Phase3SavesPdfs);
 
-        bool complete = failed == 0 && documents.WithoutDocument.Count == 0;
+        // S84 (§3 Fase 3): la fase queda COMPLETADA cuando se generaron todos los PDFs posibles, aunque queden
+        // jubilados sin documento —esos no podían generarse—; queda Fallida sólo si falla la generación o la
+        // escritura de alguno de los documentos posibles.
+        bool complete = failed == 0;
+        int withoutDocument = documents.WithoutDocument.Count;
 
         PdfProgressText = PdfNotices.PdfsProgress(generated, documents.Retirees.Count);
         HasPdfProgress = true;
@@ -211,18 +215,24 @@ public sealed partial class ExecutionViewModel
 
         if (complete)
         {
+            string detail = withoutDocument == 0
+                ? PdfNotices.Complete(generated, periodFolder)
+                : PdfNotices.CompleteWithWarning(generated, periodFolder, withoutDocument);
+
             if (await RecordPhaseCompletedAsync(3, generated, documents.Total).ConfigureAwait(true))
             {
                 writing.MarkClosed(PhaseSubprocess.Phase3RecordsRecipients);
             }
 
             writing.MarkFinished();
-            PdfPhase.Complete(PdfNotices.Complete(generated, periodFolder));
-            ShowPdfOutcome(PdfNotices.Complete(generated, periodFolder));
+            PdfPhase.Complete(detail);
+            ShowPdfOutcome(withoutDocument == 0
+                ? detail
+                : PdfNotices.CompleteWithWarningOutcome(generated, periodFolder, withoutDocument));
         }
         else
         {
-            string detail = PdfNotices.Incomplete(generated, documents.Retirees.Count, documents.WithoutDocument.Count, failed);
+            string detail = PdfNotices.Incomplete(generated, documents.Retirees.Count, withoutDocument, failed);
 
             if (await RecordPhaseFailedAsync(3, "PDF_INCOMPLETO", detail, documents.Total).ConfigureAwait(true))
             {
@@ -235,7 +245,7 @@ public sealed partial class ExecutionViewModel
             ShowPdfOutcome(PdfNotices.IncompleteOutcome(
                 generated,
                 documents.Retirees.Count,
-                documents.WithoutDocument.Count,
+                withoutDocument,
                 failed));
         }
 

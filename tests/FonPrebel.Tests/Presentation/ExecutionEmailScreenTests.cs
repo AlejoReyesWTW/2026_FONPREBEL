@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace FonPrebel.Tests.Presentation;
 
 /// <summary>
-/// T14 (§2.30 r10, r13 y §2.28 r3-r4): la pantalla del envío. El botón «Enviar correos» sólo se habilita con
+/// T14 y S84 (§2.30 r10, r13 y §2.28 r2-r4): la pantalla del envío. El play único queda habilitado con
 /// correo activo, fase 3 COMPLETADA y al menos un jubilado con PDF GENERADO y correo; la lista y el contador
 /// salen del mismo dato persistido que escribe el servicio y se actualizan durante la tanda.
 /// </summary>
@@ -30,9 +30,10 @@ public sealed class ExecutionEmailScreenTests
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
         Assert.False(fixture.Execution.CanSendEmails);
-        Assert.False(fixture.Execution.SendEmailsCommand.CanExecute(null));
+        Assert.False(fixture.Execution.PrimaryActionCommand.CanExecute(null));
         Assert.True(fixture.Execution.ShowsMissingEmailLegend);
         Assert.Equal(EmailSettingsViewModel.MissingEmailLegend, fixture.Execution.MissingEmailLegendText);
+        Assert.Equal(EmailSettingsViewModel.MissingEmailLegend, fixture.Execution.PrimaryActionLegend);
     }
 
     [Fact]
@@ -46,18 +47,19 @@ public sealed class ExecutionEmailScreenTests
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
         Assert.True(fixture.Execution.CanSendEmails);
-        Assert.True(fixture.Execution.SendEmailsCommand.CanExecute(null));
+        Assert.True(fixture.Execution.PrimaryActionCommand.CanExecute(null));
         Assert.False(fixture.Execution.ShowsMissingEmailLegend);
 
-        // Una corrida en curso deja el botón inactivo otra vez (§2.28 r3).
+        // Con la corrida en curso el play pide la pausa y no ofrece el envío (§2.28 r3).
         fixture.Execution.IsRunning = true;
 
         Assert.False(fixture.Execution.CanSendEmails);
-        Assert.False(fixture.Execution.SendEmailsCommand.CanExecute(null));
+        Assert.Equal(ExecutionViewModel.PrimaryActionState.Running, fixture.Execution.ActionState);
 
         fixture.Execution.IsRunning = false;
 
         Assert.True(fixture.Execution.CanSendEmails);
+        Assert.True(fixture.Execution.PrimaryActionIsEnabled);
     }
 
     [Fact]
@@ -92,7 +94,7 @@ public sealed class ExecutionEmailScreenTests
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
         Assert.False(fixture.Execution.CanSendEmails);
-        Assert.False(fixture.Execution.SendEmailsCommand.CanExecute(null));
+        Assert.False(fixture.Execution.PrimaryActionCommand.CanExecute(null));
     }
 
     [Fact]
@@ -109,9 +111,9 @@ public sealed class ExecutionEmailScreenTests
         await reopened.RefreshCommand.ExecuteAsync(null);
 
         Assert.True(reopened.CanSendEmails);
-        Assert.True(reopened.SendEmailsCommand.CanExecute(null));
+        Assert.True(reopened.PrimaryActionCommand.CanExecute(null));
 
-        await reopened.SendEmailsCommand.ExecuteAsync(null);
+        await reopened.PrimaryActionCommand.ExecuteAsync(null);
 
         Assert.Equal(1, fixture.EmailBrowser.SendCalls);
         Assert.Equal(SendStatus.ENVIADO, (await fixture.ReadRecipientAsync(ExecutionPdfFixture.CompleteCedula)).SendStatus);
@@ -176,7 +178,7 @@ public sealed class ExecutionEmailScreenTests
                 .SendStatus;
         };
 
-        await screen.SendEmailsCommand.ExecuteAsync(null);
+        await screen.PrimaryActionCommand.ExecuteAsync(null);
 
         // Mientras se envía el segundo: el primero ya está enviado y el segundo está enviando.
         Assert.Equal(1, sentDuring);

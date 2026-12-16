@@ -3,10 +3,11 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <!--
-        T14 (§2.30 r4, r10, r13 y §2.28 r3-r4): la pantalla del envío de correos. El botón «Enviar correos» sólo
-        se enciende cuando el ViewModel dice que se puede; sin correo activo se muestra la leyenda literal. El
-        aviso del doble factor vive acá y se va cuando la sesión vuelve a activa. La lista y el contador salen
-        del mismo dato persistido que el servicio escribe: una fila por jubilado con su estado diferenciado.
+        T14 y S84 (§2.30 r4, r10, r13 y §2.28 r2-r4): la pantalla del envío de correos. El botón «Enviar correos»
+        aparte ya no está: el play único de la pantalla es el que envía y su leyenda dice «Enviar correos»
+        (ExecutionView.xaml). Sin correo activo se muestra la leyenda literal. El aviso del doble factor vive acá y
+        se va cuando la sesión vuelve a activa. La lista y el contador salen del mismo dato persistido que el
+        servicio escribe: una fila por jubilado con su estado diferenciado.
     -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="EmailProgressVisibility" />
@@ -59,7 +60,7 @@
                 </Grid>
             </Border>
 
-            <!-- §2.9.3 r2 y §2.28 r4: sin correo activo la leyenda es literal y el botón no se habilita. -->
+            <!-- §2.9.3 r2 y §2.28 r4: sin correo activo la leyenda es literal y el play no se habilita. -->
             <TextBlock x:Name="MissingEmailLegend"
                        Margin="0,12,0,0"
                        Text="{Binding MissingEmailLegendText, Mode=OneWay}"
@@ -68,23 +69,14 @@
                        Opacity="0.8"
                        Visibility="{Binding ShowsMissingEmailLegend, Converter={StaticResource EmailProgressVisibility}}" />
 
-            <WrapPanel Margin="0,12,0,0" Orientation="Horizontal">
-                <ui:Button x:Name="SendEmailsButton"
-                           Margin="0,0,16,4"
-                           Padding="16,8"
-                           Content="Enviar correos"
-                           Command="{Binding SendEmailsCommand}"
-                           IsEnabled="{Binding CanSendEmails}"
-                           AutomationProperties.Name="Enviar correos" />
-
-                <TextBlock x:Name="EmailCounterText"
-                           Margin="0,0,0,4"
-                           VerticalAlignment="Center"
-                           Text="{Binding EmailCounterText, Mode=OneWay}"
-                           FontSize="13"
-                           FontWeight="SemiBold"
-                           TextWrapping="Wrap" />
-            </WrapPanel>
+            <!-- §2.30 r10: contador visible de enviados contra pendientes. El botón de envío es el play de arriba. -->
+            <TextBlock x:Name="EmailCounterText"
+                       Margin="0,12,0,0"
+                       VerticalAlignment="Center"
+                       Text="{Binding EmailCounterText, Mode=OneWay}"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap" />
 
             <!-- §2.30 r10: una fila por jubilado del lote, con su estado visible y su motivo. -->
             <ItemsControl x:Name="EmailProgressList"

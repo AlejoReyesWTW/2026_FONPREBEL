@@ -198,6 +198,15 @@ internal static class ExecutionNotices
         $"Cancelaste la corrida, pero no se pudo dejar el lote {batchCode} como cancelado por el analista: " +
         $"{reason.Trim()} Revisa el apartado de Logs.";
 
+    /// <summary>§2.28 r1: leyenda de una línea del play cuando autoriza la corrida (fases 1 a 3).</summary>
+    internal const string StartActionLegend = "Iniciar proceso";
+
+    /// <summary>§2.28 r2: leyenda de una línea del play cuando autoriza la fase 4.</summary>
+    internal const string SendEmailsActionLegend = "Enviar correos";
+
+    /// <summary>Leyenda de una línea del play mientras el proceso corre: el mismo botón pide la pausa.</summary>
+    internal const string PauseActionLegend = "Pausar el proceso";
+
     /// <summary>Tooltip de INICIAR cuando ya hay un lote en ejecución.</summary>
     internal const string StartBlockedByRunning =
         "Ya hay un lote en ejecución: no se inicia otro hasta que termine o se cancele.";

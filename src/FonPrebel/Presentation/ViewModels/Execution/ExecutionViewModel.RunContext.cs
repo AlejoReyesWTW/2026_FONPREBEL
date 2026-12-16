@@ -170,53 +170,49 @@ public sealed partial class ExecutionViewModel
     }
 
     /// <summary>
-    /// A95: el estado de la acción principal es la única fuente de sus cuatro caras —ícono, tooltip, habilitado
-    /// y color—, así ninguna puede quedar diciendo algo distinto de las otras.
+    /// A95 y S84: el estado de la acción principal es la única fuente de sus cuatro caras —ícono, tooltip,
+    /// habilitado y color—; con el lote esperando envío el play sigue verde vivo con el ícono de play.
     /// </summary>
     public PrimaryActionState ActionState => IsRunning
         ? PrimaryActionState.Running
-        : !_gate.IsConfigurationComplete
-            ? PrimaryActionState.NotConfigured
-            : IsPausedByAnalyst
-                ? PrimaryActionState.Paused
-                : PrimaryActionState.Ready;
+        : IsAwaitingSend
+            ? PrimaryActionState.Ready
+            : !_gate.IsConfigurationComplete
+                ? PrimaryActionState.NotConfigured
+                : IsPausedByAnalyst
+                    ? PrimaryActionState.Paused
+                    : PrimaryActionState.Ready;
 
     /// <summary>Play para iniciar; pausa mientras el proceso corre.</summary>
     public SymbolRegular PrimaryActionSymbol => ActionState == PrimaryActionState.Running
         ? SymbolRegular.Pause24
         : SymbolRegular.Play24;
 
-    /// <summary>
-    /// Tooltip de la acción principal con el proceso detenido: iniciar, o lo que hace el play después de una pausa
-    /// pedida por el analista.
-    /// </summary>
+    /// <summary>Detenido, el tooltip dice qué autoriza el play: iniciar, continuar o enviar los correos.</summary>
     public string PrimaryIdleToolTip => ActionState == PrimaryActionState.Paused
         ? ExecutionNotices.PausedExplanation
-        : StartToolTip;
+        : IsAwaitingSend
+            ? PrimaryActionLegend
+            : StartToolTip;
 
-    /// <summary>
-    /// A95: el tooltip del único botón. Con el proceso en marcha explica la pausa; detenido, qué hace el play.
-    /// </summary>
+    /// <summary>A95: el tooltip del único botón: pausa si corre; detenido, qué hace el play.</summary>
     public string PrimaryActionToolTip => ActionState == PrimaryActionState.Running
         ? PauseToolTip
         : PrimaryIdleToolTip;
 
     /// <summary>
-    /// A95: el botón se habilita cuando la acción tiene algo que hacer: mientras corre, pedir la pausa; detenido,
-    /// iniciar con la configuración mínima completa.
+    /// A95 y S84: el botón actúa si tiene algo que hacer —pausar, enviar los correos o iniciar—; con el lote
+    /// esperando envío, sin correo activo o sin destinatarios enviables queda deshabilitado (§2.28 r4).
     /// </summary>
     public bool PrimaryActionIsEnabled => ActionState == PrimaryActionState.Running
         ? CanRequestStop
-        : CanStart;
-
-    /// <summary>Nombre accesible del botón: es sólo un ícono, así que el lector de pantalla lee esto.</summary>
-    public string PrimaryActionAutomationName => ActionState == PrimaryActionState.Running
-        ? "Pedir que el proceso se detenga"
-        : "Iniciar el proceso";
+        : IsAwaitingSend
+            ? CanSendEmails
+            : CanStart;
 
     /// <summary>
-    /// A95: la única acción de la pantalla. Detenido, inicia una corrida; mientras corre, sólo pide la pausa. La
-    /// vista no decide nada: pulsa esta misma acción en los cuatro estados.
+    /// A95 y S84: la única acción de la pantalla. Con el lote esperando envío ejecuta la fase 4; con un lote
+    /// nuevo inicia la corrida; mientras corre sólo pide la pausa.
     /// </summary>
     [RelayCommand(CanExecute = nameof(PrimaryActionIsEnabled))]
     private async Task PrimaryActionAsync()
@@ -233,6 +229,13 @@ public sealed partial class ExecutionViewModel
             return;
         }
 
+        if (IsAwaitingSend)
+        {
+            await SendEmailsAsync().ConfigureAwait(true);
+
+            return;
+        }
+
         await PrimaryIdleAsync().ConfigureAwait(true);
     }
 
@@ -243,6 +246,8 @@ public sealed partial class ExecutionViewModel
         OnPropertyChanged(nameof(PrimaryActionSymbol));
         OnPropertyChanged(nameof(PrimaryActionToolTip));
         OnPropertyChanged(nameof(PrimaryActionIsEnabled));
+        OnPropertyChanged(nameof(IsAwaitingSend));
+        OnPropertyChanged(nameof(PrimaryActionLegend));
         OnPropertyChanged(nameof(PrimaryActionAutomationName));
         PrimaryActionCommand.NotifyCanExecuteChanged();
     }

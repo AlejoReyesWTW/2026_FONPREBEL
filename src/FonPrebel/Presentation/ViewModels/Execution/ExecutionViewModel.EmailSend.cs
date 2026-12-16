@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
@@ -12,9 +11,10 @@ using Serilog;
 namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
-/// T14 (§2.30 r4, r10, r13 y §2.28 r3-r4): el botón «Enviar correos», la leyenda de «sin correo», el aviso del
-/// doble factor y la lista de progreso del envío. La lista y el contador se leen del mismo dato persistido que
-/// escribe el servicio de envío, y se refrescan con cada aviso de cambio de estado.
+/// T14 y S84 (§2.30 r4, r10, r13 y §2.28 r2-r4): la leyenda de «sin correo», el aviso del doble factor y la
+/// lista de progreso del envío. El botón «Enviar correos» aparte ya no existe: el play único es el que envía y
+/// su leyenda lo dice (ver <c>ExecutionViewModel.RunContext.cs</c>). La lista y el contador se leen del mismo
+/// dato persistido que escribe el servicio de envío, y se refrescan con cada aviso de cambio de estado.
 /// </summary>
 public sealed partial class ExecutionViewModel
 {
@@ -51,8 +51,9 @@ public sealed partial class ExecutionViewModel
     public string MissingEmailLegendText => EmailSettingsViewModel.MissingEmailLegend;
 
     /// <summary>
-    /// §2.28 r3: el botón «Enviar correos» sólo está activo sin corrida en curso, con la fase 3 COMPLETADA, al
-    /// menos un jubilado con PDF GENERADO y correo, y un correo activo configurado.
+    /// §2.28 r3: el envío se puede ofrecer sin corrida en curso, con la fase 3 COMPLETADA, al menos un jubilado
+    /// con PDF GENERADO y correo, y un correo activo configurado. Es la compuerta del play único cuando el lote
+    /// espera el envío.
     /// </summary>
     public bool CanSendEmails => !_disposed
         && _batch is { BatchId: not null }
@@ -62,18 +63,43 @@ public sealed partial class ExecutionViewModel
         && _hasSendableRecipients
         && HasActiveEmailConfigured;
 
-    /// <summary>Texto exacto del aviso del doble factor (§2.30 r4).</summary>
-    public string TwoFactorNoticeText => OutlookSessionService.TwoFactorNotice;
+    /// <summary>
+    /// §2.28 r2: el lote cargado tiene la fase 3 COMPLETADA y espera el envío: el play único autoriza la fase 4.
+    /// </summary>
+    public bool IsAwaitingSend => _batch is { BatchId: not null }
+        && !IsRunning
+        && !IsBatchRunning
+        && _phaseThreeCompleted;
 
     /// <summary>
-    /// §2.28 r3: ejecuta la fase 4 con el mismo camino que <see cref="SendEmailsAsync"/>; la vista sólo dispara
-    /// este comando cuando el botón está habilitado.
+    /// §2.28: leyenda de una línea que dice qué autoriza el play en este momento. Con el lote esperando envío es
+    /// «Enviar correos» o, si no se puede enviar, la leyenda que explica por qué.
     /// </summary>
-    [RelayCommand(CanExecute = nameof(CanSendEmails))]
-    private async Task SendEmails()
-    {
-        await SendEmailsAsync().ConfigureAwait(true);
-    }
+    public string PrimaryActionLegend => ActionState == PrimaryActionState.Running
+        ? ExecutionNotices.PauseActionLegend
+        : IsAwaitingSend
+            ? AwaitingSendLegend
+            : ExecutionNotices.StartActionLegend;
+
+    /// <summary>
+    /// §2.28 r4: por qué el play no envía cuando el lote espera envío: sin correo activo manda la leyenda
+    /// literal; con correo activo pero sin destinatarios enviables, la leyenda de que no hay nada que enviar.
+    /// </summary>
+    private string AwaitingSendLegend => CanSendEmails
+        ? ExecutionNotices.SendEmailsActionLegend
+        : !HasActiveEmailConfigured
+            ? MissingEmailLegendText
+            : EmailPhaseNotices.NoSendableRecipientsLegend;
+
+    /// <summary>Nombre accesible del botón: es sólo un ícono, así que el lector de pantalla lee esto.</summary>
+    public string PrimaryActionAutomationName => ActionState == PrimaryActionState.Running
+        ? "Pedir que el proceso se detenga"
+        : IsAwaitingSend
+            ? ExecutionNotices.SendEmailsActionLegend
+            : "Iniciar el proceso";
+
+    /// <summary>Texto exacto del aviso del doble factor (§2.30 r4).</summary>
+    public string TwoFactorNoticeText => OutlookSessionService.TwoFactorNotice;
 
     /// <summary>Se llama al construir la pantalla: escucha la sesión de Outlook y los avisos del envío.</summary>
     private void InitializeEmailScreen()
@@ -309,12 +335,12 @@ public sealed partial class ExecutionViewModel
     private void ApplyOutlookStatus(OutlookSessionStatus status) =>
         ShowsTwoFactorNotice = status.Phase == OutlookSessionPhase.TwoFactorPending;
 
-    /// <summary>Anuncia todo lo que depende de que el envío se pueda ofrecer.</summary>
+    /// <summary>Anuncia todo lo que depende de que el envío se pueda ofrecer y del play único que lo autoriza.</summary>
     private void NotifySendEmailsChanged()
     {
         OnPropertyChanged(nameof(CanSendEmails));
         OnPropertyChanged(nameof(ShowsMissingEmailLegend));
-        SendEmailsCommand.NotifyCanExecuteChanged();
+        NotifyPrimaryActionChanged();
     }
 
     partial void OnHasActiveEmailConfiguredChanged(bool value) => NotifySendEmailsChanged();

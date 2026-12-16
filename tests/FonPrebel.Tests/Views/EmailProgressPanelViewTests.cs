@@ -11,14 +11,14 @@ using FonPrebel.Tests.Presentation;
 namespace FonPrebel.Tests.Views;
 
 /// <summary>
-/// T14 (§2.30 r10, r13 y §2.28 r3-r4): la vista de Ejecución muestra el panel del envío, con el botón
-/// «Enviar correos», la leyenda literal de «sin correo», el aviso del doble factor, la lista de jubilados y el
-/// contador, todos cableados al ViewModel.
+/// T14 y S84 (§2.30 r10, r13 y §2.28 r2-r4): la vista de Ejecución muestra el panel del envío con la leyenda
+/// literal de «sin correo», el aviso del doble factor, la lista de jubilados y el contador, sin un botón
+/// «Enviar correos» aparte: el play único es el que envía y su leyenda de una línea dice qué autoriza.
 /// </summary>
 public sealed class EmailProgressPanelViewTests
 {
     [Fact]
-    public void The_execution_view_carries_the_send_button_the_legend_and_the_progress_panel()
+    public void The_execution_view_carries_the_progress_panel_and_no_separate_send_button()
     {
         StaTest.Run(() =>
         {
@@ -29,17 +29,32 @@ public sealed class EmailProgressPanelViewTests
 
             Assert.NotNull(VisualTreeSearch.Find<EmailProgressPanel>(view).SingleOrDefault());
 
-            Button? button = VisualTreeSearch.Find<Button>(view)
-                .FirstOrDefault(candidate => candidate.Content as string == "Enviar correos");
+            // §2.28 r2: no hay un botón de acción aparte para enviar correos.
+            Assert.DoesNotContain(
+                VisualTreeSearch.Find<Button>(view),
+                candidate => candidate.Content as string == "Enviar correos");
 
-            Assert.NotNull(button);
-            Assert.NotNull(button!.Command);
+            Assert.DoesNotContain(
+                VisualTreeSearch.Find<Button>(view),
+                candidate => BindingOperations.GetBinding(candidate, Button.CommandProperty)?.Path.Path
+                    == "SendEmailsCommand");
+
+            // §2.28: el play único lleva su leyenda de una línea y su nombre accesible.
+            Assert.Contains(
+                VisualTreeSearch.Find<TextBlock>(view),
+                text => BindingOperations.GetBinding(text, TextBlock.TextProperty)?.Path.Path
+                    == nameof(ExecutionViewModel.PrimaryActionLegend));
+
+            Button start = Assert.IsAssignableFrom<Button>(view.FindName("StartButton"));
+
             Assert.Equal(
-                nameof(ExecutionViewModel.CanSendEmails),
-                BindingOperations.GetBinding(button, Button.IsEnabledProperty)?.Path.Path);
+                nameof(ExecutionViewModel.PrimaryActionCommand),
+                BindingOperations.GetBinding(start, Button.CommandProperty)?.Path.Path);
             Assert.Equal(
-                nameof(ExecutionViewModel.SendEmailsCommand),
-                BindingOperations.GetBinding(button, Button.CommandProperty)?.Path.Path);
+                nameof(ExecutionViewModel.PrimaryActionAutomationName),
+                BindingOperations.GetBinding(
+                    start,
+                    System.Windows.Automation.AutomationProperties.NameProperty)?.Path.Path);
 
             TextBlock? legend = VisualTreeSearch.Find<TextBlock>(view)
                 .FirstOrDefault(text => text.Text == EmailSettingsViewModel.MissingEmailLegend);

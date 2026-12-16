@@ -28,6 +28,13 @@ internal static class EmailPhaseNotices
     internal static string StoppedBySession(int sent, int pending) =>
         $"Envío detenido por sesión vencida: {sent} enviado(s) y {pending} pendiente(s). El lote queda reanudable.";
 
+    /// <summary>
+    /// §2.28 r4: leyenda del play cuando la fase 3 está COMPLETADA pero ningún jubilado tiene PDF GENERADO y
+    /// correo, así que no hay nada que enviar.
+    /// </summary>
+    internal const string NoSendableRecipientsLegend =
+        "No hay correos por enviar: ningún jubilado tiene su PDF generado y correo.";
+
     /// <summary>Fase 4 cuando terminó de enviar lo que correspondía.</summary>
     internal static string Completed(int sent, int failed, int available) =>
         $"Correos enviados: {sent} de {available}; fallidos: {failed}.";

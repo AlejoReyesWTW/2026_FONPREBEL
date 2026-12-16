@@ -87,8 +87,23 @@ internal static class PdfNotices
         $"{PdfsProgress(generated, generated)} en {folder}.";
 
     /// <summary>
-    /// Fase 3 cuando quedó algún jubilado sin documento o algún archivo no se pudo escribir: se informa lo que sí
-    /// se generó y cuántos quedaron sin generar, como pide §3.
+    /// §3 Fase 3: la fase se completó porque se generaron todos los PDFs posibles, pero hay jubilados sin
+    /// documento. El detalle de la fase dice cuántos quedaron así y dónde está el motivo de cada uno.
+    /// </summary>
+    internal static string CompleteWithWarning(int generated, string folder, int withoutDocument) =>
+        $"{PdfsProgress(generated, generated)} en {folder}. {WithoutDocument(withoutDocument)}: " +
+        "el motivo está en el apartado de Logs.";
+
+    /// <summary>
+    /// Resultado de la corrida cuando la fase 3 se completó con todos los PDFs posibles y quedaron jubilados sin
+    /// documento: la fase es COMPLETADA, no Fallida, y la pantalla informa la cifra (§3 Fase 3).
+    /// </summary>
+    internal static string CompleteWithWarningOutcome(int generated, string folder, int withoutDocument) =>
+        $"Fase 3: {CompleteWithWarning(generated, folder, withoutDocument)}";
+
+    /// <summary>
+    /// Fase 3 cuando algún archivo que sí podía generarse no se pudo escribir, y también cuando además quedaron
+    /// jubilados sin documento: se informa lo que sí se generó y cuántos quedaron sin generar, como pide §3.
     /// </summary>
     internal static string Incomplete(int generated, int total, int withoutDocument, int failed)
     {

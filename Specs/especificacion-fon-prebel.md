@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.35 -- Salida y descartes por año y mes: los PDFs y los respaldos van en carpetas <AÑO>/<MM> y los descartes se mueven por corrida a su carpeta enumerada**\
+**Versión 0.36 -- Un solo botón para todo el proceso: el play es «Iniciar proceso» y, con los PDFs listos, el mismo play es «Enviar correos»; y la fase 3 queda COMPLETADA cuando todos los PDFs posibles se generaron aunque haya jubilados sin documento**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.34.\
+**Documento base:** Versión 0.35.\
 **Fecha de actualización:** 16 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1531,6 +1531,12 @@ porcentaje del centro toma el color de las partes cumplidas.
     -   **corriendo**: verde vivo, ícono de pausa, habilitado;
     -   **en pausa pedida por el analista**: amarillo, ícono de play,
         habilitado.
+-   **Con el lote listo para enviar** (fase 3 COMPLETADA, al menos un destinatario con PDF
+    `GENERADO` y correo, y correo activo configurado), el mismo botón sigue verde vivo con
+    el ícono de play y su leyenda y su nombre accesible dicen «Enviar correos»: al pulsarlo
+    ejecuta la fase 4. Si falta el correo activo o no hay destinatarios enviables, queda
+    deshabilitado con la leyenda que corresponde. No hay botón de acción aparte para
+    enviar correos.
 -   La pausa **sólo se atiende entre pasos** y nunca en medio de la escritura
     del libro: pedida mientras escribe, deja la marca y se atiende después.
     El escritor del libro no consulta esa marca.
@@ -1627,22 +1633,26 @@ Existen dos formas de cortar una corrida, y cada una dice exactamente lo que hac
 ### 2.28 Cada paso del proceso se autoriza con el botón
 
 La ejecución **no es una corrida continua que hace todo**. Cada paso pide su propio
-permiso: el botón de la pantalla **dice siempre qué está autorizando** el analista, con
-una leyenda de una línea, clara y contundente. No hay un botón anónimo que a veces hace
-una cosa y a veces otra.
+permiso: el botón único de la pantalla (el play redondo de §2.26) **dice siempre qué
+está autorizando** el analista, con su leyenda de una línea, clara y contundente, y su
+nombre accesible. No hay un botón anónimo que a veces hace una cosa y a veces otra, ni
+botones de acción aparte para cada paso.
 
-1.  **«Iniciar proceso»** ejecuta las **fases 1 y 2** —leer los insumos, cruzar y
-    escribir la PLANILLA— de corrido y se detiene al terminar. Esas dos **sí van solas**;
-    no generan PDFs ni envían correos.
-2.  **«Generar PDFs»** ejecuta la **fase 3**. Requiere la fase 2 COMPLETADA.
-3.  **«Enviar correos»** ejecuta la **fase 4**. Requiere la fase 3 COMPLETADA, **al menos
-    un jubilado con su PDF en estado `GENERADO`**, y **un correo activo configurado**
-    (apartado 2.9.3).
-4.  **Si todos los PDFs del lote están `DESCARTADO`, o no hay ninguno, o no hay correo
-    activo configurado, el botón de enviar no está activo** y la pantalla muestra la
-    leyenda que corresponde: «Para enviar correos, debe configurar un correo» cuando
-    falta el correo. No se muestra un botón que al pulsarlo solo puede negarse: eso es
-    un botón que miente.
+1.  **«Iniciar proceso»** (el play con un lote nuevo) ejecuta la corrida —leer los
+    insumos, cruzar y escribir la PLANILLA y generar los PDFs (fases 1 a 3)— de corrido y
+    se detiene al terminar. No envía correos.
+2.  **«Enviar correos» es el mismo play.** Cuando la fase 3 del lote cargado quedó
+    COMPLETADA y el lote espera el envío, el play sigue activo, su leyenda y su nombre
+    accesible dicen «Enviar correos» y al pulsarlo ejecuta la **fase 4**. No existe un
+    botón aparte de «Enviar correos».
+3.  Para que el play envíe se requiere la fase 3 COMPLETADA, **al menos un jubilado con
+    su PDF en estado `GENERADO`** y correo, y **un correo activo configurado** (apartado
+    2.9.3).
+4.  **Si todos los PDFs del lote están `DESCARTADO`, o no hay ninguno enviable, o no hay
+    correo activo configurado, el play no está activo** y la pantalla muestra la leyenda
+    que corresponde: «Para enviar correos, debe configurar un correo» cuando falta el
+    correo. No se muestra un botón que al pulsarlo solo puede negarse: eso es un botón
+    que miente.
 5.  **«Generar reporte»** ejecuta la **fase 5**. Requiere la fase 4 terminada o sin envíos
     pendientes.
 6.  **Ninguna fase arranca si la anterior no está COMPLETADA.** La cadena es estricta: se
@@ -2025,7 +2035,11 @@ Reglas del documento:
 -   **El PDF sólo se genera para un jubilado con todos sus datos completos.**
     Si alguna de sus filas quedó sin completar por una incongruencia, no se
     genera su documento y el motivo queda en la bitácora; se informa cuántos
-    quedaron sin generar.
+    quedaron sin generar. La fase queda **COMPLETADA** cuando se generaron todos los PDFs
+    posibles (los de los jubilados con datos completos), aunque queden jubilados sin
+    documento: la pantalla lo informa con el aviso de cuántos quedaron sin documento.
+    Queda **Fallida** sólo si falla la generación o la escritura de alguno de los
+    documentos que sí podían generarse, o si la lectura de la hoja lo impide.
 -   Cada PDF se cifra con **la cédula del jubilado, sin puntos**, como
     contraseña de apertura.
 -   **La columna `# PÓLIZA` de una fila de concepto lleva el texto del
@@ -2409,6 +2423,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.33 | **Conexiones y correo: el log sigue al último registro y dice qué correo se prueba; la contraseña guardada se ve enmascarada con su ojo; el ingreso elige «Usar otra cuenta»** (apartados 2.14, 2.9.3 r6 y 2.30 r16): el mini-log de Conexiones baja solo hasta el último registro cada vez que se agrega o reemplaza uno; las líneas del chequeo del correo dicen la cuenta que se está probando (nunca la contraseña); el campo Contraseña de Configuración abre con la contraseña guardada enmascarada y su botón de ojo; y cuando Microsoft muestra la selección de cuenta, la aplicación pulsa «Usar otra cuenta» y continúa el ingreso con la cuenta y la contraseña guardadas. | Vigente |
 | 0.34 | **Copia (CC) en el correo** (apartados 2.9.3 r7 y 2.30 r17): la tarjeta Correo y credenciales gana el campo Copia (CC), con una o varias direcciones separadas por `;` o `,` (vacío permitido); todos los correos de la fase 4 las escriben en el campo Cc de Outlook web como copia visible; si no se puede poner la copia, el envío de ese destinatario falla y no sale sin ella. | Vigente |
 | 0.35 | **Salida y descartes por año y mes** (apartados 2.28 r9 y r15, 2.12.1, 3 Fase 2 paso 4 y Fase 3 paso 4): los PDFs se guardan en `<carpeta de salida>\<AÑO>\<MM>\` y el título del PDF usa ese período; los respaldos del libro van en `Respaldo\<AÑO>\<MM>\` conservando su nombre y formato; al cancelar y deshacer, sólo los PDFs de esa corrida se mueven a la carpeta de descartados en `<AÑO>\<MM>\`, enumerando `MM (1)`, `MM (2)`… si ya existe; año y mes salen de la pestaña de la PLANILLA. | Vigente |
+| 0.36 | **Un solo botón para todo el proceso y la fase 3 completada con jubilados sin documento** (apartados 2.26, 2.28 r1-r4 y 3 Fase 3): el play único hace la corrida (fases 1 a 3) y, con la fase 3 COMPLETADA y el lote esperando envío, el mismo play —con leyenda y nombre accesible «Enviar correos»— ejecuta la fase 4; se retira el botón «Enviar correos» aparte; si falta correo activo o no hay destinatarios enviables el play queda inactivo con su leyenda. La fase 3 queda COMPLETADA cuando se generaron todos los PDFs posibles aunque queden jubilados sin documento (con el aviso); Fallida sólo si falla la generación/escritura de los posibles o la lectura. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

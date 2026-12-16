@@ -117,8 +117,9 @@
     </DataTemplate>
 
     <!--
-        §2.9.3 r1 y r6: el campo de contraseña se muestra enmascarado con su botón de ojo y se edita con
-        el lápiz como los demás campos. Nunca precarga el secreto guardado.
+        §2.9.3 r1 y r6 (spec 0.33, S72): el campo de contraseña muestra la contraseña guardada enmascarada
+        (los puntos del PasswordBox), con su botón de ojo que la revela mientras se mantiene pulsado y el
+        lápiz que habilita la edición como en los demás campos.
     -->
     <DataTemplate x:Key="PasswordFieldInputTemplate" DataType="{x:Type config:ValidatedFieldViewModel}">
         <Grid>

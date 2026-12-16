@@ -8,9 +8,9 @@ using FonPrebel.Tests.Presentation;
 namespace FonPrebel.Tests.Views;
 
 /// <summary>
-/// §2.9.3 (spec 0.31): la tarjeta «Correo y credenciales» muestra la contraseña en un campo enmascarado con su
-/// botón de ojo, ofrece el botón Eliminar correo y la leyenda de «sin correo», y ya no muestra servidor,
-/// puerto, seguridad, remitente ni tiempo de espera.
+/// §2.9.3 (spec 0.33, S72): la tarjeta «Correo y credenciales» muestra la contraseña guardada en un campo
+/// enmascarado con su botón de ojo, ofrece el botón Eliminar correo y la leyenda de «sin correo», y ya no
+/// muestra servidor, puerto, seguridad, remitente ni tiempo de espera.
 /// </summary>
 public sealed class EmailCardViewTests
 {
@@ -27,7 +27,7 @@ public sealed class EmailCardViewTests
 
         Assert.NotNull(state);
         Assert.True(state!.RevealButtonEnabled, "el campo de contraseña tiene botón de ojo (§2.9.3 r1).");
-        Assert.Equal(string.Empty, state.Password);
+        Assert.Equal("contrasena-de-prueba", state.Password);
         Assert.True(state.IsReadOnly, "sin el lápiz el campo no acepta escritura (§2.9.2 r14).");
     }
 

@@ -4,6 +4,7 @@ using FonPrebel.Application.Validation;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Database;
+using FonPrebel.Infrastructure.Security;
 using FonPrebel.Presentation.ViewModels;
 using FonPrebel.Presentation.ViewModels.Config;
 using Microsoft.EntityFrameworkCore;
@@ -11,9 +12,10 @@ using Microsoft.EntityFrameworkCore;
 namespace FonPrebel.Tests.Configuration;
 
 /// <summary>
-/// §2.9.3 (spec 0.31): la tarjeta «Correo y credenciales» tiene dos campos editables —Correo y Contraseña—,
-/// acepta el vacío, valida el formato del correo cuando está escrito, nunca precarga la contraseña, deja un
-/// solo correo activo y elimina con confirmación marcando la fila inactiva sin borrarla.
+/// §2.9.3 (spec 0.33, S72): la tarjeta «Correo y credenciales» tiene dos campos editables —Correo y
+/// Contraseña—, acepta el vacío, valida el formato del correo cuando está escrito, muestra la contraseña
+/// guardada enmascarada en su campo, deja un solo correo activo y elimina con confirmación marcando la fila
+/// inactiva sin borrarla.
 /// </summary>
 public sealed class EmailCardSettingsTests
 {
@@ -115,8 +117,12 @@ public sealed class EmailCardSettingsTests
         Assert.False(context.Settings.HasActiveEmail);
     }
 
+    /// <summary>
+    /// §2.9.3 r6 (spec 0.33, S72): tras guardar, el campo conserva la contraseña guardada para mostrarla
+    /// enmascarada, y al reabrir la configuración sigue ahí.
+    /// </summary>
     [Fact]
-    public async Task Saving_account_and_password_makes_the_email_active_and_never_preloads_the_password()
+    public async Task Saving_account_and_password_makes_the_email_active_and_keeps_it_masked_in_the_field()
     {
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
@@ -126,22 +132,109 @@ public sealed class EmailCardSettingsTests
 
         Assert.True(context.Settings.Email.HasActiveEmail);
         Assert.True(context.Settings.HasActiveEmail);
-        Assert.Equal(string.Empty, context.Settings.Email.Password.Value);
+        Assert.Equal(Secret, context.Settings.Email.Password.Value);
         Assert.True(context.Settings.Email.Credentials.HasStoredPassword);
 
-        // Al reabrir la configuración la contraseña no se muestra ni se precarga: el campo avisa que hay una.
+        // Al reabrir la configuración la contraseña guardada sigue en el campo, enmascarada por el PasswordBox.
         await context.Settings.LoadAsync();
 
         Assert.Equal(Account, context.Settings.Email.Account.Value);
-        Assert.Equal(string.Empty, context.Settings.Email.Password.Value);
+        Assert.Equal(Secret, context.Settings.Email.Password.Value);
         Assert.True(context.Settings.Email.Credentials.HasStoredPassword);
         Assert.Equal(CredentialSettingsViewModel.StoredHint, context.Settings.Email.Credentials.Hint);
         Assert.True(context.Settings.Email.HasActiveEmail);
+        Assert.False(context.Settings.HasChanges);
 
         EmailSettings stored = (await context.EmailStore.ReadAsync()).Value!;
 
         Assert.Equal(Account, stored.Account);
         Assert.True(stored.HasPassword);
+    }
+
+    /// <summary>§2.9.3 r6: con una contraseña cifrada guardada, al cargar queda en el campo Contraseña.</summary>
+    [Fact]
+    public async Task Loading_with_a_stored_password_shows_it_in_the_password_field()
+    {
+        using ConfigurationTestContext context = new();
+        await context.SeedActiveEmailAsync(Account, Secret);
+
+        await context.LoadAsync();
+
+        Assert.Equal(Account, context.Settings.Email.Account.Value);
+        Assert.Equal(Secret, context.Settings.Email.Password.Value);
+        Assert.True(context.Settings.Email.Credentials.HasStoredPassword);
+        Assert.Equal(CredentialSettingsViewModel.StoredHint, context.Settings.Email.Credentials.Hint);
+        Assert.False(context.Settings.HasChanges);
+    }
+
+    /// <summary>§2.9.3 r6: sin contraseña guardada el campo Contraseña queda vacío.</summary>
+    [Fact]
+    public async Task Loading_without_a_stored_password_leaves_the_password_field_empty()
+    {
+        using ConfigurationTestContext context = new();
+        await context.SeedActiveEmailAsync(Account);
+
+        await context.LoadAsync();
+
+        Assert.Equal(Account, context.Settings.Email.Account.Value);
+        Assert.Equal(string.Empty, context.Settings.Email.Password.Value);
+        Assert.False(context.Settings.Email.Credentials.HasStoredPassword);
+    }
+
+    /// <summary>
+    /// S72: guardar sin tocar la contraseña precargada conserva el mismo secreto cifrado —no lo vuelve a
+    /// cifrar ni cambia su fecha— y el campo sigue mostrándolo.
+    /// </summary>
+    [Fact]
+    public async Task Saving_without_touching_the_prefilled_password_keeps_the_same_stored_secret()
+    {
+        using ConfigurationTestContext context = new();
+        await context.SeedActiveEmailAsync(Account, Secret);
+        await context.LoadAsync();
+
+        EmailConfiguration before = Assert.Single(ReadRows(context));
+        byte[] cipherBefore = before.PasswordCipher!.ToArray();
+        DateTime? updatedBefore = before.PasswordUpdatedAtUtc;
+
+        // Un cambio real en otra tarjeta habilita Guardar; la contraseña queda intacta.
+        context.Settings.Output.Folder.Value = context.OutputFolder;
+        Assert.True(await context.Settings.SaveAsync());
+
+        EmailConfiguration after = Assert.Single(ReadRows(context));
+
+        Assert.Equal(cipherBefore, after.PasswordCipher);
+        Assert.Equal(updatedBefore, after.PasswordUpdatedAtUtc);
+        Assert.Equal(Secret, context.Settings.Email.Password.Value);
+        Assert.False(context.Settings.HasChanges);
+    }
+
+    /// <summary>S72: guardar una contraseña nueva reemplaza la guardada y el campo muestra la nueva.</summary>
+    [Fact]
+    public async Task Saving_a_new_password_replaces_the_stored_one()
+    {
+        const string newSecret = "contrasena-nueva-de-prueba";
+
+        using ConfigurationTestContext context = new();
+        await context.SeedActiveEmailAsync(Account, Secret);
+        await context.LoadAsync();
+        Assert.Equal(Secret, context.Settings.Email.Password.Value);
+
+        context.Settings.Email.Password.Value = newSecret;
+        await context.Settings.Email.Password.PendingValidation;
+
+        Assert.True(context.Settings.HasChanges);
+        Assert.True(await context.Settings.SaveAsync());
+
+        EmailConfiguration row = Assert.Single(ReadRows(context));
+        DpapiCredentialProvider provider = new();
+
+        Assert.Equal(newSecret, provider.Unprotect(row.PasswordCipher!).Value);
+        Assert.Equal(newSecret, context.Settings.Email.Password.Value);
+
+        await context.Settings.LoadAsync();
+
+        Assert.Equal(newSecret, context.Settings.Email.Password.Value);
+        Assert.Equal(newSecret, (await context.CredentialService.ReadActiveLoginAsync()).Password);
     }
 
     [Fact]

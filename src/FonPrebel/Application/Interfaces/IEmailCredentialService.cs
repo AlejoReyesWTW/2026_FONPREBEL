@@ -40,7 +40,8 @@ public sealed record EmailLoginResult(EmailLoginOutcome Outcome, string? Account
 /// <remarks>
 /// El reemplazo de la credencial anterior con contraseña anterior, nueva y confirmación se retiró en la
 /// versión 0.31: con Edge y Outlook web la contraseña vive en el ingreso al correo y se cambia editando el
-/// campo (S67, §2.9.3 r6). La contraseña guardada nunca se devuelve a la pantalla.
+/// campo (S67, §2.9.3 r6). Este servicio descifra el login sólo para el motor de envío; la pantalla lee la
+/// contraseña guardada a través del almacén para mostrarla enmascarada (spec 0.33, S72).
 /// </remarks>
 public interface IEmailCredentialService
 {

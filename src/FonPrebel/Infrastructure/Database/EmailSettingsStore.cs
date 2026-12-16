@@ -13,7 +13,8 @@ namespace FonPrebel.Infrastructure.Database;
 /// </summary>
 /// <remarks>
 /// Las escrituras viven en <c>EmailSettingsStore.Saving.cs</c> para respetar el límite de líneas de S2. La
-/// contraseña se cifra con DPAPI dentro del almacén y nunca se registra en las bitácoras.
+/// contraseña se cifra con DPAPI dentro del almacén y nunca se registra en las bitácoras; al leer, se
+/// descifra en memoria para el campo Contraseña de Configuración (§2.9.3 r6, spec 0.33).
 /// </remarks>
 public sealed partial class EmailSettingsStore : IEmailSettingsStore
 {
@@ -44,19 +45,50 @@ public sealed partial class EmailSettingsStore : IEmailSettingsStore
                 .CreateDbContextAsync(cancellationToken)
                 .ConfigureAwait(false);
 
-            // Se proyecta el correo activo sin leer el secreto: la pantalla sólo necesita saber si hay uno.
-            EmailSettings? settings = await context.EmailConfigurations
+            var row = await context.EmailConfigurations
                 .AsNoTracking()
                 .Where(configuration => configuration.IsActive)
-                .Select(configuration => new EmailSettings(
+                .Select(configuration => new
+                {
                     configuration.Account,
-                    configuration.PasswordCipher != null && configuration.PasswordCipher.Length > 0,
+                    configuration.PasswordCipher,
                     configuration.SessionState,
-                    configuration.SessionCheckedAtUtc))
+                    configuration.SessionCheckedAtUtc,
+                })
                 .SingleOrDefaultAsync(cancellationToken)
                 .ConfigureAwait(false);
 
-            return ConfigurationReadResult<EmailSettings>.Ok(settings ?? EmailSettings.Empty);
+            if (row is null)
+            {
+                return ConfigurationReadResult<EmailSettings>.Ok(EmailSettings.Empty);
+            }
+
+            // §2.9.3 r6 (spec 0.33): la contraseña guardada se descifra en memoria para que el campo de
+            // Configuración la muestre enmascarada. Nunca se registra en la bitácora.
+            bool hasPassword = row.PasswordCipher is { Length: > 0 };
+            string? storedPassword = null;
+
+            if (hasPassword)
+            {
+                CredentialResult<string> secret = _credentialProvider.Unprotect(row.PasswordCipher!);
+
+                if (secret.Succeeded)
+                {
+                    storedPassword = secret.Value;
+                }
+                else
+                {
+                    _logger.LogWarning(
+                        "La contraseña del correo activo no se puede descifrar en este perfil de Windows: hay que volver a escribirla.");
+                }
+            }
+
+            return ConfigurationReadResult<EmailSettings>.Ok(new EmailSettings(
+                row.Account,
+                hasPassword,
+                row.SessionState,
+                row.SessionCheckedAtUtc,
+                storedPassword));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

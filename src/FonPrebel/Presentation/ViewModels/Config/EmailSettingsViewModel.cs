@@ -13,7 +13,8 @@ namespace FonPrebel.Presentation.ViewModels.Config;
 /// <remarks>
 /// Un solo correo activo: al guardar un correo nuevo, el anterior queda inactivo en la base (§2.9.3 r4). Sin
 /// correo activo la fase de envío queda inactiva con la leyenda <see cref="MissingEmailLegend"/> (§2.9.3 r2).
-/// La contraseña guardada nunca se precarga ni se muestra: al reabrir, el campo avisa que hay una (§2.9.3 r6).
+/// La contraseña guardada se carga enmascarada en el campo Contraseña y su ojo la revela mientras se mantiene
+/// pulsado; guardar sin tocarla conserva el mismo secreto guardado (§2.9.3 r6, spec 0.33, S72).
 /// </remarks>
 public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
 {
@@ -24,6 +25,9 @@ public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
     public const string MissingEmailLegend = "Para enviar correos, debe configurar un correo";
 
     private readonly IEmailSettingsStore _emailStore;
+
+    /// <summary>Contraseña guardada que se precargó en el campo; nula si no hay secreto utilizable.</summary>
+    private string? _prefilledPassword;
 
     /// <summary>Verdadero si hay un correo activo guardado; la pantalla lo usa para la leyenda (§2.9.3 r2).</summary>
     [ObservableProperty]
@@ -56,7 +60,9 @@ public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
     /// <summary>Correo: vacío permitido; si está escrito, formato de dirección (§2.9.3 r1).</summary>
     public ValidatedFieldViewModel Account { get; }
 
-    /// <summary>Contraseña: vacía permitida, enmascarada y nunca precargada (§2.9.3 r1 y r6).</summary>
+    /// <summary>
+    /// Contraseña: vacía permitida, enmascarada; muestra la contraseña guardada al cargar (§2.9.3 r1 y r6).
+    /// </summary>
     public ValidatedFieldViewModel Password { get; }
 
     /// <summary>Mitad de credenciales de la tarjeta: aviso de contraseña guardada y vaciado.</summary>
@@ -95,8 +101,14 @@ public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
             Account.Value = account;
         }
 
+        // S72: si el campo sigue con la contraseña guardada precargada, se guarda vacío para conservar el mismo
+        // secreto cifrado sin volver a cifrarlo ni mover su fecha (§2.9.3 r6).
+        string? passwordToWrite = string.Equals(Password.Value, _prefilledPassword, StringComparison.Ordinal)
+            ? string.Empty
+            : Password.Value;
+
         ConfigurationWriteResult write = await _emailStore
-            .WriteAsync(account, Password.Value, cancellationToken)
+            .WriteAsync(account, passwordToWrite, cancellationToken)
             .ConfigureAwait(true);
 
         if (!write.Succeeded)
@@ -104,11 +116,8 @@ public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
             return write;
         }
 
-        // El secreto sale de la pantalla en cuanto queda guardado: el campo nunca conserva la contraseña.
-        Password.Value = string.Empty;
-
-        // Se relee lo guardado para saber si quedó contraseña (una cuenta nueva con la contraseña vacía deja
-        // la fila sin secreto, aunque la anterior lo tuviera).
+        // Se relee lo guardado para volver a dejar en el campo la contraseña vigente (una cuenta nueva con la
+        // contraseña vacía deja la fila sin secreto, aunque la anterior lo tuviera).
         ConfigurationReadResult<EmailSettings> reloaded = await _emailStore
             .ReadAsync(cancellationToken)
             .ConfigureAwait(true);
@@ -137,27 +146,18 @@ public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
         }
 
         Apply(EmailSettings.Empty);
-        Password.Value = string.Empty;
         AcceptStoredValues();
 
         return ConfigurationWriteResult.Success;
     }
 
-    /// <summary>
-    /// §2.9.2 r14 y §2.9.3 r6: al aceptar lo guardado, la contraseña escrita se descarta de la pantalla. El
-    /// campo nunca conserva el secreto en claro.
-    /// </summary>
-    public override void AcceptStoredValues()
-    {
-        Password.Value = string.Empty;
-
-        base.AcceptStoredValues();
-    }
-
     private void Apply(EmailSettings values)
     {
         Account.Value = values.Account ?? string.Empty;
-        Password.Value = string.Empty;
+        _prefilledPassword = values.HasPassword && !string.IsNullOrEmpty(values.StoredPassword)
+            ? values.StoredPassword
+            : null;
+        Password.Value = _prefilledPassword ?? string.Empty;
         Credentials.HasStoredPassword = values.HasPassword;
         HasActiveEmail = !string.IsNullOrWhiteSpace(values.Account);
         SessionState = values.SessionState;

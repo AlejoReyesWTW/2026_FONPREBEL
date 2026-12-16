@@ -190,3 +190,19 @@ public sealed partial class PlaywrightOutlookBrowser
         LastScreen = OutlookScreenSnapshot.Create(gate, title, url);
     }
 }
+
+/// <summary>
+/// §2.30 r3 (spec 0.33, S76/T24): los fallos de un candidato de Playwright —incluido el vencimiento de un clic
+/// o un relleno sobre un elemento que dejó de estar visible— se tratan como «este selector no aplica»: se prueba
+/// el siguiente y la comprobación sigue. El <see cref="System.TimeoutException"/> de .NET no hereda de
+/// <see cref="PlaywrightException"/> y antes escapaba hasta el servicio.
+/// </summary>
+public static class OutlookPlaywrightWait
+{
+    /// <summary>Tope de un clic o un relleno: un elemento oculto no retiene la comprobación 30 segundos.</summary>
+    public const float ActionTimeoutMilliseconds = 5000;
+
+    /// <summary>Verdadero para los fallos de candidato que no deben abortar la comprobación.</summary>
+    public static bool IsCandidateFailure(Exception exception) =>
+        exception is PlaywrightException or System.TimeoutException;
+}

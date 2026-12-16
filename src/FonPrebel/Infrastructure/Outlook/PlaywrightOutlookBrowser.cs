@@ -244,7 +244,7 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
                 await _context.CloseAsync().ConfigureAwait(false);
             }
         }
-        catch (PlaywrightException)
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
         {
             // El analista pudo cerrar la ventana de Edge a mano: no hay nada que cerrar y la corrida sigue.
         }
@@ -340,9 +340,9 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
                     return true;
                 }
             }
-            catch (PlaywrightException)
+            catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
             {
-                // Un selector que esta pantalla no usa: se prueba el siguiente candidato.
+                // Un selector que esta pantalla no usa (o venció su espera): se prueba el siguiente candidato.
             }
         }
 
@@ -350,10 +350,13 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
     }
 
     private async Task<bool> FillFirstVisibleAsync(string[] selectors, string value) =>
-        await ActOnFirstVisibleAsync(selectors, locator => locator.FillAsync(value)).ConfigureAwait(false);
+        await ActOnFirstVisibleAsync(selectors, locator => locator.FillAsync(
+            value,
+            new LocatorFillOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds })).ConfigureAwait(false);
 
     private async Task<bool> ClickFirstVisibleAsync(string[] selectors) =>
-        await ActOnFirstVisibleAsync(selectors, locator => locator.ClickAsync()).ConfigureAwait(false);
+        await ActOnFirstVisibleAsync(selectors, locator => locator.ClickAsync(
+            new LocatorClickOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds })).ConfigureAwait(false);
 
     /// <summary>Busca el primer candidato visible y actúa sobre él; si ninguno aplica, no hace nada.</summary>
     private async Task<bool> ActOnFirstVisibleAsync(string[] selectors, Func<ILocator, Task> action)
@@ -375,10 +378,10 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
 
                 return true;
             }
-            catch (PlaywrightException)
+            catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
             {
-                // Un selector que esta pantalla no usa o un campo que todavía no acepta escritura: se prueba el
-                // siguiente candidato.
+                // Un selector que esta pantalla no usa, un campo que todavía no acepta escritura o un clic que
+                // venció sobre un elemento que dejó de estar visible: se prueba el siguiente candidato.
             }
         }
 

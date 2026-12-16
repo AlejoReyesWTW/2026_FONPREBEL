@@ -1,6 +1,16 @@
+---
+title: D3 — Diseño de pantallas
+owner: TBD
+sources:
+  - src/FonPrebel/Presentation/**
+  - Specs/especificacion-fon-prebel.md
+verified: TBD
+status: draft
+---
+
 # D3 — Diseño de pantallas
 
-> Jerarquía documental y punto de entrada: [`docs/00-mapa-de-la-documentacion.md`](../00-mapa-de-la-documentacion.md). Este documento describe **cómo se decidió hacerlo**; los requisitos están en la spec.
+> Punto de entrada: [`docs/README.md`](../README.md). Este documento describe **cómo se decidió hacerlo**; los requisitos están en la spec. Queda como documento de diseño de pantallas (el árbol de architecture-docs no tiene un tipo para pantallas) y pendiente de revisar contra el código (`status: draft`).
 
 Estado: las pantallas V1 a V7 están escritas en `Presentation/Views` y funcionan; V5 tiene el marco con
 los indicadores que el spec todavía no define, y V8 sigue siendo propuesta a validar. Lo que falta de

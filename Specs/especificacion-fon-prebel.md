@@ -1,9 +1,9 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.39 -- Correcciones tras probar el cierre: los anillos y contadores sólo vuelven a 0 al cancelar o detener; los modales de parada muestran siempre sus botones; y el correo sale con el PDF adjunto, el cuerpo en párrafos y sin compositor colgado**\
+**Versión 0.40 -- Correos en segundo plano y cierre de los defectos del envío: anillos completos al reintentar; envío y validación de conexión en headless sin robar foco (visible solo para login/2FA del envío); destinatario confirmado por chip real o Enviar habilitado; botones de modales visibles; diálogos OK/Aceptar; bandeja en outlook.cloud.microsoft; y fuera el listado de correos de Ejecución (su seguimiento queda en Historial)**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.38.\
-**Fecha de actualización:** 16 de diciembre de 2026.
+**Documento base:** Versión 0.39.\
+**Fecha de actualización:** 17 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
 > incorpora las decisiones acordadas durante la revisión. Los puntos no
@@ -1287,9 +1287,10 @@ Al completar las fases 1 a 3 (PLANILLA y PDFs) y al cerrar la fase 4 en
 pantalla sigue mostrando lo que se hizo. Sólo **«Cancelar y deshacer»** y
 **«Detener aquí»** —corrida en curso o lote cargado, con éxito o fallo al cerrar el
 lote— dejan los anillos y contadores en **0** para la próxima corrida. Una corrida
-nueva parte de cero por sí sola. Al reabrir un lote cargado no se repinta el avance
-viejo en los anillos, aunque el estado persistido del lote sigue visible. (Reemplaza la
-regla de la versión 0.38, que reiniciaba al terminar.)
+nueva parte de cero por sí sola. Al **abrir o reintentar un lote cargado**, las fases ya
+`COMPLETADA` muestran su anillo y contadores **llenos** (no en 0) y las fases pendientes
+quedan en 0; una fase en ejecución o esperando confirmación conserva el aviso de detalle
+no guardado. (Reemplaza la regla de la 0.39 que dejaba los anillos en 0 al reabrir.)
 
 #### Si un archivo está abierto, el play no se habilita
 
@@ -1647,7 +1648,8 @@ Existen dos formas de cortar una corrida, y cada una dice exactamente lo que hac
     PDFs. Los dos estados se muestran con ese nombre en el Historial y no se reanudan.
 6.  **Los botones del modal siempre se ven**: con los textos largos de las paradas, el
     modal ajusta su altura al área de trabajo, el mensaje se desplaza dentro del modal
-    si hace falta y los botones de confirmar y negar quedan siempre visibles; cerrar el
+    si hace falta y los botones de confirmar y negar quedan siempre visibles con colores
+    explícitos de alto contraste (aunque el tema de la aplicación sea oscuro); cerrar el
     modal sin confirmar no cambia nada.
 
 
@@ -1832,9 +1834,12 @@ botones de acción aparte para cada paso.
 ### 2.30 El envío de correos por Edge y Outlook web
 
 El banco no habilitó SMTP ni relay para la aplicación. El envío de correos usa
-entonces Microsoft Edge con Outlook web: la aplicación abre Edge en una ventana
-visible, con un perfil propio que conserva la sesión, y hace el trabajo dentro del
-navegador. Esta es la trampilla acordada y reemplaza al servidor SMTP.
+entonces Microsoft Edge con Outlook web: la aplicación abre Edge con un perfil propio
+que conserva la sesión y hace el trabajo dentro del navegador. El envío y la validación
+periférica de la conexión corren **en segundo plano (headless)**, sin ventana visible ni
+robo de foco; solo se abre una ventana visible de Edge para el ingreso o la verificación
+en dos pasos que el analista deba completar al enviar. Esta es la trampilla acordada y
+reemplaza al servidor SMTP.
 
 #### La sesión y el ingreso
 
@@ -1941,6 +1946,27 @@ navegador. Esta es la trampilla acordada y reemplaza al servidor SMTP.
     bandeja para el siguiente destinatario. Los fallos anteriores a Enviar sí descartan
     el compositor, para que el siguiente destinatario no herede «No se encontró el botón
     «Nuevo mensaje» en Outlook web.»
+21. **Segundo plano sin robar el foco (S102).** El envío de la fase 4 abre Edge en modo
+    headless con el perfil persistente cuando la sesión ya está activa, de modo que el
+    analista puede trabajar en otras ventanas mientras envía. Si la sesión exige ingreso
+    o verificación en dos pasos, se abre Edge visible solo para esa intervención humana y
+    tras autenticar el envío continúa en segundo plano. La validación periódica de la
+    conexión del correo (cada 2 minutos) y el botón «Comprobar conexión» corren también en
+    headless, sin ventana ni foco; si hay verificación en dos pasos pendiente no se abre
+    ventana ni se espera: se informa el estado correspondiente.
+22. **Redactor y diálogos reales (S96, S99, S101).** El destinatario se confirma como chip
+    visible real, por el campo vacío leyendo su valor real o por el botón Enviar visible y
+    habilitado; el texto tecleado dentro del campo no cuenta como chip y no se deja abierto
+    el desplegable de sugerencias bloqueando Asunto/Cc/cuerpo. La bandeja usa el host
+    actual `https://outlook.cloud.microsoft/mail/`. Si el botón Enviar desaparece un
+    instante durante un re-render, el envío lo reintenta durante el plazo antes de
+    fallar. Los diálogos de Outlook «Discard message» y «Please wait to send» se confirman
+    con OK/Aceptar (texto exacto en el primer control visible, no Cancel) y, si el
+    compositor no cierra tras el OK, se aplica la recuperación existente.
+23. **La pantalla de Ejecución no muestra el listado de correos (S103).** Ejecución no
+    muestra la sección/tarjeta «Envío de correos» ni contadores ni filas de personas con
+    su estado o motivo; esa información se consulta en el Historial (apartado 2.31), que
+    conserva el detalle por lote y persona. El envío real y el registro en base no cambian.
 
 ### 2.31 Historial
 
@@ -2501,7 +2527,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.36 | **Un solo botón para todo el proceso y la fase 3 completada con jubilados sin documento** (apartados 2.26, 2.28 r1-r4 y 3 Fase 3): el play único hace la corrida (fases 1 a 3) y, con la fase 3 COMPLETADA y el lote esperando envío, el mismo play —con leyenda y nombre accesible «Enviar correos»— ejecuta la fase 4; se retira el botón «Enviar correos» aparte; si falta correo activo o no hay destinatarios enviables el play queda inactivo con su leyenda. La fase 3 queda COMPLETADA cuando se generaron todos los PDFs posibles aunque queden jubilados sin documento (con el aviso); Fallida sólo si falla la generación/escritura de los posibles o la lectura. | Vigente |
 | 0.37 | **La sección Historial** (apartado 2.31, nuevo; 2.19 actualizado): tabla de lotes del más reciente al más antiguo (código, fecha, estado, correos y PDFs), búsqueda por código de lote o correo de una persona, y detalle expandible por lote con el resumen y el listado de personas con el estado de su correo y su motivo; sección de sólo lectura. | Vigente |
 | 0.38 | **Cierre del proceso y reintento** (apartados 2.24, 2.27 r2 y r5, 2.28 r2, 2.30 r18 y 2.31): el play reintenta los correos `FALLIDO` («Reintentar envíos fallidos», sin reenviar `ENVIADO` ni tocar omitidos); «Detener aquí» deja el lote `TERMINADO_POR_ANALISTA` («Terminado por el analista») y «Cancelar y deshacer» `CANCELADO_POR_ANALISTA`, ambos disponibles también al terminar; los chequeos previos (archivo abierto, celdas llenas) se re-evalúan solos al cambiar los archivos; los anillos y contadores vuelven a 0 al terminar o cancelar (reemplaza la regla de la 0.25); y si el envío no encuentra un botón o campo del redactor, `errores.log` deja URL, título y etiquetas visibles para ajustar los selectores. | Congelada |
-| 0.39 | **Correcciones tras probar el cierre** (apartados 2.24, 2.27 r6, 2.30 r18-r20): los anillos, porcentajes y contadores conservan el avance al completar las fases 1-3 y la fase 4 en `COMPLETADO`; sólo «Cancelar y deshacer» y «Detener aquí» (en curso o lote cargado, con éxito o fallo) los reinician a 0, y una corrida nueva parte de cero (reemplaza la regla de la 0.38); los modales de parada muestran siempre los botones de confirmar y negar con el mensaje desplazable y acotado al área de trabajo; el correo adjunta el PDF por el control correcto y espera verlo antes de Enviar, escribe el cuerpo en párrafos, confirma el destinatario, exige Enviar habilitado y, si tras Enviar el compositor no cierra, no pulsa Descartar y recupera la bandeja; `errores.log` deja URL, título y etiquetas visibles (regla 2.30 r18) sin contenido del correo. La 0.38 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.38.md`. | Vigente |
+| 0.39 | **Correcciones tras probar el cierre** (apartados 2.24, 2.27 r6, 2.30 r18-r20): los anillos, porcentajes y contadores conservan el avance al completar las fases 1-3 y la fase 4 en `COMPLETADO`; sólo «Cancelar y deshacer» y «Detener aquí» (en curso o lote cargado, con éxito o fallo) los reinician a 0, y una corrida nueva parte de cero (reemplaza la regla de la 0.38); los modales de parada muestran siempre los botones de confirmar y negar con el mensaje desplazable y acotado al área de trabajo; el correo adjunta el PDF por el control correcto y espera verlo antes de Enviar, escribe el cuerpo en párrafos, confirma el destinatario, exige Enviar habilitado y, si tras Enviar el compositor no cierra, no pulsa Descartar y recupera la bandeja; `errores.log` deja URL, título y etiquetas visibles (regla 2.30 r18) sin contenido del correo. La 0.38 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.38.md`. | Congelada |
+| 0.40 | **Correos en segundo plano y cierre de defectos del envío** (apartados 2.24, 2.27 r6, 2.30 r21-r23 y 2.31): los anillos de fases `COMPLETADA` se ven llenos al cargar o reintentar un lote; el envío de correos y la validación periódica de la conexión corren en headless (sin ventana ni foco; visible solo para login/2FA del envío, y la validación no espera 2FA); el destinatario se confirma por chip visible real, campo vacío por valor real o Enviar habilitado, sin dejar abierto el desplegable de sugerencias; la bandeja usa `https://outlook.cloud.microsoft/mail/` y Enviar se reintenta si desaparece un instante; los diálogos «Discard message» y «Please wait to send» se confirman con OK/Aceptar exacto visible; los botones de los modales de parada tienen colores explícitos y son visibles en tema oscuro; y la pantalla de Ejecución deja de mostrar el listado «Envío de correos», cuyo seguimiento queda solo en Historial. La 0.39 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.39.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

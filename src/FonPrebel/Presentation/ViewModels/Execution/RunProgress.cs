@@ -87,8 +87,14 @@ public sealed class RunProgress : ObservableObject
     /// detalle no se guardó. Una fase pendiente queda en cero.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// La fase que corrió en esta sesión se salta mientras el avance vivo la alimenta; S97: completar las fases
     /// conserva el avance y sólo las paradas del analista reemplazan el <see cref="RunProgress"/> completo.
+    /// </para>
+    /// <para>
+    /// S117: una fase que la base dejó FALLIDA o CANCELADA pero cuya fase posterior ya se ejecutó se muestra llena
+    /// (100 %), porque las fases corren en orden y la siguiente demuestra que la anterior hizo su trabajo.
+    /// </para>
     /// </remarks>
     public void ApplyPersistedRun(ExecutionSnapshot? execution)
     {
@@ -104,7 +110,7 @@ public sealed class RunProgress : ObservableObject
 
             phase.Reset();
 
-            if (status == PhaseStatus.COMPLETADA)
+            if (status == PhaseStatus.COMPLETADA || ShowsFullFromLaterPhase(execution, phase.Phase, status))
             {
                 phase.MarkAllClosed();
                 phase.MarkFinished();
@@ -115,6 +121,28 @@ public sealed class RunProgress : ObservableObject
             }
         }
     }
+
+    /// <summary>
+    /// S117: la fase persistida llegó a ejecutarse. Es un criterio explícito y no una heurística: todo estado menos
+    /// <see cref="PhaseStatus.PENDIENTE"/> prueba que la fase salió de pendiente y corrió.
+    /// </summary>
+    internal static bool PhaseRan(PhaseStatus status) => status != PhaseStatus.PENDIENTE;
+
+    /// <summary>
+    /// S117: alguna fase posterior a <paramref name="phase"/> ya se ejecutó según el estado persistido. Las fases
+    /// corren en orden, así que una fase siguiente ejecutada demuestra que la anterior hizo su trabajo.
+    /// </summary>
+    internal static bool AnyLaterPhaseRan(ExecutionSnapshot? execution, int phase) =>
+        execution is not null
+        && execution.Phases.Any(row => row.Phase > phase && PhaseRan(row.Status));
+
+    /// <summary>
+    /// S117: la fase se muestra llena aunque la base la dejó <see cref="PhaseStatus.FALLIDA"/> o
+    /// <see cref="PhaseStatus.CANCELADA"/>, porque una fase posterior ya se ejecutó. Sin ninguna fase posterior
+    /// ejecutada la fase conserva su estado real y su anillo queda en cero.
+    /// </summary>
+    internal static bool ShowsFullFromLaterPhase(ExecutionSnapshot? execution, int phase, PhaseStatus status) =>
+        status is PhaseStatus.FALLIDA or PhaseStatus.CANCELADA && AnyLaterPhaseRan(execution, phase);
 
     /// <summary>Cada parte que se cierra mueve la barra general; el resto de la fase no la toca.</summary>
     private void OnPhaseClosed(object? sender, PropertyChangedEventArgs args)

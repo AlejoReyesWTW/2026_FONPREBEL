@@ -24,6 +24,16 @@ namespace FonPrebel.Presentation.ViewModels.Execution;
 /// </remarks>
 public sealed partial class ExecutionPhaseItem : ObservableObject, IDisposable
 {
+    /// <summary>
+    /// S117: rótulo de una fase que la base dejó FALLIDA o CANCELADA pero cuyo anillo se muestra lleno porque una
+    /// fase posterior ya se ejecutó. «Fallida» junto a un anillo al 100 % se lee contradictorio; «Completada con
+    /// avisos» dice lo que pasó: la fase hizo su trabajo y quedó con avisos.
+    /// </summary>
+    private const string CompletedWithWarningsLabel = "Completada con avisos";
+
+    /// <summary>El literal del estado «Completada con avisos», que se conserva como texto alternativo en la vista.</summary>
+    private const string CompletedWithWarningsName = nameof(PhaseStatus.COMPLETADA);
+
     /// <summary>Los miembros que el ítem delega en su fase; se avisan cuando la fase los avisa.</summary>
     private static readonly HashSet<string> Delegated = new(StringComparer.Ordinal)
     {
@@ -127,7 +137,7 @@ public sealed partial class ExecutionPhaseItem : ObservableObject, IDisposable
     {
         ExecutionPhaseItem item = new(number, progress);
 
-        item.ApplyPhase(snapshot);
+        item.ApplyPhase(execution: null, snapshot);
 
         return item;
     }
@@ -153,7 +163,7 @@ public sealed partial class ExecutionPhaseItem : ObservableObject, IDisposable
             return;
         }
 
-        ApplyPhase(execution.Phases.FirstOrDefault(phase => phase.Phase == Number));
+        ApplyPhase(execution, execution.Phases.FirstOrDefault(phase => phase.Phase == Number));
     }
 
     /// <inheritdoc />
@@ -175,9 +185,26 @@ public sealed partial class ExecutionPhaseItem : ObservableObject, IDisposable
         ExecutionLabels.PendingColor,
         working: false);
 
-    /// <summary>La fila persistida de una fase dentro de una ejecución. Sin fila se lee como pendiente.</summary>
-    private void ApplyPhase(PhaseSnapshot? snapshot) =>
+    /// <summary>
+    /// La fila persistida de una fase dentro de una ejecución. Sin fila se lee como pendiente. S117: si la base la
+    /// dejó FALLIDA o CANCELADA pero una fase posterior ya se ejecutó, el anillo se llena y el estado visible lo
+    /// acompaña: se lee «Completada con avisos», en ámbar, en lugar de «Fallida» en rojo junto a un 100 %.
+    /// </summary>
+    private void ApplyPhase(ExecutionSnapshot? execution, PhaseSnapshot? snapshot)
+    {
+        if (snapshot is not null && RunProgress.ShowsFullFromLaterPhase(execution, Number, snapshot.Status))
+        {
+            ApplyStatus(
+                CompletedWithWarningsLabel,
+                CompletedWithWarningsName,
+                ExecutionLabels.WaitingColor,
+                working: false);
+
+            return;
+        }
+
         ApplyStatus(snapshot?.Status ?? PhaseStatus.PENDIENTE);
+    }
 
     /// <summary>
     /// §2.24 (0.25): el estado de una fase que corrió en esta sesión. Manda el desenlace que la corrida registró

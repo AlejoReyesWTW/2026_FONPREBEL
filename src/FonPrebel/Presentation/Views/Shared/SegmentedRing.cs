@@ -121,7 +121,9 @@ public sealed class SegmentedRing : FrameworkElement
         set => SetValue(FailedProperty, value);
     }
 
-    /// <summary>El porcentaje del centro en texto español, sin el símbolo y con coma decimal: sube con el llenado.</summary>
+    /// <summary>
+    /// El porcentaje del centro en texto español, con su símbolo: sube con el llenado y la vista lo enlaza tal cual.
+    /// </summary>
     public string AnimatedPercentText => (string)GetValue(AnimatedPercentTextProperty);
 
     /// <summary>El color de la rampa para el avance de la fase: el mismo del anillo y del porcentaje.</summary>
@@ -250,12 +252,19 @@ public sealed class SegmentedRing : FrameworkElement
     private static void OnAnimatedClosedChanged(DependencyObject element, DependencyPropertyChangedEventArgs args) =>
         ((SegmentedRing)element).Announce();
 
+    /// <summary>
+    /// S117: el texto del centro del anillo lleva el número con el símbolo «%»: "100 %", "12,5 %". El formateador
+    /// del ViewModel deja el número solo —otros rótulos le agregan el símbolo por su cuenta—, así que el anillo se lo
+    /// pone acá, que es el único texto que la vista enlaza en el centro.
+    /// </summary>
+    internal static string CenterText(double fraction) => ExecutionLabels.PercentText(fraction) + " %";
+
     /// <summary>Publica el número y el color que suben con el llenado; son las salidas que enlaza la vista.</summary>
     private void Announce()
     {
         double fraction = SegmentCount <= 0 ? 0d : Math.Clamp(AnimatedClosed, 0d, SegmentCount) / SegmentCount;
 
-        SetValue(AnimatedPercentTextPropertyKey, ExecutionLabels.PercentText(fraction));
+        SetValue(AnimatedPercentTextPropertyKey, CenterText(fraction));
         SetValue(ProgressBrushPropertyKey, FrozenBrush(ExecutionLabels.ProgressColor(fraction)));
     }
 

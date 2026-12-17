@@ -266,6 +266,15 @@ public sealed partial class PlaywrightOutlookBrowser
                     : await FailSendAsync(message, EmailSendText.SendDisabledReason, composerOpened, cancellationToken).ConfigureAwait(false);
             }
 
+            if (click == SendButtonClickResult.ClickFailed)
+            {
+                // S109/T57: había un Enviar visible y habilitado, pero el clic no se pudo completar: no es
+                // «no encontrado» y no se marca como enviado si todavía no se había pulsado antes.
+                return clickedSend
+                    ? await FailSendAfterSendAsync(message, OutlookSendReasons.SendClickFailureReason, cancellationToken).ConfigureAwait(false)
+                    : await FailSendAsync(message, OutlookSendReasons.SendClickFailureReason, composerOpened, cancellationToken).ConfigureAwait(false);
+            }
+
             if (click == SendButtonClickResult.NotFound)
             {
                 const string reason = "No se encontró el botón «Enviar» de Outlook.";

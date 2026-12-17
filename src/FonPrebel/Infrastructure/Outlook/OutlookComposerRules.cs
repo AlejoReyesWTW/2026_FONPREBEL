@@ -39,6 +39,16 @@ internal static class OutlookAttachmentInput
     }
 }
 
+/// <summary>
+/// S109/T57: motivos estables del envío que no viven en <c>EmailSendText</c> porque nacen del DOM del
+/// compositor; son textos claros para la pantalla, la base y la bitácora, sin datos del correo.
+/// </summary>
+internal static class OutlookSendReasons
+{
+    /// <summary>El botón «Enviar» estaba visible y habilitado, pero el clic no se pudo completar.</summary>
+    internal const string SendClickFailureReason = "No se pudo pulsar el botón «Enviar» de Outlook.";
+}
+
 /// <summary>S93/T41: separa el cuerpo del correo en párrafos para insertarlos uno por uno en Outlook web.</summary>
 internal static class OutlookEmailBody
 {

@@ -95,14 +95,18 @@ public sealed partial class PlaywrightOutlookBrowser
             RedactSendContent(title, message),
             url,
             labels.Where(label => !ContainsSendContent(label, message)));
+        // S109/T57: el compositor vive al final del DOM y el barrido de etiquetas se corta a 160 nodos, así que
+        // el error lleva además un resumen enfocado y saneado del Asunto, Enviar, overlays y controles.
+        string composer = await BuildComposerDiagnosticAsync(message).ConfigureAwait(false);
         Serilog.ILogger logger = _logger ?? Serilog.Log.Logger;
 
         logger.Error(
-            "Envío de correo detenido en Outlook web: {Motivo:l}. Pantalla: título «{Titulo:l}», dirección {Direccion:l}; etiquetas visibles: {Etiquetas:l}.",
+            "Envío de correo detenido en Outlook web: {Motivo:l}. Pantalla: título «{Titulo:l}», dirección {Direccion:l}; etiquetas visibles: {Etiquetas:l}. Compositor: {Compositor:l}.",
             reason,
             snapshot.Title,
             snapshot.Url,
-            snapshot.FormatLabels());
+            snapshot.FormatLabels(),
+            composer);
     }
 
     /// <summary>Quita del título cualquier texto escrito en el correo y cualquier dirección de correo.</summary>

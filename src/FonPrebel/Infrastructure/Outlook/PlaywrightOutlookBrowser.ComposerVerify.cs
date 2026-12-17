@@ -113,13 +113,58 @@ public sealed partial class PlaywrightOutlookBrowser
         return finalSubject ? ComposerReadyOutcome.BodyMissing : ComposerReadyOutcome.SubjectMissing;
     }
 
-    private async Task<bool> FillSubjectOnceAsync(string subject) =>
-        await ActOnFirstVisibleAsync(
+    private async Task<bool> FillSubjectOnceAsync(string subject)
+    {
+        bool filled = await ActOnFirstVisibleAsync(
             OutlookComposerSelectors.SubjectFields,
             locator => locator.FillAsync(
                 subject,
                 new LocatorFillOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }))
             .ConfigureAwait(false);
+
+        if (filled && await IsSubjectEqualToAsync(subject).ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        return await TypeSubjectWithKeyboardAsync(subject).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// S109/T57: cuando <c>FillAsync</c> no persiste (React/Outlook revierte el llenado), se escribe el Asunto
+    /// con teclado real sobre el primer campo visible: clic, Control+A, Backspace y tecleo carácter a carácter,
+    /// y se verifica de vuelta. El plazo y los intentos siguen siendo los del bucle que llama.
+    /// </summary>
+    private async Task<bool> TypeSubjectWithKeyboardAsync(string subject)
+    {
+        ILocator? field = await FindFirstVisibleAsync(OutlookComposerSelectors.SubjectFields).ConfigureAwait(false);
+
+        if (field is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            await field.ClickAsync(
+                new LocatorClickOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
+            await field.PressAsync(
+                "Control+A",
+                new LocatorPressOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
+            await field.PressAsync(
+                "Backspace",
+                new LocatorPressOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
+            await field.PressSequentiallyAsync(
+                subject,
+                new LocatorPressSequentiallyOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
+        {
+            return false;
+        }
+
+        return await IsSubjectEqualToAsync(subject).ConfigureAwait(false);
+    }
 
     private async Task<bool> IsSubjectEqualToAsync(string subject)
     {

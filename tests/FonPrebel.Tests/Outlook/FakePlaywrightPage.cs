@@ -276,6 +276,13 @@ public class FakeLocatorProxy : DispatchProxy
                 State.TypeSequentially(Selector, (string)args![0]!);
                 return Task.CompletedTask;
             case "ClickAsync":
+                if (State.ClickFailsFor.Contains(Selector))
+                {
+                    State.Actions.Add("clickfail:" + Selector);
+                    State.OnClickFailure?.Invoke(Selector);
+                    return Task.FromException(new TimeoutException("clic simulado fallido"));
+                }
+
                 State.Click(Selector);
                 return Task.CompletedTask;
             case "PressAsync":
@@ -350,6 +357,15 @@ internal static class FakeLocatorFactory
 
         if (resultType == typeof(string[]))
         {
+            if (state.IsComposerDiagnosticScript(expression))
+            {
+                state.ComposerDiagnosticArguments.Add(argument?.ToString() ?? string.Empty);
+
+                return state.ThrowOnComposerDiagnostic
+                    ? Task.FromException<string[]>(new TimeoutException("diagnóstico del compositor simulado caído"))
+                    : Task.FromResult(state.ComposerDiagnostics);
+            }
+
             return Task.FromResult(state.Labels);
         }
 

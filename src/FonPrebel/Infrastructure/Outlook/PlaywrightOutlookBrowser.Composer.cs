@@ -9,6 +9,9 @@ internal enum SendButtonClickResult
     Clicked = 0,
     Disabled = 1,
     NotFound = 2,
+
+    /// <summary>S109/T57: había un Enviar visible y habilitado, pero el clic no se pudo completar.</summary>
+    ClickFailed = 3,
 }
 
 /// <summary>
@@ -84,6 +87,7 @@ public sealed partial class PlaywrightOutlookBrowser
     {
         IPage page = RequirePage();
         bool sawDisabled = false;
+        bool clickFailed = false;
 
         foreach (string selector in OutlookComposerSelectors.SendButtons)
         {
@@ -107,10 +111,24 @@ public sealed partial class PlaywrightOutlookBrowser
                         continue;
                     }
 
-                    await locator.ClickAsync(
-                        new LocatorClickOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
+                    try
+                    {
+                        await locator.ClickAsync(
+                            new LocatorClickOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
 
-                    return SendButtonClickResult.Clicked;
+                        return SendButtonClickResult.Clicked;
+                    }
+                    catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
+                    {
+                        // S109/T57: el clic pudo cerrar el compositor (envío aceptado) o fallar sobre un Enviar
+                        // real; no se abandona el resto de candidatos por esta excepción.
+                        clickFailed = true;
+
+                        if (await IsComposerClosedAsync().ConfigureAwait(false))
+                        {
+                            return SendButtonClickResult.Clicked;
+                        }
+                    }
                 }
             }
             catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
@@ -119,7 +137,28 @@ public sealed partial class PlaywrightOutlookBrowser
             }
         }
 
+        if (clickFailed)
+        {
+            return SendButtonClickResult.ClickFailed;
+        }
+
         return sawDisabled ? SendButtonClickResult.Disabled : SendButtonClickResult.NotFound;
+    }
+
+    /// <summary>
+    /// S109/T57: tras un clic de Enviar que lanzó excepción, dice si el compositor ya se cerró (el envío pudo
+    /// ser aceptado). Si la página no deja leer el estado, se responde que sigue abierto.
+    /// </summary>
+    private async Task<bool> IsComposerClosedAsync()
+    {
+        try
+        {
+            return !await IsComposerOpenAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
+        {
+            return false;
+        }
     }
 
     /// <summary>

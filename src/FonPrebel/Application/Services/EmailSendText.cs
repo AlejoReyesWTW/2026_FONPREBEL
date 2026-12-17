@@ -70,6 +70,9 @@ public static class EmailSendText
     /// <summary>S93/T41: motivo claro cuando el botón «Enviar» está deshabilitado antes de pulsarlo.</summary>
     public const string SendDisabledReason = "Outlook no habilitó el botón «Enviar».";
 
+    /// <summary>R4-001: tope de intentos cuando Outlook repite el modal «Please wait to send».</summary>
+    public const string SendRetryLimitReason = "Outlook no confirmó el envío tras varios intentos.";
+
     /// <summary>Los meses en español y en mayúsculas, en el orden de <see cref="DateTime.Month"/>.</summary>
     private static readonly string[] MonthNames =
     [

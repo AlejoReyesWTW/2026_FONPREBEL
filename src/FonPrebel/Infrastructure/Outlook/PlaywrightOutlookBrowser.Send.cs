@@ -214,10 +214,21 @@ public sealed partial class PlaywrightOutlookBrowser
         CancellationToken cancellationToken)
     {
         bool clickedSend = false;
+        DateTime sendRetryDeadline = DateTime.MaxValue;
+        int sendAttempts = 0;
+        const int MaxSendAttempts = 3;
 
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            // R4-001: el reintento tras cerrar «Please wait to send» es acotado: como mucho tres clics de
+            // Enviar y un plazo desde el primero; si el modal se repite, el destinatario falla y la tanda sigue.
+            if (clickedSend && (sendAttempts >= MaxSendAttempts || DateTime.UtcNow >= sendRetryDeadline))
+            {
+                return await FailSendAfterSendAsync(message, EmailSendText.SendRetryLimitReason, cancellationToken)
+                    .ConfigureAwait(false);
+            }
 
             ComposerReadyOutcome ready = await WaitReadyToSendAsync(
                     message.Subject,
@@ -265,6 +276,13 @@ public sealed partial class PlaywrightOutlookBrowser
             }
 
             clickedSend = true;
+            sendAttempts++;
+
+            if (sendAttempts == 1)
+            {
+                sendRetryDeadline = DateTime.UtcNow.Add(_sendStepTimeout);
+            }
+
             SendAttemptOutcome outcome = await WaitAfterSendAsync(cancellationToken).ConfigureAwait(false);
 
             if (outcome == SendAttemptOutcome.Retry)

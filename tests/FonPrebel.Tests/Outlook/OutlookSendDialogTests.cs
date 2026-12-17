@@ -72,6 +72,42 @@ public sealed class OutlookSendDialogTests
     }
 
     [Fact]
+    public async Task El_modal_Please_wait_repetido_falla_en_intentos_acotados_sin_descartar()
+    {
+        using TempDirectory files = new();
+        string attachment = CreateAttachment(files);
+        FakeOutlookPageState state = new();
+        AddComposer(state);
+        string waitMarker = OutlookComposerSelectors.WaitToSendMarkers[0];
+        string okButton = OutlookComposerSelectors.WaitToSendOkButtons[0];
+        int sendClicks = 0;
+        state.OnClick = selector =>
+        {
+            if (selector == SendEnglish)
+            {
+                sendClicks++;
+                state.VisibleSelectors.Add(waitMarker);
+                state.VisibleSelectors.Add(okButton);
+                state.DisabledSelectors.Add(SendEnglish);
+            }
+            else if (selector == okButton)
+            {
+                state.VisibleSelectors.Remove(waitMarker);
+                state.VisibleSelectors.Remove(okButton);
+                state.DisabledSelectors.Remove(SendEnglish);
+            }
+        };
+
+        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 450).SendEmailAsync(
+            new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
+
+        Assert.Equal(OutlookSendOutcome.Failed, result.Outcome);
+        Assert.Equal(EmailSendText.SendRetryLimitReason, result.FailureReason);
+        Assert.Equal(3, sendClicks);
+        Assert.DoesNotContain(state.Actions, action => action == "click:" + DiscardEnglish);
+    }
+
+    [Fact]
     public async Task El_adjunto_cargando_mantiene_Enviar_deshabilitado_hasta_terminar()
     {
         using TempDirectory files = new();

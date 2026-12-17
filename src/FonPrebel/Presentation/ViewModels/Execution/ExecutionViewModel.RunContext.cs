@@ -118,9 +118,8 @@ public sealed partial class ExecutionViewModel
         StartCommand.NotifyCanExecuteChanged();
         PrimaryIdleCommand.NotifyCanExecuteChanged();
         RequestStopCommand.NotifyCanExecuteChanged();
-        CancelCommand.NotifyCanExecuteChanged();
-        StopHereCommand.NotifyCanExecuteChanged();
         CancelInterruptedCommand.NotifyCanExecuteChanged();
+        NotifyStopActionsChanged();
         NotifySendEmailsChanged();
     }
 
@@ -362,6 +361,7 @@ public sealed partial class ExecutionViewModel
         IsCancelRequested = false;
         _stopDiscardsChanges = true;
         _cancelHonoured = false;
+        _batchCompleted = false;
         _runningPhase = 0;
         ResetEmailSendScreen();
         ClearRunBatch();

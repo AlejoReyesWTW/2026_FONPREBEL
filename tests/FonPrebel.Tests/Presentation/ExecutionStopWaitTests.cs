@@ -61,7 +61,9 @@ public sealed class ExecutionStopWaitTests
         PhaseExecution phase4 = await context.PhaseExecutions
             .SingleAsync(row => row.BatchExecutionId == execution.Id && row.Phase == 4);
 
-        Assert.Equal(BatchStatus.CANCELADO_POR_ANALISTA, batch.Status);
+        Assert.Equal(
+            stopHere ? "TERMINADO_POR_ANALISTA" : "CANCELADO_POR_ANALISTA",
+            batch.Status.ToString());
         Assert.Equal(PhaseStatus.CANCELADA, phase4.Status);
 
         // Con la parada ya atendida, los dos botones quedan ocultos y el play vuelve a estar disponible.

@@ -33,4 +33,11 @@ public enum BatchStatus
     /// interrumpida que se cancela al abrir la aplicación (Anexo F.10).
     /// </summary>
     CANCELADO_POR_ANALISTA,
+
+    /// <summary>
+    /// El analista detuvo la corrida aquí y el lote queda terminado por el analista (§2.27 r2 y r5): se conserva
+    /// todo como quedó —la PLANILLA, los PDFs y los correos ya enviados—, no se reanuda, no se le envían más
+    /// correos y no se toca en ninguna corrida posterior.
+    /// </summary>
+    TERMINADO_POR_ANALISTA,
 }

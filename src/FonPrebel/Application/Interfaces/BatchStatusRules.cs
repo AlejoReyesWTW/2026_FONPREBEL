@@ -11,9 +11,13 @@ public static class BatchStatusRules
     /// <summary>
     /// Indica si el estado es terminal: el lote ya no tiene trabajo en curso y no se reanuda (Anexo F.8).
     /// <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/> también lo es, y además descarta el lote (§2.27).
+    /// <see cref="BatchStatus.TERMINADO_POR_ANALISTA"/> es terminal y conserva todo como quedó (§2.27 r2).
     /// </summary>
     public static bool IsTerminal(BatchStatus status) =>
-        status is BatchStatus.COMPLETADO or BatchStatus.CANCELADO or BatchStatus.CANCELADO_POR_ANALISTA;
+        status is BatchStatus.COMPLETADO
+            or BatchStatus.CANCELADO
+            or BatchStatus.CANCELADO_POR_ANALISTA
+            or BatchStatus.TERMINADO_POR_ANALISTA;
 
     /// <summary>
     /// Indica si una ejecución interrumpida todavía se puede reanudar (§5, paso 1):
@@ -32,4 +36,10 @@ public static class BatchStatusRules
     /// descartados y devuelve la PLANILLA a como estaba.
     /// </summary>
     public static bool IsDiscarded(BatchStatus status) => status == BatchStatus.CANCELADO_POR_ANALISTA;
+
+    /// <summary>
+    /// §2.27 r2 y r5: el lote quedó terminado por el analista. Es terminal y conserva archivos y correos, pero no
+    /// se reanuda ni se ofrece para enviar, reintentar o reprocesar.
+    /// </summary>
+    public static bool IsFinishedByAnalyst(BatchStatus status) => status == BatchStatus.TERMINADO_POR_ANALISTA;
 }

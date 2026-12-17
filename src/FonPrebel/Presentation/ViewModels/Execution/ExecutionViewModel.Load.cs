@@ -64,6 +64,7 @@ public sealed partial class ExecutionViewModel
         if (!IsRunning)
         {
             _batch = CreateLoadedRecorder(batch);
+            _batchCompleted = batch?.Status == BatchStatus.COMPLETADO;
         }
 
         // T3: sin proceso vivo, el lote en EJECUTANDO es una corrida interrumpida y no una corrida en curso: la

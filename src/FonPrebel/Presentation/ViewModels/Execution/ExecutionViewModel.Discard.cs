@@ -139,11 +139,11 @@ public sealed partial class ExecutionViewModel
 
         BatchStatusText = ExecutionLabels.BatchStatusLabel(BatchStatus.COMPLETADO);
         BatchStatusColor = ExecutionLabels.BatchStatusColor(BatchStatus.COMPLETADO);
+        _batchCompleted = true;
+        _phaseThreeCompleted = false;
+        NotifySendEmailsChanged();
         Log.Information(
             "Proceso desde Ejecución: lote {Codigo} cerrado como COMPLETADO al terminar la fase 4 (§2.28 regla 14)",
             recorder.Code);
-
-        // El lote ya está cerrado en la base: el registro de la corrida se suelta para que nada posterior lo toque.
-        _batch = null;
     }
 }

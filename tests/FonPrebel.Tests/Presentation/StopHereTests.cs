@@ -11,9 +11,10 @@ using Microsoft.EntityFrameworkCore;
 namespace FonPrebel.Tests.Presentation;
 
 /// <summary>
-/// T15 / S67 (§2.27 «Las dos paradas», §2.28 r11-r12 y §2.30 r12): «Detener aquí» corta la tanda sin borrar ni
-/// mover nada y deja el lote <c>CANCELADO_POR_ANALISTA</c>, mientras «Cancelar y deshacer» conserva su descarte y
-/// su modal dice que los correos ya enviados no se pueden desenviar.
+/// T15 y T35 / S87 (§2.27 «Las dos paradas», §2.28 r11-r12 y §2.30 r12): «Detener aquí» corta la tanda sin
+/// borrar ni mover nada y deja el lote <c>TERMINADO_POR_ANALISTA</c> («Terminado por el analista»), mientras
+/// «Cancelar y deshacer» conserva su descarte como <c>CANCELADO_POR_ANALISTA</c> y su modal dice que los correos
+/// ya enviados no se pueden desenviar.
 /// </summary>
 [Collection(LogCollection.Name)]
 public sealed class StopHereTests
@@ -45,8 +46,8 @@ public sealed class StopHereTests
             BatchExecution execution = await context.BatchExecutions.SingleAsync();
             batchId = batch.Id;
 
-            Assert.Equal(BatchStatus.CANCELADO_POR_ANALISTA, batch.Status);
-            Assert.Equal(BatchStatus.CANCELADO_POR_ANALISTA, execution.Status);
+            Assert.Equal("TERMINADO_POR_ANALISTA", batch.Status.ToString());
+            Assert.Equal("TERMINADO_POR_ANALISTA", execution.Status.ToString());
             Assert.NotNull(execution.FinishedAtUtc);
 
             List<BatchRecipient> recipients = await context.BatchRecipients
@@ -64,7 +65,7 @@ public sealed class StopHereTests
                 .SingleAsync(row => row.BatchExecutionId == execution.Id && row.Phase == 4);
 
             Assert.Equal(PhaseStatus.CANCELADA, phase4.Status);
-            Assert.Equal("CANCELADO_POR_ANALISTA", phase4.LastErrorCode);
+            Assert.Equal("TERMINADO_POR_ANALISTA", phase4.LastErrorCode);
             Assert.False(string.IsNullOrWhiteSpace(phase4.LastErrorMessage));
         }
 
@@ -168,8 +169,8 @@ public sealed class StopHereTests
         BatchRecipient recipient = await context.BatchRecipients
             .SingleAsync(row => row.Cedula == ExecutionPdfFixture.CompleteCedula);
 
-        Assert.Equal(BatchStatus.CANCELADO_POR_ANALISTA, batch.Status);
-        Assert.Equal(BatchStatus.CANCELADO_POR_ANALISTA, execution.Status);
+        Assert.Equal("TERMINADO_POR_ANALISTA", batch.Status.ToString());
+        Assert.Equal("TERMINADO_POR_ANALISTA", execution.Status.ToString());
         Assert.Equal(PdfStatus.GENERADO, recipient.PdfStatus);
         Assert.Equal(generatedPdf, recipient.PdfPath);
         Assert.Contains("No se borró ni se movió", fixture.Execution.RunResultText, StringComparison.Ordinal);

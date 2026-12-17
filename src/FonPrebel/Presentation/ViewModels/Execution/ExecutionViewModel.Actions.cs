@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FonPrebel.Application.Interfaces;
+using FonPrebel.Domain.Enums;
 using FonPrebel.Presentation.ViewModels.Execution;
 using Serilog;
 using Wpf.Ui.Controls;
@@ -112,5 +114,30 @@ public sealed partial class ExecutionViewModel
         NoticeSeverity = notice.Severity;
         NoticeText = notice.Text;
         HasNotice = notice.Text.Length > 0;
+    }
+
+    /// <summary>Cierra la ejecución del lote cargado con el estado terminal de la parada elegida.</summary>
+    private Task<BatchOperationResult> CloseBatchWithStatusAsync(BatchStatus status) =>
+        _batch is { ExecutionId: int executionId } && _batchService is not null
+            ? _batchService.CloseExecutionAsync(executionId, status)
+            : Task.FromResult(BatchOperationResult.Failed(
+                BatchOutcome.ExecutionNotFound,
+                "La corrida no tiene lote registrado: no hay estado que guardar."));
+
+    /// <summary>Agrega al resultado de la parada lo que pasó con los archivos y con la PLANILLA.</summary>
+    private static string WithDiscard(string outcome, string? discardOutcome) =>
+        string.IsNullOrWhiteSpace(discardOutcome) ? outcome : $"{outcome} {discardOutcome}";
+
+    /// <summary>Avisa a la vista todo lo que depende de las dos paradas.</summary>
+    private void NotifyStopActionsChanged()
+    {
+        OnPropertyChanged(nameof(ShowsCancelAction));
+        OnPropertyChanged(nameof(CanCancel));
+        OnPropertyChanged(nameof(CancelToolTip));
+        OnPropertyChanged(nameof(ShowsStopHereAction));
+        OnPropertyChanged(nameof(CanStopHere));
+        OnPropertyChanged(nameof(StopHereToolTip));
+        CancelCommand.NotifyCanExecuteChanged();
+        StopHereCommand.NotifyCanExecuteChanged();
     }
 }

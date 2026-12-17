@@ -27,6 +27,7 @@ public sealed partial class ExecutionViewModel
     private bool _hasSendableRecipients;
     private bool _hasRetryableFailed;
     private bool _hasPendingSendable;
+    private bool _batchCompleted;
 
     [ObservableProperty]
     private bool _hasActiveEmailConfigured;
@@ -63,6 +64,7 @@ public sealed partial class ExecutionViewModel
         && !IsBatchRunning
         && _phaseThreeCompleted
         && _hasSendableRecipients
+        && !_batchCompleted
         && HasActiveEmailConfigured;
 
     /// <summary>
@@ -71,7 +73,8 @@ public sealed partial class ExecutionViewModel
     public bool IsAwaitingSend => _batch is { BatchId: not null }
         && !IsRunning
         && !IsBatchRunning
-        && _phaseThreeCompleted;
+        && _phaseThreeCompleted
+        && !_batchCompleted;
 
     /// <summary>
     /// §2.28 r2 (S86): la fase 4 terminó con destinatarios FALLIDO reintentables (PDF generado y correo) y no
@@ -151,6 +154,7 @@ public sealed partial class ExecutionViewModel
         _snapshotPhase3Completed = false;
         _phaseThreeCompleted = false;
         _hasSendableRecipients = false;
+        _batchCompleted = false;
         ClearEmailRoster();
         HasActiveEmailConfigured = false;
         ApplyOutlookStatus(_outlookSession?.Status ?? OutlookSessionStatus.Idle);
@@ -360,6 +364,7 @@ public sealed partial class ExecutionViewModel
     {
         OnPropertyChanged(nameof(CanSendEmails));
         OnPropertyChanged(nameof(ShowsMissingEmailLegend));
+        NotifyStopActionsChanged();
         NotifyPrimaryActionChanged();
     }
 

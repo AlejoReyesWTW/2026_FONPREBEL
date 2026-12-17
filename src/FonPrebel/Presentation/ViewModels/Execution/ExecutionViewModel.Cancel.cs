@@ -29,6 +29,22 @@ public sealed partial class ExecutionViewModel
     /// <summary>Código con el que queda cerrada la fase que estaba en curso (§2.27 regla 4).</summary>
     internal const string CancelErrorCode = "CANCELADO_POR_ANALISTA";
 
+    /// <summary>§2.27 r5: modal de «Cancelar y deshacer» con el lote esperando envío o ya completado.</summary>
+    public const string CancelLoadedConfirmationMessage =
+        "Vas a cancelar y deshacer este lote.\n\n" +
+        "La PLANILLA vuelve a como estaba antes de esta corrida: la aplicación la restaura desde el respaldo " +
+        "que guardó antes de escribir.\n\n" +
+        "Los PDFs que ya se generaron se mueven a la carpeta de descartados y no se tendrán en cuenta para el " +
+        "envío de correos.\n\n" +
+        "Los correos ya enviados no se pueden desenviar: un correo que salió, salió. Los que faltaban no salen.\n\n" +
+        "El lote se descarta: queda como CANCELADO_POR_ANALISTA («Cancelado por el analista»), no se reanuda, no se " +
+        "vuelve a procesar y no se le envían correos.\n\n" +
+        "¿Cancelar y deshacer este lote?";
+
+    private const string CancelLoadedExplanation =
+        "Restaura la PLANILLA, mueve los PDFs a descartados y deja el lote CANCELADO_POR_ANALISTA «Cancelado por " +
+        "el analista»: no se reanuda ni se le envían correos.";
+
     /// <summary>La fase que la corrida está haciendo: es la que se cierra como cancelada.</summary>
     private int _runningPhase;
 
@@ -42,42 +58,61 @@ public sealed partial class ExecutionViewModel
     [ObservableProperty]
     private bool _isCancelRequested;
 
-    /// <summary>El botón de cancelar se muestra mientras hay una ejecución de verdad en curso (§2.27).</summary>
+    /// <summary>
+    /// Hay un lote cargado que se puede parar aunque no haya una corrida en curso: esperando envío o ya
+    /// completado (§2.27 r5).
+    /// </summary>
+    private bool HasLoadedStoppableLot =>
+        !IsRunning && _batch is { BatchId: not null } && (IsAwaitingSend || _batchCompleted);
+
+    /// <summary>El botón de cancelar se muestra con la corrida en curso o con el lote esperando envío o completado.</summary>
     /// <remarks>
     /// §2.27 regla 7 y B5: al confirmar, el botón ya no se puede volver a pulsar, pero sigue visible mientras la
     /// parada no se haya atendido de verdad. Ocultarlo antes dejaba la pantalla sin ninguna acción mientras la
     /// corrida todavía estaba esperando —por ejemplo, el doble factor de Outlook— y parecía colgada.
     /// </remarks>
-    public bool ShowsCancelAction => IsRunning && !_cancelHonoured;
+    public bool ShowsCancelAction => (IsRunning || HasLoadedStoppableLot) && !_cancelHonoured;
 
     /// <summary>El texto del botón, tal como lo ve el analista (§2.27: «Cancelar ejecución»).</summary>
     public string CancelActionText => ExecutionNotices.CancelActionLabel;
 
     /// <summary>
-    /// CANCELAR sólo se habilita mientras la ejecución está en curso, la pantalla no está ocupada y la
-    /// cancelación todavía no se pidió.
+    /// CANCELAR sólo se habilita con la ejecución en curso o el lote esperando envío o completado, la pantalla
+    /// libre y la cancelación todavía no pedida.
     /// </summary>
-    public bool CanCancel => IsRunning && !IsBusy && !IsCancelRequested;
+    public bool CanCancel => (IsRunning || HasLoadedStoppableLot) && !IsBusy && !IsCancelRequested && !_cancelHonoured;
 
     /// <summary>Por qué está deshabilitado CANCELAR o qué hace cuando está habilitado.</summary>
     public string CancelToolTip => IsRunning
         ? ExecutionNotices.CancelExplanation
-        : ExecutionNotices.CancelUnavailable;
+        : HasLoadedStoppableLot
+            ? CancelLoadedExplanation
+            : ExecutionNotices.CancelUnavailable;
 
     /// <summary>
     /// §2.28 reglas 1, 2 y 6: pregunta primero en un modal y sólo con la confirmación del analista pide la
-    /// cancelación. Cerrar el modal sin confirmar deja la corrida exactamente como estaba, corriendo.
+    /// cancelación. Cerrar el modal sin confirmar deja la corrida exactamente como estaba, corriendo. Con el lote
+    /// esperando envío o completado (§2.27 r5) lo descarta en el acto.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanCancel))]
-    private void Cancel()
+    private async Task Cancel()
     {
         if (!CanCancel || _disposed || IsCancelRequested || _confirmationDialog is null)
         {
             return;
         }
 
-        if (!ConfirmCancelRun(_confirmationDialog))
+        bool loaded = !IsRunning && HasLoadedStoppableLot;
+
+        if (!ConfirmCancelRun(_confirmationDialog, loaded))
         {
+            return;
+        }
+
+        if (loaded)
+        {
+            await StopLoadedLotAsync(undoes: true).ConfigureAwait(true);
+
             return;
         }
 
@@ -98,10 +133,10 @@ public sealed partial class ExecutionViewModel
     }
 
     /// <summary>El modal dice qué se hace y advierte que el lote en curso queda descartado (§2.27 regla 1).</summary>
-    private static bool ConfirmCancelRun(IConfirmationDialog dialog) =>
+    private static bool ConfirmCancelRun(IConfirmationDialog dialog, bool loaded) =>
         dialog.Confirm(
             ExecutionViewModel.CancelConfirmationTitle,
-            ExecutionViewModel.CancelConfirmationMessage,
+            loaded ? CancelLoadedConfirmationMessage : ExecutionViewModel.CancelConfirmationMessage,
             ExecutionViewModel.CancelConfirmLabel,
             ExecutionViewModel.CancelDeclineLabel);
 
@@ -164,7 +199,9 @@ public sealed partial class ExecutionViewModel
         item.Cancel(reason);
         RunProgress.For(phase).MarkFinished();
 
-        await RecordPhaseCancelledAsync(phase, CancelErrorCode, reason, processedCount, totalCount)
+        string errorCode = undoes ? CancelErrorCode : StopHereErrorCode;
+
+        await RecordPhaseCancelledAsync(phase, errorCode, reason, processedCount, totalCount)
             .ConfigureAwait(true);
 
         // §2.27 «Las dos paradas»: «Cancelar y deshacer» mueve PDFs y restaura la PLANILLA (§2.28 regla 9);
@@ -174,7 +211,9 @@ public sealed partial class ExecutionViewModel
             ? await DiscardCancelledRunAsync().ConfigureAwait(true)
             : null;
 
-        await CloseBatchAsCancelledByAnalystAsync(undoes, discardOutcome).ConfigureAwait(true);
+        BatchStatus terminal = undoes ? BatchStatus.CANCELADO_POR_ANALISTA : BatchStatus.TERMINADO_POR_ANALISTA;
+
+        await CloseBatchAfterStopAsync(terminal, undoes, discardOutcome).ConfigureAwait(true);
 
         ShowNotice((undoes
             ? ExecutionNotices.CancelRequestedNotice
@@ -203,11 +242,12 @@ public sealed partial class ExecutionViewModel
     }
 
     /// <summary>
-    /// Deja el lote de la corrida en <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/>. Si el lote no se había
-    /// abierto todavía no hay nada que descartar, y si la base no responde la pantalla no afirma que quedó
-    /// guardado: dice el motivo. Lo que pasó con los archivos y con la PLANILLA se agrega al resultado.
+    /// Deja el lote de la corrida en el estado terminal de la parada: <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/>
+    /// para «Cancelar y deshacer» o <see cref="BatchStatus.TERMINADO_POR_ANALISTA"/> para «Detener aquí». Si el lote
+    /// no se había abierto todavía no hay nada que descartar, y si la base no responde la pantalla no afirma que
+    /// quedó guardado: dice el motivo. Lo que pasó con los archivos y con la PLANILLA se agrega al resultado.
     /// </summary>
-    private async Task CloseBatchAsCancelledByAnalystAsync(bool undoes, string? discardOutcome = null)
+    private async Task CloseBatchAfterStopAsync(BatchStatus terminal, bool undoes, string? discardOutcome = null)
     {
         if (_batch is null)
         {
@@ -219,37 +259,113 @@ public sealed partial class ExecutionViewModel
         }
 
         string code = _batch.Code;
-        BatchOperationResult closed = await _batch.CloseAsCancelledByAnalystAsync().ConfigureAwait(true);
+        BatchOperationResult closed = await CloseBatchWithStatusAsync(terminal).ConfigureAwait(true);
 
         if (!closed.Succeeded)
         {
             string detail = closed.Detail ?? "la base local no respondió";
 
             _batch = null;
+            _batchCompleted = false;
             ShowRunResult(WithDiscard(
                 undoes
                     ? ExecutionNotices.CancelNotRecorded(code, detail)
                     : StopNotices.StopHereNotRecorded(code, detail),
                 discardOutcome));
-            Log.Error("Proceso desde Ejecución: no se pudo dejar el lote {Codigo} cancelado — {Motivo}", code, detail);
+            Log.Error(
+                "Proceso desde Ejecución: no se pudo dejar el lote {Codigo} como {Estado} — {Motivo}",
+                code,
+                terminal,
+                detail);
+            NotifyStopActionsChanged();
 
             return;
         }
 
-        // La base ya tiene el lote en CANCELADO_POR_ANALISTA: el registro de la corrida se suelta para que
-        // ninguna escritura posterior lo toque (§2.27 regla 3).
+        // La base ya tiene el lote en su estado terminal: el registro de la corrida se suelta para que ninguna
+        // escritura posterior lo toque (§2.27 regla 3).
         _batch = null;
+        _batchCompleted = false;
 
-        BatchStatusText = ExecutionLabels.BatchStatusLabel(BatchStatus.CANCELADO_POR_ANALISTA);
-        BatchStatusColor = ExecutionLabels.BatchStatusColor(BatchStatus.CANCELADO_POR_ANALISTA);
+        BatchStatusText = ExecutionLabels.BatchStatusLabel(terminal);
+        BatchStatusColor = ExecutionLabels.BatchStatusColor(terminal);
         ShowRunResult(WithDiscard(
             undoes ? ExecutionNotices.CancelOutcome(code) : StopNotices.StopHereOutcome(code),
             discardOutcome));
+        NotifyStopActionsChanged();
     }
 
-    /// <summary>Agrega al resultado de la cancelación lo que pasó con los archivos y con la PLANILLA.</summary>
-    private static string WithDiscard(string outcome, string? discardOutcome) =>
-        string.IsNullOrWhiteSpace(discardOutcome) ? outcome : $"{outcome} {discardOutcome}";
+    /// <summary>
+    /// §2.27 r5: aplica una de las dos paradas a un lote cargado que espera envío o ya está completado. «Cancelar y
+    /// deshacer» descarta archivos y PLANILLA; «Detener aquí» no toca nada. El lote queda terminal y la pantalla
+    /// lista para una corrida nueva sin ofrecer envío, reintento ni reanudación.
+    /// </summary>
+    private async Task StopLoadedLotAsync(bool undoes)
+    {
+        if (_disposed || _batch is not { BatchId: not null } recorder)
+        {
+            return;
+        }
+
+        string code = recorder.Code;
+        BatchStatus terminal = undoes ? BatchStatus.CANCELADO_POR_ANALISTA : BatchStatus.TERMINADO_POR_ANALISTA;
+
+        _cancelHonoured = true;
+        NotifyStopActionsChanged();
+
+        string? discardOutcome = undoes
+            ? await DiscardCancelledRunAsync().ConfigureAwait(true)
+            : null;
+
+        BatchOperationResult closed = await CloseBatchWithStatusAsync(terminal).ConfigureAwait(true);
+
+        if (!closed.Succeeded)
+        {
+            string detail = closed.Detail ?? "la base local no respondió";
+
+            _cancelHonoured = false;
+            ShowRunResult(WithDiscard(
+                undoes ? CancelLoadedNotRecorded(code, detail) : StopNotices.StopHereNotRecorded(code, detail),
+                discardOutcome));
+            Log.Error(
+                "Proceso desde Ejecución: no se pudo dejar el lote {Codigo} como {Estado} al terminar — {Motivo}",
+                code,
+                terminal,
+                detail);
+            NotifyStopActionsChanged();
+
+            return;
+        }
+
+        _batch = null;
+        _batchCompleted = false;
+        _phaseThreeCompleted = false;
+        _hasSendableRecipients = false;
+        ClearEmailRoster();
+
+        BatchStatusText = ExecutionLabels.BatchStatusLabel(terminal);
+        BatchStatusColor = ExecutionLabels.BatchStatusColor(terminal);
+
+        string outcome = undoes ? CancelLoadedOutcome(code) : StopNotices.StopHereLoadedOutcome(code);
+
+        ShowRunResult(WithDiscard(outcome, discardOutcome));
+        ShowNotice((outcome, InfoBarSeverity.Warning));
+        Log.Information(
+            "El analista {Parada:l} el lote {Lote} al terminar: quedó {Estado}, conservando archivos y correos",
+            undoes ? "canceló y deshizo" : "terminó aquí",
+            code,
+            terminal);
+        NotifySendEmailsChanged();
+    }
+
+    private static string CancelLoadedOutcome(string batchCode) =>
+        $"Cancelaste y deshiciste el lote {batchCode}: quedó cancelado por el analista y se descarta; no se reanuda " +
+        "ni se le envían correos. La PLANILLA volvió a como estaba y los PDFs ya generados quedaron en la carpeta " +
+        "de descartados. Ya puedes iniciar una ejecución nueva.";
+
+    private static string CancelLoadedNotRecorded(string batchCode, string reason) =>
+        $"Cancelaste y deshiciste el lote {batchCode}, pero no se pudo dejar como cancelado por el analista: " +
+        $"{reason.Trim()} Revisa el apartado de Logs.";
 
     /// <summary>La fila visible de la fase: es la que el analista ve cerrarse como cancelada.</summary>
     private RunPhaseItem PhaseItem(int phase) => phase switch
@@ -261,15 +377,5 @@ public sealed partial class ExecutionViewModel
     };
 
     /// <summary>La parada pedida cambia el tooltip y el nombre accesible de las dos acciones.</summary>
-    partial void OnIsCancelRequestedChanged(bool value)
-    {
-        OnPropertyChanged(nameof(CancelToolTip));
-        OnPropertyChanged(nameof(CanCancel));
-        OnPropertyChanged(nameof(ShowsCancelAction));
-        OnPropertyChanged(nameof(StopHereToolTip));
-        OnPropertyChanged(nameof(CanStopHere));
-        OnPropertyChanged(nameof(ShowsStopHereAction));
-        CancelCommand.NotifyCanExecuteChanged();
-        StopHereCommand.NotifyCanExecuteChanged();
-    }
+    partial void OnIsCancelRequestedChanged(bool value) => NotifyStopActionsChanged();
 }

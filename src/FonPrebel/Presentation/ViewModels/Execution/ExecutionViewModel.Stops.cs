@@ -60,9 +60,18 @@ public sealed partial class ExecutionViewModel
         "de un PDF ni de un correo, y los correos se atienden entre correo y correo.\n\n" +
         "No se borra ni se mueve nada: la PLANILLA queda como quedó escrita, los PDFs quedan donde están y los " +
         "correos ya enviados quedan ENVIADO; el resto queda PENDIENTE.\n\n" +
-        "El lote queda como CANCELADO_POR_ANALISTA: no se reanuda y no se le envían más correos. Ya puedes iniciar " +
-        "una ejecución nueva.\n\n" +
+        "El lote queda como TERMINADO_POR_ANALISTA («Terminado por el analista»): no se reanuda y no se le envían " +
+        "más correos. Ya puedes iniciar una ejecución nueva.\n\n" +
         "¿Detener la corrida aquí?";
+
+    /// <summary>§2.27 r5: modal de «Detener aquí» con el lote esperando envío o ya completado.</summary>
+    public const string StopHereLoadedConfirmationMessage =
+        "Vas a detener el proceso aquí.\n\n" +
+        "No se borra ni se mueve nada: la PLANILLA queda como quedó escrita, los PDFs quedan donde están y los " +
+        "correos ya enviados quedan ENVIADO; los que faltaban no salen.\n\n" +
+        "El lote queda como TERMINADO_POR_ANALISTA («Terminado por el analista»): no se reanuda y no se le envían " +
+        "más correos. Ya puedes iniciar una ejecución nueva.\n\n" +
+        "¿Detener el proceso aquí?";
 
     /// <summary>Etiqueta del botón que confirma «Detener aquí».</summary>
     public const string StopHereConfirmLabel = "Sí, detener aquí";
@@ -76,37 +85,53 @@ public sealed partial class ExecutionViewModel
     /// </summary>
     private bool _stopDiscardsChanges = true;
 
+    /// <summary>Código con el que queda cerrada la fase en curso al detenerse aquí (§2.27 regla 4).</summary>
+    internal const string StopHereErrorCode = "TERMINADO_POR_ANALISTA";
+
     /// <summary>
-    /// El botón «Detener aquí» se muestra mientras hay una ejecución en curso y la parada no se atendió todavía
-    /// (B5): pedirla lo deshabilita, pero no lo esconde hasta que la corrida de verdad se detiene.
+    /// El botón «Detener aquí» se muestra mientras hay una ejecución en curso o un lote cargado esperando envío o
+    /// ya completado (§2.27 r5), y la parada no se atendió todavía (B5): pedirla lo deshabilita, pero no lo esconde
+    /// hasta que la corrida de verdad se detiene.
     /// </summary>
-    public bool ShowsStopHereAction => IsRunning && !_cancelHonoured;
+    public bool ShowsStopHereAction => (IsRunning || HasLoadedStoppableLot) && !_cancelHonoured;
 
     /// <summary>El texto del botón «Detener aquí».</summary>
     public string StopHereActionText => StopHereActionLabel;
 
-    /// <summary>«Detener aquí» sólo se habilita mientras la ejecución está en curso y la pantalla no está ocupada.</summary>
-    public bool CanStopHere => IsRunning && !IsBusy && !IsCancelRequested;
+    /// <summary>«Detener aquí» se habilita con la ejecución en curso o con el lote esperando envío o completado.</summary>
+    public bool CanStopHere => (IsRunning || HasLoadedStoppableLot) && !IsBusy && !IsCancelRequested && !_cancelHonoured;
 
     /// <summary>Por qué está deshabilitado «Detener aquí» o qué hace cuando está habilitado.</summary>
     public string StopHereToolTip => IsRunning
         ? StopNotices.StopHereExplanation
-        : StopNotices.StopHereUnavailable;
+        : HasLoadedStoppableLot
+            ? StopNotices.StopHereLoadedExplanation
+            : StopNotices.StopHereUnavailable;
 
     /// <summary>
-    /// §2.27 reglas 2, 3 y 6: pregunta en su propio modal y, con la confirmación, pide detener la corrida aquí sin
-    /// borrar ni mover nada. Cerrar el modal sin confirmar deja la corrida como estaba.
+    /// §2.27 reglas 2, 3, 5 y 6: pregunta en su propio modal y, con la confirmación, pide detener la corrida aquí sin
+    /// borrar ni mover nada. Con el lote esperando envío o completado lo marca terminado en el acto. Cerrar el modal
+    /// sin confirmar deja todo como estaba.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanStopHere))]
-    private void StopHere()
+    private async Task StopHere()
     {
         if (!CanStopHere || _disposed || IsCancelRequested || _confirmationDialog is null)
         {
             return;
         }
 
-        if (!ConfirmStopHere(_confirmationDialog))
+        bool loaded = !IsRunning && HasLoadedStoppableLot;
+
+        if (!ConfirmStopHere(_confirmationDialog, loaded))
         {
+            return;
+        }
+
+        if (loaded)
+        {
+            await StopLoadedLotAsync(undoes: false).ConfigureAwait(true);
+
             return;
         }
 
@@ -145,10 +170,10 @@ public sealed partial class ExecutionViewModel
     }
 
     /// <summary>El modal propio de «Detener aquí», con sus etiquetas claras (§2.27 regla 3).</summary>
-    private static bool ConfirmStopHere(IConfirmationDialog dialog) =>
+    private static bool ConfirmStopHere(IConfirmationDialog dialog, bool loaded) =>
         dialog.Confirm(
             StopHereConfirmationTitle,
-            StopHereConfirmationMessage,
+            loaded ? StopHereLoadedConfirmationMessage : StopHereConfirmationMessage,
             StopHereConfirmLabel,
             StopHereDeclineLabel);
 }

@@ -270,9 +270,17 @@ public sealed partial class BatchStore : IBatchStore
                     $"No existe la ejecución {executionId}.");
             }
 
-            if (execution.Status is BatchStatus.COMPLETADO
-                or BatchStatus.CANCELADO
-                or BatchStatus.CANCELADO_POR_ANALISTA)
+            // §2.27 r5: un lote ya COMPLETADO se puede reclasificar cuando el analista aplica una de las dos
+            // paradas al terminar. Los demás terminales ya no se vuelven a cerrar.
+            bool alreadyClosed = execution.Status switch
+            {
+                BatchStatus.CANCELADO or BatchStatus.CANCELADO_POR_ANALISTA or BatchStatus.TERMINADO_POR_ANALISTA => true,
+                BatchStatus.COMPLETADO => terminalStatus is not (BatchStatus.CANCELADO_POR_ANALISTA
+                    or BatchStatus.TERMINADO_POR_ANALISTA),
+                _ => false,
+            };
+
+            if (alreadyClosed)
             {
                 return BatchOperationResult.Failed(
                     BatchOutcome.InvalidExecutionState,
@@ -280,7 +288,7 @@ public sealed partial class BatchStore : IBatchStore
             }
 
             execution.Status = terminalStatus;
-            execution.FinishedAtUtc = DateTime.UtcNow;
+            execution.FinishedAtUtc ??= DateTime.UtcNow;
 
             if (execution.Batch is not null)
             {

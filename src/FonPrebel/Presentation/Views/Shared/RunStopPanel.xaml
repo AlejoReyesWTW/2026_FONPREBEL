@@ -3,11 +3,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <!--
-        §2.27 «Las dos paradas» (T15, S67): mientras corre un paso, el analista ve dos acciones distintas, cada una
-        con su nombre y su modal. «Cancelar y deshacer» restaura la PLANILLA y mueve los PDFs a descartados;
-        «Detener aquí» corta la tanda sin borrar ni mover nada. Las dos desaparecen al confirmar una parada y el
-        play queda disponible para una corrida nueva. Vive en su propio control para no pasar de 400 líneas en
-        ExecutionView (S2).
+        §2.27 «Las dos paradas» (T15 y T35, S67 y S87): mientras corre un paso, y también con el lote esperando
+        envío o ya completado, el analista ve dos acciones distintas, cada una con su nombre y su modal. «Cancelar y
+        deshacer» restaura la PLANILLA, mueve los PDFs a descartados y deja el lote CANCELADO_POR_ANALISTA;
+        «Detener aquí» no borra ni mueve nada y deja el lote TERMINADO_POR_ANALISTA. Las dos desaparecen al
+        confirmar una parada y el play queda disponible para una corrida nueva. Vive en su propio control para no
+        pasar de 400 líneas en ExecutionView (S2).
     -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="RunStopVisibility" />

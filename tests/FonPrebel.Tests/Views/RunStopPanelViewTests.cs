@@ -85,6 +85,7 @@ public sealed class RunStopPanelViewTests
         Assert.Equal("Sí, detener aquí", ExecutionViewModel.StopHereConfirmLabel);
         Assert.Equal("No, seguir", ExecutionViewModel.StopHereDeclineLabel);
         Assert.Contains("No se borra ni se mueve nada", ExecutionViewModel.StopHereConfirmationMessage, StringComparison.Ordinal);
-        Assert.Contains("CANCELADO_POR_ANALISTA", ExecutionViewModel.StopHereConfirmationMessage, StringComparison.Ordinal);
+        Assert.Contains("TERMINADO_POR_ANALISTA", ExecutionViewModel.StopHereConfirmationMessage, StringComparison.Ordinal);
+        Assert.Contains("Terminado por el analista", ExecutionViewModel.StopHereConfirmationMessage, StringComparison.Ordinal);
     }
 }

@@ -210,6 +210,42 @@ public sealed class OutlookReRenderAndDiscardTests
     }
 
     [Fact]
+    public async Task El_dialogo_Discard_message_se_confirma_con_OK_y_cierra_el_compositor()
+    {
+        using TempDirectory files = new();
+        string attachment = CreateAttachment(files);
+        const string confirmOk = "button:has-text(\"OK\")";
+        FakeOutlookPageState state = new() { AttachmentAppearsOnSetFiles = false };
+        AddComposer(state, DiscardEnglish);
+        state.OnClick = selector =>
+        {
+            if (selector == DiscardEnglish)
+            {
+                state.VisibleSelectors.Add(DiscardDialog);
+                state.VisibleSelectors.Add(confirmOk);
+            }
+            else if (selector == confirmOk)
+            {
+                state.VisibleSelectors.Clear();
+            }
+            else if (selector == SendEnglish)
+            {
+                state.VisibleSelectors.Clear();
+            }
+        };
+
+        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 180).SendEmailAsync(
+            new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
+
+        Assert.Equal(OutlookSendOutcome.Failed, result.Outcome);
+        Assert.Equal(EmailSendText.AttachmentFailureReason, result.FailureReason);
+        Assert.Contains("click:" + DiscardEnglish, state.Actions);
+        Assert.Contains("click:" + confirmOk, state.Actions);
+        Assert.DoesNotContain(state.Actions, action => action.StartsWith("goto:", StringComparison.Ordinal));
+        Assert.DoesNotContain("Escape", state.DocumentKeys);
+    }
+
+    [Fact]
     public async Task Al_descartar_tras_un_fallo_se_confirma_el_dialogo_y_se_verifica_el_cierre()
     {
         using TempDirectory files = new();

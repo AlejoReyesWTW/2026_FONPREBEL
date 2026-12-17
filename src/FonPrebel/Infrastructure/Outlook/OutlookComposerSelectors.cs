@@ -271,6 +271,13 @@ internal static class OutlookComposerSelectors
     // Botones de confirmación de descarte: descartar, eliminar, sí, confirmar (ES/EN).
     internal static readonly string[] DiscardConfirmButtons =
     [
+        "button:has-text(\"OK\")",
+        "button:has-text(\"Ok\")",
+        "button:has-text(\"Aceptar\")",
+        "[role=\"button\"]:has-text(\"OK\")",
+        "[role=\"button\"]:has-text(\"Aceptar\")",
+        "button[aria-label=\"OK\"]",
+        "button[aria-label=\"Aceptar\"]",
         "button:has-text(\"Discard\")",
         "button:has-text(\"Descartar\")",
         "button:has-text(\"Delete\")",

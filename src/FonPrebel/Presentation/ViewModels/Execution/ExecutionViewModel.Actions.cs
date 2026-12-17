@@ -30,7 +30,9 @@ public sealed partial class ExecutionViewModel
     /// <summary>Por qué está deshabilitado INICIAR, para el tooltip que se muestra también deshabilitado.</summary>
     public string StartToolTip => HasLockedInput
         ? LockedInputText
-        : !_gate.IsConfigurationComplete
+        : HasFilledPolicyCells
+            ? FilledPolicyCellsText
+            : !_gate.IsConfigurationComplete
             ? IncompleteConfigurationWarning
             : HasInterruptedExecution
                 ? InterruptedNotices.StartBlockedByInterrupted(BatchCode)
@@ -140,4 +142,96 @@ public sealed partial class ExecutionViewModel
         CancelCommand.NotifyCanExecuteChanged();
         StopHereCommand.NotifyCanExecuteChanged();
     }
+
+    /// <summary>Candado del temporizador de espera, que se toca desde el vigilante y desde la ventana.</summary>
+    private readonly object _debounceSync = new();
+
+    /// <summary>
+    /// El contexto de la interfaz donde se creó la pantalla (nulo en las pruebas sin ventana): el aviso del
+    /// vigilante llega en otro hilo y las propiedades de la pantalla se publican en el hilo que les corresponde.
+    /// </summary>
+    private readonly SynchronizationContext? _uiContext =
+        SynchronizationContext.Current is System.Windows.Threading.DispatcherSynchronizationContext
+            ? SynchronizationContext.Current
+            : null;
+
+    private Timer? _debounceTimer;
+
+    /// <summary>
+    /// S88: espera antes de volver a comprobar tras un aviso de cambio. Una ráfaga de eventos —Excel escribe en
+    /// varios pasos y reemplaza el archivo— se convierte en una sola comprobación. Inyectable para las pruebas.
+    /// </summary>
+    internal TimeSpan StartChecksDebounce { get; set; } = TimeSpan.FromMilliseconds(350);
+
+    /// <summary>S88: deja de vigilar y suelta el vigilante y el temporizador; se llama al salir de la sección.</summary>
+    internal void StopWatchingStartChecks()
+    {
+        _watchingStartChecks = false;
+
+        lock (_debounceSync)
+        {
+            _debounceTimer?.Dispose();
+            _debounceTimer = null;
+        }
+
+        DisposeInputWatchers();
+    }
+
+    /// <summary>
+    /// S88: los archivos pueden haber cambiado —el vigilante los vio, o la ventana volvió a primer plano—. Programa
+    /// una sola comprobación dentro de <see cref="StartChecksDebounce"/>; avisar de nuevo reinicia la espera.
+    /// </summary>
+    internal void NotifyInputsMayHaveChanged()
+    {
+        if (_disposed || _startProbe is null || !_watchingStartChecks || IsRunning)
+        {
+            return;
+        }
+
+        try
+        {
+            lock (_debounceSync)
+            {
+                if (!_watchingStartChecks)
+                {
+                    return;
+                }
+
+                _debounceTimer ??= new Timer(_ => OnStartChecksDebounceElapsed(), null, Timeout.Infinite, Timeout.Infinite);
+                _debounceTimer.Change(StartChecksDebounce, Timeout.InfiniteTimeSpan);
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            // La sección se cerró mientras se programaba el aviso: no hay nada que refrescar.
+        }
+    }
+
+    private void OnStartChecksDebounceElapsed()
+    {
+        if (_disposed || IsRunning)
+        {
+            return;
+        }
+
+        try
+        {
+            SynchronizationContext? context = _uiContext;
+
+            if (context is not null && SynchronizationContext.Current != context)
+            {
+                context.Post(_ => RunAutomaticRefresh(), null);
+
+                return;
+            }
+
+            RunAutomaticRefresh();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Log.Warning("Ejecución: no se pudo programar la comprobación de los insumos — {Motivo}", exception.Message);
+        }
+    }
+
+    private void RunAutomaticRefresh() => _ = RefreshStartChecksAsync(CancellationToken.None);
 }

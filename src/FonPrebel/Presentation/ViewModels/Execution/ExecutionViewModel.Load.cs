@@ -1,3 +1,4 @@
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FonPrebel.Application.Execution;
 using FonPrebel.Application.Interfaces;
@@ -5,6 +6,7 @@ using FonPrebel.Application.Services;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Domain.ValueObjects;
 using FonPrebel.Presentation.ViewModels.Execution;
+using Serilog;
 
 namespace FonPrebel.Presentation.ViewModels;
 
@@ -117,4 +119,173 @@ public sealed partial class ExecutionViewModel
     private bool PhasesBoundToCurrentRun() =>
         Phases.Count == PhaseCatalog.Numbers.Count
         && Phases.All(item => ReferenceEquals(item.Progress, RunProgress.For(item.Number)));
+
+    /// <summary>Vigilantes de las carpetas de los dos insumos; se rehacen cuando cambian las rutas.</summary>
+    private readonly List<FileSystemWatcher> _inputWatchers = [];
+
+    private List<string> _watchedPaths = [];
+    private bool _watchingStartChecks;
+
+    /// <summary>S88: empieza a vigilar los dos insumos configurados; se llama al mostrarse la sección.</summary>
+    internal void WatchStartChecks()
+    {
+        if (!_disposed && _startProbe is not null)
+        {
+            _watchingStartChecks = true;
+        }
+    }
+
+    /// <summary>
+    /// S88: ajusta los vigilantes a las rutas configuradas —uno por carpeta, sin filtro, y sólo reacciona a los dos
+    /// archivos—. Si la carpeta todavía no existe no hay nada que vigilar; el refresco siguiente lo vuelve a probar.
+    /// </summary>
+    private void WatchInputs(StartReadinessRequest? request)
+    {
+        if (!_watchingStartChecks || _disposed)
+        {
+            return;
+        }
+
+        List<string> paths = [];
+
+        foreach (string? path in new[] { request?.BasePath, request?.PlanillaPath })
+        {
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                paths.Add(NormalizePath(path!));
+            }
+        }
+
+        if (paths.SequenceEqual(_watchedPaths, StringComparer.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        DisposeInputWatchers();
+        _watchedPaths = paths;
+
+        IEnumerable<string> directories = paths
+            .Select(TryGetDirectory)
+            .Where(directory => !string.IsNullOrWhiteSpace(directory))
+            .Select(directory => directory!)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string directory in directories)
+        {
+            try
+            {
+                if (!Directory.Exists(directory))
+                {
+                    continue;
+                }
+
+                FileSystemWatcher watcher = new(directory)
+                {
+                    IncludeSubdirectories = false,
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime,
+                };
+
+                watcher.Changed += OnInputChanged;
+                watcher.Created += OnInputChanged;
+                watcher.Deleted += OnInputChanged;
+                watcher.Renamed += OnInputRenamed;
+                watcher.Error += OnInputWatcherError;
+                watcher.EnableRaisingEvents = true;
+
+                _inputWatchers.Add(watcher);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                Log.Warning(
+                    "Ejecución: no se pudo vigilar la carpeta «{Carpeta}» — {Motivo}",
+                    directory,
+                    exception.Message);
+            }
+        }
+    }
+
+    private void OnInputChanged(object sender, FileSystemEventArgs e)
+    {
+        if (IsWatchedInput(e.FullPath))
+        {
+            NotifyInputsMayHaveChanged();
+        }
+    }
+
+    private void OnInputRenamed(object sender, RenamedEventArgs e)
+    {
+        // Excel guarda reemplazando: un archivo temporal se renombra encima del libro real.
+        if (IsWatchedInput(e.FullPath) || IsWatchedInput(e.OldFullPath))
+        {
+            NotifyInputsMayHaveChanged();
+        }
+    }
+
+    private void OnInputWatcherError(object sender, ErrorEventArgs e)
+    {
+        Log.Debug("Ejecución: el vigilante de los insumos avisó un error — {Motivo}", e.GetException().Message);
+        _watchedPaths = [];
+        NotifyInputsMayHaveChanged();
+    }
+
+    private static string NormalizePath(string path)
+    {
+        string trimmed = path.Trim();
+
+        try
+        {
+            return Path.GetFullPath(trimmed);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return trimmed;
+        }
+    }
+
+    private static string? TryGetDirectory(string path)
+    {
+        try
+        {
+            return Path.GetDirectoryName(path);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private bool IsWatchedInput(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        string full = NormalizePath(path);
+
+        return _watchedPaths.Any(watched => string.Equals(watched, full, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void DisposeInputWatchers()
+    {
+        foreach (FileSystemWatcher watcher in _inputWatchers)
+        {
+            try
+            {
+                watcher.EnableRaisingEvents = false;
+                watcher.Changed -= OnInputChanged;
+                watcher.Created -= OnInputChanged;
+                watcher.Deleted -= OnInputChanged;
+                watcher.Renamed -= OnInputRenamed;
+                watcher.Error -= OnInputWatcherError;
+                watcher.Dispose();
+            }
+            catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+            {
+                // Soltar un vigilante que ya no existe no puede tumbar la pantalla.
+            }
+        }
+
+        _inputWatchers.Clear();
+    }
 }

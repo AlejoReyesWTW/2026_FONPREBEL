@@ -56,6 +56,37 @@ public sealed partial class ExecutionViewModel
     /// <summary>Título de la alerta de la PLANILLA con valores ya escritos.</summary>
     public string FilledPolicyCellsTitle => StartNotices.FilledPolicyCellsTitle;
 
+    /// <summary>S88: serializa las comprobaciones previas; nunca corren dos a la vez.</summary>
+    private readonly SemaphoreSlim _startChecksLock = new(1, 1);
+
+    /// <summary>
+    /// S88: vuelve a evaluar los chequeos previos y publica el resultado en pantalla. Es el camino del aviso de la
+    /// ventana, del vigilante de archivos y de las pruebas. Con una corrida en curso no hace nada: el estado que
+    /// manda es el de la corrida. Nunca lanza hacia la interfaz.
+    /// </summary>
+    public async Task RefreshStartChecksAsync(CancellationToken token = default)
+    {
+        if (_disposed || _startProbe is null || IsRunning)
+        {
+            return;
+        }
+
+        try
+        {
+            await BeginStartChecksAsync(token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // Otro refresco o el cierre de la vista canceló la comprobación: no se pisa lo que ya se mostró.
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Log.Warning(
+                "Ejecución: no se pudieron volver a comprobar los insumos — {Motivo}",
+                exception.Message);
+        }
+    }
+
     /// <summary>
     /// Corre la comprobación previa: los dos insumos se tienen que poder escribir y la PLANILLA tiene que llegar
     /// vacía. Se llama al leer el estado del lote y al mostrarse la pantalla, así el analista ve el aviso antes de
@@ -68,19 +99,42 @@ public sealed partial class ExecutionViewModel
             return;
         }
 
+        await _startChecksLock.WaitAsync(token).ConfigureAwait(true);
+
+        try
+        {
+            await RunStartChecksAsync(token).ConfigureAwait(true);
+        }
+        finally
+        {
+            _startChecksLock.Release();
+        }
+    }
+
+    /// <summary>La comprobación en sí: lee las rutas, ajusta el vigilante y publica lo que encontró.</summary>
+    private async Task RunStartChecksAsync(CancellationToken token)
+    {
+        if (_startProbe is not { } probe)
+        {
+            return;
+        }
+
         StartReadinessRequest? request = await ReadStartRequestAsync().ConfigureAwait(true);
 
         if (request is null)
         {
+            WatchInputs(null);
             ApplyReadiness(StartReadiness.Clear);
 
             return;
         }
 
+        WatchInputs(request);
+
         try
         {
             StartReadiness readiness = await Task
-                .Run(() => _startProbe.Inspect(request), token)
+                .Run(() => probe.Inspect(request), token)
                 .ConfigureAwait(true);
 
             if (!token.IsCancellationRequested)
@@ -175,6 +229,19 @@ public sealed partial class ExecutionViewModel
     /// tooltip de la única acción principal, así que se anuncian las cuatro cosas juntas.
     /// </summary>
     partial void OnHasLockedInputChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanStart));
+        OnPropertyChanged(nameof(StartToolTip));
+        StartCommand.NotifyCanExecuteChanged();
+        PrimaryIdleCommand.NotifyCanExecuteChanged();
+        NotifyPrimaryActionChanged();
+    }
+
+    /// <summary>
+    /// S88 (spec 0.38): la PLANILLA con importes en las celdas de las pólizas también deja el play inactivo, con su
+    /// leyenda como explicación; al limpiarla el play se habilita solo.
+    /// </summary>
+    partial void OnHasFilledPolicyCellsChanged(bool value)
     {
         OnPropertyChanged(nameof(CanStart));
         OnPropertyChanged(nameof(StartToolTip));

@@ -125,9 +125,12 @@ public sealed class ExecutionStartGuardsTests : IDisposable
         Assert.Contains("Vacía", screen.FilledPolicyCellsText, StringComparison.Ordinal);
         Assert.Contains("no reemplaza", screen.FilledPolicyCellsText, StringComparison.Ordinal);
 
-        // La PLANILLA llena es un aviso, no un bloqueo: lo que bloquea el play es un archivo tomado.
+        // S88 (spec 0.38): la PLANILLA llena también bloquea el play, con su leyenda como explicación.
         Assert.False(screen.HasLockedInput);
-        Assert.True(screen.CanStart);
+        Assert.False(screen.CanStart, "con celdas llenas en la PLANILLA el play queda inactivo.");
+        Assert.False(screen.StartCommand.CanExecute(null));
+        Assert.False(screen.PrimaryActionIsEnabled);
+        Assert.Equal(screen.FilledPolicyCellsText, screen.StartToolTip);
     }
 
     [Fact]

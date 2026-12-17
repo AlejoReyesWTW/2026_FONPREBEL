@@ -185,14 +185,16 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
 
     /// <summary>
     /// S18 y Anexo D: el botón INICIAR sólo se habilita con toda la configuración obligatoria válida, sin
-    /// lote en ejecución, con el proceso de las fases 1 y 2 detenido (S51) y con los dos insumos escribibles
-    /// (§2.24, spec 0.25): un archivo tomado por otro programa deja el play inactivo.
+    /// lote en ejecución, con el proceso de las fases 1 y 2 detenido (S51), con los dos insumos escribibles y
+    /// con la PLANILLA vacía en las dos columnas que se llenan (§2.24, spec 0.25 y S88 de la 0.38): un archivo
+    /// tomado por otro programa o unas celdas de póliza ya llenas dejan el play inactivo.
     /// </summary>
     public bool CanStart => _gate.IsConfigurationComplete
         && !IsBatchRunning
         && !IsRunning
         && !HasInterruptedExecution
-        && !HasLockedInput;
+        && !HasLockedInput
+        && !HasFilledPolicyCells;
 
     /// <summary>Texto acordado de la alerta de celdas sin completar (S59), con sus dos párrafos.</summary>
     public string IncompleteCellsAlertText => ExecutionNotices.IncompleteCellsAlert;

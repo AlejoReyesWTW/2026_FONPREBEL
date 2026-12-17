@@ -185,7 +185,11 @@ public sealed partial class PlaywrightOutlookBrowser
                 return OutlookSendResult.SessionExpired();
             }
 
-            if (!await ClickFirstVisibleAsync(NewMessageButtons).ConfigureAwait(false))
+            // La bandeja puede tardar en pintar la cinta: se espera el botón de redactar antes de rendirse.
+            // Sin esta espera, con la bandeja apenas apareciendo, el primer clic fallaba y se repetía el
+            // mismo fallo en todos los destinatarios de la tanda.
+            if (!await WaitVisibleAsync(NewMessageButtons, cancellationToken).ConfigureAwait(false)
+                || !await ClickFirstVisibleAsync(NewMessageButtons).ConfigureAwait(false))
             {
                 return await AnyVisibleAsync(LoginMarkers).ConfigureAwait(false)
                     ? OutlookSendResult.SessionExpired()

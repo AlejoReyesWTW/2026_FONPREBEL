@@ -164,14 +164,31 @@ public sealed partial class PlaywrightOutlookBrowser
           const containers = document.querySelectorAll(
             '[role="listbox"], [data-automationid*="suggest" i], [data-automationid*="contact" i]'
           );
+          // S110/T58: la lista de mensajes del buzón (`role=listbox aria-label="Message list"`) no es el
+          // desplegable de sugerencias del destinatario.
+          const isMailboxList = (el) => {
+            const aria = String((el && el.getAttribute && el.getAttribute('aria-label')) || '')
+              .replace(/\s+/g, ' ').trim().toLowerCase();
+            return aria.indexOf('message list') === 0 || aria.indexOf('lista de mensajes') === 0;
+          };
+          const inMailboxList = (el) => {
+            let node = el;
+            while (node && node.nodeType === 1) {
+              if (isMailboxList(node)) return true;
+              node = node.parentElement;
+            }
+            return false;
+          };
           for (const el of containers) {
             if (!isVisible(el)) continue;
+            if (inMailboxList(el)) continue;
             if ((el.getAttribute('role') || '').toLowerCase() === 'listbox') return true;
             if (el.querySelector && el.querySelector('[role="option"]')) return true;
             if (/suggested contacts|contactos sugeridos/i.test(el.textContent || '')) return true;
           }
           const options = document.querySelectorAll('[role="option"]');
           for (const el of options) {
+            if (inMailboxList(el)) continue;
             if (isVisible(el)) return true;
           }
           const bodyText = (document.body && document.body.innerText) || '';

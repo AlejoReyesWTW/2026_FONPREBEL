@@ -76,6 +76,11 @@ public sealed partial class FakeOutlookPageState
 
     public int Count(string selector)
     {
+        if (TryGetScopedInner(selector, out string inner, out string scope))
+        {
+            return IsVisibleAt(scope, 0) ? Count(inner) : 0;
+        }
+
         if (selector == OutlookComposerSelectors.FileInputSelector)
         {
             return FileInputCount;
@@ -97,7 +102,7 @@ public sealed partial class FakeOutlookPageState
             return index >= 0 && index < FileInputAccepts.Count ? FileInputAccepts[index] : null;
         }
 
-        return null;
+        return ResolveAttribute(selector, attribute);
     }
 
     public bool IsAttachmentVisible(string fileName) =>
@@ -106,10 +111,12 @@ public sealed partial class FakeOutlookPageState
 
     public void Click(string selector)
     {
-        Actions.Add("click:" + selector);
-        ApplyClickReveal(selector);
-        MarkFocused(selector);
-        OnClick?.Invoke(selector);
+        // S110/T58: un clic con alcance a un diálogo cae sobre el control de dentro del diálogo.
+        string effective = EffectiveSelector(selector);
+        Actions.Add("click:" + effective);
+        ApplyClickReveal(effective);
+        MarkFocused(effective);
+        OnClick?.Invoke(effective);
     }
 
     public void Fill(string selector, string value, int index = 0)
@@ -295,6 +302,8 @@ public class FakeLocatorProxy : DispatchProxy
                 return Task.FromResult(State.Count(Selector));
             case "GetAttributeAsync":
                 return Task.FromResult(State.GetAttribute(Selector, Index, (string)args![0]!));
+            case "TextContentAsync":
+                return Task.FromResult<string?>(State.ResolveTextContent(State.EffectiveSelector(Selector)));
             case "EvaluateAsync":
                 return FakeLocatorFactory.Evaluate(targetMethod, State, args, Selector, Index);
             default:

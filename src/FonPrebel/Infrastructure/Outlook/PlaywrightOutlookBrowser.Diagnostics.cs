@@ -178,6 +178,8 @@ public sealed partial class PlaywrightOutlookBrowser
             await ClickFirstVisibleAsync(OutlookComposerSelectors.DiscardButtons).ConfigureAwait(false);
             await Task.Delay(_sendPollInterval).ConfigureAwait(false);
 
+            // S110/T58: el diálogo de confirmación del descarte se confirma DENTRO del diálogo (con Escape de
+            // segundo intento) y se verifica que el diálogo y su fondo desaparecieran.
             bool confirmed = await IsComposerOpenAsync().ConfigureAwait(false)
                 && await TryConfirmDiscardDialogAsync().ConfigureAwait(false);
 
@@ -214,18 +216,13 @@ public sealed partial class PlaywrightOutlookBrowser
     }
 
     /// <summary>
-    /// S95/T43: si hay un diálogo de confirmación de descarte visible, pulsa una vez su botón de descartar,
-    /// eliminar, sí o confirmar (ES/EN).
+    /// S95/T43 y S110/T58: si hay un diálogo modal visible del compositor, pulsa su botón de confirmación
+    /// DENTRO del diálogo (nunca un «OK» suelto de la página) y, si el clic no cierra el diálogo, pulsa Escape
+    /// como segundo intento. Devuelve verdadero sólo si el diálogo y su fondo desaparecieron.
     /// </summary>
-    private async Task<bool> TryConfirmDiscardDialogAsync()
-    {
-        if (!await AnyVisibleAsync(OutlookComposerSelectors.DiscardDialogMarkers).ConfigureAwait(false))
-        {
-            return false;
-        }
-
-        return await ClickFirstVisibleMatchAsync(OutlookComposerSelectors.DiscardConfirmButtons).ConfigureAwait(false);
-    }
+    private async Task<bool> TryConfirmDiscardDialogAsync() =>
+        await AnyComposerDialogVisibleAsync().ConfigureAwait(false)
+        && await CloseComposerDialogsAsync().ConfigureAwait(false);
 
     /// <summary>
     /// S101/T49: pulsa el primer control visible entre TODAS las coincidencias de cada selector, no solo la
@@ -271,5 +268,5 @@ public sealed partial class PlaywrightOutlookBrowser
         await AnyVisibleAsync(OutlookComposerSelectors.SubjectFields).ConfigureAwait(false)
         || await AnyVisibleAsync(OutlookComposerSelectors.ToFields).ConfigureAwait(false)
         || await AnyVisibleAsync(OutlookComposerSelectors.BodyFields).ConfigureAwait(false)
-        || await AnyVisibleAsync(OutlookComposerSelectors.SendButtons).ConfigureAwait(false);
+        || await AnyVisibleSendButtonAsync().ConfigureAwait(false);
 }

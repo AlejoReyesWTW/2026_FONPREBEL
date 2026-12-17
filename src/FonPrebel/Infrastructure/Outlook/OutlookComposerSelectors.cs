@@ -5,7 +5,7 @@ namespace FonPrebel.Infrastructure.Outlook;
 /// compositor, en español y en inglés. Vive aparte para que las pruebas puedan comprobar que la evidencia real
 /// del portátil está cubierta sin abrir Edge.
 /// </summary>
-internal static class OutlookComposerSelectors
+internal static partial class OutlookComposerSelectors
 {
     // Botón de nuevo mensaje: «New email» (Outlook en inglés, el de la captura), «Nuevo correo electrónico» y
     // los nombres de siempre en inglés y en español. Se prueban ids estables, aria-label, title, role y texto.

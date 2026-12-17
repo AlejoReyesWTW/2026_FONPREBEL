@@ -87,6 +87,11 @@ public sealed partial class FakeOutlookPageState
 
     public bool EvaluateBoolScript(string expression, string target)
     {
+        if (expression.Contains("s110-send-blocked", StringComparison.OrdinalIgnoreCase))
+        {
+            return SendBlockedByOverlay;
+        }
+
         if (expression.Contains("attachment-ready", StringComparison.OrdinalIgnoreCase))
         {
             return IsAttachmentReady(target);

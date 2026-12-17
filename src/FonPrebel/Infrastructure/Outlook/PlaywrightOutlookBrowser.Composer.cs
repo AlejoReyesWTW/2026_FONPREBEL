@@ -1,4 +1,5 @@
 using System.IO;
+using FonPrebel.Application.Interfaces;
 using Microsoft.Playwright;
 
 namespace FonPrebel.Infrastructure.Outlook;
@@ -105,28 +106,45 @@ public sealed partial class PlaywrightOutlookBrowser
                         continue;
                     }
 
+                    // S110/T58: «New email» y los heurísticos sin etiqueta Enviar no son candidatos de Enviar.
+                    if (!await IsAllowedSendCandidateAsync(selector, locator).ConfigureAwait(false))
+                    {
+                        continue;
+                    }
+
                     if (!await locator.IsEnabledAsync().ConfigureAwait(false))
                     {
                         sawDisabled = true;
                         continue;
                     }
 
-                    try
+                    for (int attempt = 0; attempt < 2; attempt++)
                     {
-                        await locator.ClickAsync(
-                            new LocatorClickOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
-
-                        return SendButtonClickResult.Clicked;
-                    }
-                    catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
-                    {
-                        // S109/T57: el clic pudo cerrar el compositor (envío aceptado) o fallar sobre un Enviar
-                        // real; no se abandona el resto de candidatos por esta excepción.
-                        clickFailed = true;
-
-                        if (await IsComposerClosedAsync().ConfigureAwait(false))
+                        try
                         {
+                            await locator.ClickAsync(
+                                new LocatorClickOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
+
                             return SendButtonClickResult.Clicked;
+                        }
+                        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
+                        {
+                            // S109/T57: el clic pudo cerrar el compositor (envío aceptado) o fallar sobre un Enviar
+                            // real; no se abandona el resto de candidatos por esta excepción.
+                            if (await IsComposerClosedAsync().ConfigureAwait(false))
+                            {
+                                return SendButtonClickResult.Clicked;
+                            }
+
+                            // S110/T58: si un diálogo modal (o su fondo) tapa Enviar, se cierra y se reintenta el
+                            // clic dentro del mismo plazo; sin diálogo, el fallo del clic se reporta como tal.
+                            if (attempt == 0 && await TryClearSendOverlayAsync().ConfigureAwait(false))
+                            {
+                                continue;
+                            }
+
+                            clickFailed = true;
+                            break;
                         }
                     }
                 }
@@ -212,5 +230,30 @@ public sealed partial class PlaywrightOutlookBrowser
         }
 
         return OutlookMailUrl;
+    }
+
+    /// <summary>
+    /// §2.30 r17: abre el campo Cc con su botón si hace falta y escribe las direcciones separadas por
+    /// <c>;</c>. Devuelve falso si el botón no se puede pulsar o el campo no se puede llenar.
+    /// </summary>
+    private async Task<bool> AddCcAsync(OutlookEmailMessage message, CancellationToken cancellationToken)
+    {
+        if (!await AnyVisibleAsync(OutlookComposerSelectors.CcFields).ConfigureAwait(false))
+        {
+            if (!await ClickFirstVisibleAsync(OutlookComposerSelectors.CcButtons).ConfigureAwait(false)
+                || !await WaitVisibleAsync(OutlookComposerSelectors.CcFields, cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        if (!await FillFirstVisibleAsync(OutlookComposerSelectors.CcFields, string.Join("; ", message.Cc)).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        await ActOnFirstVisibleAsync(OutlookComposerSelectors.CcFields, locator => locator.PressAsync("Enter")).ConfigureAwait(false);
+
+        return true;
     }
 }

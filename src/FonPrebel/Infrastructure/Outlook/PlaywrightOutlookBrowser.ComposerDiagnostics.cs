@@ -116,13 +116,32 @@ public sealed partial class PlaywrightOutlookBrowser
             const id = collapse(el.id);
             return id.endsWith('__menuButton');
           };
+          const excludedSendWords = [
+            'new email', 'new message', 'new mail', 'nuevo correo', 'nuevo mensaje', 'redactar', 'compose'
+          ];
+          const controlTexts = (el) => {
+            const values = [
+              collapse(el.getAttribute('aria-label')),
+              collapse(el.getAttribute('title')),
+              collapse(el.textContent)
+            ];
+            return values.filter((value) => value.length > 0);
+          };
+          const excludedSendReason = (el) => {
+            const values = controlTexts(el).map((value) => value.toLowerCase());
+            for (const word of excludedSendWords) {
+              for (const value of values) {
+                if (value.indexOf(word) >= 0) return word;
+              }
+            }
+            return '';
+          };
           const isSendCandidate = (el) => {
+            if (excludedSendReason(el).length > 0) return false;
             const aria = collapse(el.getAttribute('aria-label')).toLowerCase();
             if (aria === 'send' || aria === 'enviar') return true;
-            const id = collapse(el.id);
-            if (id.endsWith('__primaryActionButton')) return true;
-            const cls = typeof el.className === 'string' ? el.className : '';
-            return cls.indexOf('SplitButton__primaryActionButton') >= 0;
+            const text = collapse(el.textContent).toLowerCase();
+            return text === 'send' || text === 'enviar';
           };
           let sendPool = [];
           try {
@@ -131,8 +150,21 @@ public sealed partial class PlaywrightOutlookBrowser
           } catch (error) { sendPool = []; }
           const sendNodes = [];
           const seenSend = new Set();
+          let newEmailExcluded = false;
+          let newEmailExcludedText = '';
           for (const el of sendPool) {
-            if (seenSend.has(el) || isMenuButton(el) || !isSendCandidate(el)) continue;
+            if (seenSend.has(el) || isMenuButton(el)) continue;
+            if (excludedSendReason(el).length > 0) {
+              if (!newEmailExcluded) {
+                const label = controlTexts(el)[0] || excludedSendReason(el);
+                if (label.indexOf('@') < 0) {
+                  newEmailExcluded = true;
+                  newEmailExcludedText = label.slice(0, 40);
+                }
+              }
+              continue;
+            }
+            if (!isSendCandidate(el)) continue;
             seenSend.add(el);
             sendNodes.push(el);
           }
@@ -146,6 +178,8 @@ public sealed partial class PlaywrightOutlookBrowser
           let sendEnabled = enabledSends.length > 0;
           let sendCovered = false;
           add('Enviar: total=' + sendNodes.length + ' | visibles=' + visibleSends.length + ' | habilitados=' + enabledSends.length);
+          add('Enviar excluidos: newEmailExcluido=' + (newEmailExcluded ? 'true' : 'false')
+            + ' | texto=' + newEmailExcludedText);
           if (visibleSends.length > 0) {
             const button = visibleSends[0];
             const rect = button.getBoundingClientRect();
@@ -166,6 +200,8 @@ public sealed partial class PlaywrightOutlookBrowser
             const role = shortAttr(overlay, 'role', 30);
             const aria = shortAttr(overlay, 'aria-label', 60);
             const title = shortAttr(overlay, 'title', 60);
+            const ariaLower = collapse(overlay.getAttribute('aria-label')).toLowerCase();
+            const isMailbox = ariaLower.indexOf('message list') === 0 || ariaLower.indexOf('lista de mensajes') === 0;
             let text = '';
             const editable = tag === 'input' || tag === 'textarea'
               || collapse(overlay.getAttribute('contenteditable')) === 'true';
@@ -174,7 +210,8 @@ public sealed partial class PlaywrightOutlookBrowser
               if (raw.length > 0 && raw.length <= 120 && raw.indexOf('@') < 0) text = raw;
             }
             add('Overlay: tag=' + tag + ' | role=' + role + ' | aria-label=' + aria
-              + ' | title=' + title + ' | texto=' + text);
+              + ' | title=' + title + ' | buzon=' + (isMailbox ? 'true' : 'false')
+              + ' | texto=' + text);
           }
           const keywordsExact = [
             'send', 'enviar', 'subject', 'asunto', 'attach', 'adjuntar', 'attach file', 'attach files',
@@ -230,6 +267,7 @@ public sealed partial class PlaywrightOutlookBrowser
             + ' | enviarVisible=' + (sendVisible ? 'true' : 'false')
             + ' | enviarHabilitado=' + (sendEnabled ? 'true' : 'false')
             + ' | enviarCubierto=' + (sendCovered ? 'true' : 'false')
+            + ' | newEmailExcluido=' + (newEmailExcluded ? 'true' : 'false')
             + ' | overlays=' + visibleOverlays.length);
           return out;
         }

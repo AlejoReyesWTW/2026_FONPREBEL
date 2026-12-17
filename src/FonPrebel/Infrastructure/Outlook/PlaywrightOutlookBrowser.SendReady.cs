@@ -105,15 +105,6 @@ public sealed partial class PlaywrightOutlookBrowser
         return ComposerReadyOutcome.SendDisabled;
     }
 
-    /// <summary>
-    /// S108/T56: recorre TODAS las coincidencias visibles de cada candidato de Enviar (el DOM real deja nodos
-    /// ocultos antes del botón primario) y no confunde el botón de menú con el primario.
-    /// </summary>
-    private async Task<bool> AnyEnabledSendButtonVisibleAsync() =>
-        await TryEachVisibleMatchAsync(
-            OutlookComposerSelectors.SendButtons,
-            async (_, locator) => await locator.IsEnabledAsync().ConfigureAwait(false)).ConfigureAwait(false);
-
     /// <summary>Comprobación explícita inmediata antes de pulsar Enviar; devuelve el motivo si falta algo.</summary>
     private async Task<string?> VerifyBeforeSendAsync(
         string subject,

@@ -59,6 +59,9 @@ public sealed partial class PlaywrightOutlookBrowser
                 return OutlookSendResult.SessionExpired();
             }
 
+            // S110/T58: se cierra cualquier diálogo modal del compositor antes de abrir uno nuevo.
+            await CloseComposerDialogsAsync(cancellationToken).ConfigureAwait(false);
+
             // S95/T43: si quedó un compositor abierto de un intento anterior, se cierra/recupera la bandeja
             // antes de buscar «Nuevo mensaje», para no encadenar «No se encontró el botón».
             if (!await TryOpenComposerAsync(cancellationToken).ConfigureAwait(false))
@@ -182,9 +185,13 @@ public sealed partial class PlaywrightOutlookBrowser
         {
             cancellationToken.ThrowIfCancellationRequested();
 
+            // S110/T58: los diálogos modales del compositor se cierran antes y después de descartarlo.
+            await CloseComposerDialogsAsync(cancellationToken).ConfigureAwait(false);
+
             if (await IsComposerOpenAsync().ConfigureAwait(false))
             {
                 await DiscardComposerAsync().ConfigureAwait(false);
+                await CloseComposerDialogsAsync(cancellationToken).ConfigureAwait(false);
             }
 
             if (await WaitVisibleAsync(OutlookComposerSelectors.NewMessageButtons, cancellationToken).ConfigureAwait(false)
@@ -257,6 +264,7 @@ public sealed partial class PlaywrightOutlookBrowser
             }
 
             await CloseWaitToSendDialogAsync().ConfigureAwait(false);
+            await CloseComposerDialogsAsync(cancellationToken).ConfigureAwait(false);
             SendButtonClickResult click = await ClickSendButtonAsync(cancellationToken).ConfigureAwait(false);
 
             if (click == SendButtonClickResult.Disabled)
@@ -370,30 +378,5 @@ public sealed partial class PlaywrightOutlookBrowser
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// §2.30 r17: abre el campo Cc con su botón si hace falta y escribe las direcciones separadas por
-    /// <c>;</c>. Devuelve falso si el botón no se puede pulsar o el campo no se puede llenar.
-    /// </summary>
-    private async Task<bool> AddCcAsync(OutlookEmailMessage message, CancellationToken cancellationToken)
-    {
-        if (!await AnyVisibleAsync(OutlookComposerSelectors.CcFields).ConfigureAwait(false))
-        {
-            if (!await ClickFirstVisibleAsync(OutlookComposerSelectors.CcButtons).ConfigureAwait(false)
-                || !await WaitVisibleAsync(OutlookComposerSelectors.CcFields, cancellationToken).ConfigureAwait(false))
-            {
-                return false;
-            }
-        }
-
-        if (!await FillFirstVisibleAsync(OutlookComposerSelectors.CcFields, string.Join("; ", message.Cc)).ConfigureAwait(false))
-        {
-            return false;
-        }
-
-        await ActOnFirstVisibleAsync(OutlookComposerSelectors.CcFields, locator => locator.PressAsync("Enter")).ConfigureAwait(false);
-
-        return true;
     }
 }

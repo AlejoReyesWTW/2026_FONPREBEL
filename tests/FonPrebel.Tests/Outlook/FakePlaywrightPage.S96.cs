@@ -62,6 +62,12 @@ public sealed partial class FakeOutlookPageState
     /// <summary>S108/T56: visibilidad por coincidencia, como el DOM real con nodos ocultos antes del visible.</summary>
     public bool IsVisibleAt(string selector, int index)
     {
+        // S110/T58: un selector con alcance a un diálogo sólo está visible si el diálogo lo está.
+        if (TryGetScopedInner(selector, out string inner, out string scope))
+        {
+            return IsVisibleAt(scope, 0) && IsVisibleAt(inner, index);
+        }
+
         if (HiddenIndexes.TryGetValue(selector, out HashSet<int>? hidden) && hidden.Contains(index))
         {
             return false;

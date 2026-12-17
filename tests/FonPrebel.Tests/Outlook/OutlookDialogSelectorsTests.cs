@@ -1,3 +1,4 @@
+using System.Reflection;
 using FonPrebel.Infrastructure.Outlook;
 
 namespace FonPrebel.Tests.Outlook;
@@ -19,5 +20,17 @@ public sealed class OutlookDialogSelectorsTests
     {
         Assert.Equal("button:text-is(\"OK\")", OutlookComposerSelectors.DiscardConfirmButtons[0]);
         Assert.Equal("button:text-is(\"OK\")", OutlookComposerSelectors.WaitToSendOkButtons[0]);
+    }
+
+    [Fact]
+    public void El_adjunto_termina_de_cargar_con_progreso_visible_y_no_con_indicadores_ocultos()
+    {
+        FieldInfo field = typeof(PlaywrightOutlookBrowser).GetField(
+            "AttachmentReadyScript",
+            BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("No existe el script AttachmentReadyScript.");
+        string script = (string)field.GetValue(null)!;
+
+        Assert.Contains("if (isVisible(item)) return true;", script, StringComparison.Ordinal);
     }
 }

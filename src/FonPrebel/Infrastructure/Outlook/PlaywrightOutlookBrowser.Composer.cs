@@ -74,10 +74,15 @@ public sealed partial class PlaywrightOutlookBrowser
           const hasProgress = (node) => {
             if (!node || node.nodeType !== 1) return false;
             if (node.getAttribute && node.getAttribute('aria-busy') === 'true') return true;
-            return !!(node.querySelector && node.querySelector(
+            if (!node.querySelectorAll) return false;
+            const progress = node.querySelectorAll(
               '[role="progressbar"], progress, [aria-busy="true"], ' +
               '[data-automationid*="progress" i], [data-icon-name*="progress" i]'
-            ));
+            );
+            for (const item of progress) {
+              if (isVisible(item)) return true;
+            }
+            return false;
           };
           const isBusy = (el) => {
             if (hasProgress(el)) return true;

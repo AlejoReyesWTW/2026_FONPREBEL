@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.38 -- Cierre del proceso y reintento: el play reintenta los envíos fallidos; «Detener aquí» deja el lote «Terminado por el analista» y «Cancelar y deshacer» «Cancelado por el analista», disponibles también al terminar; los chequeos previos se actualizan solos; los anillos vuelven a 0 al terminar o cancelar; y el redactor de Outlook deja diagnóstico si no encuentra un botón o campo**\
+**Versión 0.39 -- Correcciones tras probar el cierre: los anillos y contadores sólo vuelven a 0 al cancelar o detener; los modales de parada muestran siempre sus botones; y el correo sale con el PDF adjunto, el cuerpo en párrafos y sin compositor colgado**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.37.\
+**Documento base:** Versión 0.38.\
 **Fecha de actualización:** 16 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1280,11 +1280,16 @@ ejecutaron y las que se omitieron, con su motivo.
     aplicación o usar otras aplicaciones del sistema mientras el proceso
     corre.
 
-#### El avance vuelve a 0 al terminar o cancelar
+#### El avance vuelve a 0 al cancelar o detener
 
-Terminada una corrida —bien, cancelada o con error— los anillos y los contadores de las
-fases **vuelven a 0** para la próxima corrida: la pantalla queda lista para empezar de
-nuevo. (Reemplaza la regla de la versión 0.25, que conservaba el avance.)
+Al completar las fases 1 a 3 (PLANILLA y PDFs) y al cerrar la fase 4 en
+`COMPLETADO`, los anillos, porcentajes y contadores **conservan el avance logrado**: la
+pantalla sigue mostrando lo que se hizo. Sólo **«Cancelar y deshacer»** y
+**«Detener aquí»** —corrida en curso o lote cargado, con éxito o fallo al cerrar el
+lote— dejan los anillos y contadores en **0** para la próxima corrida. Una corrida
+nueva parte de cero por sí sola. Al reabrir un lote cargado no se repinta el avance
+viejo en los anillos, aunque el estado persistido del lote sigue visible. (Reemplaza la
+regla de la versión 0.38, que reiniciaba al terminar.)
 
 #### Si un archivo está abierto, el play no se habilita
 
@@ -1640,6 +1645,10 @@ Existen dos formas de cortar una corrida, y cada una dice exactamente lo que hac
     («Cancelado por el analista») y «Detener aquí» lo deja `TERMINADO_POR_ANALISTA`
     («Terminado por el analista»); si no se enviaron correos, el lote queda hasta los
     PDFs. Los dos estados se muestran con ese nombre en el Historial y no se reanudan.
+6.  **Los botones del modal siempre se ven**: con los textos largos de las paradas, el
+    modal ajusta su altura al área de trabajo, el mensaje se desplaza dentro del modal
+    si hace falta y los botones de confirmar y negar quedan siempre visibles; cerrar el
+    modal sin confirmar no cambia nada.
 
 
 ### 2.28 Cada paso del proceso se autoriza con el botón
@@ -1910,6 +1919,28 @@ navegador. Esta es la trampilla acordada y reemplaza al servidor SMTP.
     abrir o llenar el campo Cc, el envío de ese destinatario queda Fallido con el
     motivo «No se pudo agregar la copia (CC) en Outlook.» y no sale sin la copia. Sin
     direcciones de copia, el envío no toca el campo Cc.
+18. **Si el redactor no aparece o falta un botón o un campo, la bitácora lo dice.**
+    Cuando el envío no encuentra el botón de redactar o un campo del redactor (Para, Cc,
+    Asunto, cuerpo, adjuntar o Enviar), `errores.log` registra el motivo, la URL saneada
+    y el título de la página y las etiquetas visibles de botones y campos (`aria-label`,
+    `placeholder`, texto de controles, acotadas), **sin contenido del correo**: nada de
+    destinatarios, asunto, cuerpo, códigos ni contraseñas.
+19. **El PDF se adjunta de verdad y el cuerpo va en párrafos.** El PDF se adjunta por
+    el control de archivos que admite PDF (no por el de imágenes insertadas en el
+    editor) y se espera a que el adjunto aparezca en el compositor antes de pulsar
+    Enviar; si no queda adjunto, el envío falla con motivo claro y **no se pulsa
+    Enviar**. El cuerpo conserva el texto acordado pero se escribe en párrafos con
+    saltos de línea y espacios entre ellos (saludo, destinatario, cuerpo, contraseña,
+    nota, agradecimiento, duda y despedida), sin un bloque único ni componentes ajenos.
+    El destinatario escrito en Para queda confirmado como chip y el botón Enviar debe
+    estar habilitado antes de pulsarlo; si está deshabilitado, el envío falla con motivo
+    claro.
+20. **Después de pulsar Enviar no se descarta a ciegas.** Si tras pulsar Enviar el
+    compositor no se cierra en el plazo, el envío devuelve su fallo con motivo y
+    diagnóstico **sin pulsar Descartar** (el correo pudo ser aceptado) y se recupera la
+    bandeja para el siguiente destinatario. Los fallos anteriores a Enviar sí descartan
+    el compositor, para que el siguiente destinatario no herede «No se encontró el botón
+    «Nuevo mensaje» en Outlook web.»
 
 ### 2.31 Historial
 
@@ -2469,7 +2500,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.35 | **Salida y descartes por año y mes** (apartados 2.28 r9 y r15, 2.12.1, 3 Fase 2 paso 4 y Fase 3 paso 4): los PDFs se guardan en `<carpeta de salida>\<AÑO>\<MM>\` y el título del PDF usa ese período; los respaldos del libro van en `Respaldo\<AÑO>\<MM>\` conservando su nombre y formato; al cancelar y deshacer, sólo los PDFs de esa corrida se mueven a la carpeta de descartados en `<AÑO>\<MM>\`, enumerando `MM (1)`, `MM (2)`… si ya existe; año y mes salen de la pestaña de la PLANILLA. | Vigente |
 | 0.36 | **Un solo botón para todo el proceso y la fase 3 completada con jubilados sin documento** (apartados 2.26, 2.28 r1-r4 y 3 Fase 3): el play único hace la corrida (fases 1 a 3) y, con la fase 3 COMPLETADA y el lote esperando envío, el mismo play —con leyenda y nombre accesible «Enviar correos»— ejecuta la fase 4; se retira el botón «Enviar correos» aparte; si falta correo activo o no hay destinatarios enviables el play queda inactivo con su leyenda. La fase 3 queda COMPLETADA cuando se generaron todos los PDFs posibles aunque queden jubilados sin documento (con el aviso); Fallida sólo si falla la generación/escritura de los posibles o la lectura. | Vigente |
 | 0.37 | **La sección Historial** (apartado 2.31, nuevo; 2.19 actualizado): tabla de lotes del más reciente al más antiguo (código, fecha, estado, correos y PDFs), búsqueda por código de lote o correo de una persona, y detalle expandible por lote con el resumen y el listado de personas con el estado de su correo y su motivo; sección de sólo lectura. | Vigente |
-| 0.38 | **Cierre del proceso y reintento** (apartados 2.24, 2.27 r2 y r5, 2.28 r2, 2.30 r18 y 2.31): el play reintenta los correos `FALLIDO` («Reintentar envíos fallidos», sin reenviar `ENVIADO` ni tocar omitidos); «Detener aquí» deja el lote `TERMINADO_POR_ANALISTA` («Terminado por el analista») y «Cancelar y deshacer» `CANCELADO_POR_ANALISTA`, ambos disponibles también al terminar; los chequeos previos (archivo abierto, celdas llenas) se re-evalúan solos al cambiar los archivos; los anillos y contadores vuelven a 0 al terminar o cancelar (reemplaza la regla de la 0.25); y si el envío no encuentra un botón o campo del redactor, `errores.log` deja URL, título y etiquetas visibles para ajustar los selectores. | Vigente |
+| 0.38 | **Cierre del proceso y reintento** (apartados 2.24, 2.27 r2 y r5, 2.28 r2, 2.30 r18 y 2.31): el play reintenta los correos `FALLIDO` («Reintentar envíos fallidos», sin reenviar `ENVIADO` ni tocar omitidos); «Detener aquí» deja el lote `TERMINADO_POR_ANALISTA` («Terminado por el analista») y «Cancelar y deshacer» `CANCELADO_POR_ANALISTA`, ambos disponibles también al terminar; los chequeos previos (archivo abierto, celdas llenas) se re-evalúan solos al cambiar los archivos; los anillos y contadores vuelven a 0 al terminar o cancelar (reemplaza la regla de la 0.25); y si el envío no encuentra un botón o campo del redactor, `errores.log` deja URL, título y etiquetas visibles para ajustar los selectores. | Congelada |
+| 0.39 | **Correcciones tras probar el cierre** (apartados 2.24, 2.27 r6, 2.30 r18-r20): los anillos, porcentajes y contadores conservan el avance al completar las fases 1-3 y la fase 4 en `COMPLETADO`; sólo «Cancelar y deshacer» y «Detener aquí» (en curso o lote cargado, con éxito o fallo) los reinician a 0, y una corrida nueva parte de cero (reemplaza la regla de la 0.38); los modales de parada muestran siempre los botones de confirmar y negar con el mensaje desplazable y acotado al área de trabajo; el correo adjunta el PDF por el control correcto y espera verlo antes de Enviar, escribe el cuerpo en párrafos, confirma el destinatario, exige Enviar habilitado y, si tras Enviar el compositor no cierra, no pulsa Descartar y recupera la bandeja; `errores.log` deja URL, título y etiquetas visibles (regla 2.30 r18) sin contenido del correo. La 0.38 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.38.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

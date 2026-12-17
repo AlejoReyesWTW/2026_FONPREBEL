@@ -29,12 +29,6 @@ public sealed class RunProgressWiringTests
         PhaseSubprocess.Phase2ReplacesWorkbook,
     ];
 
-    /// <summary>Los dos que la aplicación todavía no hace: quedan en A77.</summary>
-    private static readonly PhaseSubprocess[] ExpectedPending =
-    [
-        PhaseSubprocess.Phase1RecordsBatch,
-        PhaseSubprocess.Phase2RecordsBatch,
-    ];
 
     /// <summary>
     /// T1: la corrida completa de las fases 1 y 2 cierra sus once subprocesos, y la fase 3 —sin carpeta de
@@ -42,7 +36,7 @@ public sealed class RunProgressWiringTests
     /// fases 4 y 5 siguen sin ejecutarse.
     /// </summary>
     [Fact]
-    public async Task After_a_full_run_the_first_two_phases_close_and_the_pdf_phase_is_omitted()
+    public async Task While_the_first_two_phases_run_their_subprocesses_close_and_at_the_end_the_rings_return_to_zero()
     {
         using RunFixture fixture = new();
         fixture.Gate.Report(true);
@@ -54,45 +48,49 @@ public sealed class RunProgressWiringTests
             [],
             []);
 
+        int readingClosed = 0;
+        int completingClosed = 0;
+        SubprocessState? lockCheckState = null;
+        SubprocessState? recordsState = null;
+        int phase4Closed = -1;
+        int phase5Closed = -1;
+
+        fixture.Writer.WhileWriting = () =>
+        {
+            RunProgress live = fixture.Execution.RunProgress;
+
+            readingClosed = live.For(1).ClosedCount;
+            completingClosed = live.For(2).ClosedCount;
+            lockCheckState = live.For(1).StateOf(PhaseSubprocess.Phase1ChecksDestinationNotLocked);
+            recordsState = live.For(2).StateOf(PhaseSubprocess.Phase2RecordsBatch);
+            phase4Closed = live.For(4).ClosedCount;
+            phase5Closed = live.For(5).ClosedCount;
+        };
+
         await fixture.Execution.StartCommand.ExecuteAsync(null);
 
+        // Mientras la fase 2 escribe, la fase 1 ya cerró sus cuatro partes y la fase 2 lleva sus tres primeras.
+        Assert.Equal(4, readingClosed);
+        Assert.Equal(3, completingClosed);
+        Assert.Equal(SubprocessState.Closed, lockCheckState);
+        Assert.Equal(SubprocessState.Pending, recordsState);
+        Assert.Equal(0, phase4Closed);
+        Assert.Equal(0, phase5Closed);
+        Assert.Equal(RunPhaseItem.OmittedState, fixture.Execution.PdfPhase.StateLabel);
+
+        // S89: al terminar la corrida los anillos y contadores vuelven a 0.
         RunProgress progress = fixture.Execution.RunProgress;
 
-        Assert.Equal(16, progress.ClosedCount);
-        Assert.Equal(64, progress.Percent);
-        Assert.Equal(4, progress.For(1).ClosedCount);
-        Assert.Equal(7, progress.For(2).ClosedCount);
-
-        // Sin carpeta de salida la fase 3 no se ejecuta: sus cinco subprocesos quedan cerrados por omisión.
-        Assert.Equal(5, progress.For(3).ClosedCount);
-        Assert.Equal(5, progress.For(3).OmittedCount);
-        Assert.Contains(3, progress.OmittedPhases);
-        Assert.Equal(0, progress.For(4).ClosedCount);
-        Assert.Equal(0, progress.For(5).ClosedCount);
-
-        Assert.All(
-            ExpectedClosed,
-            id => Assert.Equal(SubprocessState.Closed, StateOf(progress, id)));
-        // Ninguno de los tres que faltan cuenta como cerrado: sus partes del anillo quedan vacías.
-        Assert.All(
-            ExpectedPending,
-            id => Assert.NotEqual(SubprocessState.Closed, StateOf(progress, id)));
-
-        // Lo que sigue en cada fase es lo que la aplicación todavía no hace; el registro del lote de la fase 1
-        // espera detrás de la comprobación del archivo.
-        Assert.Equal(
-            SubprocessState.Current,
-            progress.For(1).StateOf(PhaseSubprocess.Phase1RecordsBatch));
-        Assert.Equal(
-            SubprocessState.Closed,
-            progress.For(1).StateOf(PhaseSubprocess.Phase1ChecksDestinationNotLocked));
-        Assert.Equal(
-            SubprocessState.Current,
-            progress.For(2).StateOf(PhaseSubprocess.Phase2RecordsBatch));
+        Assert.Equal(0, progress.ClosedCount);
+        Assert.Equal(0, progress.Percent);
+        Assert.All(SubprocessCatalog.All, step =>
+            Assert.NotEqual(SubprocessState.Closed, StateOf(progress, step.Id)));
+        Assert.Empty(progress.OmittedPhases);
+        Assert.All(ExpectedClosed, id => Assert.NotEqual(SubprocessState.Closed, StateOf(progress, id)));
     }
 
     [Fact]
-    public async Task Declining_the_confirmation_leaves_the_confirmation_subprocess_pending()
+    public async Task Declining_the_confirmation_leaves_the_confirmation_subprocess_pending_while_it_runs()
     {
         using RunFixture fixture = new();
         fixture.Gate.Report(true);
@@ -105,15 +103,29 @@ public sealed class RunProgressWiringTests
             []);
         fixture.Dialog.Response = false;
 
+        int closedAtConfirmation = 0;
+        SubprocessState? confirmsAtConfirmation = null;
+
+        fixture.Dialog.WhileConfirming = () =>
+        {
+            RunProgress live = fixture.Execution.RunProgress;
+
+            closedAtConfirmation = live.For(2).ClosedCount;
+            confirmsAtConfirmation = live.For(2).StateOf(PhaseSubprocess.Phase2ConfirmsWrite);
+        };
+
         await fixture.Execution.StartCommand.ExecuteAsync(null);
 
+        Assert.Equal(2, closedAtConfirmation);
+        Assert.Equal(SubprocessState.Current, confirmsAtConfirmation);
+
+        // S89: al terminar la corrida los anillos y contadores vuelven a 0.
         RunProgress progress = fixture.Execution.RunProgress;
 
-        Assert.Equal(2, progress.For(2).ClosedCount);
-        Assert.Equal(
-            SubprocessState.Current,
-            progress.For(2).StateOf(PhaseSubprocess.Phase2ConfirmsWrite));
+        Assert.Equal(0, progress.ClosedCount);
+        Assert.Equal(0, progress.For(2).ClosedCount);
         Assert.DoesNotContain(PhaseSubprocess.Phase2ReplacesWorkbook, Closed(progress));
+        Assert.Equal(RunPhaseItem.CancelledState, fixture.Execution.CompletePhase.StateLabel);
     }
 
     [Fact]

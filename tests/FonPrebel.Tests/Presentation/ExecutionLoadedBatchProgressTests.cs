@@ -8,9 +8,9 @@ using FonPrebel.Presentation.Views.Shared;
 namespace FonPrebel.Tests.Presentation;
 
 /// <summary>
-/// A92: con un lote cargado y nada corriendo, la pantalla muestra una sola verdad —la que quedó guardada—. Una
-/// fase completada cuenta todos sus subprocesos, una pendiente ninguno y una cortada a la mitad ninguno, pero
-/// con la nota honesta de que su detalle no se guardó. La barra general suma esos cierres sobre los 25.
+/// S89 y A92: con un lote cargado y nada corriendo, la pantalla muestra el estado persistido del lote pero los
+/// anillos, porcentajes y contadores de las fases vuelven a 0: el avance viejo no se repinta al reabrir la
+/// aplicación. Una fase cortada a la mitad conserva la nota honesta de que su detalle no se guardó.
 /// </summary>
 /// <remarks>
 /// Las pruebas del anillo y de la tarjeta pasan por el refresco real de la pantalla: la derivación no se arma a
@@ -19,35 +19,32 @@ namespace FonPrebel.Tests.Presentation;
 public sealed class ExecutionLoadedBatchProgressTests
 {
     [Fact]
-    public async Task A_loaded_batch_with_phases_one_and_two_completed_shows_ring_rows_and_general_at_the_persisted_truth()
+    public async Task A_loaded_batch_keeps_its_persisted_status_but_the_rings_rows_and_general_stay_at_zero()
     {
         using RunFixture fixture = new(stateQuery: new LoadedBatchQuery(CompletedBatch()));
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
         RunProgress general = fixture.Execution.RunProgress;
-        ExecutionPhaseItem phase1 = fixture.Execution.Phases[0];
-        ExecutionPhaseItem phase2 = fixture.Execution.Phases[1];
 
-        // Fase 1 completada: sus cinco partes cerradas y sus cinco filas al 100 %.
-        Assert.Equal(5, phase1.Total);
-        Assert.Equal(5, phase1.ClosedCount);
-        Assert.Equal("100", phase1.PercentText);
-        Assert.All(phase1.Steps, row =>
+        // S89(3): el avance viejo del lote no se repinta en los anillos ni en la barra general.
+        Assert.Equal(0, general.ClosedCount);
+        Assert.Equal(0, general.Percent);
+        Assert.Equal("0", general.PercentText);
+
+        Assert.All(fixture.Execution.Phases, phase =>
         {
-            Assert.Equal(100, row.Percent);
-            Assert.True(row.IsBarFull);
+            Assert.Equal(0, phase.ClosedCount);
+            Assert.Equal("0", phase.PercentText);
+            Assert.All(phase.Steps, row =>
+            {
+                Assert.Equal(0, row.Percent);
+                Assert.False(row.IsBarFull);
+            });
         });
 
-        // Fase 2 completada: sus ocho partes cerradas y sus ocho filas al 100 %.
-        Assert.Equal(8, phase2.Total);
-        Assert.Equal(8, phase2.ClosedCount);
-        Assert.Equal("100", phase2.PercentText);
-        Assert.All(phase2.Steps, row => Assert.Equal(100, row.Percent));
-
-        // La barra general suma los 13 subprocesos cerrados sobre los 25 de la corrida.
-        Assert.Equal(13, general.ClosedCount);
-        Assert.Equal(52, general.Percent);
-        Assert.Equal("52", general.PercentText);
+        // El estado persistido del lote sigue a la vista.
+        Assert.Equal("Completada", fixture.Execution.Phases[0].StatusLabel);
+        Assert.Equal("Completada", fixture.Execution.Phases[1].StatusLabel);
     }
 
     [Fact]
@@ -108,20 +105,24 @@ public sealed class ExecutionLoadedBatchProgressTests
     }
 
     [Fact]
-    public async Task While_a_run_is_live_the_derived_numbers_are_off_and_the_live_numbers_win()
+    public async Task While_a_run_is_live_the_live_numbers_win_and_at_the_end_the_rings_return_to_zero()
     {
         using RunFixture fixture = new(stateQuery: new LoadedBatchQuery(CompletedBatch()));
         fixture.Gate.Report(true);
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
-        Assert.Equal(52, fixture.Execution.RunProgress.Percent);
+        // El lote cargado no repinta su avance viejo.
+        Assert.Equal(0, fixture.Execution.RunProgress.Percent);
 
+        int reads = 0;
         bool sawLiveNumbersWhileReading = false;
         fixture.Reader.WhileReading = () =>
         {
-            if (fixture.Execution.IsRunning
-                && fixture.Execution.RunProgress.Percent == 0
-                && fixture.Execution.RunProgress.For(1).ClosedCount == 0)
+            reads++;
+
+            if (reads == 2
+                && fixture.Execution.IsRunning
+                && fixture.Execution.RunProgress.For(1).ClosedCount == 1)
             {
                 sawLiveNumbersWhileReading = true;
             }
@@ -130,7 +131,8 @@ public sealed class ExecutionLoadedBatchProgressTests
         await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
 
         Assert.True(sawLiveNumbersWhileReading, "mientras la corrida vive gana su avance, no el del lote cargado.");
-        Assert.Equal(4, fixture.Execution.RunProgress.For(1).ClosedCount);
+        Assert.Equal(0, fixture.Execution.RunProgress.Percent);
+        Assert.Equal(0, fixture.Execution.RunProgress.For(1).ClosedCount);
     }
 
     /// <summary>La tarjeta ya armada de una fase, para leer la nota que dice si su detalle se guardó o no.</summary>

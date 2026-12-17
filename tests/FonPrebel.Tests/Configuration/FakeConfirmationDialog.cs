@@ -21,6 +21,9 @@ internal sealed class FakeConfirmationDialog : IConfirmationDialog
     /// <summary>Mensaje del último aviso mostrado.</summary>
     public string LastMessage { get; private set; } = string.Empty;
 
+    /// <summary>Se ejecuta dentro de la confirmación, para observar el estado de la pantalla mientras corre.</summary>
+    public Action? WhileConfirming { get; set; }
+
     /// <summary>Cantidad de avisos informativos de una sola acción mostrados (S46).</summary>
     public int AcknowledgeCount { get; private set; }
 
@@ -35,6 +38,10 @@ internal sealed class FakeConfirmationDialog : IConfirmationDialog
         RequestCount++;
         LastTitle = title;
         LastMessage = message;
+
+        Action? hook = WhileConfirming;
+        WhileConfirming = null;
+        hook?.Invoke();
 
         return Response;
     }

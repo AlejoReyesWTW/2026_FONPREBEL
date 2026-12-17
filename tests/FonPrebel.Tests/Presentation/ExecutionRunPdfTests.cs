@@ -116,11 +116,9 @@ public sealed class ExecutionRunPdfTests
         Assert.Contains("omitida", fixture.Execution.PdfOutcomeText, StringComparison.Ordinal);
         Assert.Equal(RunPhaseItem.OmittedState, fixture.Execution.PdfPhase.StateLabel);
 
-        RunProgress progress = fixture.Execution.RunProgress;
-
-        Assert.Contains(3, progress.OmittedPhases);
-        Assert.Equal(5, progress.For(3).OmittedCount);
-        Assert.Equal(SubprocessState.Closed, progress.For(3).StateOf(PhaseSubprocess.Phase3GeneratesPdfs));
+        // S89: la fase omitida queda reflejada en su estado visible y en la base, y los anillos vuelven a 0.
+        Assert.Equal(0, fixture.Execution.RunProgress.ClosedCount);
+        Assert.Equal(0, fixture.Execution.RunProgress.For(3).ClosedCount);
 
         using AppDbContext context = fixture.Context();
         BatchExecution execution = await context.BatchExecutions.SingleAsync();
@@ -152,11 +150,14 @@ public sealed class ExecutionRunPdfTests
         Assert.Equal($"{files.Length} de 1 PDFs", fixture.Execution.PdfProgressText);
         Assert.Contains("1 de 1 PDFs", fixture.Execution.PdfPhase.Detail, StringComparison.Ordinal);
 
-        RunProgress progress = fixture.Execution.RunProgress;
+        // S89: el conteo real del lote queda en la base y en la pantalla en su línea de resultado; el anillo
+        // vuelve a 0 al terminar la corrida.
+        using AppDbContext after = fixture.Context();
+        BatchRecipient recipient = await after.BatchRecipients
+            .SingleAsync(row => row.Cedula == ExecutionPdfFixture.CompleteCedula);
 
-        Assert.Equal(
-            SubprocessState.Closed,
-            progress.For(3).StateOf(PhaseSubprocess.Phase3RecordsRecipients));
+        Assert.Equal(PdfStatus.GENERADO, recipient.PdfStatus);
+        Assert.Equal(0, fixture.Execution.RunProgress.For(3).ClosedCount);
     }
 
     /// <summary>

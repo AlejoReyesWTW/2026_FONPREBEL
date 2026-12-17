@@ -158,36 +158,52 @@ public sealed class ExecutionRunBatchTests
     }
 
     /// <summary>
-    /// Con la corrida completa los dos subprocesos que faltaban quedan cerrados: la fase 1 llega a sus cinco
-    /// partes y la fase 2 a sus ocho. El anillo general cuenta los 25 subprocesos de las cinco fases; la fase 3
-    /// se omite porque esta corrida no configura carpeta de salida (T1) y las fases 4 y 5 todavía no se corren.
+    /// Con la corrida completa la fase 1 llega a sus cinco partes y la fase 2 a sus ocho; al terminar, S89 deja
+    /// los anillos y contadores en cero mientras la base conserva las dos fases completadas.
     /// </summary>
     [Fact]
-    public async Task A_full_run_closes_the_two_record_subprocesses_and_reaches_the_whole_first_two_phases()
+    public async Task A_full_run_closes_the_two_phases_in_the_database_and_ends_with_the_rings_at_zero()
     {
         using RunBatchFixture fixture = new();
 
+        int readingClosed = 0;
+        int phaseOneTotal = 0;
+        SubprocessState? phaseOneRecords = null;
+        SubprocessState? phaseTwoRecords = null;
+
+        fixture.Writer.WhileWriting = () =>
+        {
+            RunProgress live = fixture.Execution.RunProgress;
+
+            readingClosed = live.For(1).ClosedCount;
+            phaseOneTotal = live.For(1).Total;
+            phaseOneRecords = live.For(1).StateOf(PhaseSubprocess.Phase1RecordsBatch);
+            phaseTwoRecords = live.For(2).StateOf(PhaseSubprocess.Phase2RecordsBatch);
+        };
+
         await fixture.RunAsync();
+
+        Assert.Equal(5, readingClosed);
+        Assert.Equal(5, phaseOneTotal);
+        Assert.Equal(SubprocessState.Closed, phaseOneRecords);
+        Assert.Equal(SubprocessState.Pending, phaseTwoRecords);
 
         RunProgress progress = fixture.Execution.RunProgress;
 
-        Assert.Equal(SubprocessState.Closed, progress.For(1).StateOf(PhaseSubprocess.Phase1RecordsBatch));
-        Assert.Equal(SubprocessState.Closed, progress.For(2).StateOf(PhaseSubprocess.Phase2RecordsBatch));
-
-        Assert.Equal(5, progress.For(1).ClosedCount);
-        Assert.Equal(5, progress.For(1).Total);
-        Assert.Equal(100, progress.For(1).Percent);
-
-        Assert.Equal(8, progress.For(2).ClosedCount);
-        Assert.Equal(8, progress.For(2).Total);
-        Assert.Equal(100, progress.For(2).Percent);
-
-        // Los 25 del catálogo: 5 de la fase 1 más 8 de la fase 2 son 13; la fase 3 suma sus 5 cerrados por
-        // omisión, que es lo que §2.24.1 pide cuando falta la carpeta de salida.
         Assert.Equal(25, progress.Total);
-        Assert.Equal(18, progress.ClosedCount);
-        Assert.Equal(72, progress.Percent);
-        Assert.Contains(3, progress.OmittedPhases);
+        Assert.Equal(0, progress.ClosedCount);
+        Assert.Equal(0, progress.Percent);
+        Assert.Empty(progress.OmittedPhases);
+
+        using AppDbContext context = fixture.Context();
+        BatchExecution execution = await context.BatchExecutions.SingleAsync();
+        List<PhaseExecution> phases = await context.PhaseExecutions
+            .Where(row => row.BatchExecutionId == execution.Id)
+            .ToListAsync();
+
+        Assert.Equal(PhaseStatus.COMPLETADA, phases.Single(row => row.Phase == 1).Status);
+        Assert.Equal(PhaseStatus.COMPLETADA, phases.Single(row => row.Phase == 2).Status);
+        Assert.Equal(PhaseStatus.CANCELADA, phases.Single(row => row.Phase == 3).Status);
     }
 
     /// <summary>La pantalla muestra el lote activo y su identificador mientras la corrida está en curso.</summary>

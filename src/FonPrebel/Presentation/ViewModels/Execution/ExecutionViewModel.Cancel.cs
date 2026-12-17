@@ -333,6 +333,7 @@ public sealed partial class ExecutionViewModel
                 terminal,
                 detail);
             NotifyStopActionsChanged();
+            ResetRunProgressAfterRun();
 
             return;
         }
@@ -356,6 +357,7 @@ public sealed partial class ExecutionViewModel
             code,
             terminal);
         NotifySendEmailsChanged();
+        ResetRunProgressAfterRun();
     }
 
     private static string CancelLoadedOutcome(string batchCode) =>

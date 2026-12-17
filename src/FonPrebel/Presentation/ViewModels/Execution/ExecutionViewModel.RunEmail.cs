@@ -168,6 +168,7 @@ public sealed partial class ExecutionViewModel
             await HonourPendingCancelAsync().ConfigureAwait(true);
             MarkRunStopped();
             IsRunning = false;
+            ResetRunProgressAfterRun();
         }
     }
 

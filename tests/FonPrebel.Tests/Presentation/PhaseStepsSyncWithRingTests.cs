@@ -145,17 +145,19 @@ public sealed class PhaseStepsSyncWithRingTests
             [],
             []);
 
+        // Se observa mientras la fase 2 escribe: la fase 1 ya terminó y su anillo y su tarjeta siguen iguales.
+        ExecutionPhaseCard? finishedReading = null;
+        fixture.Writer.WhileWriting = () => finishedReading = CardOf(fixture, phase: 1);
+
         await fixture.Execution.StartCommand.ExecuteAsync(null);
 
-        // La fase 1 corrió entera: sus cuatro subprocesos cerraban antes y siguen cerrando igual.
-        ExecutionPhaseCard reading = CardOf(fixture, phase: 1);
+        Assert.NotNull(finishedReading);
+        Assert.Equal(4, finishedReading!.RingClosed);
+        Assert.Equal(4, finishedReading.ClosedRows);
+        Assert.Equal(0, finishedReading.InProgressRows);
+        Assert.Equal(80, finishedReading.RingPercent);
 
-        Assert.Equal(4, reading.RingClosed);
-        Assert.Equal(4, reading.ClosedRows);
-        Assert.Equal(0, reading.InProgressRows);
-        Assert.Equal(80, reading.RingPercent);
-
-        // La fase que no se ejecutó sigue pendiente: conservar lo cerrado no inventa avance.
+        // S89: al terminar la corrida los anillos vuelven a 0, y la fase que no se ejecutó sigue en cero.
         ExecutionPhaseCard notRun = CardOf(fixture, phase: 4);
 
         Assert.Equal(0, notRun.RingClosed);

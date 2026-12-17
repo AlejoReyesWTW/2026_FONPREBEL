@@ -186,6 +186,11 @@ public sealed partial class ExecutionPhaseItem : ObservableObject, IDisposable
     /// </summary>
     private void ApplyRunOutcome()
     {
+        if (!Progress.HasRun)
+        {
+            return;
+        }
+
         if (Progress.OmittedCount > 0)
         {
             ApplyStatus(

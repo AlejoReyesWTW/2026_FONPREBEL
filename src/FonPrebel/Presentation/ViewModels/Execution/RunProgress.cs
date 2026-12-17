@@ -81,15 +81,13 @@ public sealed class RunProgress : ObservableObject
     }
 
     /// <summary>
-    /// A92 / §2.24 (0.25): con un lote cargado y nada corriendo, las fases se leen desde el estado guardado de la
-    /// corrida —una completada cuenta todos sus subprocesos, una pendiente ninguno y una cortada a la mitad ninguno,
-    /// con el aviso de que su detalle no se guardó—. Es una sola fuente para los cinco anillos, la barra general y
-    /// las tarjetas del detalle.
+    /// S89 / §2.24 (0.38): con un lote cargado y nada corriendo, los anillos y contadores vuelven a 0. El estado
+    /// persistido del lote sigue a la vista —y una fase cortada a la mitad conserva el aviso de que su detalle no
+    /// se guardó—, pero el avance viejo no se repinta en los anillos: la pantalla queda lista para otra corrida.
     /// </summary>
     /// <remarks>
-    /// «El avance no se borra al terminar»: la fase que corrió en esta sesión se salta. Su anillo y su tooltip son
-    /// los que produjo la corrida, así que ninguna foto —ni la de un lote que ya se cerró, ni la que se leyó antes
-    /// de empezar— puede devolverla a cero ni a «Sin lote».
+    /// La fase que corrió en esta sesión se salta mientras el avance vivo la alimenta; al terminar la corrida se
+    /// reemplaza el <see cref="RunProgress"/> completo, así que todas vuelven a empezar de cero.
     /// </remarks>
     public void ApplyPersistedRun(ExecutionSnapshot? execution)
     {
@@ -105,12 +103,7 @@ public sealed class RunProgress : ObservableObject
 
             phase.Reset();
 
-            if (status == PhaseStatus.COMPLETADA)
-            {
-                phase.MarkAllClosed();
-                phase.MarkFinished();
-            }
-            else if (status is PhaseStatus.EN_EJECUCION or PhaseStatus.ESPERANDO_CONFIRMACION)
+            if (status is PhaseStatus.EN_EJECUCION or PhaseStatus.ESPERANDO_CONFIRMACION)
             {
                 phase.MarkDetailUnavailable();
             }

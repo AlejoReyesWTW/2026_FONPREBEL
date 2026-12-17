@@ -180,6 +180,7 @@ public sealed partial class ExecutionViewModel
             // detecta como corrida interrumpida en lugar de dejar el play muerto para siempre.
             MarkRunStopped();
             IsRunning = false;
+            ResetRunProgressAfterRun();
         }
     }
 

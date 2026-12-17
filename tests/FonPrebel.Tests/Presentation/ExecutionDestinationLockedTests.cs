@@ -77,9 +77,9 @@ public sealed class ExecutionDestinationLockedTests : IDisposable
         Assert.Contains("play", fixture.Execution.RunResultText, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>El paso que comprueba el archivo no se cierra, y la fase 2 no arranca.</summary>
+    /// <summary>La corrida detenida por el archivo tomado termina con los anillos en cero (S89).</summary>
     [Fact]
-    public async Task A_locked_planilla_leaves_the_lock_check_subprocess_unclosed()
+    public async Task A_locked_planilla_ends_the_run_with_every_ring_at_zero()
     {
         using RunFixture fixture = Fixture();
 
@@ -88,11 +88,11 @@ public sealed class ExecutionDestinationLockedTests : IDisposable
             await fixture.Execution.StartCommand.ExecuteAsync(null);
         }
 
-        PhaseProgress reading = fixture.Execution.RunProgress.For(1);
-
-        Assert.NotEqual(SubprocessState.Closed, reading.StateOf(PhaseSubprocess.Phase1ChecksDestinationNotLocked));
-        Assert.Equal(3, reading.ClosedCount);
-        Assert.Equal(0, fixture.Execution.RunProgress.For(2).ClosedCount);
+        Assert.Equal(RunPhaseItem.FailedState, fixture.Execution.ReadPhase.StateLabel);
+        Assert.Equal(0, fixture.Execution.RunProgress.ClosedCount);
+        Assert.All(
+            fixture.Execution.Phases,
+            phase => Assert.Equal(0, phase.ClosedCount));
     }
 
     /// <summary>Con la PLANILLA libre, el paso se cierra y el resto del flujo sigue igual.</summary>
@@ -101,18 +101,35 @@ public sealed class ExecutionDestinationLockedTests : IDisposable
     {
         using RunFixture fixture = Fixture();
 
+        SubprocessState? lockStateWhileWriting = null;
+        SubprocessState? recordsStateWhileWriting = null;
+        int closedWhileWriting = 0;
+        int totalWhileWriting = 0;
+
+        fixture.Writer.WhileWriting = () =>
+        {
+            PhaseProgress writing = fixture.Execution.RunProgress.For(1);
+
+            lockStateWhileWriting = writing.StateOf(PhaseSubprocess.Phase1ChecksDestinationNotLocked);
+            recordsStateWhileWriting = writing.StateOf(PhaseSubprocess.Phase1RecordsBatch);
+            closedWhileWriting = writing.ClosedCount;
+            totalWhileWriting = writing.Total;
+        };
+
         await fixture.Execution.StartCommand.ExecuteAsync(null);
 
-        PhaseProgress reading = fixture.Execution.RunProgress.For(1);
-
-        Assert.Equal(SubprocessState.Closed, reading.StateOf(PhaseSubprocess.Phase1ChecksDestinationNotLocked));
-        Assert.Equal(4, reading.ClosedCount);
-        Assert.Equal(5, reading.Total);
+        Assert.Equal(SubprocessState.Closed, lockStateWhileWriting);
+        Assert.Equal(4, closedWhileWriting);
+        Assert.Equal(5, totalWhileWriting);
         // El registro del lote es la quinta parte y llega con la segunda parte de A77: queda sin cerrar.
-        Assert.NotEqual(SubprocessState.Closed, reading.StateOf(PhaseSubprocess.Phase1RecordsBatch));
+        Assert.NotEqual(SubprocessState.Closed, recordsStateWhileWriting);
         Assert.Equal(1, fixture.Writer.ApplyCalls);
         Assert.Equal(_planilla, fixture.Writer.LastPath);
         Assert.Equal(RunPhaseItem.DoneState, fixture.Execution.ReadPhase.StateLabel);
+
+        // S89: terminada la corrida, los anillos vuelven a 0.
+        Assert.Equal(0, fixture.Execution.RunProgress.ClosedCount);
+        Assert.All(fixture.Execution.Phases, phase => Assert.Equal(0, phase.ClosedCount));
     }
 
     /// <summary>El aviso está en tuteo colombiano —nunca voseo— y nombra el archivo.</summary>

@@ -5,68 +5,43 @@ using FonPrebel.Presentation.ViewModels.Execution;
 namespace FonPrebel.Tests.Presentation;
 
 /// <summary>
-/// §2.24 (spec 0.25) «El avance no se borra al terminar»: terminada una corrida —bien, cancelada o con error— los
-/// anillos y sus tooltips se quedan con el avance que cada fase tuvo. Ninguna fase que corrió vuelve a 0 %, y un
-/// refresco de la pantalla no la borra: lo que se muestra es el avance de la corrida, no una foto vieja del lote.
+/// S89 (spec 0.38, §2.24): terminada una corrida —bien, cancelada o con error— los anillos, porcentajes y
+/// contadores de fases de la pantalla Ejecución vuelven a 0, también después de un refresco. El estado visible de
+/// la última acción de cada fase se conserva; el resultado real del lote vive en la base y en el Historial.
 /// </summary>
-/// <remarks>
-/// Las pruebas leen lo que la pantalla expone —el avance de cada ítem de fase, su texto y su estado—, no la vista:
-/// la decisión de qué fuente gana vive en un solo lugar del ViewModel y se comprueba por el refresco real.
-/// </remarks>
 public sealed class ExecutionProgressSurvivesRunTests
 {
-    /// <summary>Sin lote en la base: es lo que queda después de que la corrida cierra el suyo como completado.</summary>
-    private const int ReadingClosed = 4;
-    private const int CompletingClosed = 7;
-
     [Fact]
-    public async Task After_a_completed_run_each_phase_keeps_its_percentage_and_its_status()
+    public async Task After_a_completed_run_every_phase_ring_is_back_at_zero_even_after_refresh()
     {
         using RunFixture fixture = CompletedRunFixture();
 
         await fixture.Execution.StartCommand.ExecuteAsync(null);
 
-        Assert.Equal(ReadingClosed, fixture.Execution.Phases[0].ClosedCount);
-        Assert.Equal(CompletingClosed, fixture.Execution.Phases[1].ClosedCount);
+        AssertAllRingsAtZero(fixture.Execution);
+        Assert.Equal(RunPhaseItem.DoneState, fixture.Execution.ReadPhase.StateLabel);
+        Assert.Equal(RunPhaseItem.DoneState, fixture.Execution.CompletePhase.StateLabel);
 
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
-        ExecutionPhaseItem reading = fixture.Execution.Phases[0];
-        ExecutionPhaseItem completing = fixture.Execution.Phases[1];
-
-        Assert.Equal(ReadingClosed, reading.ClosedCount);
-        Assert.Equal("80", reading.PercentText);
-        Assert.Equal(80, reading.Progress.Percent);
-        Assert.Equal(CompletingClosed, completing.ClosedCount);
-        Assert.Equal("87,5", completing.PercentText);
-
-        // El tooltip del anillo —el estado de la fase— tampoco se queda vacío ni vuelve a "Sin lote".
-        Assert.Equal("Completada", reading.StatusLabel);
-        Assert.Equal("COMPLETADA", reading.StatusName);
-        Assert.Equal("Completada", completing.StatusLabel);
-        Assert.Equal("COMPLETADA", completing.StatusName);
-
-        // La barra general suma lo que la corrida hizo —las dos fases que corrieron y la fase 3 omitida—, no cero.
-        Assert.Equal(ReadingClosed + CompletingClosed + 5, fixture.Execution.RunProgress.ClosedCount);
-        Assert.Equal(64, fixture.Execution.RunProgress.Percent);
+        AssertAllRingsAtZero(fixture.Execution);
     }
 
     [Fact]
-    public async Task A_phase_that_never_ran_still_reads_its_persisted_state_after_the_run_ends()
+    public async Task A_phase_that_never_ran_stays_at_zero_after_the_run_ends()
     {
         using RunFixture fixture = CompletedRunFixture();
 
         await fixture.Execution.StartCommand.ExecuteAsync(null);
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
-        // Las fases 4 y 5 no corrieron en esta sesión: se leen del lote, como antes.
         Assert.Equal(0, fixture.Execution.Phases[3].ClosedCount);
         Assert.Equal(0, fixture.Execution.Phases[4].ClosedCount);
-        Assert.Equal(ExecutionLabels.NoBatchStatus, fixture.Execution.Phases[3].StatusLabel);
+        Assert.Equal("0", fixture.Execution.Phases[3].PercentText);
     }
 
     [Fact]
-    public async Task After_a_cancelled_run_the_cancelled_phase_keeps_what_it_did_and_reads_cancelled()
+    public async Task After_a_cancelled_run_the_rings_return_to_zero_and_the_cancelled_phase_stays_visible()
     {
         using CancelRunFixture fixture = new();
 
@@ -75,17 +50,16 @@ public sealed class ExecutionProgressSurvivesRunTests
 
         await fixture.RunAsync();
 
-        int closedWhenCancelled = fixture.Execution.Phases[1].ClosedCount;
+        AssertAllRingsAtZero(fixture.Execution);
+        Assert.Equal(RunPhaseItem.CancelledState, fixture.Execution.CompletePhase.StateLabel);
 
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
-        Assert.Equal(closedWhenCancelled, fixture.Execution.Phases[1].ClosedCount);
-        Assert.NotEqual(0, fixture.Execution.Phases[0].ClosedCount);
-        Assert.Equal("Cancelada", fixture.Execution.Phases[1].StatusLabel);
+        AssertAllRingsAtZero(fixture.Execution);
     }
 
     [Fact]
-    public async Task After_a_failed_run_the_phase_that_failed_keeps_its_numbers_and_reads_failed()
+    public async Task After_a_failed_run_every_ring_returns_to_zero_and_the_failed_phase_stays_visible()
     {
         using RunFixture fixture = CompletedRunFixture();
         fixture.Writer.Failure = new WorkbookWriteException("la verificación posterior no coincidió");
@@ -93,17 +67,28 @@ public sealed class ExecutionProgressSurvivesRunTests
         await fixture.Execution.StartCommand.ExecuteAsync(null);
 
         Assert.Equal(RunPhaseItem.FailedState, fixture.Execution.CompletePhase.StateLabel);
+        Assert.Equal(RunPhaseItem.DoneState, fixture.Execution.ReadPhase.StateLabel);
+
+        AssertAllRingsAtZero(fixture.Execution);
 
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
-        // La fase 1 ya había terminado: conserva sus cuatro partes y su estado.
-        Assert.Equal(ReadingClosed, fixture.Execution.Phases[0].ClosedCount);
-        Assert.Equal("Completada", fixture.Execution.Phases[0].StatusLabel);
+        AssertAllRingsAtZero(fixture.Execution);
+    }
 
-        // La fase 2 falló con tres partes cerradas: no se devuelve a cero ni se lee como pendiente.
-        Assert.Equal(3, fixture.Execution.Phases[1].ClosedCount);
-        Assert.Equal("Fallida", fixture.Execution.Phases[1].StatusLabel);
-        Assert.Equal("FALLIDA", fixture.Execution.Phases[1].StatusName);
+    private static void AssertAllRingsAtZero(FonPrebel.Presentation.ViewModels.ExecutionViewModel screen)
+    {
+        Assert.Equal(0, screen.RunProgress.ClosedCount);
+        Assert.Equal(0, screen.RunProgress.Percent);
+        Assert.Equal("0", screen.RunProgress.PercentText);
+
+        foreach (ExecutionPhaseItem phase in screen.Phases)
+        {
+            Assert.Equal(0, phase.ClosedCount);
+            Assert.Equal(0, phase.Progress.Percent);
+            Assert.Equal("0", phase.PercentText);
+            Assert.All(phase.Steps, row => Assert.Equal(0, row.Percent));
+        }
     }
 
     /// <summary>La corrida completa de las fases 1 y 2 sobre el estado vacío: la base ya no tiene el lote.</summary>

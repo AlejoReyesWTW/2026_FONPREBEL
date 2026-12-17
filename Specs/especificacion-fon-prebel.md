@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.37 -- La sección Historial: tabla de lotes con búsqueda por código o correo y detalle expandible de personas y resumen**\
+**Versión 0.38 -- Cierre del proceso y reintento: el play reintenta los envíos fallidos; «Detener aquí» deja el lote «Terminado por el analista» y «Cancelar y deshacer» «Cancelado por el analista», disponibles también al terminar; los chequeos previos se actualizan solos; los anillos vuelven a 0 al terminar o cancelar; y el redactor de Outlook deja diagnóstico si no encuentra un botón o campo**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.36.\
+**Documento base:** Versión 0.37.\
 **Fecha de actualización:** 16 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1280,12 +1280,11 @@ ejecutaron y las que se omitieron, con su motivo.
     aplicación o usar otras aplicaciones del sistema mientras el proceso
     corre.
 
-#### El avance no se borra al terminar
+#### El avance vuelve a 0 al terminar o cancelar
 
-Terminada una corrida —bien, cancelada o con error— los anillos y sus tooltips
-**quedan pintados con el avance que cada fase tuvo**. Ninguna fase que corrió vuelve
-a 0 %. La pantalla deja de reconstruirse desde una foto vieja del lote: lo que se
-muestra es lo que dice el estado guardado.
+Terminada una corrida —bien, cancelada o con error— los anillos y los contadores de las
+fases **vuelven a 0** para la próxima corrida: la pantalla queda lista para empezar de
+nuevo. (Reemplaza la regla de la versión 0.25, que conservaba el avance.)
 
 #### Si un archivo está abierto, el play no se habilita
 
@@ -1301,6 +1300,11 @@ Si la PLANILLA trae **valores monetarios ya escritos en las celdas de las póliz
 empezar** que esas celdas tienen que estar vacías: **el sistema no reemplaza los
 valores que ya están establecidos** y, con las celdas llenas, no puede calcular los
 totales.
+
+Los chequeos previos —archivo abierto y celdas llenas— se **vuelven a evaluar solos**: si
+el analista limpia las celdas o cierra el archivo, la aplicación lo detecta sin reiniciar,
+la leyenda desaparece y el play se habilita; si el archivo vuelve a quedar lleno o
+abierto, la leyenda aparece y el play se inactiva.
 
 ### 2.25 Indicador de fase: anillo segmentado
 
@@ -1623,12 +1627,19 @@ Existen dos formas de cortar una corrida, y cada una dice exactamente lo que hac
 2.  **«Detener aquí»** corta la tanda donde está y **no borra ni mueve nada**: la
     PLANILLA queda como quedó escrita, los PDFs quedan donde están, los correos ya
     enviados quedan **Enviado** y el resto queda **Pendiente**, y el lote queda
-    `CANCELADO_POR_ANALISTA` sin ofrecer reanudar. Es una parada con evidencia.
+    `TERMINADO_POR_ANALISTA` («Terminado por el analista»), sin ofrecer reanudar: se
+    conserva hasta donde se hizo y no se le envían más correos. Es una parada con
+    evidencia.
 3.  **Cada modal dice la verdad de su parada**: qué se conserva, qué se deshace y
     qué queda sin hacer. El modal de «Cancelar y deshacer» aclara que **los correos
     ya enviados no se pueden desenviar**, porque un correo que salió salió.
 4.  **La parada por sesión vencida** (apartado 2.30 r6 y r11) no es ninguna de las
     dos: el envío se detiene solo y el lote queda **reanudable**.
+5.  **Las dos paradas están disponibles también al terminar**: con el lote esperando
+    envío o ya completado, «Cancelar y deshacer» deja el lote `CANCELADO_POR_ANALISTA`
+    («Cancelado por el analista») y «Detener aquí» lo deja `TERMINADO_POR_ANALISTA`
+    («Terminado por el analista»); si no se enviaron correos, el lote queda hasta los
+    PDFs. Los dos estados se muestran con ese nombre en el Historial y no se reanudan.
 
 
 ### 2.28 Cada paso del proceso se autoriza con el botón
@@ -1645,7 +1656,11 @@ botones de acción aparte para cada paso.
 2.  **«Enviar correos» es el mismo play.** Cuando la fase 3 del lote cargado quedó
     COMPLETADA y el lote espera el envío, el play sigue activo, su leyenda y su nombre
     accesible dicen «Enviar correos» y al pulsarlo ejecuta la **fase 4**. No existe un
-    botón aparte de «Enviar correos».
+    botón aparte de «Enviar correos». Cuando la fase 4 termina con correos `FALLIDO`, el
+    play pasa a decir «Reintentar envíos fallidos» y al pulsarlo ejecuta una tanda nueva
+    sólo con esos destinatarios fallidos; los `ENVIADO` no se reenvían y los omitidos
+    (sin correo o sin PDF) no entran. Si no quedan correos `FALLIDO`, el play deja de
+    ofrecer el reintento.
 3.  Para que el play envíe se requiere la fase 3 COMPLETADA, **al menos un jubilado con
     su PDF en estado `GENERADO`** y correo, y **un correo activo configurado** (apartado
     2.9.3).
@@ -1918,6 +1933,11 @@ nada.
 -   La sección no tiene botones de acción: no reanuda, no envía, no descarta y no borra
     lotes.
 -   Si no hay lotes guardados, se muestra el estado vacío de la sección.
+
+18. **Cuando el envío no encuentra un botón o un campo del redactor** de Outlook web, la
+    bitácora de errores registra la dirección y el título de la página y las etiquetas
+    visibles de botones y campos (sin el contenido del correo) para ajustar los
+    selectores, y el destinatario queda Fallido con su motivo; nunca se envía a medias.
 
 ## 3. Flujo de fases
 
@@ -2449,6 +2469,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.35 | **Salida y descartes por año y mes** (apartados 2.28 r9 y r15, 2.12.1, 3 Fase 2 paso 4 y Fase 3 paso 4): los PDFs se guardan en `<carpeta de salida>\<AÑO>\<MM>\` y el título del PDF usa ese período; los respaldos del libro van en `Respaldo\<AÑO>\<MM>\` conservando su nombre y formato; al cancelar y deshacer, sólo los PDFs de esa corrida se mueven a la carpeta de descartados en `<AÑO>\<MM>\`, enumerando `MM (1)`, `MM (2)`… si ya existe; año y mes salen de la pestaña de la PLANILLA. | Vigente |
 | 0.36 | **Un solo botón para todo el proceso y la fase 3 completada con jubilados sin documento** (apartados 2.26, 2.28 r1-r4 y 3 Fase 3): el play único hace la corrida (fases 1 a 3) y, con la fase 3 COMPLETADA y el lote esperando envío, el mismo play —con leyenda y nombre accesible «Enviar correos»— ejecuta la fase 4; se retira el botón «Enviar correos» aparte; si falta correo activo o no hay destinatarios enviables el play queda inactivo con su leyenda. La fase 3 queda COMPLETADA cuando se generaron todos los PDFs posibles aunque queden jubilados sin documento (con el aviso); Fallida sólo si falla la generación/escritura de los posibles o la lectura. | Vigente |
 | 0.37 | **La sección Historial** (apartado 2.31, nuevo; 2.19 actualizado): tabla de lotes del más reciente al más antiguo (código, fecha, estado, correos y PDFs), búsqueda por código de lote o correo de una persona, y detalle expandible por lote con el resumen y el listado de personas con el estado de su correo y su motivo; sección de sólo lectura. | Vigente |
+| 0.38 | **Cierre del proceso y reintento** (apartados 2.24, 2.27 r2 y r5, 2.28 r2, 2.30 r18 y 2.31): el play reintenta los correos `FALLIDO` («Reintentar envíos fallidos», sin reenviar `ENVIADO` ni tocar omitidos); «Detener aquí» deja el lote `TERMINADO_POR_ANALISTA` («Terminado por el analista») y «Cancelar y deshacer» `CANCELADO_POR_ANALISTA`, ambos disponibles también al terminar; los chequeos previos (archivo abierto, celdas llenas) se re-evalúan solos al cambiar los archivos; los anillos y contadores vuelven a 0 al terminar o cancelar (reemplaza la regla de la 0.25); y si el envío no encuentra un botón o campo del redactor, `errores.log` deja URL, título y etiquetas visibles para ajustar los selectores. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

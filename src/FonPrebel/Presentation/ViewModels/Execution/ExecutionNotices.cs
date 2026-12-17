@@ -207,6 +207,20 @@ internal static class ExecutionNotices
     /// <summary>§2.28 r2 (S86): leyenda de una línea del play cuando hay correos FALLIDO reintentables.</summary>
     internal const string RetryFailedActionLegend = "Reintentar envíos fallidos";
 
+    /// <summary>
+    /// S114 (§2.30 r24): leyenda del play cuando el reintento incluye inciertos. Nombra cuántos hay de cada clase
+    /// y avisa que esos correos pudieron salir y podrían llegar duplicados. Sin modal: el reintento arranca igual.
+    /// </summary>
+    internal static string RetryWithUncertainLegend(int failed, int uncertain) =>
+        $"Reintentar envíos fallidos: {Plural(failed, "fallido", "fallidos")} y " +
+        $"{Plural(uncertain, "incierto", "inciertos")}. " +
+        "Los inciertos pudieron salir y podrían llegar duplicados si se reenvían.";
+
+    /// <summary>S116: leyenda bajo el play cuando tras el segundo intento quedan correos sin enviar.</summary>
+    internal const string SecondAttemptLegend =
+        "Hay correos que después del segundo intento siguen sin poder enviarse. ¿Qué deseas hacer: terminar hasta " +
+        "aquí conservando los cambios, o cancelar?";
+
     /// <summary>Leyenda de una línea del play mientras el proceso corre: el mismo botón pide la pausa.</summary>
     internal const string PauseActionLegend = "Pausar el proceso";
 

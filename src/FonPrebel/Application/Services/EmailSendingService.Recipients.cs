@@ -96,7 +96,7 @@ public sealed partial class EmailSendingService
 
     /// <summary>
     /// §2.30 r9 y §2.30 r15: lo que quedó a medias de una corrida anterior pasa a INCIERTO con su motivo y no se
-    /// reenvía solo; un FALLIDO tampoco se reintenta solo.
+    /// reenvía solo; un FALLIDO tampoco se reintenta solo. El reintento explícito del play (S114) toma ambos.
     /// </summary>
     private async Task MarkHalfwayAsUncertainAsync(
         EmailSendRequest request,
@@ -145,8 +145,9 @@ public sealed partial class EmailSendingService
     }
 
     /// <summary>
-    /// Arma la lista de disponibles y pendientes; un jubilado sin correo queda registrado y fuera. En la tanda
-    /// de reintento (S86) sólo entran los FALLIDO con PDF generado y correo: los ENVIADO y el resto quedan fuera.
+    /// Arma la lista de disponibles y pendientes; un jubilado sin correo o con correo mal formado queda omitido y
+    /// fuera, sin contar como fallo (S115). En la tanda de reintento (S86 y S114) entran los FALLIDO y los
+    /// INCIERTO con PDF generado y correo válido: los ENVIADO, los omitidos y los PENDIENTE quedan fuera.
     /// </summary>
     private (List<BatchRecipient> Pending, int Available, int Skipped) PrepareMailingList(
         string batch,
@@ -164,15 +165,19 @@ public sealed partial class EmailSendingService
                 continue;
             }
 
-            if (string.IsNullOrWhiteSpace(recipient.Email))
+            if (!RecipientProcessingPolicy.IsDeliverableEmail(recipient.Email))
             {
                 if (!retryFailed)
                 {
                     skipped++;
+                    string reason = string.IsNullOrWhiteSpace(recipient.Email)
+                        ? "sin correo registrado"
+                        : RecipientProcessingPolicy.InvalidEmailReason;
                     _logger.LogWarning(
-                        "Lote {Lote:l}: Correo a {Cedula:l}: sin correo registrado; no se envía.",
+                        "Lote {Lote:l}: Correo a {Cedula:l}: {Motivo:l}; no se envía.",
                         batch,
-                        recipient.Cedula);
+                        recipient.Cedula,
+                        reason);
                 }
 
                 continue;
@@ -180,7 +185,7 @@ public sealed partial class EmailSendingService
 
             if (retryFailed)
             {
-                if (recipient.SendStatus == SendStatus.FALLIDO)
+                if (IsPendingForStatus(recipient.SendStatus, retryFailed: true))
                 {
                     available++;
                     pending.Add(recipient);
@@ -199,6 +204,12 @@ public sealed partial class EmailSendingService
 
         return (pending, available, skipped);
     }
+
+    /// <summary>Estado que entra en la tanda: PENDIENTE en la normal; FALLIDO o INCIERTO en el reintento (S114).</summary>
+    private static bool IsPendingForStatus(SendStatus status, bool retryFailed) =>
+        retryFailed
+            ? status is SendStatus.FALLIDO or SendStatus.INCIERTO
+            : status == SendStatus.PENDIENTE;
 
     private async Task<List<BatchRecipient>> ReloadPendingAsync(
         EmailSendRequest request,
@@ -221,26 +232,27 @@ public sealed partial class EmailSendingService
             return [];
         }
 
-        SendStatus expected = retryFailed ? SendStatus.FALLIDO : SendStatus.PENDIENTE;
-
         return [.. listed.Value!.Where(recipient =>
             recipient.PdfStatus == PdfStatus.GENERADO
-            && !string.IsNullOrWhiteSpace(recipient.Email)
-            && recipient.SendStatus == expected
+            && RecipientProcessingPolicy.IsDeliverableEmail(recipient.Email)
+            && IsPendingForStatus(recipient.SendStatus, retryFailed)
             && !attempted.Contains(recipient.Cedula))];
     }
 
     /// <summary>
     /// Tras una sesión vencida, devuelve al destinatario al estado que tenía antes del intento: PENDIENTE en la
-    /// tanda normal y FALLIDO con su motivo en la tanda de reintento (S86).
+    /// tanda normal; FALLIDO o INCIERTO —con su motivo— en la tanda de reintento (S86 y S114).
     /// </summary>
     private async Task RevertToPendingAsync(
         EmailSendRequest request,
         BatchRecipient recipient,
         bool retryFailed,
+        SendStatus previousStatus,
         CancellationToken cancellationToken)
     {
-        SendStatus target = retryFailed ? SendStatus.FALLIDO : SendStatus.PENDIENTE;
+        SendStatus target = retryFailed
+            ? previousStatus is SendStatus.FALLIDO or SendStatus.INCIERTO ? previousStatus : SendStatus.FALLIDO
+            : SendStatus.PENDIENTE;
         RecipientSendUpdate update = retryFailed
             ? new RecipientSendUpdate(
                 request.BatchId,

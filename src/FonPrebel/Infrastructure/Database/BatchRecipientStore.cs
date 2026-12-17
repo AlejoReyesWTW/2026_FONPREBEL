@@ -169,7 +169,10 @@ public sealed class BatchRecipientStore : IBatchRecipientStore
 
             // El motivo de un PDF que no se pudo generar se guarda para la interfaz; el de uno generado se
             // limpia, para que un fallo corregido no siga leyéndose como el estado de hoy (§3 fase 3 paso 6).
-            recipient.LastErrorMessage = errorMessage;
+            // S115: el motivo del correo mal formado sobrevive a la actualización del PDF.
+            recipient.LastErrorMessage = errorMessage ?? (RecipientProcessingPolicy.IsInvalidEmail(recipient.Email)
+                ? RecipientProcessingPolicy.InvalidEmailReason
+                : null);
 
             recipient.UpdatedAtUtc = DateTime.UtcNow;
 
@@ -242,6 +245,12 @@ public sealed class BatchRecipientStore : IBatchRecipientStore
             if (status != SendStatus.PENDIENTE)
             {
                 recipient.LastAttemptAtUtc = now;
+            }
+
+            // S116: cada paso a ENVIANDO es un intento de envío; el reintento suma el segundo.
+            if (status == SendStatus.ENVIANDO)
+            {
+                recipient.SendAttemptCount++;
             }
 
             ApplySendTiming(recipient, status, now);

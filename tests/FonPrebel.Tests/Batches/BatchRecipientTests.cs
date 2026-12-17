@@ -72,14 +72,16 @@ public sealed class BatchRecipientTests
         IReadOnlyList<BatchRecipient> resendable = (await context.Recipients.ListResendableAsync(created.BatchId)).Value!;
         IReadOnlyList<BatchRecipient> sent = (await context.Recipients.ListConfirmedSentAsync(created.BatchId)).Value!;
 
-        Assert.Equal(new[] { failed, pending }.Order(StringComparer.Ordinal), resendable.Select(recipient => recipient.Cedula));
+        // S114: los INCIERTO se reintentan igual que los FALLIDO; los ENVIADO nunca vuelven a ser reenviables.
+        Assert.Equal(
+            new[] { failed, pending, uncertain }.Order(StringComparer.Ordinal),
+            resendable.Select(recipient => recipient.Cedula));
         Assert.DoesNotContain(resendable, recipient => recipient.Cedula == confirmed);
-        Assert.DoesNotContain(resendable, recipient => recipient.Cedula == uncertain);
 
         Assert.Equal(new[] { confirmed }, sent.Select(recipient => recipient.Cedula));
         Assert.DoesNotContain(sent, recipient => recipient.Cedula == uncertain);
 
-        // El incierto no se informa como enviado ni como pendiente de envío: queda para revisión (§2.8 regla 12).
+        // El incierto no se informa como enviado: sigue siendo un resultado sin confirmación (§2.8 regla 12).
         Assert.False(context.Policy.IsReportedAsSent(SendStatus.INCIERTO));
         Assert.True(context.Policy.IsReportedAsSent(SendStatus.ENVIADO));
     }

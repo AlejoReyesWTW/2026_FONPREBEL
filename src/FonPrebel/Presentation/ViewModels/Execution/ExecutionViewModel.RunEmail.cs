@@ -298,8 +298,8 @@ public sealed partial class ExecutionViewModel
     }
 
     /// <summary>
-    /// Correos del universo de la tanda: todos los disponibles con PDF generado y correo (§3 Fase 4) o, en el
-    /// reintento (S86), sólo los FALLIDO reintentables.
+    /// Correos del universo de la tanda: todos los disponibles con PDF generado y correo válido (§3 Fase 4 y
+    /// S115) o, en el reintento (S86 y S114), sólo los FALLIDO e INCIERTO reintentables.
     /// </summary>
     private async Task<int> CountAvailableEmailsAsync(int batchId, bool retryFailed = false)
     {
@@ -315,8 +315,8 @@ public sealed partial class ExecutionViewModel
         return listed.Succeeded
             ? listed.Value!.Count(recipient =>
                 recipient.PdfStatus == PdfStatus.GENERADO
-                && !string.IsNullOrWhiteSpace(recipient.Email)
-                && (!retryFailed || recipient.SendStatus == SendStatus.FALLIDO))
+                && RecipientProcessingPolicy.IsDeliverableEmail(recipient.Email)
+                && (!retryFailed || recipient.SendStatus is SendStatus.FALLIDO or SendStatus.INCIERTO))
             : 0;
     }
 

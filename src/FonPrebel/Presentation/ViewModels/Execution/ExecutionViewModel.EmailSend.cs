@@ -22,6 +22,9 @@ public sealed partial class ExecutionViewModel
     private bool _phaseThreeCompleted;
     private bool _hasSendableRecipients;
     private bool _hasRetryableFailed;
+    private int _retryableFailedCount;
+    private int _retryableUncertainCount;
+    private bool _hasReattemptedUnsent;
     private bool _hasPendingSendable;
     private bool _batchCompleted;
 
@@ -61,12 +64,18 @@ public sealed partial class ExecutionViewModel
         && !_batchCompleted;
 
     /// <summary>
-    /// §2.28 r2 (S86): la fase 4 terminó con destinatarios FALLIDO reintentables (PDF generado y correo) y no
-    /// quedan PENDIENTE enviables: el play ofrece una tanda nueva sólo con esos FALLIDO.
+    /// §2.28 r2 (S86 y S114): la fase 4 terminó con destinatarios FALLIDO o INCIERTO reintentables (PDF generado
+    /// y correo válido) y no quedan PENDIENTE enviables: el play ofrece una tanda nueva sólo con esos.
     /// </summary>
     public bool OffersRetryFailed => IsAwaitingSend
         && _hasRetryableFailed
         && !_hasPendingSendable;
+
+    /// <summary>
+    /// S116: quedan destinatarios sin enviar que ya tuvieron al menos un reintento (dos intentos registrados).
+    /// La pantalla muestra la leyenda que ofrece terminar conservando los cambios o cancelar.
+    /// </summary>
+    public bool ShowsSecondAttemptNotice => IsAwaitingSend && _hasReattemptedUnsent;
 
     /// <summary>
     /// §2.28: leyenda de una línea que dice qué autoriza el play en este momento. Con el lote esperando envío es
@@ -82,13 +91,22 @@ public sealed partial class ExecutionViewModel
     /// §2.28 r4: por qué el play no envía cuando el lote espera envío: sin correo activo manda la leyenda
     /// literal; con correo activo pero sin destinatarios enviables, la leyenda de que no hay nada que enviar.
     /// </summary>
-    private string AwaitingSendLegend => CanSendEmails
-        ? OffersRetryFailed
-            ? ExecutionNotices.RetryFailedActionLegend
-            : ExecutionNotices.SendEmailsActionLegend
-        : !HasActiveEmailConfigured
-            ? MissingEmailLegendText
-            : EmailPhaseNotices.NoSendableRecipientsLegend;
+    private string AwaitingSendLegend => ShowsSecondAttemptNotice
+        ? ExecutionNotices.SecondAttemptLegend
+        : CanSendEmails
+            ? OffersRetryFailed
+                ? RetryLegend
+                : ExecutionNotices.SendEmailsActionLegend
+            : !HasActiveEmailConfigured
+                ? MissingEmailLegendText
+                : EmailPhaseNotices.NoSendableRecipientsLegend;
+
+    /// <summary>
+    /// S114: si el reintento incluye inciertos, la leyenda nombra cuántos hay de cada clase y avisa del duplicado.
+    /// </summary>
+    private string RetryLegend => _retryableUncertainCount > 0
+        ? ExecutionNotices.RetryWithUncertainLegend(_retryableFailedCount, _retryableUncertainCount)
+        : ExecutionNotices.RetryFailedActionLegend;
 
     /// <summary>Nombre accesible del botón: es sólo un ícono, así que el lector de pantalla lee esto.</summary>
     public string PrimaryActionAutomationName => ActionState == PrimaryActionState.Running
@@ -128,6 +146,9 @@ public sealed partial class ExecutionViewModel
         _phaseThreeCompleted = false;
         _hasSendableRecipients = false;
         _hasRetryableFailed = false;
+        _retryableFailedCount = 0;
+        _retryableUncertainCount = 0;
+        _hasReattemptedUnsent = false;
         _hasPendingSendable = false;
         _batchCompleted = false;
         HasActiveEmailConfigured = false;
@@ -148,6 +169,9 @@ public sealed partial class ExecutionViewModel
             _phaseThreeCompleted = false;
             _hasSendableRecipients = false;
             _hasRetryableFailed = false;
+            _retryableFailedCount = 0;
+            _retryableUncertainCount = 0;
+            _hasReattemptedUnsent = false;
             _hasPendingSendable = false;
             HasActiveEmailConfigured = await ReadHasActiveEmailAsync().ConfigureAwait(true);
             NotifySendEmailsChanged();
@@ -170,6 +194,9 @@ public sealed partial class ExecutionViewModel
         {
             _hasSendableRecipients = false;
             _hasRetryableFailed = false;
+            _retryableFailedCount = 0;
+            _retryableUncertainCount = 0;
+            _hasReattemptedUnsent = false;
             _hasPendingSendable = false;
             NotifySendEmailsChanged();
 
@@ -194,20 +221,27 @@ public sealed partial class ExecutionViewModel
         return listed.Succeeded ? listed.Value : null;
     }
 
-    /// <summary>Actualiza desde los destinatarios persistidos lo que decide si el play ofrece envío o reintento.</summary>
+    /// <summary>
+    /// Actualiza desde los destinatarios persistidos lo que decide si el play ofrece envío o reintento, cuántos
+    /// fallidos e inciertos hay (S114) y si ya hubo un reintento sin poder enviar (S116).
+    /// </summary>
     private void ApplyEmailRecipients(IReadOnlyList<BatchRecipient> recipients)
     {
-        _hasSendableRecipients = recipients.Any(IsSendable);
-        _hasRetryableFailed = recipients.Any(recipient =>
-            IsSendable(recipient) && recipient.SendStatus == SendStatus.FALLIDO);
-        _hasPendingSendable = recipients.Any(recipient =>
-            IsSendable(recipient) && recipient.SendStatus == SendStatus.PENDIENTE);
+        List<BatchRecipient> sendable = [.. recipients.Where(IsSendable)];
+
+        _hasSendableRecipients = sendable.Count > 0;
+        _retryableFailedCount = sendable.Count(recipient => recipient.SendStatus == SendStatus.FALLIDO);
+        _retryableUncertainCount = sendable.Count(recipient => recipient.SendStatus == SendStatus.INCIERTO);
+        _hasRetryableFailed = _retryableFailedCount + _retryableUncertainCount > 0;
+        _hasPendingSendable = sendable.Any(recipient => recipient.SendStatus == SendStatus.PENDIENTE);
+        _hasReattemptedUnsent = sendable.Any(recipient =>
+            recipient.SendAttemptCount >= 2 && recipient.SendStatus != SendStatus.ENVIADO);
         NotifySendEmailsChanged();
     }
 
-    /// <summary>Un destinatario es enviable con PDF GENERADO y correo registrado (§3 Fase 4).</summary>
+    /// <summary>Un destinatario es enviable con PDF GENERADO y correo válido (§3 Fase 4 y S115).</summary>
     private static bool IsSendable(BatchRecipient recipient) =>
-        recipient.PdfStatus == PdfStatus.GENERADO && !string.IsNullOrWhiteSpace(recipient.Email);
+        recipient.PdfStatus == PdfStatus.GENERADO && RecipientProcessingPolicy.IsDeliverableEmail(recipient.Email);
 
     /// <summary>
     /// §2.28 r3: la fase 3 está COMPLETADA en el lote persistido. El lote tiene que estar abierto esperando el
@@ -267,6 +301,7 @@ public sealed partial class ExecutionViewModel
     {
         OnPropertyChanged(nameof(CanSendEmails));
         OnPropertyChanged(nameof(ShowsMissingEmailLegend));
+        OnPropertyChanged(nameof(ShowsSecondAttemptNotice));
         NotifyStopActionsChanged();
         NotifyPrimaryActionChanged();
     }

@@ -1,4 +1,5 @@
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Database;
@@ -131,9 +132,11 @@ public sealed class ExecutionRetryFailedTests
         Assert.True(fixture.Execution.IsAwaitingSend);
         Assert.True(fixture.Execution.PrimaryActionIsEnabled);
         Assert.True(fixture.Execution.PrimaryActionCommand.CanExecute(null));
-        Assert.Equal("Reintentar envíos fallidos", fixture.Execution.PrimaryActionLegend);
-        Assert.Equal("Reintentar envíos fallidos", fixture.Execution.PrimaryActionToolTip);
+        // S116: tras el segundo intento fallido la leyenda ofrece terminar conservando los cambios o cancelar.
+        Assert.True(fixture.Execution.ShowsSecondAttemptNotice);
+        Assert.Equal(ExecutionNotices.SecondAttemptLegend, fixture.Execution.PrimaryActionLegend);
         Assert.Equal("Reintentar envíos fallidos", fixture.Execution.PrimaryActionAutomationName);
+        Assert.Equal(2, failed.SendAttemptCount);
 
         using AppDbContext context = fixture.Context();
         Assert.Equal(BatchStatus.LISTO, (await context.Batches.SingleAsync()).Status);
@@ -253,6 +256,104 @@ public sealed class ExecutionRetryFailedTests
         Assert.Equal(8, reopened.RunProgress.For(2).ClosedCount);
         Assert.Equal(5, reopened.RunProgress.For(3).ClosedCount);
         Assert.Equal(4, reopened.RunProgress.For(4).ClosedCount);
+    }
+
+    [Fact]
+    public async Task Retry_legend_names_how_many_failed_and_uncertain_enter_and_warns_about_duplicates()
+    {
+        using ExecutionPdfFixture fixture = await SeedMixedRetryAsync();
+
+        Assert.True(fixture.Execution.IsAwaitingSend);
+        Assert.True(fixture.Execution.OffersRetryFailed);
+        Assert.True(fixture.Execution.PrimaryActionIsEnabled);
+        Assert.False(fixture.Execution.ShowsSecondAttemptNotice);
+
+        string legend = fixture.Execution.PrimaryActionLegend;
+
+        Assert.Contains("1 fallido", legend, StringComparison.Ordinal);
+        Assert.Contains("2 inciertos", legend, StringComparison.Ordinal);
+        Assert.Contains("pudieron salir", legend, StringComparison.Ordinal);
+        Assert.Contains("duplicados", legend, StringComparison.Ordinal);
+        Assert.Equal("Reintentar envíos fallidos", fixture.Execution.PrimaryActionAutomationName);
+    }
+
+    [Fact]
+    public async Task Retry_phase_count_includes_FALLIDO_and_INCIERTO_and_excludes_an_invalid_email()
+    {
+        using ExecutionPdfFixture fixture = await SeedMixedRetryAsync();
+        await fixture.AddRecipientAsync("2000006", "no-es-correo");
+        await fixture.Execution.RefreshCommand.ExecuteAsync(null);
+
+        Assert.True(fixture.Execution.OffersRetryFailed);
+
+        fixture.EmailBrowser.SendHandler = _ => OutlookSendResult.Sent;
+
+        await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
+
+        Assert.Equal(3, fixture.EmailBrowser.SendCalls);
+        Assert.Equal("3 de 3 correos (100%)", fixture.Execution.EmailProgressText);
+        Assert.DoesNotContain(fixture.EmailBrowser.SentMessages, message => message.To == "no-es-correo");
+        Assert.Equal(SendStatus.PENDIENTE, (await fixture.ReadRecipientAsync("2000006")).SendStatus);
+    }
+
+    [Fact]
+    public async Task Second_attempt_legend_goes_away_when_nothing_is_left_unsent_and_on_a_new_batch()
+    {
+        using ExecutionPdfFixture fixture = await SeedPassWithFailureAsync();
+
+        Assert.False(fixture.Execution.ShowsSecondAttemptNotice);
+
+        fixture.EmailBrowser.SendHandler = message =>
+            message.To == RetryEmail
+                ? OutlookSendResult.Failed("Outlook rechazó otra vez")
+                : OutlookSendResult.Sent;
+
+        await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
+
+        Assert.True(fixture.Execution.ShowsSecondAttemptNotice);
+        Assert.Equal(ExecutionNotices.SecondAttemptLegend, fixture.Execution.PrimaryActionLegend);
+
+        fixture.EmailBrowser.SendHandler = _ => OutlookSendResult.Sent;
+
+        await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
+
+        Assert.False(fixture.Execution.ShowsSecondAttemptNotice);
+        Assert.Equal(ExecutionNotices.StartActionLegend, fixture.Execution.PrimaryActionLegend);
+
+        using ExecutionViewModel fresh = new(new ConfigurationReadinessGate());
+
+        Assert.False(fresh.ShowsSecondAttemptNotice);
+    }
+
+    private static async Task<ExecutionPdfFixture> SeedMixedRetryAsync()
+    {
+        ExecutionPdfFixture fixture = new(withIncompleteRetiree: false);
+
+        await fixture.SetActiveEmailAsync();
+        await fixture.RunAsync();
+        fixture.SetRecipientEmail(ExecutionPdfFixture.CompleteCedula, CompleteEmail);
+        await fixture.AddRecipientAsync(FailedCedula, RetryEmail);
+        await fixture.AddRecipientAsync("2000004", "incierto1@ejemplo.test");
+        await fixture.AddRecipientAsync("2000005", "incierto2@ejemplo.test");
+
+        int batchId;
+
+        using (AppDbContext context = fixture.Context())
+        {
+            batchId = (await context.Batches.SingleAsync()).Id;
+        }
+
+        await fixture.Recipients.UpdateSendStatusAsync(
+            new RecipientSendUpdate(batchId, ExecutionPdfFixture.CompleteCedula, SendStatus.ENVIADO, DateTime.UtcNow));
+        await fixture.Recipients.UpdateSendStatusAsync(
+            new RecipientSendUpdate(batchId, FailedCedula, SendStatus.FALLIDO));
+        await fixture.Recipients.UpdateSendStatusAsync(
+            new RecipientSendUpdate(batchId, "2000004", SendStatus.INCIERTO));
+        await fixture.Recipients.UpdateSendStatusAsync(
+            new RecipientSendUpdate(batchId, "2000005", SendStatus.INCIERTO));
+        await fixture.Execution.RefreshCommand.ExecuteAsync(null);
+
+        return fixture;
     }
 
     /// <summary>

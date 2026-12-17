@@ -1,3 +1,4 @@
+using System.Net.Mail;
 using FonPrebel.Domain.Enums;
 
 namespace FonPrebel.Application.Services;
@@ -12,16 +13,51 @@ namespace FonPrebel.Application.Services;
 /// generado no se regenera (§2.16, Anexo F.6).
 /// </para>
 /// <para>
-/// Un envío <see cref="SendStatus.INCIERTO"/> no se informa como enviado (§2.8 regla 12) y tampoco entra en
-/// "reenviables": la política de reintentos e inciertos sigue pendiente (§5.2), así que queda para revisión
-/// en lugar de reprocesarse solo.
+/// Un envío <see cref="SendStatus.INCIERTO"/> no se informa como enviado (§2.8 regla 12). S114 (§2.30 r24): el
+/// reintento del play también lo toma, con la leyenda que avisa del riesgo de duplicado. En la reanudación normal
+/// no se reenvía solo.
+/// </para>
+/// <para>
+/// S115 (§2.30 r25): el correo del destinatario se valida con el mismo criterio de la tarjeta de correo
+/// (<see cref="MailAddress"/> y coincidencia exacta de la dirección); vacío o mal formado queda omitido.
 /// </para>
 /// </remarks>
 public sealed class RecipientProcessingPolicy
 {
-    /// <summary>Estados de envío a los que todavía corresponde enviarles el correo.</summary>
+    /// <summary>Motivo guardado cuando el correo no tiene formato válido (S115).</summary>
+    public const string InvalidEmailReason = "correo no válido";
+
+    /// <summary>Detalle visible cuando el correo no tiene formato válido (S115).</summary>
+    public const string InvalidEmailDetail = "El correo no es válido: no se envía.";
+
+    /// <summary>
+    /// S115: indica si el correo del destinatario se puede intentar enviar. Mismo criterio de la tarjeta de
+    /// correo: <see cref="MailAddress"/> y coincidencia exacta de la dirección, recortando espacios primero.
+    /// </summary>
+    public static bool IsDeliverableEmail(string? email) =>
+        !string.IsNullOrWhiteSpace(email) && IsValidEmail(email.Trim());
+
+    /// <summary>S115: verdadero cuando hay un correo escrito pero su formato no es válido.</summary>
+    public static bool IsInvalidEmail(string? email) =>
+        !string.IsNullOrWhiteSpace(email) && !IsValidEmail(email.Trim());
+
+    /// <summary>Estados de envío a los que todavía corresponde enviarles el correo (S114 incluye INCIERTO).</summary>
     public static IReadOnlyList<SendStatus> ResendableStatuses { get; } =
-        new[] { SendStatus.PENDIENTE, SendStatus.FALLIDO };
+        new[] { SendStatus.PENDIENTE, SendStatus.FALLIDO, SendStatus.INCIERTO };
+
+    private static bool IsValidEmail(string value)
+    {
+        try
+        {
+            MailAddress address = new(value);
+
+            return string.Equals(address.Address, value, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>Estados del PDF a los que todavía corresponde generarles el archivo.</summary>
     public static IReadOnlyList<PdfStatus> RegenerableStatuses { get; } =
@@ -48,8 +84,7 @@ public sealed class RecipientProcessingPolicy
     /// <summary>
     /// Indica si se puede escribir <paramref name="target"/> sobre <paramref name="current"/>. Un envío
     /// confirmado nunca vuelve a <see cref="SendStatus.PENDIENTE"/>: eso lo dejaría otra vez "pendiente de
-    /// enviar" y reenviable, contra §2.8 reglas 6 y 12. Sólo se retrocede desde estados no confirmados; la
-    /// política de reintentos sigue pendiente (§5.2).
+    /// enviar" y reenviable, contra §2.8 reglas 6 y 12. Sólo se retrocede desde estados no confirmados.
     /// </summary>
     public bool CanTransition(SendStatus current, SendStatus target) =>
         target != SendStatus.PENDIENTE || !IsConfirmed(current);

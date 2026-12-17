@@ -71,6 +71,23 @@ El PDF que se adjunta a cada correo es el que `BatchRecipient.PdfPath` guarda en
 recortado a 100 caracteres con la extensión y con ` (2)`, ` (3)`… si ya existe— y el servicio de envío lo adjunta con
 ese mismo nombre (`Path.GetFileName` de la ruta). La contraseña del PDF sigue siendo la cédula, no el nombre.
 
+## Correo del destinatario e intentos de envío
+
+- **Validación del correo (S115, §2.30 r25).** Al registrar los destinatarios, la dirección de la columna de
+  correo se recorta y se valida con el mismo criterio de la tarjeta de correo (`System.Net.Mail.MailAddress` y
+  coincidencia exacta de la dirección). Si está vacía queda nula y se muestra como «Omitido: sin correo»; si tiene
+  formato inválido se conserva el valor escrito recortado con el motivo «correo no válido» en
+  `LastErrorMessage`, y el motivo sobrevive a la actualización del PDF. Ninguno de los dos entra en las tandas ni
+  en el reintento, no se intenta enviar y no cuenta como fallo (`LastErrorCode` no se escribe).
+- **Contador de intentos (S116).** `BatchRecipient.SendAttemptCount` se incrementa en el almacén cada vez que el
+  destinatario pasa a `ENVIANDO` (`BatchRecipientStore.UpdateSendAsync`), es decir, al empezar un intento real de
+  envío; completarlo en `ENVIADO` o `FALLIDO` no lo vuelve a sumar. Un destinatario con dos o más intentos y sin
+  enviar es el que activa la leyenda del segundo intento bajo el play. `LastAttemptAtUtc` sigue registrando la
+  hora del último cambio de estado distinto de `PENDIENTE`.
+- **Reintento de inciertos (S114).** El reintento del play toma `FALLIDO` e `INCIERTO`, nunca `ENVIADO` ni los
+  omitidos. Un `INCIERTO` reintentado que vuelve a quedar sin confirmación conserva `INCIERTO` (con su motivo) y
+  nunca se escribe como `ENVIADO`.
+
 ## Reglas de escritura
 
 - **Un solo correo activo.** Cuenta nueva o distinta de la activa: la fila activa anterior queda inactiva y sin secreto, y se inserta una fila nueva; la baja y el alta van en una transacción para que el índice filtrado nunca vea dos filas activas (`src/FonPrebel/Infrastructure/Database/EmailSettingsStore.Saving.cs:17-25,91-114`).

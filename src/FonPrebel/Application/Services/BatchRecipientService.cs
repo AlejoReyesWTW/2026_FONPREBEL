@@ -75,12 +75,18 @@ public sealed class BatchRecipientService : IBatchRecipientService
                     $"La cédula {cedula} viene repetida en el mismo lote: la clave (lote, cédula) es única.");
             }
 
+            string? email = Normalize(registration.Email);
+
             rows.Add(new BatchRecipient
             {
                 BatchId = batchId,
                 Cedula = cedula,
                 FullName = Normalize(registration.FullName),
-                Email = Normalize(registration.Email),
+                Email = email,
+                // S115 (§2.30 r25): el correo mal formado queda omitido con su motivo desde el registro.
+                LastErrorMessage = RecipientProcessingPolicy.IsInvalidEmail(email)
+                    ? RecipientProcessingPolicy.InvalidEmailReason
+                    : null,
                 PdfStatus = PdfStatus.PENDIENTE,
                 SendStatus = SendStatus.PENDIENTE,
                 UpdatedAtUtc = now,

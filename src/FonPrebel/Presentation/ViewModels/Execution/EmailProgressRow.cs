@@ -1,3 +1,4 @@
+using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
 
@@ -44,6 +45,17 @@ public sealed class EmailProgressRow
         if (email.Length == 0)
         {
             return Create(cedula, fullName, email, "Omitido: sin correo", ExecutionLabels.CancelledColor, "No tiene correo registrado: no se envía.");
+        }
+
+        if (!RecipientProcessingPolicy.IsDeliverableEmail(email))
+        {
+            return Create(
+                cedula,
+                fullName,
+                email,
+                "Omitido: correo no válido",
+                ExecutionLabels.CancelledColor,
+                RecipientProcessingPolicy.InvalidEmailDetail);
         }
 
         return recipient.SendStatus switch

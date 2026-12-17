@@ -169,7 +169,6 @@ public sealed partial class EmailSendingService : IEmailSendingService
         int processed = 0;
         int index = 0;
         HashSet<string> attempted = [];
-        SendStatus expected = retryFailed ? SendStatus.FALLIDO : SendStatus.PENDIENTE;
 
         try
         {
@@ -178,7 +177,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
 
             while (true)
             {
-                while (index < pending.Count && pending[index].SendStatus != expected)
+                while (index < pending.Count && !IsPendingForStatus(pending[index].SendStatus, retryFailed))
                 {
                     index++;
                 }
@@ -213,6 +212,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
                     continue;
                 }
 
+                SendStatus previousStatus = current.SendStatus;
                 current.SendStatus = SendStatus.ENVIANDO;
                 BatchOperationResult started = await _recipients
                     .UpdateSendStatusAsync(
@@ -248,7 +248,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
 
                 if (outcome.Outcome == OutlookSendOutcome.SessionExpired)
                 {
-                    await RevertToPendingAsync(request, current, retryFailed, CancellationToken.None)
+                    await RevertToPendingAsync(request, current, retryFailed, previousStatus, CancellationToken.None)
                         .ConfigureAwait(false);
 
                     // B6: el navegador que tiene abierto el perfil de Edge se cierra antes de pedir la sesión de

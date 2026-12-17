@@ -1,0 +1,164 @@
+using System.Text.RegularExpressions;
+using FonPrebel.Application.Interfaces;
+using Microsoft.Playwright;
+
+namespace FonPrebel.Infrastructure.Outlook;
+
+/// <summary>
+/// §2.30 r18 (spec 0.38, S90/T38): diagnóstico del redactor y cierre del compositor cuando el envío falla.
+/// Vive aparte de <c>PlaywrightOutlookBrowser.Send.cs</c> para respetar el límite de líneas de S2.
+/// </summary>
+public sealed partial class PlaywrightOutlookBrowser
+{
+    // Sólo atributos y textos cortos de controles: nunca lee value, innerText de campos editables ni el cuerpo,
+    // así que no arrastra destinatarios, asunto, cuerpo, códigos ni contraseñas a la bitácora.
+    private const string ControlLabelsScript = """
+        () => {
+          const nodes = Array.from(document.querySelectorAll(
+            'button, [role="button"], input, textarea, select, [contenteditable="true"], [role="textbox"], [role="combobox"]'
+          )).slice(0, 160);
+          const labels = [];
+          for (const el of nodes) {
+            const tag = (el.tagName || '').toLowerCase();
+            const role = (el.getAttribute('role') || '').toLowerCase();
+            const add = function (value) {
+              if (typeof value !== 'string') return;
+              const text = value.replace(/\s+/g, ' ').trim();
+              if (text.length > 0 && text.length <= 120 && !text.includes('@')) labels.push(text);
+            };
+            add(el.getAttribute('aria-label'));
+            add(el.getAttribute('placeholder'));
+            if (tag === 'button' || role === 'button') {
+              add(el.getAttribute('title'));
+              if (!el.hasAttribute('aria-label')) {
+                const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+                if (text.length > 0 && text.length <= 60 && !text.includes('@')) labels.push(text);
+              }
+            }
+          }
+          return labels;
+        }
+        """;
+
+    private readonly Serilog.ILogger? _logger;
+
+    /// <summary>Constructor de prueba: usa una página de Playwright ya preparada y tiempos cortos.</summary>
+    internal PlaywrightOutlookBrowser(
+        string profileDirectory,
+        IPage page,
+        Serilog.ILogger? logger = null,
+        TimeSpan? stepTimeout = null,
+        TimeSpan? pollInterval = null)
+        : this(profileDirectory)
+    {
+        _page = page;
+        _logger = logger;
+        _sendStepTimeout = stepTimeout ?? StepTimeout;
+        _sendPollInterval = pollInterval ?? PollInterval;
+    }
+
+    /// <summary>
+    /// §2.30 r18 (S90): deja en errores.log la pantalla que vio el envío cuando faltó el botón de redactar o un
+    /// campo del redactor: título, dirección saneada y etiquetas visibles, sin contenido del correo.
+    /// </summary>
+    private async Task LogSendDiagnosticAsync(string reason, OutlookEmailMessage message)
+    {
+        string? title = null;
+        string? url = null;
+        string[] labels = [];
+
+        try
+        {
+            IPage page = RequirePage();
+            url = page.Url;
+            title = await page.TitleAsync().ConfigureAwait(false);
+            labels = await page.EvaluateAsync<string[]>(ControlLabelsScript).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception) || exception is InvalidOperationException)
+        {
+            // La ventana pudo cerrarse o navegar mientras se leía: queda el diagnóstico con lo que sí se leyó.
+        }
+
+        OutlookScreenSnapshot snapshot = OutlookScreenSnapshot.Create(
+            OutlookBrowserGate.Unknown,
+            RedactSendContent(title, message),
+            url,
+            labels.Where(label => !ContainsSendContent(label, message)));
+        Serilog.ILogger logger = _logger ?? Serilog.Log.Logger;
+
+        logger.Error(
+            "Envío de correo detenido en Outlook web: {Motivo:l}. Pantalla: título «{Titulo:l}», dirección {Direccion:l}; etiquetas visibles: {Etiquetas:l}.",
+            reason,
+            snapshot.Title,
+            snapshot.Url,
+            snapshot.FormatLabels());
+    }
+
+    /// <summary>Quita del título cualquier texto escrito en el correo y cualquier dirección de correo.</summary>
+    private static string RedactSendContent(string? text, OutlookEmailMessage message)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
+        string result = Regex.Replace(text, @"[^\s@]+@[^\s@]+\.[^\s@]+", "(correo omitido)");
+
+        foreach (string sensitive in SendContent(message))
+        {
+            result = result.Replace(sensitive, "(contenido omitido)", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return result;
+    }
+
+    private static bool ContainsSendContent(string label, OutlookEmailMessage message) =>
+        SendContent(message).Any(sensitive => label.Contains(sensitive, StringComparison.OrdinalIgnoreCase));
+
+    private static IEnumerable<string> SendContent(OutlookEmailMessage message)
+    {
+        IEnumerable<string> values = [message.To, .. message.Cc, message.Subject, message.Body];
+
+        return values
+            .Select(value => value?.Trim() ?? string.Empty)
+            .Where(value => value.Length >= 3);
+    }
+
+    /// <summary>
+    /// §2.30 r8, r17 y S90: cierra o descarta el compositor abierto tras un fallo para que el siguiente
+    /// destinatario vuelva a la bandeja y encuentre el botón de redactar. Nunca cambia el motivo original.
+    /// </summary>
+    private async Task DiscardComposerAsync()
+    {
+        try
+        {
+            if (!await IsComposerOpenAsync().ConfigureAwait(false))
+            {
+                return;
+            }
+
+            await ClickFirstVisibleAsync(OutlookComposerSelectors.DiscardButtons).ConfigureAwait(false);
+
+            if (await IsComposerOpenAsync().ConfigureAwait(false))
+            {
+                await RequirePage().Keyboard.PressAsync("Escape").ConfigureAwait(false);
+            }
+
+            for (int attempt = 0; attempt < 6 && await IsComposerOpenAsync().ConfigureAwait(false); attempt++)
+            {
+                await Task.Delay(_sendPollInterval).ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
+        {
+            // El compositor pudo cerrarse o la ventana cambiar: el fallo original manda y no se enmascara.
+        }
+    }
+
+    /// <summary>Dice si el compositor sigue abierto por alguno de sus controles reconocibles.</summary>
+    private async Task<bool> IsComposerOpenAsync() =>
+        await AnyVisibleAsync(OutlookComposerSelectors.SubjectFields).ConfigureAwait(false)
+        || await AnyVisibleAsync(OutlookComposerSelectors.ToFields).ConfigureAwait(false)
+        || await AnyVisibleAsync(OutlookComposerSelectors.BodyFields).ConfigureAwait(false)
+        || await AnyVisibleAsync(OutlookComposerSelectors.SendButtons).ConfigureAwait(false);
+}

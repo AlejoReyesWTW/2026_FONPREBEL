@@ -28,13 +28,24 @@ public sealed record OutlookScreenSnapshot
     /// <summary>Largo máximo del título que se registra, para que la línea de la bitácora siga siendo corta.</summary>
     public const int MaxTitleLength = 120;
 
+    /// <summary>§2.30 r18 (S90): tope de etiquetas visibles que se registran para que el diagnóstico sea legible.</summary>
+    public const int MaxLabels = 30;
+
+    /// <summary>§2.30 r18 (S90): largo máximo de cada etiqueta visible registrada.</summary>
+    public const int MaxLabelLength = 60;
+
     private const int MaxUrlLength = 200;
 
-    private OutlookScreenSnapshot(OutlookBrowserGate gate, string title, string url)
+    private OutlookScreenSnapshot(
+        OutlookBrowserGate gate,
+        string title,
+        string url,
+        IReadOnlyList<string> labels)
     {
         Gate = gate;
         Title = title;
         Url = url;
+        Labels = labels;
     }
 
     /// <summary>Estado reconocido de la pantalla.</summary>
@@ -46,6 +57,9 @@ public sealed record OutlookScreenSnapshot
     /// <summary>Dirección sin esquema, sin usuario, sin consulta y sin fragmento.</summary>
     public string Url { get; }
 
+    /// <summary>§2.30 r18 (S90): etiquetas visibles de botones y campos, sin valores escritos ni correos.</summary>
+    public IReadOnlyList<string> Labels { get; }
+
     /// <summary>Nombre legible del estado para la línea en español de la bitácora.</summary>
     public string StateLabel => Gate switch
     {
@@ -55,9 +69,71 @@ public sealed record OutlookScreenSnapshot
         _ => "desconocida",
     };
 
-    /// <summary>Arma la descripción saneando el título y la dirección antes de guardarlos.</summary>
-    public static OutlookScreenSnapshot Create(OutlookBrowserGate gate, string? title, string? url) =>
-        new(gate, CleanTitle(title), SanitizeUrl(url));
+    /// <summary>Arma la descripción saneando el título, la dirección y las etiquetas antes de guardarlos.</summary>
+    public static OutlookScreenSnapshot Create(
+        OutlookBrowserGate gate,
+        string? title,
+        string? url,
+        IEnumerable<string>? labels = null) =>
+        new(gate, CleanTitle(title), SanitizeUrl(url), CleanLabels(labels));
+
+    /// <summary>Junta las etiquetas visibles para la línea de la bitácora.</summary>
+    public string FormatLabels() =>
+        Labels.Count == 0 ? "(sin etiquetas)" : string.Join(" | ", Labels);
+
+    /// <summary>
+    /// §2.30 r18 (S90): deja etiquetas cortas, sin duplicados y sin direcciones de correo que puedan venir de un
+    /// chip del destinatario; nunca recibe valores escritos en los campos.
+    /// </summary>
+    public static IReadOnlyList<string> CleanLabels(IEnumerable<string>? labels)
+    {
+        if (labels is null)
+        {
+            return [];
+        }
+
+        List<string> cleaned = [];
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string? raw in labels)
+        {
+            string label = CleanLabel(raw);
+
+            if (label.Length == 0 || !seen.Add(label))
+            {
+                continue;
+            }
+
+            cleaned.Add(label);
+
+            if (cleaned.Count >= MaxLabels)
+            {
+                break;
+            }
+        }
+
+        return cleaned;
+    }
+
+    /// <summary>Normaliza una etiqueta visible y la recorta al largo máximo; descarta correos y texto vacío.</summary>
+    public static string CleanLabel(string? label)
+    {
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            return string.Empty;
+        }
+
+        string collapsed = Regex.Replace(label.Trim(), @"\s+", " ");
+
+        if (collapsed.Contains('@', StringComparison.Ordinal))
+        {
+            return string.Empty;
+        }
+
+        return collapsed.Length <= MaxLabelLength
+            ? collapsed
+            : collapsed[..(MaxLabelLength - 1)] + "…";
+    }
 
     /// <summary>
     /// Deja la dirección en lo que identifica la pantalla: host y ruta. Quita esquema, usuario, consulta y

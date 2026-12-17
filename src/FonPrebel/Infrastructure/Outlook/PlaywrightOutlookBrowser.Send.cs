@@ -25,6 +25,9 @@ namespace FonPrebel.Infrastructure.Outlook;
 /// </remarks>
 public sealed partial class PlaywrightOutlookBrowser
 {
+    private readonly TimeSpan _sendStepTimeout = StepTimeout;
+    private readonly TimeSpan _sendPollInterval = PollInterval;
+
     // Pantalla de ingreso: la misma que usa el motor de sesión (T12), incluida la «Selección de la cuenta»
     // de Microsoft, que también significa que no hay sesión (T21, §2.30 r16).
     private static readonly string[] LoginMarkers =
@@ -32,137 +35,6 @@ public sealed partial class PlaywrightOutlookBrowser
         .. AccountFields,
         .. PasswordFields,
         .. OutlookAccountChooser.PageSelectors,
-    ];
-
-    // Botón de nuevo mensaje: «New email» (Outlook en inglés, el de la captura), «Nuevo correo
-    // electrónico» y los demás nombres de siempre en inglés y en español. Es un array para admitir
-    // cualquiera de las variantes de la página real.
-    private static readonly string[] NewMessageButtons =
-    [
-        "[data-automationid=\"newMessageButton\"]",
-        "[data-automationid=\"NewMessageButton\"]",
-        "[aria-label=\"New email\"]",
-        "[aria-label=\"New message\"]",
-        "[aria-label=\"New mail\"]",
-        "[aria-label=\"Nuevo correo electrónico\"]",
-        "[aria-label=\"Nuevo correo\"]",
-        "[aria-label=\"Nuevo mensaje\"]",
-        "[aria-label=\"Redactar\"]",
-        "[aria-label=\"Compose\"]",
-        "[role=\"button\"][aria-label=\"New email\"]",
-        "[role=\"button\"][aria-label=\"Nuevo correo\"]",
-        "button:has-text(\"New email\")",
-        "button:has-text(\"New message\")",
-        "button:has-text(\"Nuevo mensaje\")",
-        "button:has-text(\"Nuevo correo\")",
-        "button:has-text(\"Redactar\")",
-    ];
-
-    // Campo «Para» / «To»: en Outlook web es un cuadro editable dentro del compositor.
-    private static readonly string[] ToFields =
-    [
-        "input[aria-label=\"Para\"]",
-        "input[aria-label=\"To\"]",
-        "input[placeholder=\"Para\"]",
-        "input[placeholder=\"To\"]",
-        "[role=\"textbox\"][aria-label=\"To\"]",
-        "[role=\"textbox\"][aria-label=\"Para\"]",
-        "[role=\"combobox\"][aria-label=\"To\"]",
-        "[contenteditable=\"true\"][aria-label=\"To\"]",
-        "[contenteditable=\"true\"][aria-label=\"Para\"]",
-        "[aria-label=\"Para\"] [contenteditable=\"true\"]",
-        "[aria-label=\"To\"] [contenteditable=\"true\"]",
-        "[data-automationid=\"toField\"] input",
-        "[data-automationid=\"toField\"] [contenteditable=\"true\"]",
-    ];
-
-    // Botón que muestra el campo Cc en el compositor: «Cc», «Copia» o «Mostrar Cc» / «Show Cc».
-    private static readonly string[] CcButtons =
-    [
-        "[data-automationid=\"ccButton\"]",
-        "[data-automationid=\"showCcButton\"]",
-        "button[aria-label=\"Cc\"]",
-        "button[aria-label=\"Copia\"]",
-        "button[aria-label=\"Mostrar Cc\"]",
-        "button[aria-label=\"Mostrar copia\"]",
-        "button[aria-label=\"Show Cc\"]",
-        "[aria-label=\"Cc\"]",
-        "[aria-label=\"Copia\"]",
-        "button:has-text(\"Cc\")",
-        "button:has-text(\"Copia\")",
-    ];
-
-    // Campo «Cc» / «Copia»: cuadro editable que aparece al abrir la copia en el compositor.
-    private static readonly string[] CcFields =
-    [
-        "input[aria-label=\"Cc\"]",
-        "input[aria-label=\"Copia\"]",
-        "input[placeholder=\"Cc\"]",
-        "input[placeholder=\"Copia\"]",
-        "[role=\"textbox\"][aria-label=\"Cc\"]",
-        "[role=\"textbox\"][aria-label=\"Copia\"]",
-        "[role=\"combobox\"][aria-label=\"Cc\"]",
-        "[contenteditable=\"true\"][aria-label=\"Cc\"]",
-        "[contenteditable=\"true\"][aria-label=\"Copia\"]",
-        "[data-automationid=\"ccField\"] input",
-        "[data-automationid=\"ccField\"] [contenteditable=\"true\"]",
-        "[data-automationid=\"ccInput\"]",
-        "[aria-label=\"Cc\"] input",
-        "[aria-label=\"Cc\"] [contenteditable=\"true\"]",
-        "[aria-label=\"Copia\"] input",
-        "[aria-label=\"Copia\"] [contenteditable=\"true\"]",
-    ];
-
-    // Campo «Asunto» / «Subject».
-    private static readonly string[] SubjectFields =
-    [
-        "input[aria-label=\"Asunto\"]",
-        "input[aria-label=\"Subject\"]",
-        "input[placeholder=\"Asunto\"]",
-        "input[placeholder=\"Subject\"]",
-        "input[placeholder=\"Add a subject\"]",
-        "input[placeholder=\"Agregar un asunto\"]",
-        "[aria-label=\"Add a subject\"]",
-        "[aria-label=\"Agregar un asunto\"]",
-        "[data-automationid=\"subjectInput\"]",
-    ];
-
-    // Cuerpo del mensaje: el editor editable del compositor.
-    private static readonly string[] BodyFields =
-    [
-        "[aria-label=\"Cuerpo del mensaje\"]",
-        "[aria-label=\"Message body\"]",
-        "[role=\"textbox\"][aria-label=\"Message body\"]",
-        "[role=\"textbox\"][aria-label=\"Cuerpo del mensaje\"]",
-        "[contenteditable=\"true\"][aria-label=\"Message body\"]",
-        "[contenteditable=\"true\"][aria-label=\"Cuerpo del mensaje\"]",
-        "[data-automationid=\"editor\"]",
-        "[role=\"textbox\"][contenteditable=\"true\"]",
-        "[contenteditable=\"true\"][role=\"textbox\"]",
-    ];
-
-    // Botón de adjuntar: se usa cuando el input de archivo no está todavía en la página.
-    private static readonly string[] AttachButtons =
-    [
-        "button[aria-label=\"Adjuntar archivo\"]",
-        "button[aria-label=\"Attach file\"]",
-        "button[aria-label=\"Adjuntar archivos\"]",
-        "button[aria-label=\"Attach\"]",
-        "[title=\"Adjuntar archivo\"]",
-        "[title=\"Attach file\"]",
-    ];
-
-    // Botón «Enviar» / «Send» del compositor.
-    private static readonly string[] SendButtons =
-    [
-        "button[aria-label=\"Enviar\"]",
-        "button[aria-label=\"Send\"]",
-        "[role=\"button\"][aria-label=\"Send\"]",
-        "[role=\"button\"][aria-label=\"Enviar\"]",
-        "button:has-text(\"Enviar\")",
-        "button:has-text(\"Send\")",
-        "[data-automationid=\"splitButtonPrimaryButton\"]",
-        "[data-automationid=\"sendButton\"]",
     ];
 
     /// <inheritdoc />
@@ -178,6 +50,8 @@ public sealed partial class PlaywrightOutlookBrowser
             return OutlookSendResult.Failed("El PDF adjunto del jubilado no está en su ruta.");
         }
 
+        bool composerOpened = false;
+
         try
         {
             if (await AnyVisibleAsync(LoginMarkers).ConfigureAwait(false))
@@ -188,56 +62,99 @@ public sealed partial class PlaywrightOutlookBrowser
             // La bandeja puede tardar en pintar la cinta: se espera el botón de redactar antes de rendirse.
             // Sin esta espera, con la bandeja apenas apareciendo, el primer clic fallaba y se repetía el
             // mismo fallo en todos los destinatarios de la tanda.
-            if (!await WaitVisibleAsync(NewMessageButtons, cancellationToken).ConfigureAwait(false)
-                || !await ClickFirstVisibleAsync(NewMessageButtons).ConfigureAwait(false))
+            if (!await WaitVisibleAsync(OutlookComposerSelectors.NewMessageButtons, cancellationToken).ConfigureAwait(false)
+                || !await ClickFirstVisibleAsync(OutlookComposerSelectors.NewMessageButtons).ConfigureAwait(false))
             {
-                return await AnyVisibleAsync(LoginMarkers).ConfigureAwait(false)
-                    ? OutlookSendResult.SessionExpired()
-                    : OutlookSendResult.Failed("No se encontró el botón «Nuevo mensaje» en Outlook web.");
+                return await FailSendAsync(
+                        message,
+                        "No se encontró el botón «Nuevo mensaje» en Outlook web.",
+                        composerOpened: false,
+                        cancellationToken)
+                    .ConfigureAwait(false);
             }
 
-            if (!await WaitVisibleAsync(SubjectFields, cancellationToken).ConfigureAwait(false))
+            composerOpened = true;
+
+            if (!await WaitVisibleAsync(OutlookComposerSelectors.SubjectFields, cancellationToken).ConfigureAwait(false))
             {
-                return await AnyVisibleAsync(LoginMarkers).ConfigureAwait(false)
-                    ? OutlookSendResult.SessionExpired()
-                    : OutlookSendResult.Failed("Outlook no abrió el compositor del correo.");
+                return await FailSendAsync(
+                        message,
+                        "Outlook no abrió el compositor del correo.",
+                        composerOpened,
+                        cancellationToken)
+                    .ConfigureAwait(false);
             }
 
-            if (!await FillFirstVisibleAsync(ToFields, message.To).ConfigureAwait(false))
+            if (!await FillFirstVisibleAsync(OutlookComposerSelectors.ToFields, message.To).ConfigureAwait(false))
             {
-                return await LoginOrFailedAsync("No se encontró el campo «Para» del correo.").ConfigureAwait(false);
+                return await FailSendAsync(
+                        message,
+                        "No se encontró el campo «Para» del correo.",
+                        composerOpened,
+                        cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             // Se confirma el destinatario para que Outlook lo resuelva antes de seguir.
-            await ActOnFirstVisibleAsync(ToFields, locator => locator.PressAsync("Enter")).ConfigureAwait(false);
+            await ActOnFirstVisibleAsync(OutlookComposerSelectors.ToFields, locator => locator.PressAsync("Enter")).ConfigureAwait(false);
 
             // §2.30 r17: con copia configurada se abre y se llena el campo Cc; sin copia no se toca.
             if (message.Cc.Count > 0 && !await AddCcAsync(message, cancellationToken).ConfigureAwait(false))
             {
-                return await LoginOrFailedAsync(EmailSendText.CcFailureReason).ConfigureAwait(false);
+                return await FailSendAsync(message, EmailSendText.CcFailureReason, composerOpened, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
-            if (!await FillFirstVisibleAsync(SubjectFields, message.Subject).ConfigureAwait(false))
+            if (!await FillFirstVisibleAsync(OutlookComposerSelectors.SubjectFields, message.Subject).ConfigureAwait(false))
             {
-                return await LoginOrFailedAsync("No se encontró el campo «Asunto» del correo.").ConfigureAwait(false);
+                return await FailSendAsync(
+                        message,
+                        "No se encontró el campo «Asunto» del correo.",
+                        composerOpened,
+                        cancellationToken)
+                    .ConfigureAwait(false);
             }
 
-            if (!await FillFirstVisibleAsync(BodyFields, message.Body).ConfigureAwait(false))
+            if (!await FillFirstVisibleAsync(OutlookComposerSelectors.BodyFields, message.Body).ConfigureAwait(false))
             {
-                return await LoginOrFailedAsync("No se encontró el cuerpo del correo.").ConfigureAwait(false);
+                return await FailSendAsync(
+                        message,
+                        "No se encontró el cuerpo del correo.",
+                        composerOpened,
+                        cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             if (!await AttachFileAsync(message.AttachmentPath, cancellationToken).ConfigureAwait(false))
             {
-                return await LoginOrFailedAsync("No se encontró el campo para adjuntar el PDF en Outlook.").ConfigureAwait(false);
+                return await FailSendAsync(
+                        message,
+                        "No se encontró el campo para adjuntar el PDF en Outlook.",
+                        composerOpened,
+                        cancellationToken)
+                    .ConfigureAwait(false);
             }
 
-            if (!await ClickFirstVisibleAsync(SendButtons).ConfigureAwait(false))
+            if (!await ClickFirstVisibleAsync(OutlookComposerSelectors.SendButtons).ConfigureAwait(false))
             {
-                return await LoginOrFailedAsync("No se encontró el botón «Enviar» de Outlook.").ConfigureAwait(false);
+                return await FailSendAsync(
+                        message,
+                        "No se encontró el botón «Enviar» de Outlook.",
+                        composerOpened,
+                        cancellationToken)
+                    .ConfigureAwait(false);
             }
 
-            return await WaitForComposerClosedAsync(cancellationToken).ConfigureAwait(false);
+            OutlookSendResult closed = await WaitForComposerClosedAsync(cancellationToken).ConfigureAwait(false);
+
+            return closed.Outcome == OutlookSendOutcome.Failed
+                ? await FailSendAsync(
+                        message,
+                        closed.FailureReason ?? "Outlook no cerró el compositor: no se pudo confirmar el envío.",
+                        composerOpened,
+                        cancellationToken)
+                    .ConfigureAwait(false)
+                : closed;
         }
         catch (OperationCanceledException)
         {
@@ -245,27 +162,44 @@ public sealed partial class PlaywrightOutlookBrowser
         }
         catch (PlaywrightException)
         {
-            if (await AnyVisibleAsync(LoginMarkers).ConfigureAwait(false))
-            {
-                return OutlookSendResult.SessionExpired();
-            }
-
             // B3: el motivo que sale de aquí va a la pantalla, a la base y a la bitácora de errores, así que nunca
             // arrastra el texto de la excepción de Playwright ni lo tecleado en el compositor (§2.29 r3).
-            return OutlookSendResult.Failed(EmailSendText.SendFailureReason);
+            return await FailSendAsync(message, EmailSendText.SendFailureReason, composerOpened, cancellationToken)
+                .ConfigureAwait(false);
         }
     }
 
-    /// <summary>Primero el ingreso (sesión vencida) y, si no es eso, el fracaso con el motivo del paso que faltó.</summary>
-    private async Task<OutlookSendResult> LoginOrFailedAsync(string reason) =>
-        await AnyVisibleAsync(LoginMarkers).ConfigureAwait(false)
-            ? OutlookSendResult.SessionExpired()
-            : OutlookSendResult.Failed(reason);
+    /// <summary>
+    /// §2.30 r8, r11, r17 y S90: si el fallo no es de sesión, deja el diagnóstico en errores.log y descarta el
+    /// compositor abierto antes de devolver el motivo original.
+    /// </summary>
+    private async Task<OutlookSendResult> FailSendAsync(
+        OutlookEmailMessage message,
+        string reason,
+        bool composerOpened,
+        CancellationToken cancellationToken)
+    {
+        if (await AnyVisibleAsync(LoginMarkers).ConfigureAwait(false))
+        {
+            return OutlookSendResult.SessionExpired();
+        }
+
+        await LogSendDiagnosticAsync(reason, message).ConfigureAwait(false);
+
+        if (composerOpened)
+        {
+            await DiscardComposerAsync().ConfigureAwait(false);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return OutlookSendResult.Failed(reason);
+    }
 
     /// <summary>Espera a que uno de los selectores esté visible, o a que venza el plazo del paso.</summary>
     private async Task<bool> WaitVisibleAsync(string[] selectors, CancellationToken cancellationToken)
     {
-        DateTime deadline = DateTime.UtcNow.Add(StepTimeout);
+        DateTime deadline = DateTime.UtcNow.Add(_sendStepTimeout);
 
         while (DateTime.UtcNow < deadline)
         {
@@ -276,7 +210,7 @@ public sealed partial class PlaywrightOutlookBrowser
                 return true;
             }
 
-            await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(_sendPollInterval, cancellationToken).ConfigureAwait(false);
         }
 
         return false;
@@ -288,21 +222,21 @@ public sealed partial class PlaywrightOutlookBrowser
     /// </summary>
     private async Task<bool> AddCcAsync(OutlookEmailMessage message, CancellationToken cancellationToken)
     {
-        if (!await AnyVisibleAsync(CcFields).ConfigureAwait(false))
+        if (!await AnyVisibleAsync(OutlookComposerSelectors.CcFields).ConfigureAwait(false))
         {
-            if (!await ClickFirstVisibleAsync(CcButtons).ConfigureAwait(false)
-                || !await WaitVisibleAsync(CcFields, cancellationToken).ConfigureAwait(false))
+            if (!await ClickFirstVisibleAsync(OutlookComposerSelectors.CcButtons).ConfigureAwait(false)
+                || !await WaitVisibleAsync(OutlookComposerSelectors.CcFields, cancellationToken).ConfigureAwait(false))
             {
                 return false;
             }
         }
 
-        if (!await FillFirstVisibleAsync(CcFields, string.Join("; ", message.Cc)).ConfigureAwait(false))
+        if (!await FillFirstVisibleAsync(OutlookComposerSelectors.CcFields, string.Join("; ", message.Cc)).ConfigureAwait(false))
         {
             return false;
         }
 
-        await ActOnFirstVisibleAsync(CcFields, locator => locator.PressAsync("Enter")).ConfigureAwait(false);
+        await ActOnFirstVisibleAsync(OutlookComposerSelectors.CcFields, locator => locator.PressAsync("Enter")).ConfigureAwait(false);
 
         return true;
     }
@@ -319,7 +253,7 @@ public sealed partial class PlaywrightOutlookBrowser
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            ILocator inputs = page.Locator("input[type=\"file\"]");
+            ILocator inputs = page.Locator(OutlookComposerSelectors.FileInputSelector);
 
             if (await inputs.CountAsync().ConfigureAwait(false) > 0)
             {
@@ -330,8 +264,8 @@ public sealed partial class PlaywrightOutlookBrowser
 
             if (attempt == 1)
             {
-                await ClickFirstVisibleAsync(AttachButtons).ConfigureAwait(false);
-                await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
+                await ClickFirstVisibleAsync(OutlookComposerSelectors.AttachButtons).ConfigureAwait(false);
+                await Task.Delay(_sendPollInterval, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -341,7 +275,7 @@ public sealed partial class PlaywrightOutlookBrowser
     /// <summary>§2.30 r7: espera a que el compositor se cierre; sólo ahí se da el correo por enviado.</summary>
     private async Task<OutlookSendResult> WaitForComposerClosedAsync(CancellationToken cancellationToken)
     {
-        DateTime deadline = DateTime.UtcNow.Add(StepTimeout);
+        DateTime deadline = DateTime.UtcNow.Add(_sendStepTimeout);
 
         while (DateTime.UtcNow < deadline)
         {
@@ -352,12 +286,12 @@ public sealed partial class PlaywrightOutlookBrowser
                 return OutlookSendResult.SessionExpired();
             }
 
-            if (!await AnyVisibleAsync(SubjectFields).ConfigureAwait(false))
+            if (!await AnyVisibleAsync(OutlookComposerSelectors.SubjectFields).ConfigureAwait(false))
             {
                 return OutlookSendResult.Sent;
             }
 
-            await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(_sendPollInterval, cancellationToken).ConfigureAwait(false);
         }
 
         return OutlookSendResult.Failed("Outlook no cerró el compositor: no se pudo confirmar el envío.");

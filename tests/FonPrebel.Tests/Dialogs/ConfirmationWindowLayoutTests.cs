@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using FonPrebel.Presentation.Dialogs;
 using FonPrebel.Tests.Presentation;
 
@@ -31,11 +32,21 @@ public sealed class ConfirmationWindowLayoutTests
             Assert.True(scroll.MaxHeight < window.MaxHeight);
             Assert.True(window.MaxHeight > 0);
             Assert.True(window.MaxHeight <= Math.Max(220, SystemParameters.WorkArea.Height * 0.85));
+            Assert.NotNull(window.Background);
+            Assert.NotNull(window.Foreground);
 
             List<Button> buttons = actions.Children.OfType<Button>().ToList();
             Assert.Equal(2, buttons.Count);
             Assert.Contains(buttons, button => button.IsDefault && Equals(button.Content, "Detener aquí"));
             Assert.Contains(buttons, button => button.IsCancel && Equals(button.Content, "Seguir"));
+
+            foreach (Button button in buttons)
+            {
+                SolidColorBrush background = Assert.IsType<SolidColorBrush>(button.Background);
+                SolidColorBrush foreground = Assert.IsType<SolidColorBrush>(button.Foreground);
+                Assert.NotEqual(background.Color, foreground.Color);
+                Assert.NotEqual(background.Color, ((SolidColorBrush)window.Background).Color);
+            }
         });
     }
 }

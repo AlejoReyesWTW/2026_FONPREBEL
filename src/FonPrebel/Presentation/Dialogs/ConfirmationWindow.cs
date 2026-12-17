@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace FonPrebel.Presentation.Dialogs;
 
@@ -22,6 +23,11 @@ public sealed class ConfirmationWindow : Window
         ShowInTaskbar = false;
         MinWidth = 420;
         MaxWidth = 560;
+
+        // S100/T48: la ventana y los botones no dependen del tema global de Wpf.Ui; con el tema oscuro los
+        // botones heredaban texto/fondo claros y quedaban invisibles sobre este fondo blanco.
+        Background = Brushes.White;
+        Foreground = Brushes.Black;
 
         // S92: el modal nunca puede ser más alto que el área de trabajo; si el mensaje no cabe, se desplaza
         // dentro del ScrollViewer y los botones de confirmar/negar quedan siempre visibles abajo.
@@ -54,6 +60,7 @@ public sealed class ConfirmationWindow : Window
                 TextWrapping = TextWrapping.Wrap,
                 MaxWidth = 500,
                 FontSize = 13,
+                Foreground = Brushes.Black,
             },
         };
 
@@ -79,10 +86,20 @@ public sealed class ConfirmationWindow : Window
     {
         Button button = new()
         {
+            Style = null,
             Content = label,
             MinWidth = 130,
             Padding = new Thickness(12, 6, 12, 6),
             Margin = new Thickness(8, 0, 0, 0),
+            Background = confirms
+                ? new SolidColorBrush(Color.FromRgb(0x1F, 0x4E, 0x79))
+                : new SolidColorBrush(Color.FromRgb(0xE8, 0xE8, 0xE8)),
+            Foreground = confirms ? Brushes.White : Brushes.Black,
+            BorderBrush = confirms
+                ? new SolidColorBrush(Color.FromRgb(0x17, 0x3B, 0x5C))
+                : new SolidColorBrush(Color.FromRgb(0x80, 0x80, 0x80)),
+            BorderThickness = new Thickness(1),
+            FontWeight = confirms ? FontWeights.SemiBold : FontWeights.Normal,
             IsDefault = confirms,
             IsCancel = !confirms,
         };

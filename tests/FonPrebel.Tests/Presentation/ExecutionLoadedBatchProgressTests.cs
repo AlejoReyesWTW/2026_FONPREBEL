@@ -211,6 +211,75 @@ public sealed class ExecutionLoadedBatchProgressTests
         Assert.Equal(24, fixture.Execution.RunProgress.Percent);
     }
 
+    /// <summary>
+    /// S117(1): las fases corren en orden, así que una fase persistida como FALLIDA cuya fase siguiente ya se ejecutó
+    /// se muestra llena en su anillo: la fase 4 corrida demuestra que la fase 3 hizo su trabajo. El estado visible
+    /// acompaña al anillo lleno en lugar de decir «Fallida» junto a un 100 %.
+    /// </summary>
+    [Fact]
+    public async Task S117_a_failed_phase_whose_next_phase_already_ran_shows_its_ring_full()
+    {
+        using RunFixture fixture = new(stateQuery: new LoadedBatchQuery(BatchWith(
+            Completed(1, 10),
+            Completed(2, 120, 127),
+            new PhaseSnapshot(3, PhaseStatus.FALLIDA, ProcessedCount: 61, TotalCount: 61),
+            Completed(4, 55, 61),
+            Pending(5))));
+        await fixture.Execution.RefreshCommand.ExecuteAsync(null);
+
+        ExecutionPhaseItem phase3 = fixture.Execution.Phases[2];
+
+        Assert.Equal(5, phase3.Total);
+        Assert.Equal(phase3.Total, phase3.ClosedCount);
+        Assert.Equal(100, phase3.Progress.Percent);
+        Assert.Equal("100", phase3.PercentText);
+        Assert.False(phase3.IsDetailUnavailable);
+        Assert.All(phase3.Steps, row => Assert.True(row.IsBarFull));
+
+        // La barra general cuenta las partes cerradas de esa fase: 5 + 8 + 5 + 4 = 22 de 25.
+        Assert.Equal(22, fixture.Execution.RunProgress.ClosedCount);
+        Assert.Equal(88, fixture.Execution.RunProgress.Percent);
+
+        // El estado visible es coherente con el anillo lleno.
+        Assert.Equal("Completada con avisos", phase3.StatusLabel);
+
+        // La fase pendiente que sigue no se llena por contagio.
+        Assert.Equal(0, fixture.Execution.Phases[4].ClosedCount);
+        Assert.Equal("Pendiente", fixture.Execution.Phases[4].StatusLabel);
+    }
+
+    /// <summary>
+    /// S117(2): una fase fallida sin ninguna fase posterior ejecutada conserva su estado real: el anillo en cero y
+    /// el rótulo que decide la base.
+    /// </summary>
+    [Fact]
+    public async Task S117_a_failed_phase_without_a_later_phase_run_keeps_its_real_state_at_zero()
+    {
+        using RunFixture fixture = new(stateQuery: new LoadedBatchQuery(BatchWith(
+            Completed(1, 10),
+            Completed(2, 120, 127),
+            new PhaseSnapshot(3, PhaseStatus.FALLIDA, ProcessedCount: 61, TotalCount: 61),
+            Pending(4),
+            Pending(5))));
+        await fixture.Execution.RefreshCommand.ExecuteAsync(null);
+
+        ExecutionPhaseItem phase3 = fixture.Execution.Phases[2];
+
+        Assert.Equal(0, phase3.ClosedCount);
+        Assert.Equal(0, phase3.Progress.Percent);
+        Assert.Equal("0", phase3.PercentText);
+        Assert.All(phase3.Steps, row =>
+        {
+            Assert.Equal(0, row.Percent);
+            Assert.False(row.IsBarFull);
+        });
+        Assert.Equal("Fallida", phase3.StatusLabel);
+
+        // La barra general sigue midiendo sólo lo que la base dice que se terminó: 5 + 8 = 13 de 25.
+        Assert.Equal(13, fixture.Execution.RunProgress.ClosedCount);
+        Assert.Equal(52, fixture.Execution.RunProgress.Percent);
+    }
+
     /// <summary>La tarjeta ya armada de una fase, para leer la nota que dice si su detalle se guardó o no.</summary>
     private static TextBlock NoteOf(ExecutionPhaseItem item)
     {

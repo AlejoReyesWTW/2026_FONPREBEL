@@ -1,4 +1,9 @@
 using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using FonPrebel.Presentation.ViewModels.Execution;
+using FonPrebel.Presentation.Views.Shared;
+using FonPrebel.Tests.Presentation;
 
 namespace Fonprebel.Tests.Presentation;
 
@@ -84,6 +89,71 @@ public sealed class PhaseStepIndicatorRingTests
 
         Assert.Contains("<ui:ProgressRing", xaml, StringComparison.Ordinal);
         Assert.Contains("IsIndeterminate=\"True\"", xaml, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// S117(3): el texto del centro de cada anillo lleva el símbolo «%» junto al número. La prueba arma el anillo
+    /// real como lo arma la pantalla y lee la propiedad que la vista enlaza en el centro.
+    /// </summary>
+    [Fact]
+    public void The_percentage_of_the_centre_carries_the_percent_symbol()
+    {
+        StaTest.Run(() =>
+        {
+            PhaseProgress progress = new(2);
+            ExecutionPhaseItem item = ExecutionPhaseItem.ForPhase(2, snapshot: null, progress);
+            PhaseStepIndicator indicator = new() { DataContext = new PhasesStub([item]) };
+
+            indicator.Measure(new Size(1180, 760));
+            indicator.Arrange(new Rect(0, 0, 1180, 760));
+            indicator.UpdateLayout();
+
+            SegmentedRing ring = Assert.Single(Rings(indicator));
+
+            Assert.Equal("0 %", ring.AnimatedPercentText);
+        });
+    }
+
+    /// <summary>S117(3): el texto del centro lleva el número en español y el símbolo «%»: «12,5 %», «100 %».</summary>
+    [Fact]
+    public void The_centre_text_reads_the_number_with_the_percent_symbol()
+    {
+        Assert.Equal("0 %", SegmentedRing.CenterText(0d));
+        Assert.Equal("12,5 %", SegmentedRing.CenterText(0.125d));
+        Assert.Equal("100 %", SegmentedRing.CenterText(1d));
+    }
+
+    private static List<SegmentedRing> Rings(DependencyObject root)
+    {
+        List<SegmentedRing> rings = [];
+        Collect(root, rings);
+
+        return rings;
+    }
+
+    private static void Collect<T>(DependencyObject? root, List<T> found)
+        where T : DependencyObject
+    {
+        if (root is null)
+        {
+            return;
+        }
+
+        if (root is T match)
+        {
+            found.Add(match);
+        }
+
+        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            Collect(VisualTreeHelper.GetChild(root, index), found);
+        }
+    }
+
+    /// <summary>Lo que el indicador espera del ViewModel: la lista de las cinco fases.</summary>
+    private sealed class PhasesStub(IReadOnlyList<ExecutionPhaseItem> phases)
+    {
+        public IReadOnlyList<ExecutionPhaseItem> Phases { get; } = phases;
     }
 
     private static string ReadIndicator() => File.ReadAllText(Path.Combine(Root(), IndicatorPath));

@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using FonPrebel.Application.Execution;
+using FonPrebel.Application.Interfaces;
+using FonPrebel.Domain.Enums;
 using FonPrebel.Presentation.ViewModels.Execution;
 
 namespace FonPrebel.Tests.Presentation.Execution;
@@ -133,4 +135,109 @@ public sealed class RunProgressTests
         Assert.Throws<ArgumentOutOfRangeException>(() => progress.For(6));
         Assert.Throws<ArgumentOutOfRangeException>(() => progress.MarkPhaseOmitted(6));
     }
+
+    /// <summary>
+    /// S117: las fases corren en orden, así que una fase persistida como FALLIDA cuya fase siguiente ya se ejecutó
+    /// se muestra llena en su anillo: la siguiente demuestra que la anterior hizo su trabajo.
+    /// </summary>
+    [Fact]
+    public void S117_a_failed_phase_whose_next_phase_already_ran_is_shown_full()
+    {
+        RunProgress progress = new();
+
+        progress.ApplyPersistedRun(Run(
+            Row(1, PhaseStatus.COMPLETADA),
+            Row(2, PhaseStatus.COMPLETADA),
+            Row(3, PhaseStatus.FALLIDA),
+            Row(4, PhaseStatus.COMPLETADA),
+            Row(5, PhaseStatus.PENDIENTE)));
+
+        PhaseProgress phase3 = progress.For(3);
+
+        Assert.Equal(5, phase3.ClosedCount);
+        Assert.Equal(100, phase3.Percent);
+        Assert.Equal("100", phase3.PercentText);
+        Assert.True(phase3.IsFinished);
+        Assert.False(phase3.IsDetailUnavailable);
+
+        // La fase pendiente que sigue no se llena por contagio.
+        Assert.Equal(0, progress.For(5).ClosedCount);
+        Assert.Equal("0", progress.For(5).PercentText);
+    }
+
+    /// <summary>
+    /// S117: la regla cubre también la fase CANCELADA y cualquier estado con el que una fase posterior diga que
+    /// ya se ejecutó (en ejecución o esperando confirmación), no sólo COMPLETADA.
+    /// </summary>
+    [Fact]
+    public void S117_a_cancelled_phase_with_a_later_phase_already_running_is_shown_full()
+    {
+        RunProgress progress = new();
+
+        progress.ApplyPersistedRun(Run(
+            Row(1, PhaseStatus.COMPLETADA),
+            Row(2, PhaseStatus.CANCELADA),
+            Row(3, PhaseStatus.EN_EJECUCION),
+            Row(4, PhaseStatus.PENDIENTE),
+            Row(5, PhaseStatus.PENDIENTE)));
+
+        Assert.Equal(8, progress.For(2).ClosedCount);
+        Assert.Equal("100", progress.For(2).PercentText);
+        Assert.True(progress.For(2).IsFinished);
+
+        // La fase posterior en ejecución conserva su aviso honesto, sin inventar avance.
+        Assert.Equal(0, progress.For(3).ClosedCount);
+        Assert.True(progress.For(3).IsDetailUnavailable);
+    }
+
+    /// <summary>S117(2): una fase fallida sin ninguna fase posterior ejecutada conserva su estado real, en cero.</summary>
+    [Fact]
+    public void S117_a_failed_phase_without_any_later_phase_run_stays_at_zero()
+    {
+        RunProgress progress = new();
+
+        progress.ApplyPersistedRun(Run(
+            Row(1, PhaseStatus.COMPLETADA),
+            Row(2, PhaseStatus.COMPLETADA),
+            Row(3, PhaseStatus.FALLIDA),
+            Row(4, PhaseStatus.PENDIENTE),
+            Row(5, PhaseStatus.PENDIENTE)));
+
+        PhaseProgress phase3 = progress.For(3);
+
+        Assert.Equal(0, phase3.ClosedCount);
+        Assert.Equal(0, phase3.Percent);
+        Assert.Equal("0", phase3.PercentText);
+        Assert.False(phase3.IsFinished);
+    }
+
+    /// <summary>S117(2): el criterio es explícito: una fase posterior PENDIENTE no cuenta como ejecutada.</summary>
+    [Fact]
+    public void S117_a_later_pending_phase_does_not_fill_the_phase_before_it()
+    {
+        RunProgress progress = new();
+
+        progress.ApplyPersistedRun(Run(
+            Row(1, PhaseStatus.COMPLETADA),
+            Row(2, PhaseStatus.CANCELADA),
+            Row(3, PhaseStatus.PENDIENTE),
+            Row(4, PhaseStatus.PENDIENTE),
+            Row(5, PhaseStatus.PENDIENTE)));
+
+        Assert.Equal(0, progress.For(2).ClosedCount);
+        Assert.Equal("0", progress.For(2).PercentText);
+    }
+
+    private static ExecutionSnapshot Run(params PhaseSnapshot[] phases) =>
+        new(
+            11,
+            1,
+            BatchStatus.LISTO_PARA_REANUDAR,
+            new DateTime(2026, 11, 1, 13, 0, 0, DateTimeKind.Utc),
+            null,
+            null,
+            null,
+            phases);
+
+    private static PhaseSnapshot Row(int phase, PhaseStatus status) => new(phase, status, 0, null);
 }

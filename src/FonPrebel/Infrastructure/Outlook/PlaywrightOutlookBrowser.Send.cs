@@ -34,17 +34,28 @@ public sealed partial class PlaywrightOutlookBrowser
         .. OutlookAccountChooser.PageSelectors,
     ];
 
-    // Botón de nuevo mensaje: «Nuevo mensaje» / «Nuevo correo» / «New message» / «New mail».
+    // Botón de nuevo mensaje: «New email» (Outlook en inglés, el de la captura), «Nuevo correo
+    // electrónico» y los demás nombres de siempre en inglés y en español. Es un array para admitir
+    // cualquiera de las variantes de la página real.
     private static readonly string[] NewMessageButtons =
     [
         "[data-automationid=\"newMessageButton\"]",
         "[data-automationid=\"NewMessageButton\"]",
-        "[aria-label=\"Nuevo mensaje\"]",
+        "[aria-label=\"New email\"]",
         "[aria-label=\"New message\"]",
-        "[aria-label=\"Nuevo correo\"]",
         "[aria-label=\"New mail\"]",
-        "button:has-text(\"Nuevo mensaje\")",
+        "[aria-label=\"Nuevo correo electrónico\"]",
+        "[aria-label=\"Nuevo correo\"]",
+        "[aria-label=\"Nuevo mensaje\"]",
+        "[aria-label=\"Redactar\"]",
+        "[aria-label=\"Compose\"]",
+        "[role=\"button\"][aria-label=\"New email\"]",
+        "[role=\"button\"][aria-label=\"Nuevo correo\"]",
+        "button:has-text(\"New email\")",
         "button:has-text(\"New message\")",
+        "button:has-text(\"Nuevo mensaje\")",
+        "button:has-text(\"Nuevo correo\")",
+        "button:has-text(\"Redactar\")",
     ];
 
     // Campo «Para» / «To»: en Outlook web es un cuadro editable dentro del compositor.
@@ -54,6 +65,11 @@ public sealed partial class PlaywrightOutlookBrowser
         "input[aria-label=\"To\"]",
         "input[placeholder=\"Para\"]",
         "input[placeholder=\"To\"]",
+        "[role=\"textbox\"][aria-label=\"To\"]",
+        "[role=\"textbox\"][aria-label=\"Para\"]",
+        "[role=\"combobox\"][aria-label=\"To\"]",
+        "[contenteditable=\"true\"][aria-label=\"To\"]",
+        "[contenteditable=\"true\"][aria-label=\"Para\"]",
         "[aria-label=\"Para\"] [contenteditable=\"true\"]",
         "[aria-label=\"To\"] [contenteditable=\"true\"]",
         "[data-automationid=\"toField\"] input",
@@ -83,6 +99,11 @@ public sealed partial class PlaywrightOutlookBrowser
         "input[aria-label=\"Copia\"]",
         "input[placeholder=\"Cc\"]",
         "input[placeholder=\"Copia\"]",
+        "[role=\"textbox\"][aria-label=\"Cc\"]",
+        "[role=\"textbox\"][aria-label=\"Copia\"]",
+        "[role=\"combobox\"][aria-label=\"Cc\"]",
+        "[contenteditable=\"true\"][aria-label=\"Cc\"]",
+        "[contenteditable=\"true\"][aria-label=\"Copia\"]",
         "[data-automationid=\"ccField\"] input",
         "[data-automationid=\"ccField\"] [contenteditable=\"true\"]",
         "[data-automationid=\"ccInput\"]",
@@ -99,6 +120,10 @@ public sealed partial class PlaywrightOutlookBrowser
         "input[aria-label=\"Subject\"]",
         "input[placeholder=\"Asunto\"]",
         "input[placeholder=\"Subject\"]",
+        "input[placeholder=\"Add a subject\"]",
+        "input[placeholder=\"Agregar un asunto\"]",
+        "[aria-label=\"Add a subject\"]",
+        "[aria-label=\"Agregar un asunto\"]",
         "[data-automationid=\"subjectInput\"]",
     ];
 
@@ -107,6 +132,10 @@ public sealed partial class PlaywrightOutlookBrowser
     [
         "[aria-label=\"Cuerpo del mensaje\"]",
         "[aria-label=\"Message body\"]",
+        "[role=\"textbox\"][aria-label=\"Message body\"]",
+        "[role=\"textbox\"][aria-label=\"Cuerpo del mensaje\"]",
+        "[contenteditable=\"true\"][aria-label=\"Message body\"]",
+        "[contenteditable=\"true\"][aria-label=\"Cuerpo del mensaje\"]",
         "[data-automationid=\"editor\"]",
         "[role=\"textbox\"][contenteditable=\"true\"]",
         "[contenteditable=\"true\"][role=\"textbox\"]",
@@ -128,9 +157,12 @@ public sealed partial class PlaywrightOutlookBrowser
     [
         "button[aria-label=\"Enviar\"]",
         "button[aria-label=\"Send\"]",
+        "[role=\"button\"][aria-label=\"Send\"]",
+        "[role=\"button\"][aria-label=\"Enviar\"]",
         "button:has-text(\"Enviar\")",
         "button:has-text(\"Send\")",
         "[data-automationid=\"splitButtonPrimaryButton\"]",
+        "[data-automationid=\"sendButton\"]",
     ];
 
     /// <inheritdoc />

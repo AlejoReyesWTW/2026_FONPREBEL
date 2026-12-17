@@ -12,8 +12,8 @@ namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
 /// Fase 3 desde la pantalla Ejecución (T1, S12): con la PLANILLA que la fase 2 acaba de escribir, arma un
-/// documento por cédula, lo genera cifrado con la cédula, lo guarda como <c>{cédula}.pdf</c> en la carpeta de
-/// salida y deja el resultado de cada jubilado en el lote.
+/// documento por cédula, lo genera cifrado con la cédula, lo guarda con el nombre del jubilado en
+/// <c>&lt;salida&gt;\AAAA\MM\&lt;código del lote&gt;</c> y deja el resultado de cada jubilado en el lote.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -86,7 +86,6 @@ public sealed partial class ExecutionViewModel
         }
 
         EmailSendPeriod period = settings.Period;
-        string periodFolder = PdfReportFiles.PeriodFolder(folder, period.Year, period.MonthNumber);
 
         WorkbookSheet? written = await ReadWrittenPlanillaAsync(tools, settings).ConfigureAwait(true);
 
@@ -123,6 +122,7 @@ public sealed partial class ExecutionViewModel
 
         PdfTools? pdfTools = ResolvePdfTools();
         int? batchId = _batch?.BatchId;
+        string? batchCode = _batch?.Code;
 
         if (pdfTools is null)
         {
@@ -132,21 +132,23 @@ public sealed partial class ExecutionViewModel
                 "SIN_PIEZAS").ConfigureAwait(true);
         }
 
-        if (batchId is not int batch)
+        if (batchId is not int batch || string.IsNullOrWhiteSpace(batchCode))
         {
             return await FailPdfPhaseAsync(PdfNotices.NoBatchDetail, PdfNotices.NoBatchOutcome, "SIN_LOTE")
                 .ConfigureAwait(true);
         }
 
+        string batchFolder = PdfReportFiles.BatchFolder(folder, period.Year, period.MonthNumber, batchCode);
+
         try
         {
-            PdfReportFiles.EnsureFolder(periodFolder);
+            PdfReportFiles.EnsureFolder(batchFolder);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             return await FailPdfPhaseAsync(
                 PdfNotices.FolderFailedDetail(exception.Message),
-                PdfNotices.FolderFailedOutcome(periodFolder, exception.Message),
+                PdfNotices.FolderFailedOutcome(batchFolder, exception.Message),
                 "CARPETA",
                 documents.Total).ConfigureAwait(true);
         }
@@ -183,7 +185,8 @@ public sealed partial class ExecutionViewModel
             InconsistencyLog.Write(Log.Logger, PdfNotices.WithoutDocumentLine(written.SheetName, skipped));
         }
 
-        int? writtenPdfs = await WritePdfsAsync(pdfTools, batch, documents, folder, period).ConfigureAwait(true);
+        int? writtenPdfs = await WritePdfsAsync(pdfTools, batch, batchCode, documents, folder, period)
+            .ConfigureAwait(true);
 
         if (writtenPdfs is null)
         {
@@ -211,13 +214,13 @@ public sealed partial class ExecutionViewModel
 
         // §2.29 regla 3: el paso se escribe antes de cerrar la fase, para que el archivo siga la corrida en
         // orden y no muestre el cierre primero.
-        LogStep(RunTrace.PdfsGenerated(generated, documents.Retirees.Count, periodFolder));
+        LogStep(RunTrace.PdfsGenerated(generated, documents.Retirees.Count, batchFolder));
 
         if (complete)
         {
             string detail = withoutDocument == 0
-                ? PdfNotices.Complete(generated, periodFolder)
-                : PdfNotices.CompleteWithWarning(generated, periodFolder, withoutDocument);
+                ? PdfNotices.Complete(generated, batchFolder)
+                : PdfNotices.CompleteWithWarning(generated, batchFolder, withoutDocument);
 
             if (await RecordPhaseCompletedAsync(3, generated, documents.Total).ConfigureAwait(true))
             {
@@ -228,7 +231,7 @@ public sealed partial class ExecutionViewModel
             PdfPhase.Complete(detail);
             ShowPdfOutcome(withoutDocument == 0
                 ? detail
-                : PdfNotices.CompleteWithWarningOutcome(generated, periodFolder, withoutDocument));
+                : PdfNotices.CompleteWithWarningOutcome(generated, batchFolder, withoutDocument));
         }
         else
         {

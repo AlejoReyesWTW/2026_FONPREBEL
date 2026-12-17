@@ -47,6 +47,8 @@ public sealed class ExecutionRunPdfTests
         string path = fixture.PdfPathFor(ExecutionPdfFixture.CompleteCedula);
 
         Assert.True(File.Exists(path), $"No se generó el PDF del jubilado completo: {path}");
+        Assert.Equal(ExecutionPdfFixture.CompleteFullName + ".pdf", Path.GetFileName(path));
+        Assert.Equal(fixture.BatchCode, Path.GetFileName(Path.GetDirectoryName(path)!));
 
         using PdfDocument pdf = PdfReader.Open(
             new MemoryStream(File.ReadAllBytes(path)),
@@ -145,7 +147,7 @@ public sealed class ExecutionRunPdfTests
 
         await fixture.RunAsync();
 
-        string[] files = Directory.GetFiles(fixture.PeriodFolder, "*.pdf");
+        string[] files = Directory.GetFiles(fixture.PeriodFolder, "*.pdf", SearchOption.AllDirectories);
 
         Assert.Single(files);
         Assert.Equal($"{files.Length} de 1 PDFs", fixture.Execution.PdfProgressText);
@@ -192,10 +194,11 @@ public sealed class ExecutionRunPdfTests
             DiscardedFolderPolicy.DefaultFolderName,
             ExecutionPdfFixture.PeriodYearFolder,
             ExecutionPdfFixture.PeriodMonthFolder,
-            ExecutionPdfFixture.CompleteCedula + ".pdf");
+            batchCode,
+            ExecutionPdfFixture.CompleteFullName + ".pdf");
 
         Assert.True(File.Exists(path), $"La cancelación no dejó el PDF en la carpeta de descartados: {path}");
-        Assert.Empty(Directory.GetFiles(fixture.PeriodFolder, "*.pdf"));
+        Assert.Empty(Directory.GetFiles(fixture.PeriodFolder, "*.pdf", SearchOption.AllDirectories));
 
         using (PdfDocument pdf = PdfReader.Open(
             new MemoryStream(File.ReadAllBytes(path)),

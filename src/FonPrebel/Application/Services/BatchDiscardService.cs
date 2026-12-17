@@ -13,9 +13,10 @@ namespace FonPrebel.Application.Services;
 /// <remarks>
 /// <para>
 /// La aplicación no borra: mueve los PDFs ya generados a la carpeta de descartados, en dos carpetas —año y mes en
-/// número de dos dígitos—, enumerando la del mes si ya existe, los marca <c>DESCARTADO</c> en la base apuntando a
-/// su ruta nueva, guarda una copia de la PLANILLA tal como quedó escrita —con fecha y hora— y recién entonces
-/// devuelve la PLANILLA a su ruta y con su nombre original desde el respaldo que esa misma corrida verificó.
+/// número de dos dígitos—, enumerando la del mes si ya existe, y dentro en la subcarpeta del código del lote
+/// (S112); los marca <c>DESCARTADO</c> en la base apuntando a su ruta nueva, guarda una copia de la PLANILLA tal
+/// como quedó escrita —con fecha y hora— en la carpeta del período, y recién entonces devuelve la PLANILLA a su
+/// ruta y con su nombre original desde el respaldo que esa misma corrida verificó.
 /// </para>
 /// <para>
 /// El respaldo se copia encima del original y se queda donde estaba (§2.28 regla 9): no se renombra ni se mueve,
@@ -59,16 +60,17 @@ public sealed class BatchDiscardService : IBatchDiscardService
         ArgumentNullException.ThrowIfNull(request);
 
         List<string> problems = [];
-        string batchFolder = DiscardedFolderPolicy.NextPeriodFolder(
+        string periodFolder = DiscardedFolderPolicy.NextPeriodFolder(
             request.DiscardedFolder,
             request.PeriodYear,
             request.PeriodMonth);
+        string batchFolder = DiscardedFolderPolicy.BatchFolder(periodFolder, request.BatchCode);
 
         (int moved, int marked) = await MovePdfsAsync(request, batchFolder, problems, cancellationToken)
             .ConfigureAwait(false);
 
         (string? evidence, string? restored, BatchDiscardRestore restore) =
-            await RestorePlanillaAsync(request, batchFolder, problems, cancellationToken).ConfigureAwait(false);
+            await RestorePlanillaAsync(request, periodFolder, problems, cancellationToken).ConfigureAwait(false);
 
         Log(request, moved, evidence, restored, restore, problems);
 
@@ -82,8 +84,8 @@ public sealed class BatchDiscardService : IBatchDiscardService
     }
 
     /// <summary>
-    /// §2.28 regla 9: mueve a la carpeta de descartados los PDFs que la corrida generó y deja cada jubilado en
-    /// <see cref="PdfStatus.DESCARTADO"/> apuntando a su ruta nueva.
+    /// §2.28 regla 9 y S112: mueve a la subcarpeta del lote dentro de los descartados los PDFs que la corrida
+    /// generó y deja cada jubilado en <see cref="PdfStatus.DESCARTADO"/> apuntando a su ruta nueva.
     /// </summary>
     /// <returns>Cuántos archivos se movieron y cuántos jubilados quedaron marcados como descartados.</returns>
     private async Task<(int Moved, int Marked)> MovePdfsAsync(
@@ -135,7 +137,7 @@ public sealed class BatchDiscardService : IBatchDiscardService
     }
 
     /// <summary>
-    /// Mueve el archivo del jubilado a la carpeta del período y devuelve su ruta nueva. Un archivo que ya no está en
+    /// Mueve el archivo del jubilado a la subcarpeta del lote en los descartados y devuelve su ruta nueva. Un archivo que ya no está en
     /// la carpeta de salida se informa: el jubilado se marca igual, porque su PDF no vuelve a usarse.
     /// </summary>
     private static string? Move(BatchRecipient recipient, string batchFolder, List<string> problems)
@@ -183,7 +185,7 @@ public sealed class BatchDiscardService : IBatchDiscardService
     /// </summary>
     private async Task<(string? Evidence, string? Restored, BatchDiscardRestore Restore)> RestorePlanillaAsync(
         BatchDiscardRequest request,
-        string batchFolder,
+        string periodFolder,
         List<string> problems,
         CancellationToken cancellationToken)
     {
@@ -199,7 +201,7 @@ public sealed class BatchDiscardService : IBatchDiscardService
 
         string planilla = point.PlanillaPath!;
         string backup = point.BackupPath!;
-        string? evidence = KeepEvidence(planilla, batchFolder, problems);
+        string? evidence = KeepEvidence(planilla, periodFolder, problems);
 
         if (!File.Exists(backup))
         {
@@ -231,10 +233,11 @@ public sealed class BatchDiscardService : IBatchDiscardService
     }
 
     /// <summary>
-    /// Copia la PLANILLA tal como quedó escrita, con fecha y hora en el nombre, dentro de la carpeta del período. Es
-    /// la evidencia de lo que la corrida hizo y se toma **antes** de tocar el original (§2.28 regla 9).
+    /// Copia la PLANILLA tal como quedó escrita, con fecha y hora en el nombre, directamente en la carpeta del
+    /// período —sin subcarpeta de lote—. Es la evidencia de lo que la corrida hizo y se toma **antes** de tocar el
+    /// original (§2.28 regla 9 y S112).
     /// </summary>
-    private static string? KeepEvidence(string planilla, string batchFolder, List<string> problems)
+    private static string? KeepEvidence(string planilla, string periodFolder, List<string> problems)
     {
         if (!File.Exists(planilla))
         {
@@ -245,9 +248,9 @@ public sealed class BatchDiscardService : IBatchDiscardService
 
         try
         {
-            Directory.CreateDirectory(batchFolder);
+            Directory.CreateDirectory(periodFolder);
 
-            string destination = NextFreeName(batchFolder, planilla);
+            string destination = NextFreeName(periodFolder, planilla);
             File.Copy(planilla, destination, overwrite: false);
 
             return destination;

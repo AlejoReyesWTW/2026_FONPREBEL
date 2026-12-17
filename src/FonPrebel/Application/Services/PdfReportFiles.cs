@@ -24,9 +24,10 @@ public sealed record PdfReportFileResult(string Cedula, string? Path, string? Re
 /// </summary>
 /// <remarks>
 /// <para>
-/// El nombre del archivo lo deja abierto la especificación (§3). Se usa <c>{cédula}.pdf</c>, con la cédula sin
-/// puntos —la misma forma que tiene como contraseña—, porque es único por jubilado dentro del lote, se
-/// reconoce de un vistazo y no depende del nombre del asociado, que puede venir con tildes o repetirse.
+/// S111 y S112 (spec 0.41): el archivo se llama como el jubilado —<see cref="PdfFileName"/>, saneado y con
+/// contador si el nombre ya existe— y vive en la subcarpeta del código del lote dentro del período:
+/// <c>&lt;salida&gt;\AAAA\MM\&lt;código del lote&gt;\nombre.pdf</c>. La contraseña del PDF no cambia: sigue
+/// siendo la cédula.
 /// </para>
 /// <para>
 /// Un jubilado que falla no detiene a los demás: el resultado vuelve como
@@ -36,10 +37,7 @@ public sealed record PdfReportFileResult(string Cedula, string? Path, string? Re
 public static class PdfReportFiles
 {
     /// <summary>Extensión de los documentos de la fase 3.</summary>
-    public const string Extension = ".pdf";
-
-    /// <summary>Nombre del archivo del jubilado: la cédula sin puntos y la extensión.</summary>
-    public static string FileName(string cedula) => cedula + Extension;
+    public const string Extension = PdfFileName.Extension;
 
     /// <summary>
     /// §3 Fase 3 paso 4 y §2.28 r15: la carpeta de salida del período, con dos carpetas —año y mes en número de
@@ -56,6 +54,19 @@ public static class PdfReportFiles
     }
 
     /// <summary>
+    /// S112 (§3 Fase 3): la subcarpeta del lote dentro del período, con su código legible:
+    /// <c>&lt;salida&gt;\AAAA\MM\AAAA-MM-NNN</c>.
+    /// </summary>
+    public static string BatchFolder(string folder, int periodYear, int periodMonth, string batchCode)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(batchCode);
+
+        return Path.Combine(
+            PeriodFolder(folder, periodYear, periodMonth),
+            batchCode.Trim());
+    }
+
+    /// <summary>
     /// La carpeta de salida configurada, creada si falta. Lanza <see cref="IOException"/> o
     /// <see cref="UnauthorizedAccessException"/> cuando no se puede crear, y quien llama lo informa.
     /// </summary>
@@ -67,8 +78,8 @@ public static class PdfReportFiles
     }
 
     /// <summary>
-    /// Genera el PDF cifrado del jubilado y lo guarda en la carpeta. Nunca lanza por el jubilado: un fallo
-    /// vuelve en el resultado con su motivo.
+    /// Genera el PDF cifrado del jubilado y lo guarda en la subcarpeta de su lote. Nunca lanza por el jubilado:
+    /// un fallo vuelve en el resultado con su motivo.
     /// </summary>
     /// <exception cref="ArgumentNullException">El generador o el jubilado son nulos.</exception>
     public static PdfReportFileResult Write(
@@ -76,13 +87,13 @@ public static class PdfReportFiles
         PdfReportRetiree retiree,
         int periodYear,
         int periodMonth,
-        string folder)
+        string folder,
+        string batchCode)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(retiree);
 
-        string periodFolder = PeriodFolder(folder, periodYear, periodMonth);
-        string path = Path.Combine(periodFolder, FileName(retiree.Cedula));
+        string batchFolder = BatchFolder(folder, periodYear, periodMonth, batchCode);
 
         try
         {
@@ -93,9 +104,10 @@ public static class PdfReportFiles
                 return new PdfReportFileResult(retiree.Cedula, null, "El generador devolvió un archivo vacío");
             }
 
-            // Las dos carpetas del período se crean si faltan y el archivo se escribe de una sola vez y ya cifrado:
-            // no queda un PDF sin contraseña en la carpeta.
-            Directory.CreateDirectory(periodFolder);
+            // Las carpetas se crean si faltan y el nombre libre se resuelve justo antes de escribir: el archivo
+            // se escribe de una sola vez y ya cifrado, y nunca pisa el PDF de otro jubilado con el mismo nombre.
+            Directory.CreateDirectory(batchFolder);
+            string path = PdfFileName.UniquePath(batchFolder, retiree.FullName, retiree.Cedula);
             File.WriteAllBytes(path, pdf);
 
             return new PdfReportFileResult(retiree.Cedula, path, null);
@@ -107,9 +119,9 @@ public static class PdfReportFiles
     }
 
     /// <summary>
-    /// Motivo del fallo para la bitácora y para el estado del jubilado, en palabras y <b>sin la ruta</b>: el
-    /// nombre del archivo es la cédula, que es la contraseña del PDF, así que un mensaje con la ruta la estaría
-    /// escribiendo en `errores.log` y en la base. El tipo de la excepción basta para diagnosticar sin exponerla.
+    /// Motivo del fallo para la bitácora y para el estado del jubilado, en palabras y <b>sin la ruta</b>: la ruta
+    /// lleva el nombre del jubilado, así que un mensaje con la ruta lo estaría escribiendo en `errores.log` y en
+    /// la base. El tipo de la excepción basta para diagnosticar sin exponerla.
     /// </summary>
     private static string ReasonOf(Exception exception) => exception switch
     {

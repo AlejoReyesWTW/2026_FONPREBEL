@@ -63,6 +63,14 @@ El índice único filtrado `IX_EmailConfiguration_IsActive` (`WHERE "IsActive" =
 | `emailconfiguration.SessionCheckedAtUtc` | `TEXT` (UTC ISO-8601), nulo | Momento en que se comprobó la sesión | fecha UTC o `NULL` | ISO-8601 «O» | `EmailSettingsStore.UpdateSessionStateAsync` (`EmailSettingsStore.cs:186`), invocado desde `OutlookSessionService.cs:322`; se limpia con la contraseña nueva (`EmailSettingsStore.Saving.cs:80`) |
 | `emailconfiguration.UpdatedAtUtc` | `TEXT` (UTC ISO-8601), NOT NULL | Momento de la última actualización de la fila | fecha UTC | ISO-8601 «O» | `WriteAsync` (`EmailSettingsStore.Saving.cs:106`), `MarkInactive` (`:155`) y `UpdateSessionStateAsync` (`EmailSettingsStore.cs:187`) |
 
+## Adjunto del correo
+
+El PDF que se adjunta a cada correo es el que `BatchRecipient.PdfPath` guarda en el feature
+[lotes](../lotes/data.md#rutas-de-los-pdfs): `Salida\<AAAA>\<MM>\<código del lote>\<nombre del jubilado>.pdf`
+(S111 y S112, spec 0.41). El nombre del archivo sale del `NOMBRE ASOCIADO` de la PLANILLA —saneado para Windows,
+recortado a 100 caracteres con la extensión y con ` (2)`, ` (3)`… si ya existe— y el servicio de envío lo adjunta con
+ese mismo nombre (`Path.GetFileName` de la ruta). La contraseña del PDF sigue siendo la cédula, no el nombre.
+
 ## Reglas de escritura
 
 - **Un solo correo activo.** Cuenta nueva o distinta de la activa: la fila activa anterior queda inactiva y sin secreto, y se inserta una fila nueva; la baja y el alta van en una transacción para que el índice filtrado nunca vea dos filas activas (`src/FonPrebel/Infrastructure/Database/EmailSettingsStore.Saving.cs:17-25,91-114`).

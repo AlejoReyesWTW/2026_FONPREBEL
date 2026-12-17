@@ -38,10 +38,11 @@ public sealed class ExecutionPeriodFoldersTests
             fixture.OutputFolder,
             "2025",
             "11",
-            ExecutionPdfFixture.CompleteCedula + ".pdf");
+            fixture.BatchCode,
+            ExecutionPdfFixture.CompleteFullName + ".pdf");
 
         Assert.True(File.Exists(expectedPdf), $"El PDF tiene que quedar en la carpeta del período de la hoja: {expectedPdf}");
-        Assert.Empty(Directory.GetFiles(fixture.OutputFolder, "*.pdf"));
+        Assert.Single(Directory.GetFiles(fixture.OutputFolder, "*.pdf", SearchOption.AllDirectories));
 
         PdfReportDocument document = Assert.Single(reports.Documents);
 
@@ -99,13 +100,18 @@ public sealed class ExecutionPeriodFoldersTests
             DiscardedFolderPolicy.DefaultFolderName,
             ExecutionPdfFixture.PeriodYearFolder,
             ExecutionPdfFixture.PeriodMonthFolder);
-        string discardedPdf = Path.Combine(discardedFolder, ExecutionPdfFixture.CompleteCedula + ".pdf");
+        string discardedPdf = Path.Combine(
+            discardedFolder,
+            fixture.BatchCode,
+            ExecutionPdfFixture.CompleteFullName + ".pdf");
 
-        Assert.True(File.Exists(discardedPdf), $"El PDF de la corrida no quedó en Descartados\\año\\MM: {discardedPdf}");
+        Assert.True(File.Exists(discardedPdf), $"El PDF de la corrida no quedó en Descartados\\año\\MM\\lote: {discardedPdf}");
         Assert.False(File.Exists(sourcePdf), "El PDF de la corrida no puede seguir en la carpeta de salida.");
         Assert.True(File.Exists(otherPdf), "El PDF de otra corrida no se toca.");
 
         string planillaCopy = Assert.Single(Directory.GetFiles(discardedFolder, "*.xlsx"));
+
+        Assert.Empty(Directory.GetFiles(Path.Combine(discardedFolder, fixture.BatchCode), "*.xlsx"));
 
         Assert.StartsWith("PLANILLA DE COBROS 2026 - ", Path.GetFileName(planillaCopy), StringComparison.Ordinal);
 
@@ -131,8 +137,12 @@ public sealed class ExecutionPeriodFoldersTests
         reports.AfterFirstBuild = () => fixture.Execution.CancelCommand.Execute(null);
         await fixture.RunAsync();
 
+        string firstCode = fixture.BatchCode;
+
         reports.AfterFirstBuild = () => fixture.Execution.CancelCommand.Execute(null);
         await fixture.RunAsync();
+
+        string secondCode = fixture.BatchCode;
 
         string yearFolder = Path.Combine(
             fixture.OutputFolder,
@@ -140,9 +150,10 @@ public sealed class ExecutionPeriodFoldersTests
             ExecutionPdfFixture.PeriodYearFolder);
         string first = Path.Combine(yearFolder, ExecutionPdfFixture.PeriodMonthFolder);
         string second = Path.Combine(yearFolder, ExecutionPdfFixture.PeriodMonthFolder + " (1)");
+        string firstName = ExecutionPdfFixture.CompleteFullName + ".pdf";
 
-        Assert.True(File.Exists(Path.Combine(first, ExecutionPdfFixture.CompleteCedula + ".pdf")));
-        Assert.True(File.Exists(Path.Combine(second, ExecutionPdfFixture.CompleteCedula + ".pdf")));
+        Assert.True(File.Exists(Path.Combine(first, firstCode, firstName)));
+        Assert.True(File.Exists(Path.Combine(second, secondCode, firstName)));
         Assert.Single(Directory.GetFiles(first, "*.xlsx"));
         Assert.Single(Directory.GetFiles(second, "*.xlsx"));
         Assert.False(Directory.Exists(Path.Combine(yearFolder, ExecutionPdfFixture.PeriodMonthFolder + " (2)")));
@@ -153,7 +164,7 @@ public sealed class ExecutionPeriodFoldersTests
             .SingleAsync(row => row.BatchId == latest.Id && row.Cedula == ExecutionPdfFixture.CompleteCedula);
 
         Assert.Equal(PdfStatus.DESCARTADO, recipient.PdfStatus);
-        Assert.Equal(Path.Combine(second, ExecutionPdfFixture.CompleteCedula + ".pdf"), recipient.PdfPath);
+        Assert.Equal(Path.Combine(second, secondCode, firstName), recipient.PdfPath);
     }
 }
 

@@ -109,7 +109,7 @@ internal sealed class EmailSendingFixture : IDisposable
 
         foreach (RecipientSeed seed in seeds)
         {
-            string path = seed.PdfPath ?? Path.Combine(_files.Path, seed.Cedula + ".pdf");
+            string path = seed.PdfPath ?? Path.Combine(_files.Path, "Jubilado " + seed.Cedula + ".pdf");
 
             if (seed.PdfStatus != PdfStatus.PENDIENTE)
             {

@@ -50,7 +50,8 @@ public sealed class ExecutionStopCleansEmailListTests
             DiscardedFolderPolicy.DefaultFolderName,
             ExecutionPdfFixture.PeriodYearFolder,
             ExecutionPdfFixture.PeriodMonthFolder,
-            ExecutionPdfFixture.CompleteCedula + ".pdf");
+            fixture.BatchCode,
+            ExecutionPdfFixture.CompleteFullName + ".pdf");
 
         Assert.True(File.Exists(discarded), $"El PDF descartado debe seguir en el disco: {discarded}");
     }
@@ -110,7 +111,8 @@ public sealed class ExecutionStopCleansEmailListTests
             DiscardedFolderPolicy.DefaultFolderName,
             ExecutionPdfFixture.PeriodYearFolder,
             ExecutionPdfFixture.PeriodMonthFolder,
-            ExecutionPdfFixture.CompleteCedula + ".pdf");
+            fixture.BatchCode,
+            ExecutionPdfFixture.CompleteFullName + ".pdf");
 
         Assert.True(File.Exists(discarded), $"El PDF descartado debe seguir en el disco: {discarded}");
     }

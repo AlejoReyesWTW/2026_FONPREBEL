@@ -95,7 +95,7 @@ public sealed class BatchRecipientTests
         string failed = await context.RegisterAsync(created.BatchId, "3.333.333");
 
         BatchOperationResult generatedResult = await context.Recipients.UpdatePdfStatusAsync(
-            new RecipientPdfUpdate(created.BatchId, generated, PdfStatus.GENERADO, @"C:\pdfs\1111111.pdf"));
+            new RecipientPdfUpdate(created.BatchId, generated, PdfStatus.GENERADO, @"C:\pdfs\2026\11\2026-11-001\JUBILADO COMPLETO.pdf"));
 
         Assert.True(generatedResult.Succeeded, generatedResult.Detail);
 
@@ -123,7 +123,7 @@ public sealed class BatchRecipientTests
         string cedula = await context.RegisterAsync(created.BatchId, "8.123.456");
 
         await context.Recipients.UpdatePdfStatusAsync(
-            new RecipientPdfUpdate(created.BatchId, cedula, PdfStatus.GENERADO, @"C:\pdfs\8123456.pdf"));
+            new RecipientPdfUpdate(created.BatchId, cedula, PdfStatus.GENERADO, @"C:\pdfs\2026\11\2026-11-001\JUBILADO COMPLETO.pdf"));
 
         BatchOperationResult failed = await context.Recipients.UpdatePdfStatusAsync(
             new RecipientPdfUpdate(
@@ -138,11 +138,11 @@ public sealed class BatchRecipientTests
         BatchRecipient recipient = Assert.Single((await context.Recipients.ListAsync(created.BatchId)).Value!);
 
         Assert.Equal(PdfStatus.FALLIDO, recipient.PdfStatus);
-        Assert.Equal(@"C:\pdfs\8123456.pdf", recipient.PdfPath);
+        Assert.Equal(@"C:\pdfs\2026\11\2026-11-001\JUBILADO COMPLETO.pdf", recipient.PdfPath);
         Assert.Contains("CUOTA MENSUAL", recipient.LastErrorMessage!, StringComparison.Ordinal);
 
         await context.Recipients.UpdatePdfStatusAsync(
-            new RecipientPdfUpdate(created.BatchId, cedula, PdfStatus.GENERADO, @"C:\pdfs\8123456.pdf"));
+            new RecipientPdfUpdate(created.BatchId, cedula, PdfStatus.GENERADO, @"C:\pdfs\2026\11\2026-11-001\JUBILADO COMPLETO.pdf"));
 
         recipient = Assert.Single((await context.Recipients.ListAsync(created.BatchId)).Value!);
 

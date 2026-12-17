@@ -53,7 +53,8 @@ public sealed class InterruptedCancelRestoreTests
             DiscardedFolderPolicy.DefaultFolderName,
             ExecutionPdfFixture.PeriodYearFolder,
             ExecutionPdfFixture.PeriodMonthFolder,
-            StaleExecutionFixture.Cedula + ".pdf");
+            run.Code,
+            "JUBILADO CON PDF.pdf");
 
         Assert.True(File.Exists(discarded), $"el PDF no quedó en la carpeta de descartados: {discarded}");
         Assert.False(File.Exists(fixture.PdfPath), "el PDF no puede seguir en la carpeta de salida.");

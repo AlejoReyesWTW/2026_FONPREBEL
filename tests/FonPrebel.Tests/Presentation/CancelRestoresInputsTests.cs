@@ -119,12 +119,13 @@ public sealed class CancelRestoresInputsTests
             DiscardedFolderPolicy.DefaultFolderName,
             ExecutionPdfFixture.PeriodYearFolder,
             ExecutionPdfFixture.PeriodMonthFolder,
-            ExecutionPdfFixture.CompleteCedula + ".pdf");
+            fixture.BatchCode,
+            ExecutionPdfFixture.CompleteFullName + ".pdf");
 
         Assert.True(File.Exists(discarded), $"el PDF del lote no quedó en la carpeta de descartados: {discarded}");
 
         // La carpeta de salida significa «PDFs de una corrida que terminó»: ya no hay PDFs en la del período.
-        Assert.Empty(Directory.GetFiles(fixture.PeriodFolder, "*.pdf"));
+        Assert.Empty(Directory.GetFiles(fixture.PeriodFolder, "*.pdf", SearchOption.AllDirectories));
 
         // El archivo se movió, no se reescribió: se sigue abriendo con la cédula del jubilado.
         using PdfDocument pdf = PdfReader.Open(
@@ -154,7 +155,8 @@ public sealed class CancelRestoresInputsTests
             DiscardedFolderPolicy.DefaultFolderName,
             ExecutionPdfFixture.PeriodYearFolder,
             ExecutionPdfFixture.PeriodMonthFolder,
-            ExecutionPdfFixture.CompleteCedula + ".pdf");
+            fixture.BatchCode,
+            ExecutionPdfFixture.CompleteFullName + ".pdf");
 
         using AppDbContext context = fixture.Context();
         List<BatchRecipient> recipients = await context.BatchRecipients
@@ -224,7 +226,8 @@ public sealed class CancelRestoresInputsTests
                 configured,
                 ExecutionPdfFixture.PeriodYearFolder,
                 ExecutionPdfFixture.PeriodMonthFolder,
-                ExecutionPdfFixture.CompleteCedula + ".pdf")),
+                fixture.BatchCode,
+                ExecutionPdfFixture.CompleteFullName + ".pdf")),
             "el PDF tiene que quedar en la carpeta de descartados configurada.");
 
         Assert.False(

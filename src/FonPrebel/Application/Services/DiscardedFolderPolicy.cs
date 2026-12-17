@@ -45,6 +45,18 @@ public static class DiscardedFolderPolicy
     }
 
     /// <summary>
+    /// S112 (§2.28 r9): la subcarpeta del lote dentro de la carpeta de descartados del período, con su código
+    /// legible: <c>Descartados\AAAA\MM\AAAA-MM-NNN</c>.
+    /// </summary>
+    public static string BatchFolder(string periodFolder, string batchCode)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(periodFolder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(batchCode);
+
+        return Path.Combine(periodFolder, batchCode.Trim());
+    }
+
+    /// <summary>
     /// §2.28 r9: la carpeta libre para el descarte del período. Si la carpeta del mes ya existe se usa la
     /// siguiente enumerada, empezando por <c>(1)</c>: <c>12 (1)</c>, <c>12 (2)</c>…
     /// </summary>

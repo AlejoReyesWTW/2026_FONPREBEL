@@ -61,7 +61,7 @@ public sealed class EmailSendingServiceTests
         Assert.Contains("correspondiente al mes de NOVIEMBRE de 2026", message.Body, StringComparison.Ordinal);
         Assert.Contains("Adjunto encontrará la cuenta de cobro", message.Body, StringComparison.Ordinal);
         Assert.EndsWith("Cordialmente;", message.Body, StringComparison.Ordinal);
-        Assert.EndsWith(cedula + ".pdf", message.AttachmentPath, StringComparison.Ordinal);
+        Assert.EndsWith("Jubilado " + cedula + ".pdf", message.AttachmentPath, StringComparison.Ordinal);
 
         string log = Join(fixture.ExecutionLogLines());
         Assert.Contains($"Correo a {email}: enviado", log, StringComparison.Ordinal);

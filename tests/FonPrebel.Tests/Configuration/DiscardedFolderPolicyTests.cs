@@ -60,6 +60,17 @@ public sealed class DiscardedFolderPolicyTests
             DiscardedFolderPolicy.PeriodFolder(root, 2026, 8));
     }
 
+    /// <summary>S112: los PDFs descartados van en la subcarpeta del código del lote dentro del período.</summary>
+    [Fact]
+    public void The_batch_subfolder_lives_inside_the_period_folder()
+    {
+        string period = Path.Combine(Path.GetTempPath(), "descartados", "2026", "12");
+
+        Assert.Equal(
+            Path.Combine(period, "2026-12-043"),
+            DiscardedFolderPolicy.BatchFolder(period, "2026-12-043"));
+    }
+
     /// <summary>Sin una carpeta previa del mes, el descarte usa la del año y el mes.</summary>
     [Fact]
     public void The_first_discard_of_a_month_uses_the_month_folder()

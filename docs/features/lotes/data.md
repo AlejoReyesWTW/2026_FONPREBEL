@@ -13,6 +13,9 @@ sources:
   - src/FonPrebel/Application/Services/BatchCodeGenerator.cs
   - src/FonPrebel/Application/Services/BatchRecipientService.cs
   - src/FonPrebel/Application/Services/BatchDiscardService.cs
+  - src/FonPrebel/Application/Services/DiscardedFolderPolicy.cs
+  - src/FonPrebel/Application/Services/PdfReportFiles.cs
+  - src/FonPrebel/Application/Services/PdfFileName.cs
   - src/FonPrebel/Application/Services/PhaseExecutionService.cs
   - src/FonPrebel/Application/Services/InputFingerprintService.cs
   - src/FonPrebel/Application/Services/FileFingerprintReader.cs
@@ -199,7 +202,7 @@ erDiagram
 | `FullName` | TEXT, nulo | Nombre completo del asociado | texto o nulo | — | `BatchRecipientService.RegisterAsync` (`src/FonPrebel/Application/Services/BatchRecipientService.cs:82`) desde la PLANILLA (`src/FonPrebel/Presentation/ViewModels/Execution/ExecutionViewModel.RunPdf.cs:160-163`) |
 | `Email` | TEXT, nulo | Correo del jubilado; nulo o vacío significa «no notificable» | texto o nulo | — | `BatchRecipientService.RegisterAsync` (`src/FonPrebel/Application/Services/BatchRecipientService.cs:83`) desde la columna CORREO ELECTRÓNICO de la PLANILLA (`src/FonPrebel/Presentation/ViewModels/Execution/ExecutionViewModel.RunPdf.cs:155-163`) |
 | `PdfStatus` | TEXT | Estado del PDF del jubilado | `PENDIENTE`, `GENERADO`, `FALLIDO`, `DESCARTADO` (`src/FonPrebel/Domain/Enums/PdfStatus.cs:7-23`) | — | `BatchRecipientService.RegisterAsync` (`src/FonPrebel/Application/Services/BatchRecipientService.cs:84`); `src/FonPrebel/Presentation/ViewModels/Execution/ExecutionViewModel.RunPdfFiles.cs:88-90,110-115`; `BatchDiscardService` (`src/FonPrebel/Application/Services/BatchDiscardService.cs:114`) |
-| `PdfPath` | TEXT, nulo | Ruta del PDF generado | ruta absoluta o nulo; una ruta nula no borra la guardada | — | `BatchRecipientStore.UpdatePdfAsync` (`src/FonPrebel/Infrastructure/Database/BatchRecipientStore.cs:165-168`) desde `src/FonPrebel/Presentation/ViewModels/Execution/ExecutionViewModel.RunPdfFiles.cs:89` y `src/FonPrebel/Application/Services/BatchDiscardService.cs:114,141` |
+| `PdfPath` | TEXT, nulo | Ruta completa del PDF generado, con el nombre del jubilado y la subcarpeta del lote ([rutas de los PDFs](#rutas-de-los-pdfs)) | ruta absoluta o nulo; una ruta nula no borra la guardada | — | `BatchRecipientStore.UpdatePdfAsync` (`src/FonPrebel/Infrastructure/Database/BatchRecipientStore.cs:165-168`) desde `src/FonPrebel/Presentation/ViewModels/Execution/ExecutionViewModel.RunPdfFiles.cs:89` y `src/FonPrebel/Application/Services/BatchDiscardService.cs:114,141` |
 | `SendStatus` | TEXT | Estado del envío del correo | `PENDIENTE`, `ENVIANDO`, `ENVIADO`, `FALLIDO`, `INCIERTO` (`src/FonPrebel/Domain/Enums/SendStatus.cs:7-23`) | — | `BatchRecipientService.RegisterAsync` (`src/FonPrebel/Application/Services/BatchRecipientService.cs:85`); `src/FonPrebel/Application/Services/EmailSendingService.cs:221-238,304-327`; `BatchRecipientStore.UpdateSendAsync` (`src/FonPrebel/Infrastructure/Database/BatchRecipientStore.cs:236`) |
 | `SendAttemptCount` | INTEGER | Intentos de envío realizados | 0 hoy | — | **nunca se escribe**; queda en 0 (`src/FonPrebel/Infrastructure/Database/Configurations/BatchRecipientEntityConfiguration.cs:28`) |
 | `LastAttemptAtUtc` | TEXT, nulo | Momento del último intento | ISO-8601 UTC o nulo; sólo se escribe si el estado destino no es `PENDIENTE` | — | `BatchRecipientStore.UpdateSendAsync` (`src/FonPrebel/Infrastructure/Database/BatchRecipientStore.cs:241-245`) |
@@ -230,6 +233,25 @@ erDiagram
 (`src/FonPrebel/Infrastructure/Database/Configurations/ExecutionInputFingerprintEntityConfiguration.cs:27`);
 la unicidad por papel la aplica `InputFingerprintStore.SaveAsync`, que reemplaza la fila del mismo papel
 (`src/FonPrebel/Infrastructure/Database/InputFingerprintStore.cs:60-79`).
+
+## Rutas de los PDFs
+
+S111 y S112 (spec 0.41, §3 Fase 3 y §2.28 r9): el PDF de cada jubilado se llama como su `NOMBRE ASOCIADO` —no como
+la cédula— y vive en una subcarpeta por lote, tanto en la salida como en los descartados.
+
+- **Generado:** `<carpeta de salida>\<AAAA>\<MM>\<código del lote>\<nombre del jubilado>.pdf`, con el año y el mes
+de la pestaña de la PLANILLA (§2.28 r15) y el código `AAAA-MM-NNN` del lote (`Batch.Code`).
+- **Nombre del archivo:** `PdfFileName` toma el nombre completo del jubilado, reemplaza por `_` los caracteres
+inválidos de Windows (`\ / : * ? " < > |`) y los de control, colapsa espacios repetidos, quita espacios y punto
+finales, recorta a 100 caracteres contando `.pdf` y, si el nombre queda vacío, usa la cédula. Si en la carpeta
+ya existe un archivo con ese nombre, agrega ` (2)`, ` (3)`… sin pisar el existente.
+- **Contraseña:** no cambia; el PDF se sigue cifrando con la cédula sin puntos (`PdfReportBuilder.Protect`).
+- **Descartado al cancelar:** `<carpeta de descartados>\<AAAA>\<MM>[ (n)]\<código del lote>\<nombre>.pdf`,
+conservando la enumeración `12 (1)`, `12 (2)`… de `DiscardedFolderPolicy.NextPeriodFolder` cuando la carpeta del
+mes ya existe. La copia de evidencia de la PLANILLA escrita, con fecha y hora, se guarda directamente en la carpeta
+del período de descartados, sin la subcarpeta del lote.
+- **Base y correo:** `BatchRecipient.PdfPath` guarda la ruta completa con el nombre y la subcarpeta nuevos, y el
+correo adjunta el archivo con ese mismo nombre.
 
 ## Reglas de dinero
 

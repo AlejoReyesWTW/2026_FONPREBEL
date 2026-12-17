@@ -189,9 +189,10 @@ internal sealed class StaleExecutionFixture : IDisposable
             ExecutionPdfFixture.PeriodYearFolder,
             ExecutionPdfFixture.PeriodMonthFolder);
 
-        Directory.CreateDirectory(periodFolder);
+        string batchFolder = Path.Combine(periodFolder, run.Code);
+        Directory.CreateDirectory(batchFolder);
 
-        PdfPath = Path.Combine(periodFolder, Cedula + ".pdf");
+        PdfPath = Path.Combine(batchFolder, "JUBILADO CON PDF.pdf");
         File.WriteAllBytes(PdfPath, PdfBytes);
 
         BatchOperationResult registered = await Recipients.RegisterAsync(

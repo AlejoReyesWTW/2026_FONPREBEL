@@ -55,6 +55,9 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
     /// <summary>Jubilado con todas sus filas completas: tiene documento.</summary>
     internal const string CompleteCedula = "8123456";
 
+    /// <summary>Nombre del jubilado completo en la PLANILLA: el nombre del archivo de su PDF.</summary>
+    internal const string CompleteFullName = "JUBILADO COMPLETO";
+
     /// <summary>Jubilado cuya póliza no está en la BASE: se queda sin cuota y sin documento.</summary>
     internal const string IncompleteCedula = "7654321";
 
@@ -174,8 +177,27 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
     /// <summary>Carpeta del período de la hoja por omisión: <c><salida>\2026\08</c>.</summary>
     internal string PeriodFolder => Path.Combine(OutputFolder, PeriodYearFolder, PeriodMonthFolder);
 
-    /// <summary>Ruta del PDF de un jubilado dentro de la carpeta del período por omisión.</summary>
-    internal string PdfPathFor(string cedula) => Path.Combine(PeriodFolder, cedula + ".pdf");
+    /// <summary>Código del lote más reciente: la subcarpeta donde quedan sus PDFs.</summary>
+    internal string BatchCode
+    {
+        get
+        {
+            using AppDbContext context = Context();
+            return context.Batches.OrderBy(batch => batch.Id).Last().Code;
+        }
+    }
+
+    /// <summary>Nombre del archivo del PDF según el jubilado del fixture.</summary>
+    internal static string PdfFileNameFor(string cedula) => cedula switch
+    {
+        CompleteCedula => CompleteFullName + ".pdf",
+        IncompleteCedula => "JUBILADO SIN DATOS.pdf",
+        _ => "JUBILADO " + cedula + ".pdf",
+    };
+
+    /// <summary>Ruta del PDF de un jubilado dentro del período y del lote por omisión.</summary>
+    internal string PdfPathFor(string cedula) =>
+        Path.Combine(PeriodFolder, BatchCode, PdfFileNameFor(cedula));
 
     /// <summary>Rutas de las bitácoras de la corrida.</summary>
     internal AppPaths Paths { get; }

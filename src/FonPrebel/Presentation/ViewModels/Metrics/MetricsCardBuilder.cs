@@ -55,16 +55,19 @@ internal static class MetricsCardBuilder
                 new MetricDetail("Completados", Count(totals.CompletedBatchCount)),
                 new MetricDetail("En ejecución", Count(totals.RunningBatchCount)),
                 new MetricDetail("Interrumpidos", Count(totals.InterruptedBatchCount)),
+                new MetricDetail("Listos para reanudar", Count(totals.ReadyBatchCount)),
                 new MetricDetail("Cancelados", Count(totals.CancelledBatchCount)),
+                new MetricDetail("Terminados por el analista", Count(totals.TerminatedBatchCount)),
             });
 
+    // S120: «En curso» repetía «En ejecución» sin consultar las ejecuciones; no se muestra un número copiado.
     private static MetricCard ExecutionCard(MetricsTotals totals) =>
         new(
             "Ejecuciones",
             SymbolRegular.ArrowRepeatAll24,
             Count(totals.ExecutionCount),
             "Incluye las reanudaciones de cada lote",
-            new[] { new MetricDetail("En curso", Count(totals.RunningExecutionCount)) });
+            Array.Empty<MetricDetail>());
 
     private static MetricCard RecipientCard(MetricsTotals totals, string scopeText) =>
         new(
@@ -78,19 +81,32 @@ internal static class MetricsCardBuilder
                 new MetricDetail("Sin correo", Count(totals.RecipientsWithoutEmail)),
             });
 
-    private static MetricCard SendCard(MetricsTotals totals) =>
-        new(
+    // S120: el número grande es la suma de su desglose, con los pendientes de enviar (correo válido) y
+    // los destinatarios sin correo separados en su propia línea.
+    private static MetricCard SendCard(MetricsTotals totals)
+    {
+        int total = totals.SendSent
+            + totals.SendFailed
+            + totals.SendUncertain
+            + totals.SendSending
+            + totals.SendPending
+            + totals.SendWithoutEmail;
+
+        return new MetricCard(
             "Envíos",
             SymbolRegular.Send24,
-            Count(totals.SendPending),
-            "Correos pendientes de enviar",
+            Count(total),
+            "Destinatarios considerados en el envío",
             new[]
             {
                 new MetricDetail("Enviados", Count(totals.SendSent)),
                 new MetricDetail("Fallidos", Count(totals.SendFailed)),
                 new MetricDetail("Inciertos", Count(totals.SendUncertain)),
                 new MetricDetail("En envío", Count(totals.SendSending)),
+                new MetricDetail("Pendientes de enviar", Count(totals.SendPending)),
+                new MetricDetail("Sin correo", Count(totals.SendWithoutEmail)),
             });
+    }
 
     /// <summary>
     /// Porcentaje de éxito de los envíos con numerador y denominador visibles. El denominador son los
@@ -136,6 +152,7 @@ internal static class MetricsCardBuilder
             {
                 new MetricDetail("Pendientes", Count(totals.PdfPending)),
                 new MetricDetail("Fallidos", Count(totals.PdfFailed)),
+                new MetricDetail("Descartados", Count(totals.PdfDiscarded)),
             });
 
     private static MetricCard ProcessSuccessCard() =>

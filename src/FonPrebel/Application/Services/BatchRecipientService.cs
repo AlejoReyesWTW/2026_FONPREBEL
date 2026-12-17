@@ -180,6 +180,22 @@ public sealed class BatchRecipientService : IBatchRecipientService
         _store.ListAsync(batchId, cancellationToken);
 
     /// <inheritdoc />
+    public Task<BatchOperationResult<IReadOnlyList<BatchRecipient>>> ListByBatchIdsAsync(
+        IReadOnlyList<int> batchIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(batchIds);
+
+        if (batchIds.Count == 0)
+        {
+            return Task.FromResult(BatchOperationResult<IReadOnlyList<BatchRecipient>>.Ok(
+                Array.Empty<BatchRecipient>()));
+        }
+
+        return _store.ListByBatchIdsAsync(batchIds, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<BatchOperationResult<IReadOnlyList<BatchRecipient>>> ListResendableAsync(
         int batchId,
         CancellationToken cancellationToken = default)

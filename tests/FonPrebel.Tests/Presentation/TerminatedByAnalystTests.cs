@@ -208,7 +208,14 @@ public sealed class TerminatedByAnalystTests
         MetricsTotals totals = MetricsTotals.From([summary], [], failedBatchReads: 0);
 
         Assert.Equal(1, totals.BatchCount);
-        Assert.Equal(1, totals.CancelledBatchCount);
+        Assert.Equal(0, totals.CancelledBatchCount);
+        Assert.Equal(1, totals.TerminatedBatchCount);
+
+        MetricCard batchCard = MetricsCardBuilder.Build(totals, "todos los lotes")
+            .Single(card => card.Title == "Lotes registrados");
+
+        Assert.Equal("0", batchCard.Details.Single(detail => detail.Label == "Cancelados").Value);
+        Assert.Equal("1", batchCard.Details.Single(detail => detail.Label == "Terminados por el analista").Value);
 
         Assert.True(BatchStatusRules.IsFinishedByAnalyst(terminated));
     }

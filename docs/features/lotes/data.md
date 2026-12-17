@@ -154,7 +154,7 @@ erDiagram
 | `Code` | TEXT, único | Identificador legible del lote | patrón provisional `AAAA-MM-NNN`, p. ej. `2026-11-002`; no repetido | 3 dígitos de secuencia en el patrón provisional | `BatchService.BuildBatch` con `BatchCodeGenerator.Generate` (`src/FonPrebel/Application/Services/BatchService.cs:268-271`; `src/FonPrebel/Application/Services/BatchCodeGenerator.cs:62-67`) |
 | `PeriodYear` | INTEGER | Año del periodo | 1 a 9999 | año de 4 dígitos | `RunBatchRecorder.OpenAsync` con el año actual (`src/FonPrebel/Presentation/ViewModels/Execution/RunBatchRecorder.cs:105-111`); validado en `BatchService.CreateAsync` (`src/FonPrebel/Application/Services/BatchService.cs:52-57`) |
 | `PeriodMonth` | INTEGER | Mes del periodo | 1 a 12 | — | `RunBatchRecorder.OpenAsync` con el mes actual (`src/FonPrebel/Presentation/ViewModels/Execution/RunBatchRecorder.cs:105-111`); validado en `BatchService.CreateAsync` (`src/FonPrebel/Application/Services/BatchService.cs:52-57`) |
-| `Status` | TEXT | Estado del lote, ver [states](states.md) | `LISTO`, `EJECUTANDO`, `PAUSADO_POR_INCONSISTENCIA`, `VALIDANDO_RECUPERACION`, `LISTO_PARA_REANUDAR`, `COMPLETADO`, `CANCELADO`, `CANCELADO_POR_ANALISTA` (`src/FonPrebel/Domain/Enums/BatchStatus.cs:7-36`) | — | `BatchService.BuildBatch` (`src/FonPrebel/Application/Services/BatchService.cs:271`); `BatchStore` (`src/FonPrebel/Infrastructure/Database/BatchStore.cs:132,222,287,332`) |
+| `Status` | TEXT | Estado del lote, ver [states](states.md) | `LISTO`, `EJECUTANDO`, `PAUSADO_POR_INCONSISTENCIA`, `VALIDANDO_RECUPERACION`, `LISTO_PARA_REANUDAR`, `COMPLETADO`, `CANCELADO`, `CANCELADO_POR_ANALISTA`, `TERMINADO_POR_ANALISTA` (`src/FonPrebel/Domain/Enums/BatchStatus.cs:7-36`) | — `BatchService.BuildBatch` (`src/FonPrebel/Application/Services/BatchService.cs:271`); `BatchStore` (`src/FonPrebel/Infrastructure/Database/BatchStore.cs:132,222,287,332`) |
 | `CreatedAtUtc` | TEXT | Momento de creación | ISO-8601 UTC | resolución del reloj del equipo | `BatchService.BuildBatch` (`src/FonPrebel/Application/Services/BatchService.cs:264,272`) |
 | `CreatedBy` | TEXT | Usuario de Windows que abrió el lote | texto no vacío | — | `Environment.UserName` (`src/FonPrebel/Presentation/ViewModels/Execution/RunBatchRecorder.cs:110`), recortado en `BatchService.BuildBatch` (`src/FonPrebel/Application/Services/BatchService.cs:273`) |
 | `Notes` | TEXT, nulo | Observación libre del analista; no es una columna del Excel | texto o nulo | — | `BatchService.BuildBatch` (`src/FonPrebel/Application/Services/BatchService.cs:274`); hoy ninguna pantalla lo envía (`src/FonPrebel/Presentation/ViewModels/Execution/RunBatchRecorder.cs:109-111`) |
@@ -277,6 +277,15 @@ fase queda registrada en el historial sin fallar.
 cuando no hay motivo se escribe «—».
 - **Datos:** salen de los destinatarios del lote (`BatchRecipient`) leídos con `IBatchRecipientService.ListAsync`,
 sólo lectura.
+
+## Consultas de solo lectura
+
+La pantalla **Métricas** (S120) lee los destinatarios de todos los lotes del filtro con
+`IBatchRecipientService.ListByBatchIdsAsync` (`src/Fonprebel/Application/Interfaces/IBatchRecipientService.cs`) en
+una sola consulta sobre `BatchRecipient`, y calcula los totales en memoria (`MetricsTotals.From`). El desglose de
+lotes cuenta cada estado en una sola línea —`TERMINADO_POR_ANALISTA` y los `LISTO`/`LISTO_PARA_REANUDAR` van en
+línea propia— y el de envíos separa los destinatarios sin correo válido de los pendientes de enviar; los PDFs
+`DESCARTADO` tienen su propia línea en lugar de contarse como pendientes.
 
 ## Reglas de dinero
 

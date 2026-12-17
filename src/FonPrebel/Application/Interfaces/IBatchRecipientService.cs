@@ -45,6 +45,42 @@ public interface IBatchRecipientService
         int batchId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Destinatarios de todos los lotes indicados, leídos en una sola consulta (S120). Una lista de lotes
+    /// vacía devuelve una lista vacía.
+    /// </summary>
+    async Task<BatchOperationResult<IReadOnlyList<BatchRecipient>>> ListByBatchIdsAsync(
+        IReadOnlyList<int> batchIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(batchIds);
+
+        if (batchIds.Count == 0)
+        {
+            return BatchOperationResult<IReadOnlyList<BatchRecipient>>.Ok(Array.Empty<BatchRecipient>());
+        }
+
+        List<BatchRecipient> all = new();
+
+        foreach (int batchId in batchIds)
+        {
+            BatchOperationResult<IReadOnlyList<BatchRecipient>> listed =
+                await ListAsync(batchId, cancellationToken).ConfigureAwait(false);
+
+            if (!listed.Succeeded)
+            {
+                return BatchOperationResult<IReadOnlyList<BatchRecipient>>.Failed(listed.Outcome, listed.Detail);
+            }
+
+            if (listed.Value is not null)
+            {
+                all.AddRange(listed.Value);
+            }
+        }
+
+        return BatchOperationResult<IReadOnlyList<BatchRecipient>>.Ok(all);
+    }
+
     /// <summary>Jubilados a los que todavía corresponde enviarles el correo (§2.8 regla 6).</summary>
     Task<BatchOperationResult<IReadOnlyList<BatchRecipient>>> ListResendableAsync(
         int batchId,
@@ -107,6 +143,14 @@ public interface IBatchRecipientStore
     /// <summary>Jubilados del lote, ordenados por cédula, sin quedar enganchados al contexto.</summary>
     Task<BatchOperationResult<IReadOnlyList<BatchRecipient>>> ListAsync(
         int batchId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Destinatarios de todos los lotes indicados, ordenados por lote y cédula, sin quedar enganchados al
+    /// contexto. Se resuelve en una sola consulta (S120).
+    /// </summary>
+    Task<BatchOperationResult<IReadOnlyList<BatchRecipient>>> ListByBatchIdsAsync(
+        IReadOnlyList<int> batchIds,
         CancellationToken cancellationToken = default);
 
     /// <summary>Escribe el estado del PDF de un jubilado del lote. Una ruta nula deja intacta la guardada.</summary>

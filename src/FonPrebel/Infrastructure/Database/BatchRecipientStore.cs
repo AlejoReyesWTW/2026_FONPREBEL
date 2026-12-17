@@ -132,6 +132,46 @@ public sealed class BatchRecipientStore : IBatchRecipientStore
     }
 
     /// <inheritdoc />
+    public async Task<BatchOperationResult<IReadOnlyList<BatchRecipient>>> ListByBatchIdsAsync(
+        IReadOnlyList<int> batchIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(batchIds);
+
+        if (batchIds.Count == 0)
+        {
+            return BatchOperationResult<IReadOnlyList<BatchRecipient>>.Ok(Array.Empty<BatchRecipient>());
+        }
+
+        try
+        {
+            await using AppDbContext context = await _contextFactory
+                .CreateDbContextAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            int[] ids = batchIds.Distinct().ToArray();
+
+            List<BatchRecipient> recipients = await context.BatchRecipients
+                .AsNoTracking()
+                .Where(recipient => ids.Contains(recipient.BatchId))
+                .OrderBy(recipient => recipient.BatchId)
+                .ThenBy(recipient => recipient.Cedula)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            return BatchOperationResult<IReadOnlyList<BatchRecipient>>.Ok(recipients);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogStorageFailure(exception, "leer los destinatarios de varios lotes");
+
+            return BatchOperationResult<IReadOnlyList<BatchRecipient>>.Failed(
+                BatchOutcome.StorageUnavailable,
+                "La base local no está accesible o no está migrada.");
+        }
+    }
+
+    /// <inheritdoc />
     public async Task<BatchOperationResult> UpdatePdfAsync(
         int batchId,
         string cedula,

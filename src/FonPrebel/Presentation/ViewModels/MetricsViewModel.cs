@@ -13,8 +13,9 @@ namespace FonPrebel.Presentation.ViewModels;
 /// </summary>
 /// <remarks>
 /// La pantalla no mantiene contadores propios: cada refresco lee los lotes una vez
-/// (<see cref="IBatchStateQuery.ListBatchesAsync"/>), lee los destinatarios del alcance una vez por lote
-/// (<see cref="IBatchRecipientService.ListAsync"/>) y arma las tarjetas con esos datos. La lectura corre en
+/// (<see cref="IBatchStateQuery.ListBatchesAsync"/>), lee los destinatarios de todos los lotes del alcance en
+/// una sola consulta (<see cref="IBatchRecipientService.ListByBatchIdsAsync"/>) y arma las tarjetas con esos
+/// datos. La lectura corre en
 /// segundo plano y se cancela al cerrar la vista, así la interfaz nunca se congela. Lo que la
 /// especificación deja pendiente se muestra marcado como pendiente, nunca con un número inventado.
 /// </remarks>
@@ -153,8 +154,9 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
     }
 
     /// <summary>
-    /// Lee la base una vez por consulta: lotes y ejecuciones en una sola lista, y destinatarios del alcance
-    /// una vez por lote. No hay consulta por tarjeta ni contadores paralelos.
+    /// Lee la base una vez por consulta: lotes y ejecuciones en una sola lista, y los destinatarios de todos
+    /// los lotes del alcance en una sola consulta (S120: nunca una consulta por lote). No hay consulta por
+    /// tarjeta ni contadores paralelos.
     /// </summary>
     private async Task<MetricsLoadResult> LoadAsync(BatchFilterOption scope, CancellationToken cancellationToken)
     {
@@ -166,26 +168,26 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
             ? batches.Where(batch => batch.BatchId == batchId).ToList()
             : batches.ToList();
 
-        List<BatchRecipient> recipients = new();
+        IReadOnlyList<BatchRecipient> recipients = Array.Empty<BatchRecipient>();
         int failedReads = 0;
         string? failureDetail = null;
 
-        foreach (BatchSummary batch in inScope)
+        if (inScope.Count > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             BatchOperationResult<IReadOnlyList<BatchRecipient>> listed = await _recipientService
-                .ListAsync(batch.BatchId, cancellationToken)
+                .ListByBatchIdsAsync(inScope.Select(batch => batch.BatchId).ToArray(), cancellationToken)
                 .ConfigureAwait(false);
 
             if (listed.Succeeded && listed.Value is not null)
             {
-                recipients.AddRange(listed.Value);
+                recipients = listed.Value;
             }
             else
             {
-                failedReads++;
-                failureDetail ??= listed.Detail;
+                failedReads = inScope.Count;
+                failureDetail = listed.Detail;
             }
         }
 

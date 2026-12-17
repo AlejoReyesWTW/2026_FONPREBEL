@@ -18,7 +18,11 @@ public sealed record MetricCard(
     string Caption,
     IReadOnlyList<MetricDetail> Details,
     bool IsPending = false,
-    string? Note = null);
+    string? Note = null)
+{
+    /// <summary>Verdadero cuando la tarjeta tiene detalle que se puede desplegar debajo (S120).</summary>
+    public bool HasDetail => Details.Count > 0 || !string.IsNullOrWhiteSpace(Note);
+}
 
 /// <summary>Una línea de detalle de una tarjeta: etiqueta corta y su contador ya formateado.</summary>
 public sealed record MetricDetail(string Label, string Value);

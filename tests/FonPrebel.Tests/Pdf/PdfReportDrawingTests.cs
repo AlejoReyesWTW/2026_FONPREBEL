@@ -70,6 +70,21 @@ public sealed class PdfReportDrawingTests
     }
 
     [Fact]
+    public void El_logo_deja_aire_vertical_antes_de_la_tabla()
+    {
+        List<Rectangle> rectangles = Rectangles(Row("91000110359", 1000m, 1000m));
+        double identificationTop = rectangles
+            .Where(rectangle => Near(rectangle.Width, 171.67))
+            .Max(rectangle => rectangle.Y + rectangle.Height);
+
+        double gap = LogoBottom() - identificationTop;
+
+        Assert.True(
+            gap >= 20,
+            $"Entre el logo y la tabla hay {gap:0.##} puntos: el logo quedó pegado al bloque de identificación.");
+    }
+
+    [Fact]
     public void Un_nombre_largo_se_reparte_dentro_de_su_celda()
     {
         List<Rectangle> rectangles = Rectangles(

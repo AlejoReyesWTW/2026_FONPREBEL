@@ -79,8 +79,9 @@ internal static class PdfReportPageWriter
             XStringFormats.TopCenter);
 
         // El bloque de identificación empieza debajo del logo: si arrancara antes, el logo le comería la
-        // celda del nombre, que es la más larga de las tres.
-        return Math.Max(titleTop + 28, logoBottom + 10);
+        // celda del nombre, que es la más larga de las tres. S113/T61: además del aire pedido por el
+        // analista, el logo deja un margen vertical claro antes de la tabla (unos siete milímetros).
+        return Math.Max(titleTop + 28, logoBottom + 24);
     }
 
     /// <summary>Dibuja el bloque MES / CÉDULA ASOCIADO / NOMBRE ASOCIADO, con rótulos y valores.</summary>

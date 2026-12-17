@@ -11,16 +11,16 @@ namespace FonPrebel.Infrastructure.Outlook;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Los selectores de este archivo son los candidatos tolerantes a español e inglés de Outlook web y quedan
-/// pendientes de confirmar en la primera corrida real</b>: Outlook cambia sus atributos con el idioma y con el
-/// flujo de Microsoft, así que cada paso prueba varios candidatos en orden y el primero visible es el que usa.
+/// <b>Los selectores de este archivo son los candidatos tolerantes a español e inglés de Outlook web</b>:
+/// Outlook cambia sus atributos con el idioma y con el flujo de Microsoft, así que cada paso prueba varios
+/// candidatos en orden y el primero visible es el que usa.
 /// </para>
 /// <para>
 /// El correo se arma con el destinatario, el asunto, el cuerpo y el PDF adjunto
-/// (<see cref="OutlookEmailMessage.AttachmentPath"/>, que sale de <c>BatchRecipient.PdfPath</c>). Después de
-/// pulsar «Enviar» se espera a que el compositor se cierre: sólo entonces se devuelve «enviado». Si aparece la
-/// pantalla de ingreso se devuelve <see cref="OutlookSendOutcome.SessionExpired"/>; si un paso no se encuentra,
-/// <see cref="OutlookSendOutcome.Failed"/> con su motivo, sin secretos ni contenido del correo.
+/// (<see cref="OutlookEmailMessage.AttachmentPath"/>, que sale de <c>BatchRecipient.PdfPath</c>). Desde S95/T43
+/// cada campo se verifica de vuelta, el adjunto debe estar visible y cargado, y antes de pulsar «Enviar» se
+/// comprueba otra vez todo; si el compositor no se cierra tras Enviar se devuelve el fallo con diagnóstico y
+/// se recupera la bandeja en el host actual, sin descartar.
 /// </para>
 /// </remarks>
 public sealed partial class PlaywrightOutlookBrowser
@@ -59,11 +59,9 @@ public sealed partial class PlaywrightOutlookBrowser
                 return OutlookSendResult.SessionExpired();
             }
 
-            // La bandeja puede tardar en pintar la cinta: se espera el botón de redactar antes de rendirse.
-            // Sin esta espera, con la bandeja apenas apareciendo, el primer clic fallaba y se repetía el
-            // mismo fallo en todos los destinatarios de la tanda.
-            if (!await WaitVisibleAsync(OutlookComposerSelectors.NewMessageButtons, cancellationToken).ConfigureAwait(false)
-                || !await ClickFirstVisibleAsync(OutlookComposerSelectors.NewMessageButtons).ConfigureAwait(false))
+            // S95/T43: si quedó un compositor abierto de un intento anterior, se cierra/recupera la bandeja
+            // antes de buscar «Nuevo mensaje», para no encadenar «No se encontró el botón».
+            if (!await TryOpenComposerAsync(cancellationToken).ConfigureAwait(false))
             {
                 return await FailSendAsync(
                         message,
@@ -85,7 +83,7 @@ public sealed partial class PlaywrightOutlookBrowser
                     .ConfigureAwait(false);
             }
 
-            // S94/T42: se escribe con teclado real sobre el campo Para/To y se confirma con Enter/Tab.
+            // S94/T42: se escribe con teclado real sobre el campo Para/To y se confirma con Enter.
             if (!await TypeRecipientAsync(message.To, OutlookComposerSelectors.ToFields).ConfigureAwait(false))
             {
                 return await FailSendAsync(
@@ -114,26 +112,35 @@ public sealed partial class PlaywrightOutlookBrowser
                     .ConfigureAwait(false);
             }
 
-            if (!await FillFirstVisibleAsync(OutlookComposerSelectors.SubjectFields, message.Subject).ConfigureAwait(false))
+            // S95/T43: se espera a que el compositor se estabilice tras confirmar el chip antes de llenar.
+            if (!await WaitComposerStableAsync(cancellationToken).ConfigureAwait(false))
             {
                 return await FailSendAsync(
                         message,
-                        "No se encontró el campo «Asunto» del correo.",
+                        "Outlook no abrió el compositor del correo.",
                         composerOpened,
                         cancellationToken)
                     .ConfigureAwait(false);
             }
 
-            if (!await InsertBodyAsync(message.Body).ConfigureAwait(false))
+            string[] paragraphs = OutlookEmailBody.SplitParagraphs(message.Body);
+
+            if (paragraphs.Length == 0)
             {
-                return await FailSendAsync(
-                        message,
-                        "No se encontró el cuerpo del correo.",
-                        composerOpened,
-                        cancellationToken)
+                paragraphs = [message.Body ?? string.Empty];
+            }
+
+            // S95/T43: Asunto y cuerpo con lectura de vuelta y reintento hasta el plazo.
+            ComposerReadyOutcome fill = await FillComposerContentAsync(message.Subject, paragraphs, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (fill != ComposerReadyOutcome.Ready)
+            {
+                return await FailSendAsync(message, ReasonFor(fill), composerOpened, cancellationToken)
                     .ConfigureAwait(false);
             }
 
+            // S93/T41 y S95/T43: el PDF se adjunta y debe quedar visible y cargado antes de seguir.
             if (!await AttachPdfAsync(message.AttachmentPath, cancellationToken).ConfigureAwait(false))
             {
                 return await FailSendAsync(
@@ -144,37 +151,13 @@ public sealed partial class PlaywrightOutlookBrowser
                     .ConfigureAwait(false);
             }
 
-            SendButtonClickResult sendClick = await ClickSendButtonAsync(cancellationToken).ConfigureAwait(false);
-
-            if (sendClick == SendButtonClickResult.Disabled)
-            {
-                return await FailSendAsync(
-                        message,
-                        EmailSendText.SendDisabledReason,
-                        composerOpened,
-                        cancellationToken)
-                    .ConfigureAwait(false);
-            }
-
-            if (sendClick == SendButtonClickResult.NotFound)
-            {
-                return await FailSendAsync(
-                        message,
-                        "No se encontró el botón «Enviar» de Outlook.",
-                        composerOpened,
-                        cancellationToken)
-                    .ConfigureAwait(false);
-            }
-
-            OutlookSendResult closed = await WaitForComposerClosedAsync(cancellationToken).ConfigureAwait(false);
-
-            return closed.Outcome == OutlookSendOutcome.Failed
-                ? await FailSendAfterSendAsync(
-                        message,
-                        closed.FailureReason ?? "Outlook no cerró el compositor: no se pudo confirmar el envío.",
-                        cancellationToken)
-                    .ConfigureAwait(false)
-                : closed;
+            return await SendAndConfirmAsync(
+                    message,
+                    paragraphs,
+                    Path.GetFileName(message.AttachmentPath),
+                    composerOpened,
+                    cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -188,6 +171,132 @@ public sealed partial class PlaywrightOutlookBrowser
                 .ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// S95/T43: antes de buscar «Nuevo mensaje», cierra o recupera el compositor que haya quedado abierto de un
+    /// intento anterior y reintenta la búsqueda una vez.
+    /// </summary>
+    private async Task<bool> TryOpenComposerAsync(CancellationToken cancellationToken)
+    {
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (await IsComposerOpenAsync().ConfigureAwait(false))
+            {
+                await DiscardComposerAsync().ConfigureAwait(false);
+            }
+
+            if (await WaitVisibleAsync(OutlookComposerSelectors.NewMessageButtons, cancellationToken).ConfigureAwait(false)
+                && await ClickFirstVisibleAsync(OutlookComposerSelectors.NewMessageButtons).ConfigureAwait(false))
+            {
+                return true;
+            }
+
+            if (!await IsComposerOpenAsync().ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// S95/T43: espera el adjunto cargado y Send habilitado en dos sondeos seguidos, verifica otra vez Asunto,
+    /// cuerpo y adjunto, pulsa Enviar y, si aparece el modal «Please wait to send», lo cierra y reintenta.
+    /// </summary>
+    private async Task<OutlookSendResult> SendAndConfirmAsync(
+        OutlookEmailMessage message,
+        string[] paragraphs,
+        string attachmentName,
+        bool composerOpened,
+        CancellationToken cancellationToken)
+    {
+        bool clickedSend = false;
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            ComposerReadyOutcome ready = await WaitReadyToSendAsync(
+                    message.Subject,
+                    paragraphs,
+                    attachmentName,
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            if (ready != ComposerReadyOutcome.Ready)
+            {
+                string reason = ReasonFor(ready);
+
+                return clickedSend
+                    ? await FailSendAfterSendAsync(message, reason, cancellationToken).ConfigureAwait(false)
+                    : await FailSendAsync(message, reason, composerOpened, cancellationToken).ConfigureAwait(false);
+            }
+
+            string? verification = await VerifyBeforeSendAsync(message.Subject, paragraphs, attachmentName)
+                .ConfigureAwait(false);
+
+            if (verification is not null)
+            {
+                return clickedSend
+                    ? await FailSendAfterSendAsync(message, verification, cancellationToken).ConfigureAwait(false)
+                    : await FailSendAsync(message, verification, composerOpened, cancellationToken).ConfigureAwait(false);
+            }
+
+            await CloseWaitToSendDialogAsync().ConfigureAwait(false);
+            SendButtonClickResult click = await ClickSendButtonAsync(cancellationToken).ConfigureAwait(false);
+
+            if (click == SendButtonClickResult.Disabled)
+            {
+                return clickedSend
+                    ? await FailSendAfterSendAsync(message, EmailSendText.SendDisabledReason, cancellationToken).ConfigureAwait(false)
+                    : await FailSendAsync(message, EmailSendText.SendDisabledReason, composerOpened, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (click == SendButtonClickResult.NotFound)
+            {
+                const string reason = "No se encontró el botón «Enviar» de Outlook.";
+
+                return clickedSend
+                    ? await FailSendAfterSendAsync(message, reason, cancellationToken).ConfigureAwait(false)
+                    : await FailSendAsync(message, reason, composerOpened, cancellationToken).ConfigureAwait(false);
+            }
+
+            clickedSend = true;
+            SendAttemptOutcome outcome = await WaitAfterSendAsync(cancellationToken).ConfigureAwait(false);
+
+            if (outcome == SendAttemptOutcome.Retry)
+            {
+                continue;
+            }
+
+            if (outcome == SendAttemptOutcome.SessionExpired)
+            {
+                return OutlookSendResult.SessionExpired();
+            }
+
+            if (outcome == SendAttemptOutcome.Sent)
+            {
+                return OutlookSendResult.Sent;
+            }
+
+            return await FailSendAfterSendAsync(
+                    message,
+                    "Outlook no cerró el compositor: no se pudo confirmar el envío.",
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    private static string ReasonFor(ComposerReadyOutcome outcome) => outcome switch
+    {
+        ComposerReadyOutcome.SubjectMissing => EmailSendText.SubjectFailureReason,
+        ComposerReadyOutcome.BodyMissing => EmailSendText.BodyFailureReason,
+        ComposerReadyOutcome.AttachmentMissing => EmailSendText.AttachmentFailureReason,
+        _ => EmailSendText.SendDisabledReason,
+    };
 
     /// <summary>
     /// §2.30 r8, r11, r17 y S90: si el fallo no es de sesión, deja el diagnóstico en errores.log y descarta el
@@ -259,30 +368,5 @@ public sealed partial class PlaywrightOutlookBrowser
         await ActOnFirstVisibleAsync(OutlookComposerSelectors.CcFields, locator => locator.PressAsync("Enter")).ConfigureAwait(false);
 
         return true;
-    }
-
-    /// <summary>§2.30 r7: espera a que el compositor se cierre; sólo ahí se da el correo por enviado.</summary>
-    private async Task<OutlookSendResult> WaitForComposerClosedAsync(CancellationToken cancellationToken)
-    {
-        DateTime deadline = DateTime.UtcNow.Add(_sendStepTimeout);
-
-        while (DateTime.UtcNow < deadline)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if (await AnyVisibleAsync(LoginMarkers).ConfigureAwait(false))
-            {
-                return OutlookSendResult.SessionExpired();
-            }
-
-            if (!await AnyVisibleAsync(OutlookComposerSelectors.SubjectFields).ConfigureAwait(false))
-            {
-                return OutlookSendResult.Sent;
-            }
-
-            await Task.Delay(_sendPollInterval, cancellationToken).ConfigureAwait(false);
-        }
-
-        return OutlookSendResult.Failed("Outlook no cerró el compositor: no se pudo confirmar el envío.");
     }
 }

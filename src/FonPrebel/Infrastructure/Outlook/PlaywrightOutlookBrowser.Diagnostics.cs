@@ -146,9 +146,9 @@ public sealed partial class PlaywrightOutlookBrowser
     }
 
     /// <summary>
-    /// §2.30 r8, r17, S90 y S93: cierra o descarta el compositor abierto tras un fallo previo a Enviar para que
-    /// el siguiente destinatario vuelva a la bandeja y encuentre el botón de redactar. Nunca cambia el motivo
-    /// original.
+    /// §2.30 r8, r17, S90 y S95/T43: cierra o descarta el compositor abierto tras un fallo previo a Enviar.
+    /// Verifica que se haya cerrado; si tras Descartar/Escape hay un diálogo de confirmación visible, pulsa su
+    /// botón una vez; si sigue abierto, recupera la bandeja en el host actual. Nunca cambia el motivo original.
     /// </summary>
     private async Task DiscardComposerAsync()
     {
@@ -159,22 +159,52 @@ public sealed partial class PlaywrightOutlookBrowser
                 return;
             }
 
+            await CloseWaitToSendDialogAsync().ConfigureAwait(false);
             await ClickFirstVisibleAsync(OutlookComposerSelectors.DiscardButtons).ConfigureAwait(false);
+            await Task.Delay(_sendPollInterval).ConfigureAwait(false);
+
+            bool confirmed = await IsComposerOpenAsync().ConfigureAwait(false)
+                && await TryConfirmDiscardDialogAsync().ConfigureAwait(false);
 
             if (await IsComposerOpenAsync().ConfigureAwait(false))
             {
                 await RequirePage().Keyboard.PressAsync("Escape").ConfigureAwait(false);
+                await Task.Delay(_sendPollInterval).ConfigureAwait(false);
+            }
+
+            if (!confirmed && await IsComposerOpenAsync().ConfigureAwait(false))
+            {
+                await TryConfirmDiscardDialogAsync().ConfigureAwait(false);
             }
 
             for (int attempt = 0; attempt < 6 && await IsComposerOpenAsync().ConfigureAwait(false); attempt++)
             {
                 await Task.Delay(_sendPollInterval).ConfigureAwait(false);
             }
+
+            if (await IsComposerOpenAsync().ConfigureAwait(false))
+            {
+                await RecoverMailboxAsync().ConfigureAwait(false);
+            }
         }
         catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
         {
             // El compositor pudo cerrarse o la ventana cambiar: el fallo original manda y no se enmascara.
         }
+    }
+
+    /// <summary>
+    /// S95/T43: si hay un diálogo de confirmación de descarte visible, pulsa una vez su botón de descartar,
+    /// eliminar, sí o confirmar (ES/EN).
+    /// </summary>
+    private async Task<bool> TryConfirmDiscardDialogAsync()
+    {
+        if (!await AnyVisibleAsync(OutlookComposerSelectors.DiscardDialogMarkers).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        return await ClickFirstVisibleAsync(OutlookComposerSelectors.DiscardConfirmButtons).ConfigureAwait(false);
     }
 
     /// <summary>Dice si el compositor sigue abierto por alguno de sus controles reconocibles.</summary>

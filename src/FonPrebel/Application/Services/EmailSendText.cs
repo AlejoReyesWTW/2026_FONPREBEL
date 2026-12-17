@@ -58,6 +58,12 @@ public static class EmailSendText
     /// <summary>S93/T41: motivo claro cuando el PDF no queda adjunto y confirmado en el compositor.</summary>
     public const string AttachmentFailureReason = "No se pudo adjuntar el PDF en Outlook.";
 
+    /// <summary>S95/T43: motivo claro cuando el asunto no queda escrito y verificado en el compositor.</summary>
+    public const string SubjectFailureReason = "No se pudo escribir el asunto en Outlook.";
+
+    /// <summary>S95/T43: motivo claro cuando el cuerpo no queda escrito y verificado en el compositor.</summary>
+    public const string BodyFailureReason = "No se pudo escribir el cuerpo del correo en Outlook.";
+
     /// <summary>S93/T41: motivo claro cuando Outlook no confirma el destinatario escrito en To/Para.</summary>
     public const string RecipientFailureReason = "No se pudo confirmar el destinatario en Outlook.";
 

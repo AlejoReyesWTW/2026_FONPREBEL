@@ -230,6 +230,59 @@ internal static class OutlookComposerSelectors
         "[title=\"Descartar\"]",
     ];
 
+    // S95/T43: diálogo modal «Please wait to send» / «Espere para enviar» que bloquea Enviar y el cierre.
+    internal static readonly string[] WaitToSendMarkers =
+    [
+        "text=/Please wait to send/i",
+        "text=/Attachments are still loading/i",
+        "text=/Espere para enviar/i",
+        "text=/Espera para enviar/i",
+        "text=/Los archivos adjuntos se están cargando/i",
+        "text=/Los adjuntos se están cargando/i",
+        "[role=\"alertdialog\"]:has-text(\"still loading\")",
+    ];
+
+    // Botón OK/Aceptar de ese diálogo modal.
+    internal static readonly string[] WaitToSendOkButtons =
+    [
+        "button:has-text(\"OK\")",
+        "button:has-text(\"Ok\")",
+        "button:has-text(\"Aceptar\")",
+        "[role=\"button\"]:has-text(\"OK\")",
+        "[role=\"button\"]:has-text(\"Aceptar\")",
+        "button[aria-label=\"OK\"]",
+        "button[aria-label=\"Aceptar\"]",
+    ];
+
+    // Diálogo de confirmación al descartar un borrador (ES/EN).
+    internal static readonly string[] DiscardDialogMarkers =
+    [
+        "[role=\"dialog\"]",
+        "[role=\"alertdialog\"]",
+        "text=/Discard draft/i",
+        "text=/Descartar borrador/i",
+        "text=/Delete draft/i",
+        "text=/Eliminar borrador/i",
+        "text=/Are you sure/i",
+        "text=/¿Está seguro/i",
+        "text=/¿Seguro/i",
+    ];
+
+    // Botones de confirmación de descarte: descartar, eliminar, sí, confirmar (ES/EN).
+    internal static readonly string[] DiscardConfirmButtons =
+    [
+        "button:has-text(\"Discard\")",
+        "button:has-text(\"Descartar\")",
+        "button:has-text(\"Delete\")",
+        "button:has-text(\"Eliminar\")",
+        "button:has-text(\"Sí\")",
+        "button:has-text(\"Yes\")",
+        "button:has-text(\"Confirm\")",
+        "button:has-text(\"Confirmar\")",
+        "[role=\"button\"]:has-text(\"Discard\")",
+        "[role=\"button\"]:has-text(\"Descartar\")",
+    ];
+
     internal const string FileInputSelector = "input[type=\"file\"]";
 
     /// <summary>

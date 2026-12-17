@@ -92,11 +92,7 @@ public sealed class OutlookComposerTests
         string ccField = StructuralSelector(OutlookComposerSelectors.CcFields);
 
         state.VisibleSelectors.Add(ComposeEnglish);
-        state.VisibleSelectors.Add(SubjectEnglish);
-        state.VisibleSelectors.Add(toField);
-        state.VisibleSelectors.Add(ccField);
-        state.VisibleSelectors.Add(BodyEnglish);
-        state.VisibleSelectors.Add(SendEnglish);
+        state.RevealOnClick(ComposeEnglish, SubjectEnglish, toField, ccField, BodyEnglish, SendEnglish);
         state.OnClick = selector =>
         {
             if (selector == SendEnglish)
@@ -137,7 +133,7 @@ public sealed class OutlookComposerTests
         };
 
         state.VisibleSelectors.Add(ComposeEnglish);
-        state.VisibleSelectors.Add(SubjectEnglish);
+        state.RevealOnClick(ComposeEnglish, SubjectEnglish);
         state.OnDocumentKey = key =>
         {
             if (key == "Escape")
@@ -184,10 +180,7 @@ public sealed class OutlookComposerTests
         FakeOutlookPageState state = new();
 
         state.VisibleSelectors.Add(ComposeEnglish);
-        state.VisibleSelectors.Add(SubjectEnglish);
-        state.VisibleSelectors.Add("input[aria-label=\"To\"]");
-        state.VisibleSelectors.Add(BodyEnglish);
-        state.VisibleSelectors.Add(SendEnglish);
+        state.RevealOnClick(ComposeEnglish, SubjectEnglish, "input[aria-label=\"To\"]", BodyEnglish, SendEnglish);
         state.OnDocumentKey = key =>
         {
             if (key == "Escape")
@@ -242,12 +235,16 @@ public sealed class OutlookComposerTests
         FakeOutlookPageState state = new() { FileInputs = 0 };
         const string showCc = "button[aria-label=\"Mostrar Cc\"]";
 
-        state.VisibleSelectors.Add("button[aria-label=\"Nuevo correo electrónico\"]");
-        state.VisibleSelectors.Add("input[aria-label=\"Para\"]");
-        state.VisibleSelectors.Add("input[placeholder=\"Agregar un asunto\"]");
-        state.VisibleSelectors.Add("[aria-label=\"Cuerpo del mensaje\"]");
-        state.VisibleSelectors.Add("button:has-text(\"Enviar\")");
-        state.VisibleSelectors.Add("button[aria-label=\"Adjuntar archivo\"]");
+        const string newMessageEs = "button[aria-label=\"Nuevo correo electrónico\"]";
+        state.VisibleSelectors.Add(newMessageEs);
+        state.RevealOnClick(
+            newMessageEs,
+            "input[aria-label=\"Para\"]",
+            "input[placeholder=\"Agregar un asunto\"]",
+            "[aria-label=\"Cuerpo del mensaje\"]",
+            "button:has-text(\"Enviar\")",
+            "button[aria-label=\"Adjuntar archivo\"]",
+            showCc);
         state.OnClick = selector =>
         {
             if (selector == showCc)
@@ -263,7 +260,6 @@ public sealed class OutlookComposerTests
                 state.VisibleSelectors.Clear();
             }
         };
-        state.VisibleSelectors.Add(showCc);
 
         OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(new OutlookEmailMessage(
             "destinatario@ejemplo.test",
@@ -363,7 +359,7 @@ public sealed class OutlookComposerTests
             Path.Combine(files.Path, "perfil"),
             page,
             logger,
-            TimeSpan.FromMilliseconds(80),
+            TimeSpan.FromMilliseconds(300),
             TimeSpan.FromMilliseconds(1));
     }
 }

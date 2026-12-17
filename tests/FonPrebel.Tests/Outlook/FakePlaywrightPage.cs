@@ -10,7 +10,7 @@ namespace FonPrebel.Tests.Outlook;
 /// La página simulada expone qué selectores están visibles, registra lo que el navegador hace sobre ella y
 /// permite cambiar el DOM desde callbacks (abrir o cerrar el compositor).
 /// </summary>
-public sealed class FakeOutlookPageState
+public sealed partial class FakeOutlookPageState
 {
     public string Url { get; set; } = "https://outlook.office.com/mail/";
 
@@ -95,6 +95,8 @@ public sealed class FakeOutlookPageState
     public void Click(string selector)
     {
         Actions.Add("click:" + selector);
+        ApplyClickReveal(selector);
+        MarkFocused(selector);
         OnClick?.Invoke(selector);
     }
 
@@ -103,6 +105,7 @@ public sealed class FakeOutlookPageState
         Actions.Add("fill:" + selector);
         FilledValues.Add(value);
         FieldTexts[selector] = value;
+        MarkFocused(selector);
         OnFill?.Invoke(selector, value);
     }
 
@@ -113,6 +116,7 @@ public sealed class FakeOutlookPageState
 
         FieldTexts[selector] = (FieldTexts.TryGetValue(selector, out string? current) ? current : string.Empty) + value;
         TypedFields.Add(selector);
+        MarkFocused(selector);
         OnType?.Invoke(selector);
     }
 
@@ -125,6 +129,7 @@ public sealed class FakeOutlookPageState
     public void Press(string selector, string key)
     {
         Actions.Add("press:" + selector + ":" + key);
+        ApplyPressEffect(selector, key);
 
         if (key is "Backspace" or "Delete")
         {
@@ -152,6 +157,7 @@ public sealed class FakeOutlookPageState
     public void InsertText(string text)
     {
         Actions.Add("insert:" + text);
+        AppendInsertedText(text);
         InsertedTexts.Add(text);
     }
 
@@ -328,16 +334,12 @@ internal static class FakeLocatorFactory
         if (resultType == typeof(bool))
         {
             string target = argument?.ToString() ?? string.Empty;
-            bool result = expression.Contains("attachment", StringComparison.OrdinalIgnoreCase)
-                ? state.IsAttachmentVisible(target)
-                : expression.Contains("recipient", StringComparison.OrdinalIgnoreCase)
-                    && state.ConfirmedRecipients.Contains(target);
-
-            return Task.FromResult(result);
+            return Task.FromResult(state.EvaluateBoolScript(expression, target));
         }
 
         if (resultType == typeof(string))
         {
+            state.OnFieldRead?.Invoke(selector ?? string.Empty);
             string fieldText = selector is not null
                 && state.FieldTexts.TryGetValue(selector, out string? current)
                     ? current

@@ -111,6 +111,8 @@ public sealed partial class PlaywrightOutlookBrowser
 
             if (!retried)
             {
+                // R4-001/S95: no se envía Enter a ciegas tras Tab; se vuelve a enfocar el campo To con el
+                // locator y se pulsa Enter allí, sin riesgo de activar Enviar.
                 await ActOnFirstVisibleAsync(
                     fieldSelectors,
                     async locator =>
@@ -118,6 +120,8 @@ public sealed partial class PlaywrightOutlookBrowser
                         await locator.PressAsync(
                             "Tab",
                             new LocatorPressOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
+                        await locator.ClickAsync(
+                            new LocatorClickOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
                         await locator.PressAsync(
                             "Enter",
                             new LocatorPressOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);

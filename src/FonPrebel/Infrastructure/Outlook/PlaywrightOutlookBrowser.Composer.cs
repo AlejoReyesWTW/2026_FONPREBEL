@@ -12,22 +12,36 @@ internal enum SendButtonClickResult
 }
 
 /// <summary>
-/// S93/T41: piezas del compositor de Outlook web que necesitan esperar y comprobar el DOM: el adjunto correcto
-/// confirmado en el compositor, el cuerpo en párrafos, el destinatario confirmado, el botón «Enviar» habilitado
-/// y la recuperación de la bandeja tras un envío que no cerró el compositor.
+/// S93/T41 y S95/T43: piezas del compositor de Outlook web que necesitan esperar y comprobar el DOM: el
+/// adjunto correcto visible y cargado, el cuerpo en párrafos, el botón «Enviar» habilitado y la recuperación
+/// de la bandeja actual.
 /// </summary>
 public sealed partial class PlaywrightOutlookBrowser
 {
-    // Sólo atributos y textos cortos: el nombre del PDF o del chip del destinatario, nunca el cuerpo ni secretos.
+    // S95/T43: sólo cuenta un adjunto REALMENTE visible: display/visibility, getClientRects y ningún ancestro
+    // que lo oculte. Sólo atributos y textos cortos: nunca el cuerpo ni secretos.
     private const string AttachmentVisibleScript = """
         // attachment
         (name) => {
           const wanted = String(name || '').trim().toLowerCase();
           if (!wanted) return false;
+          const isVisible = (el) => {
+            if (!el) return false;
+            let node = el;
+            while (node && node.nodeType === 1) {
+              const style = window.getComputedStyle(node);
+              if (style && (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse')) return false;
+              if (node.hasAttribute && (node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true')) return false;
+              node = node.parentElement;
+            }
+            if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) return false;
+            return true;
+          };
           const nodes = document.querySelectorAll(
             '[aria-label], [title], [role="listitem"], [role="option"], [data-automationid*="attachment" i]'
           );
           for (const el of nodes) {
+            if (!isVisible(el)) continue;
             for (const attr of ['aria-label', 'title']) {
               const value = el.getAttribute(attr);
               if (value && value.toLowerCase().includes(wanted)) return true;
@@ -39,9 +53,85 @@ public sealed partial class PlaywrightOutlookBrowser
         }
         """;
 
+    // S95/T43: el adjunto visible ya terminó de cargar: su ficha no tiene indicador de progreso ni aria-busy.
+    private const string AttachmentReadyScript = """
+        // attachment-ready
+        (name) => {
+          const wanted = String(name || '').trim().toLowerCase();
+          if (!wanted) return false;
+          const isVisible = (el) => {
+            if (!el) return false;
+            let node = el;
+            while (node && node.nodeType === 1) {
+              const style = window.getComputedStyle(node);
+              if (style && (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse')) return false;
+              if (node.hasAttribute && (node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true')) return false;
+              node = node.parentElement;
+            }
+            if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) return false;
+            return true;
+          };
+          const hasProgress = (node) => {
+            if (!node || node.nodeType !== 1) return false;
+            if (node.getAttribute && node.getAttribute('aria-busy') === 'true') return true;
+            return !!(node.querySelector && node.querySelector(
+              '[role="progressbar"], progress, [aria-busy="true"], ' +
+              '[data-automationid*="progress" i], [data-icon-name*="progress" i]'
+            ));
+          };
+          const isBusy = (el) => {
+            if (hasProgress(el)) return true;
+            const tile = el.closest
+              ? el.closest('[role="listitem"], [role="option"], [data-automationid*="attachment" i]')
+              : null;
+            if (tile && tile !== el && hasProgress(tile)) return true;
+            return !!(el.parentElement && hasProgress(el.parentElement));
+          };
+          const nodes = document.querySelectorAll(
+            '[aria-label], [title], [role="listitem"], [role="option"], [data-automationid*="attachment" i]'
+          );
+          for (const el of nodes) {
+            if (!isVisible(el)) continue;
+            let matches = false;
+            for (const attr of ['aria-label', 'title']) {
+              const value = el.getAttribute(attr);
+              if (value && value.toLowerCase().includes(wanted)) matches = true;
+            }
+            const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+            if (text.length > 0 && text.length <= 300 && text.toLowerCase().includes(wanted)) matches = true;
+            if (matches && !isBusy(el)) return true;
+          }
+          return false;
+        }
+        """;
+
+    private async Task<bool> IsAttachmentVisibleAsync(string fileName)
+    {
+        try
+        {
+            return await RequirePage().EvaluateAsync<bool>(AttachmentVisibleScript, fileName).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
+        {
+            return false;
+        }
+    }
+
+    private async Task<bool> IsAttachmentReadyAsync(string fileName)
+    {
+        try
+        {
+            return await RequirePage().EvaluateAsync<bool>(AttachmentReadyScript, fileName).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
+        {
+            return false;
+        }
+    }
+
     /// <summary>
-    /// S93/T41: adjunta el PDF con el control de archivos que admite PDF (no el de imágenes del editor), lo
-    /// vuelve a buscar tras pulsar Adjuntar si hace falta y espera a que el nombre aparezca en el compositor.
+    /// S93/T41 y S95/T43: adjunta el PDF con el control de archivos que admite PDF (no el de imágenes del
+    /// editor), lo vuelve a buscar tras pulsar Adjuntar si hace falta y espera a que la ficha esté visible y cargada.
     /// </summary>
     private async Task<bool> AttachPdfAsync(string attachmentPath, CancellationToken cancellationToken)
     {
@@ -57,7 +147,7 @@ public sealed partial class PlaywrightOutlookBrowser
             }
         }
 
-        return await WaitForAttachmentVisibleAsync(fileName, cancellationToken).ConfigureAwait(false);
+        return await WaitForAttachmentReadyAsync(fileName, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<bool> WaitAndAttachToSuitableInputAsync(string attachmentPath, CancellationToken cancellationToken)
@@ -111,7 +201,7 @@ public sealed partial class PlaywrightOutlookBrowser
         return true;
     }
 
-    private async Task<bool> WaitForAttachmentVisibleAsync(string fileName, CancellationToken cancellationToken)
+    private async Task<bool> WaitForAttachmentReadyAsync(string fileName, CancellationToken cancellationToken)
     {
         DateTime deadline = DateTime.UtcNow.Add(_sendStepTimeout);
 
@@ -119,16 +209,9 @@ public sealed partial class PlaywrightOutlookBrowser
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            try
+            if (await IsAttachmentReadyAsync(fileName).ConfigureAwait(false))
             {
-                if (await RequirePage().EvaluateAsync<bool>(AttachmentVisibleScript, fileName).ConfigureAwait(false))
-                {
-                    return true;
-                }
-            }
-            catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
-            {
-                // La página pudo estar repintando el chip: se vuelve a mirar en el siguiente sondeo.
+                return true;
             }
 
             await Task.Delay(_sendPollInterval, cancellationToken).ConfigureAwait(false);
@@ -139,7 +222,7 @@ public sealed partial class PlaywrightOutlookBrowser
 
     /// <summary>
     /// S93/T41: escribe el cuerpo en párrafos reales: el primero con <c>FillAsync</c> y cada uno de los
-    /// siguientes tras dos Enter con <c>InsertText</c>, para que Outlook no lo deje en un bloque único.
+    /// siguientes con Enter sobre el propio editor y <c>InsertText</c>, con el foco puesto por el locator.
     /// </summary>
     private async Task<bool> InsertBodyAsync(string body)
     {
@@ -160,16 +243,20 @@ public sealed partial class PlaywrightOutlookBrowser
 
                 for (int index = 1; index < paragraphs.Length; index++)
                 {
-                    await locator.PressAsync("Enter").ConfigureAwait(false);
-                    await locator.PressAsync("Enter").ConfigureAwait(false);
+                    await locator.PressAsync(
+                        "Enter",
+                        new LocatorPressOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
+                    await locator.PressAsync(
+                        "Enter",
+                        new LocatorPressOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
                     await RequirePage().Keyboard.InsertTextAsync(paragraphs[index]).ConfigureAwait(false);
                 }
             }).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// S94/T42: busca un botón «Enviar» visible y habilitado entre todos los candidatos; si todos los visibles
-    /// están deshabilitados, espera y reintenta durante el plazo acotado del paso antes de rendirse.
+    /// S94/T42 y S95/T43: busca un botón «Enviar» visible y habilitado entre todos los candidatos; si todos
+    /// están deshabilitados, cierra antes cualquier modal de espera y reintenta durante el plazo acotado.
     /// </summary>
     private async Task<SendButtonClickResult> ClickSendButtonAsync(CancellationToken cancellationToken)
     {
@@ -178,6 +265,7 @@ public sealed partial class PlaywrightOutlookBrowser
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            await CloseWaitToSendDialogAsync().ConfigureAwait(false);
 
             SendButtonClickResult attempt = await TryClickEnabledSendButtonAsync().ConfigureAwait(false);
 
@@ -232,23 +320,26 @@ public sealed partial class PlaywrightOutlookBrowser
     }
 
     /// <summary>
-    /// S93/T41 (R4-001): tras un envío que no cerró el compositor no se pulsa Descartar; se navega de vuelta a
-    /// la bandeja para que el siguiente destinatario encuentre el botón de redactar.
+    /// S93/T41 (R4-001) y S95/T43: recupera la bandeja en el host actual (esquema y host de la URL abierta),
+    /// cerrando antes cualquier modal de espera, y verifica que el compositor quede cerrado.
     /// </summary>
     private async Task RecoverMailboxAsync()
     {
         try
         {
+            await CloseWaitToSendDialogAsync().ConfigureAwait(false);
             IPage page = RequirePage();
             await page.GotoAsync(
-                OutlookMailUrl,
+                CurrentMailboxUrl(),
                 new PageGotoOptions
                 {
                     WaitUntil = WaitUntilState.DOMContentLoaded,
                     Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds,
                 }).ConfigureAwait(false);
 
-            for (int attempt = 0; attempt < 6 && await IsComposerOpenAsync().ConfigureAwait(false); attempt++)
+            DateTime deadline = DateTime.UtcNow.Add(_sendStepTimeout);
+
+            while (DateTime.UtcNow < deadline && await IsComposerOpenAsync().ConfigureAwait(false))
             {
                 await Task.Delay(_sendPollInterval).ConfigureAwait(false);
             }
@@ -257,5 +348,27 @@ public sealed partial class PlaywrightOutlookBrowser
         {
             // La bandeja pudo tardar o la ventana cambiar: el motivo original del fallo manda.
         }
+    }
+
+    private string CurrentMailboxUrl()
+    {
+        try
+        {
+            string? url = RequirePage().Url;
+
+            if (Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)
+                && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+                && !string.IsNullOrWhiteSpace(uri.Host))
+            {
+                return $"{uri.Scheme}://{uri.Host}/mail/";
+            }
+        }
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception)
+            || exception is InvalidOperationException)
+        {
+            // Sin URL legible queda la bandeja por omisión.
+        }
+
+        return OutlookMailUrl;
     }
 }

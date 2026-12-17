@@ -197,15 +197,9 @@ public sealed class OutlookRecipientSendTests
     private static void AddComposer(FakeOutlookPageState state, params string[] extraSelectors)
     {
         state.VisibleSelectors.Add(ComposeEnglish);
-        state.VisibleSelectors.Add(SubjectEnglish);
-        state.VisibleSelectors.Add(ToEnglish);
-        state.VisibleSelectors.Add(BodyEnglish);
-        state.VisibleSelectors.Add(SendEnglish);
-
-        foreach (string selector in extraSelectors)
-        {
-            state.VisibleSelectors.Add(selector);
-        }
+        state.RevealOnClick(
+            ComposeEnglish,
+            [SubjectEnglish, ToEnglish, BodyEnglish, SendEnglish, .. extraSelectors]);
     }
 
     private static string CreateAttachment(TempDirectory files)

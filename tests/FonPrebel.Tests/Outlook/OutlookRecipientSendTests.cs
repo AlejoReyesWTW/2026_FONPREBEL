@@ -27,6 +27,7 @@ public sealed class OutlookRecipientSendTests
         using TempDirectory files = new();
         string attachment = CreateAttachment(files);
         FakeOutlookPageState state = new() { ConfirmEmailOnEnter = false };
+        state.DisabledSelectors.Add(SendEnglish);
         AddComposer(state, DiscardEnglish);
         state.OnClick = selector =>
         {
@@ -92,7 +93,15 @@ public sealed class OutlookRecipientSendTests
         using TempDirectory files = new();
         string attachment = CreateAttachment(files);
         FakeOutlookPageState state = new() { ConfirmEmailOnEnter = false, ConfirmEmailOnTab = true };
+        state.DisabledSelectors.Add(SendEnglish);
         AddComposer(state);
+        state.OnPress = (selector, key) =>
+        {
+            if (selector == ToEnglish && key == "Tab" && state.ConfirmedRecipients.Contains(Recipient))
+            {
+                state.DisabledSelectors.Remove(SendEnglish);
+            }
+        };
         state.OnClick = selector =>
         {
             if (selector == SendEnglish)

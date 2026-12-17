@@ -97,6 +97,21 @@ public sealed partial class FakeOutlookPageState
             return IsAttachmentVisible(target);
         }
 
+        if (expression.Contains("recipient-chip", StringComparison.OrdinalIgnoreCase))
+        {
+            return HasVisibleRecipientChip(target);
+        }
+
+        if (expression.Contains("recipient-suggestion-exact", StringComparison.OrdinalIgnoreCase))
+        {
+            return HasExactRecipientSuggestion(target);
+        }
+
+        if (expression.Contains("recipient-suggestions-visible", StringComparison.OrdinalIgnoreCase))
+        {
+            return HasVisibleSuggestions();
+        }
+
         return expression.Contains("recipient", StringComparison.OrdinalIgnoreCase)
             && ConfirmedRecipients.Contains(target);
     }

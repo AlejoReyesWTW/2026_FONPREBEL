@@ -285,6 +285,21 @@ internal static class OutlookComposerSelectors
 
     internal const string FileInputSelector = "input[type=\"file\"]";
 
+    // S96/T44: opciones visibles del desplegable de sugerencias que contienen el correo completo.
+    internal static string[] RecipientSuggestionOptions(string email)
+    {
+        string escaped = email.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal);
+
+        return
+        [
+            $"[role=\"listbox\"] [role=\"option\"]:has-text(\"{escaped}\")",
+            $"[role=\"option\"]:has-text(\"{escaped}\")",
+            $"[role=\"listbox\"] li:has-text(\"{escaped}\")",
+            $"[data-automationid*=\"suggest\" i]:has-text(\"{escaped}\")",
+        ];
+    }
+
     /// <summary>
     /// XPath que localiza la línea editable a la derecha de un botón visible con la etiqueta indicada, sin
     /// atrapar el cuerpo del mensaje, la firma ni la búsqueda.

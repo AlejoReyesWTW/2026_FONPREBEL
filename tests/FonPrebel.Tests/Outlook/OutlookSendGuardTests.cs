@@ -167,6 +167,7 @@ public sealed class OutlookSendGuardTests
         using TempDirectory files = new();
         string attachment = CreateAttachment(files);
         FakeOutlookPageState state = new() { ConfirmEmailOnEnter = false };
+        state.DisabledSelectors.Add(SendEnglish);
         AddComposer(state);
         state.OnDocumentKey = key =>
         {

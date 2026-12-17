@@ -3,48 +3,12 @@ using Microsoft.Playwright;
 namespace FonPrebel.Infrastructure.Outlook;
 
 /// <summary>
-/// S94/T42: el destinatario del compositor de Outlook web se escribe con teclado real y sólo queda confirmado
-/// cuando el campo Para/To se vacía o aparece una ficha/chip real de destinatario.
+/// S94/T42 y S96/T44: el destinatario del compositor de Outlook web se escribe con teclado real y sólo queda
+/// confirmado cuando hay un chip real, el campo Para queda vacío por su <c>value</c> o el botón Enviar está
+/// visible y habilitado. Si hay una sugerencia visible con el correo exacto se pulsa; si no, se pulsa Enter.
 /// </summary>
 public sealed partial class PlaywrightOutlookBrowser
 {
-    // Sólo fichas reales: nunca el texto que vive dentro del campo editable (input, textarea o contenteditable).
-    private const string RecipientChipScript = """
-        // recipient
-        (email) => {
-          const wanted = String(email || '').trim().toLowerCase();
-          if (!wanted) return false;
-          const inField = (el) => {
-            if (!el) return false;
-            const tag = (el.tagName || '').toLowerCase();
-            if (tag === 'input' || tag === 'textarea') return true;
-            if (el.isContentEditable) return true;
-            return !!(el.closest && el.closest('[contenteditable="true"]'));
-          };
-          const matches = (value) =>
-            typeof value === 'string' && value.toLowerCase().includes(wanted);
-          const nodes = document.querySelectorAll(
-            '[role="token"], [role="option"], [role="listitem"], ' +
-            '[data-automationid*="token" i], [data-automationid*="recipient" i], [data-automationid*="chip" i], ' +
-            'button[aria-label], button[title]'
-          );
-          for (const el of nodes) {
-            if (inField(el)) continue;
-            for (const attr of ['aria-label', 'title']) {
-              if (matches(el.getAttribute(attr))) return true;
-            }
-            const role = (el.getAttribute('role') || '').toLowerCase();
-            const id = (el.getAttribute('data-automationid') || '').toLowerCase();
-            if (role === 'token' || role === 'option' || role === 'listitem'
-                || id.includes('token') || id.includes('recipient') || id.includes('chip')) {
-              const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
-              if (text.length > 0 && text.length <= 200 && text.toLowerCase().includes(wanted)) return true;
-            }
-          }
-          return false;
-        }
-        """;
-
     private const string FieldTextScript =
         "el => ((el.value ?? el.textContent ?? '') + '').replace(/\\s+/g, ' ').trim()";
 
@@ -78,101 +42,98 @@ public sealed partial class PlaywrightOutlookBrowser
     }
 
     /// <summary>
-    /// S94/T42: pulsa Enter, espera la confirmación (campo vacío o chip real) y, si el campo no se vacía,
-    /// prueba Tab/Enter una vez más antes de fallar.
+    /// S96/T44: pulsa la sugerencia visible que contiene el correo exacto o, si no aparece, pulsa Enter una vez
+    /// y espera la confirmación. Si hace falta reintenta con Enter sobre el campo sin clic, luego un solo Tab y
+    /// espera sin pulsar Enter después de Tab; al confirmar cierra el desplegable de sugerencias si sigue abierto.
     /// </summary>
     private async Task<bool> ConfirmRecipientAsync(
         string email,
         string[] fieldSelectors,
         CancellationToken cancellationToken)
     {
-        bool pressed = await ActOnFirstVisibleAsync(
-            fieldSelectors,
-            locator => locator.PressAsync(
-                "Enter",
-                new LocatorPressOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds })).ConfigureAwait(false);
+        bool acted;
 
-        if (!pressed)
+        if (await TryClickExactRecipientSuggestionAsync(email).ConfigureAwait(false))
+        {
+            acted = true;
+        }
+        else
+        {
+            acted = await PressRecipientKeyAsync(fieldSelectors, "Enter").ConfigureAwait(false);
+        }
+
+        if (!acted)
         {
             return false;
         }
 
         DateTime deadline = DateTime.UtcNow.Add(_sendStepTimeout);
-        bool retried = false;
+        bool retriedEnter = false;
+        bool retriedTab = false;
+        bool waitedOnce = false;
+        RecipientCheck check = default;
 
         while (DateTime.UtcNow < deadline)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            check = await InspectRecipientAsync(email, fieldSelectors).ConfigureAwait(false);
 
-            if (await IsRecipientConfirmedAsync(email, fieldSelectors).ConfigureAwait(false))
+            if (check.Confirmed)
             {
+                await DismissRecipientSuggestionsIfOpenAsync(cancellationToken).ConfigureAwait(false);
                 return true;
             }
 
-            if (!retried)
+            if (waitedOnce)
             {
-                // R4-001/S95: no se envía Enter a ciegas tras Tab; se vuelve a enfocar el campo To con el
-                // locator y se pulsa Enter allí, sin riesgo de activar Enviar.
-                await ActOnFirstVisibleAsync(
-                    fieldSelectors,
-                    async locator =>
-                    {
-                        await locator.PressAsync(
-                            "Tab",
-                            new LocatorPressOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
-                        await locator.ClickAsync(
-                            new LocatorClickOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
-                        await locator.PressAsync(
-                            "Enter",
-                            new LocatorPressOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
-                    }).ConfigureAwait(false);
-                retried = true;
+                if (!retriedEnter)
+                {
+                    await PressRecipientKeyAsync(fieldSelectors, "Enter").ConfigureAwait(false);
+                    retriedEnter = true;
+                }
+                else if (!retriedTab)
+                {
+                    // S96/T44: nunca se hace clic dentro del campo ni se pulsa Enter después de Tab.
+                    await PressRecipientKeyAsync(fieldSelectors, "Tab").ConfigureAwait(false);
+                    retriedTab = true;
+                }
             }
 
+            waitedOnce = true;
             await Task.Delay(_sendPollInterval, cancellationToken).ConfigureAwait(false);
         }
 
-        return await IsRecipientConfirmedAsync(email, fieldSelectors).ConfigureAwait(false);
+        check = await InspectRecipientAsync(email, fieldSelectors).ConfigureAwait(false);
+
+        if (check.Confirmed)
+        {
+            await DismissRecipientSuggestionsIfOpenAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+
+        LogRecipientDiagnostic(check);
+        return false;
     }
 
-    private async Task<bool> IsRecipientConfirmedAsync(string email, string[] fieldSelectors)
+    private async Task<bool> PressRecipientKeyAsync(string[] fieldSelectors, string key) =>
+        await ActOnFirstVisibleAsync(
+            fieldSelectors,
+            locator => locator.PressAsync(
+                key,
+                new LocatorPressOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }))
+            .ConfigureAwait(false);
+
+    private async Task<bool> TryClickExactRecipientSuggestionAsync(string email)
     {
-        IPage page = RequirePage();
-
-        try
+        if (!await HasExactRecipientSuggestionAsync(email).ConfigureAwait(false))
         {
-            if (await page.EvaluateAsync<bool>(RecipientChipScript, email).ConfigureAwait(false))
-            {
-                return true;
-            }
-        }
-        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
-        {
-            // Sin chip legible: se mira si el campo se vació.
+            return false;
         }
 
-        foreach (string selector in fieldSelectors)
-        {
-            try
-            {
-                ILocator field = page.Locator(selector).First;
-
-                if (!await field.IsVisibleAsync().ConfigureAwait(false))
-                {
-                    continue;
-                }
-
-                string text = await field.EvaluateAsync<string>(FieldTextScript).ConfigureAwait(false)
-                    ?? string.Empty;
-
-                return text.Length == 0;
-            }
-            catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
-            {
-                // El campo cambió mientras se leía: se prueba el siguiente candidato.
-            }
-        }
-
-        return false;
+        return await ActOnFirstVisibleAsync(
+            OutlookComposerSelectors.RecipientSuggestionOptions(email),
+            locator => locator.ClickAsync(
+                new LocatorClickOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }))
+            .ConfigureAwait(false);
     }
 }

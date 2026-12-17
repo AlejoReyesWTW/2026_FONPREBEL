@@ -72,7 +72,7 @@ public sealed partial class FakeOutlookPageState
 
     public Action<string>? OnGoto { get; set; }
 
-    public bool IsVisible(string selector) => VisibleSelectors.Contains(selector);
+    public bool IsVisible(string selector) => IsSelectorVisible(selector);
 
     public int Count(string selector) =>
         selector == OutlookComposerSelectors.FileInputSelector ? FileInputCount : IsVisible(selector) ? 1 : 0;
@@ -340,10 +340,7 @@ internal static class FakeLocatorFactory
         if (resultType == typeof(string))
         {
             state.OnFieldRead?.Invoke(selector ?? string.Empty);
-            string fieldText = selector is not null
-                && state.FieldTexts.TryGetValue(selector, out string? current)
-                    ? current
-                    : string.Empty;
+            string fieldText = state.ResolveFieldText(selector, expression);
 
             return Task.FromResult(fieldText);
         }

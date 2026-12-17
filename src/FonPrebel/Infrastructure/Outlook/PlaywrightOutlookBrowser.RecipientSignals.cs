@@ -67,7 +67,7 @@ public sealed partial class PlaywrightOutlookBrowser
           );
           for (const el of labelled) {
             if (!isVisible(el)) continue;
-            if (inEditableText(el) && !isButton(el)) continue;
+            if (!isButton(el)) continue;
             for (const attr of ['aria-label', 'title', 'alt']) {
               const value = el.getAttribute ? el.getAttribute(attr) : null;
               if (value && hasExactEmail(value)) return true;
@@ -79,19 +79,12 @@ public sealed partial class PlaywrightOutlookBrowser
           );
           for (const el of chips) {
             if (!isVisible(el) || inEditableText(el)) continue;
+            for (const attr of ['aria-label', 'title']) {
+              const value = el.getAttribute ? el.getAttribute(attr) : null;
+              if (value && hasExactEmail(value)) return true;
+            }
             const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
             if (text.length > 0 && text.length <= 200 && hasExactEmail(text)) return true;
-          }
-          const root = document.body || document.documentElement;
-          if (!root) return false;
-          const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-          while (walker.nextNode()) {
-            const node = walker.currentNode;
-            const text = (node.nodeValue || '').trim().toLowerCase();
-            if (text !== wanted) continue;
-            const parent = node.parentElement;
-            if (!parent || !isVisible(parent) || inEditableText(parent)) continue;
-            return true;
           }
           return false;
         }

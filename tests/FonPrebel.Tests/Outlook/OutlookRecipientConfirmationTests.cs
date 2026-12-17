@@ -49,6 +49,16 @@ public sealed class OutlookRecipientConfirmationTests
     }
 
     [Fact]
+    public void El_script_de_chip_no_acepta_texto_suelto_no_editable()
+    {
+        string script = Script("RecipientChipScript");
+
+        Assert.DoesNotContain("createTreeWalker", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("SHOW_TEXT", script, StringComparison.Ordinal);
+        Assert.Contains("if (!isButton(el)) continue;", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Campo_vacio_por_value_confirma_aunque_el_contenedor_tenga_el_texto_del_correo()
     {
         using TempDirectory files = new();

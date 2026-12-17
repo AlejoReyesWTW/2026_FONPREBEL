@@ -193,6 +193,21 @@ internal static class OutlookComposerSelectors
         "button:has-text(\"Attach\")",
     ];
 
+    // S108/T56: el clip de Outlook web abre un menú («Browse this computer», OneDrive, «Upload and share»…).
+    // El adjunto local sale por «Browse this computer» y sus equivalentes en español; nunca por OneDrive.
+    internal static readonly string[] AttachMenuBrowseOptions =
+    [
+        "[role=\"menuitem\"]:text-is(\"Browse this computer\")",
+        "[role=\"menuitem\"]:has-text(\"Browse this computer\")",
+        "button:has-text(\"Browse this computer\")",
+        "[role=\"menuitem\"]:text-is(\"Examinar este equipo\")",
+        "[role=\"menuitem\"]:has-text(\"Examinar este equipo\")",
+        "button:has-text(\"Examinar este equipo\")",
+        "[role=\"menuitem\"]:text-is(\"Buscar en este equipo\")",
+        "[role=\"menuitem\"]:has-text(\"Buscar en este equipo\")",
+        "button:has-text(\"Buscar en este equipo\")",
+    ];
+
     // Botón «Enviar» / «Send» del compositor: el botón partido real de Outlook web y sus variantes.
     internal static readonly string[] SendButtons =
     [
@@ -201,6 +216,12 @@ internal static class OutlookComposerSelectors
         "[data-automationid=\"splitButtonPrimaryButton\"] button",
         "[data-automationid=\"sendButton\"]",
         "button[data-automationid=\"sendButton\"]",
+        // S108/T56: botón partido real de Outlook web en inglés; el id trae un sufijo aleatorio
+        // (splitButton-r2k8__primaryActionButton), así que se ancla al sufijo y a la clase, nunca al botón
+        // de menú (fui-SplitButton__menuButton).
+        "button[id$=\"__primaryActionButton\"]",
+        "button[class*=\"fui-SplitButton__primaryActionButton\"]",
+        "button[class*=\"SplitButton__primaryActionButton\"]",
         "button[aria-label=\"Enviar\"]",
         "button[aria-label=\"Send\"]",
         "[role=\"button\"][aria-label=\"Send\"]",

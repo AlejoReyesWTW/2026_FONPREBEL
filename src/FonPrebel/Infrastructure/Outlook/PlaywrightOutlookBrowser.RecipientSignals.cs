@@ -184,29 +184,18 @@ public sealed partial class PlaywrightOutlookBrowser
         bool chipVisible = await IsRecipientChipVisibleAsync(email).ConfigureAwait(false);
         bool fieldEmpty = false;
         string fieldSelector = string.Empty;
-        IPage page = RequirePage();
 
-        foreach (string selector in fieldSelectors)
-        {
-            try
+        // S108/T56: se mira cualquier campo visible entre todas las coincidencias, no sólo la primera del DOM.
+        await TryEachVisibleMatchAsync(
+            fieldSelectors,
+            async (selector, field) =>
             {
-                ILocator field = page.Locator(selector).First;
-
-                if (!await field.IsVisibleAsync().ConfigureAwait(false))
-                {
-                    continue;
-                }
-
                 fieldSelector = selector;
                 string? value = await field.EvaluateAsync<string>(RecipientValueScript).ConfigureAwait(false);
                 fieldEmpty = value is not null && value.Trim().Length == 0;
-                break;
-            }
-            catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
-            {
-                // El campo cambió mientras se leía: se prueba el siguiente candidato.
-            }
-        }
+
+                return true;
+            }).ConfigureAwait(false);
 
         bool sendEnabled = await AnyEnabledSendButtonVisibleAsync().ConfigureAwait(false);
         bool suggestionsVisible = await AreRecipientSuggestionsVisibleAsync().ConfigureAwait(false);

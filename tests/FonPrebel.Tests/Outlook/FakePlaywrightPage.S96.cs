@@ -1,4 +1,7 @@
+using System.IO;
+using System.Reflection;
 using System.Text.RegularExpressions;
+using Microsoft.Playwright;
 
 namespace FonPrebel.Tests.Outlook;
 
@@ -13,7 +16,64 @@ public sealed partial class FakeOutlookPageState
         ":has-text\\(\"((?:\\\\.|[^\"])*)\"\\)",
         RegexOptions.Compiled);
 
+    private static readonly Regex FieldWhitespace = new(@"\s+", RegexOptions.Compiled);
+
     public string? VisibleRecipientChipEmail { get; set; }
+
+    /// <summary>S108/T56: coordenadas de un campo duplicado (textos por índice) y qué índice está oculto.</summary>
+    public Dictionary<string, List<string>> IndexedFieldTexts { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, HashSet<int>> HiddenIndexes { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, int> SelectorCounts { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>S108/T56: rutas que entraron por el FileChooser nativo que dispara el menú del clip.</summary>
+    public List<string> FileChooserPaths { get; } = [];
+
+    /// <summary>S108/T56: el PDF llega por el FileChooser nativo que dispara la opción del menú del clip.</summary>
+    public void SetFilesFromChooser(string path)
+    {
+        Actions.Add("filechooser:" + path);
+        FileChooserPaths.Add(path);
+
+        if (AttachmentAppearsOnSetFiles)
+        {
+            VisibleAttachmentName = Path.GetFileName(path);
+        }
+
+        OnSetFiles?.Invoke(path);
+    }
+
+    /// <summary>S108/T56: campo con varias coincidencias en el DOM; sólo una queda visible.</summary>
+    public void SetupDuplicatedField(string selector, int visibleIndex, params string[] values)
+    {
+        SelectorCounts[selector] = values.Length;
+        IndexedFieldTexts[selector] = [.. values];
+        HiddenIndexes[selector] = [.. Enumerable.Range(0, values.Length).Where(index => index != visibleIndex)];
+    }
+
+    /// <summary>S108/T56: control con varias coincidencias en el DOM; sólo una queda visible.</summary>
+    public void SetupMultipleMatches(string selector, int total, int visibleIndex)
+    {
+        SelectorCounts[selector] = total;
+        HiddenIndexes[selector] = [.. Enumerable.Range(0, total).Where(index => index != visibleIndex)];
+    }
+
+    /// <summary>S108/T56: visibilidad por coincidencia, como el DOM real con nodos ocultos antes del visible.</summary>
+    public bool IsVisibleAt(string selector, int index)
+    {
+        if (HiddenIndexes.TryGetValue(selector, out HashSet<int>? hidden) && hidden.Contains(index))
+        {
+            return false;
+        }
+
+        if (SelectorCounts.TryGetValue(selector, out int total))
+        {
+            return index >= 0 && index < total && (VisibleSelectors.Contains(selector) || IsSelectorVisible(selector));
+        }
+
+        return index == 0 && IsSelectorVisible(selector);
+    }
 
     public List<string> SuggestionOptions { get; } = [];
 
@@ -35,23 +95,37 @@ public sealed partial class FakeOutlookPageState
             && SuggestionOptions.Any(option => ContainsExactEmail(option, email));
     }
 
-    public string ResolveFieldText(string? selector, string expression)
+    public string ResolveFieldText(string? selector, string expression, int index = 0)
     {
         if (expression.Contains("recipient-value", StringComparison.OrdinalIgnoreCase))
         {
-            return selector is not null && FieldTexts.TryGetValue(selector, out string? value)
-                ? value
-                : string.Empty;
+            return ReadFieldText(selector, index);
         }
 
-        if (selector is not null && ContainerTexts.TryGetValue(selector, out string? container))
+        if (index == 0 && selector is not null && ContainerTexts.TryGetValue(selector, out string? container))
         {
             return container;
         }
 
-        return selector is not null && FieldTexts.TryGetValue(selector, out string? current)
-            ? current
-            : string.Empty;
+        // El script de texto del campo (FieldTextScript) colapsa espacios y recorta como el DOM real.
+        return FieldWhitespace.Replace(ReadFieldText(selector, index), " ").Trim();
+    }
+
+    private string ReadFieldText(string? selector, int index)
+    {
+        if (selector is null)
+        {
+            return string.Empty;
+        }
+
+        if (IndexedFieldTexts.TryGetValue(selector, out List<string>? values)
+            && index >= 0
+            && index < values.Count)
+        {
+            return values[index];
+        }
+
+        return FieldTexts.TryGetValue(selector, out string? current) ? current : string.Empty;
     }
 
     public bool HasVisibleRecipientChip(string email)
@@ -111,4 +185,39 @@ public sealed partial class FakeOutlookPageState
 
     private static bool IsEmailChar(char character) =>
         char.IsLetterOrDigit(character) || character is '.' or '_' or '%' or '+' or '-' or '@';
+}
+
+/// <summary>S108/T56: selector nativo de archivos que Playwright entrega cuando la opción del menú lo dispara.</summary>
+public class FakeFileChooserProxy : DispatchProxy
+{
+    public FakeOutlookPageState State { get; set; } = new();
+
+    protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+    {
+        switch (targetMethod!.Name)
+        {
+            case "SetFilesAsync":
+                State.SetFilesFromChooser(args![0]?.ToString() ?? string.Empty);
+                return Task.CompletedTask;
+            default:
+                throw new NotSupportedException($"IFileChooser.{targetMethod.Name}");
+        }
+    }
+}
+
+internal static class FakeFileChooser
+{
+    public static object Create(FakeOutlookPageState state, Func<Task> action)
+    {
+        return AwaitChooser(state, action);
+    }
+
+    private static async Task<IFileChooser> AwaitChooser(FakeOutlookPageState state, Func<Task> action)
+    {
+        await action().ConfigureAwait(false);
+        IFileChooser chooser = DispatchProxy.Create<IFileChooser, FakeFileChooserProxy>();
+        ((FakeFileChooserProxy)(object)chooser).State = state;
+
+        return chooser;
+    }
 }

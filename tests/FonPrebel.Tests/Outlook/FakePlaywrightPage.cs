@@ -72,10 +72,22 @@ public sealed partial class FakeOutlookPageState
 
     public Action<string>? OnGoto { get; set; }
 
-    public bool IsVisible(string selector) => IsSelectorVisible(selector);
+    public bool IsVisible(string selector) => IsVisibleAt(selector, 0);
 
-    public int Count(string selector) =>
-        selector == OutlookComposerSelectors.FileInputSelector ? FileInputCount : IsVisible(selector) ? 1 : 0;
+    public int Count(string selector)
+    {
+        if (selector == OutlookComposerSelectors.FileInputSelector)
+        {
+            return FileInputCount;
+        }
+
+        if (SelectorCounts.TryGetValue(selector, out int total))
+        {
+            return VisibleSelectors.Contains(selector) || IsSelectorVisible(selector) ? total : 0;
+        }
+
+        return IsVisibleAt(selector, 0) ? 1 : 0;
+    }
 
     public string? GetAttribute(string selector, int index, string attribute)
     {
@@ -100,10 +112,18 @@ public sealed partial class FakeOutlookPageState
         OnClick?.Invoke(selector);
     }
 
-    public void Fill(string selector, string value)
+    public void Fill(string selector, string value, int index = 0)
     {
         Actions.Add("fill:" + selector);
         FilledValues.Add(value);
+
+        if (IndexedFieldTexts.TryGetValue(selector, out List<string>? values)
+            && index >= 0
+            && index < values.Count)
+        {
+            values[index] = value;
+        }
+
         FieldTexts[selector] = value;
         MarkFocused(selector);
         OnFill?.Invoke(selector, value);
@@ -212,6 +232,7 @@ public class FakePageProxy : DispatchProxy
             "get_Keyboard" => FakeLocatorFactory.Keyboard(State),
             "TitleAsync" => Task.FromResult(State.Title),
             "GotoAsync" => Goto((string)args![0]!),
+            "RunAndWaitForFileChooserAsync" => FakeFileChooser.Create(State, (Func<Task>)args![0]!),
             "Locator" => FakeLocatorFactory.Locator(State, (string)args![0]!),
             "EvaluateAsync" => FakeLocatorFactory.Evaluate(targetMethod, State, args, selector: null),
             _ => throw new NotSupportedException($"IPage.{name}"),
@@ -244,12 +265,12 @@ public class FakeLocatorProxy : DispatchProxy
             case "Nth":
                 return FakeLocatorFactory.Locator(State, Selector, (int)args![0]!);
             case "IsVisibleAsync":
-                return Task.FromResult(State.IsVisible(Selector));
+                return Task.FromResult(State.IsVisibleAt(Selector, Index));
             case "IsEnabledAsync":
                 State.ProbeEnabled(Selector);
                 return Task.FromResult(!State.DisabledSelectors.Contains(Selector));
             case "FillAsync":
-                State.Fill(Selector, (string)args![0]!);
+                State.Fill(Selector, (string)args![0]!, Index);
                 return Task.CompletedTask;
             case "PressSequentiallyAsync":
                 State.TypeSequentially(Selector, (string)args![0]!);
@@ -268,7 +289,7 @@ public class FakeLocatorProxy : DispatchProxy
             case "GetAttributeAsync":
                 return Task.FromResult(State.GetAttribute(Selector, Index, (string)args![0]!));
             case "EvaluateAsync":
-                return FakeLocatorFactory.Evaluate(targetMethod, State, args, Selector);
+                return FakeLocatorFactory.Evaluate(targetMethod, State, args, Selector, Index);
             default:
                 throw new NotSupportedException($"ILocator.{name}");
         }
@@ -320,7 +341,8 @@ internal static class FakeLocatorFactory
         MethodInfo method,
         FakeOutlookPageState state,
         object?[]? args,
-        string? selector)
+        string? selector,
+        int index = 0)
     {
         Type resultType = method.ReturnType.GetGenericArguments()[0];
         string expression = args is { Length: > 0 } ? args[0]?.ToString() ?? string.Empty : string.Empty;
@@ -340,7 +362,7 @@ internal static class FakeLocatorFactory
         if (resultType == typeof(string))
         {
             state.OnFieldRead?.Invoke(selector ?? string.Empty);
-            string fieldText = state.ResolveFieldText(selector, expression);
+            string fieldText = state.ResolveFieldText(selector, expression, index);
 
             return Task.FromResult(fieldText);
         }

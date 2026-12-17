@@ -11,16 +11,19 @@ namespace FonPrebel.Infrastructure.Outlook;
 public sealed partial class PlaywrightOutlookBrowser
 {
     // Sólo atributos y textos cortos de controles: nunca lee value, innerText de campos editables ni el cuerpo,
-    // así que no arrastra destinatarios, asunto, cuerpo, códigos ni contraseñas a la bitácora.
+    // así que no arrastra destinatarios, asunto, cuerpo, códigos ni contraseñas a la bitácora. S108/T56 suma los
+    // atributos del control de archivo (accept/multiple) y la identidad estructural de botones y opciones del
+    // menú del clip (data-automationid, id de Outlook, texto corto), que es lo que dice qué control vio el envío.
     private const string ControlLabelsScript = """
         () => {
           const nodes = Array.from(document.querySelectorAll(
-            'button, [role="button"], input, textarea, select, [contenteditable="true"], [role="textbox"], [role="combobox"]'
+            'button, [role="button"], [role="menuitem"], input, textarea, select, [contenteditable="true"], [role="textbox"], [role="combobox"]'
           )).slice(0, 160);
           const labels = [];
           for (const el of nodes) {
             const tag = (el.tagName || '').toLowerCase();
             const role = (el.getAttribute('role') || '').toLowerCase();
+            const type = (el.getAttribute('type') || '').toLowerCase();
             const add = function (value) {
               if (typeof value !== 'string') return;
               const text = value.replace(/\s+/g, ' ').trim();
@@ -28,8 +31,16 @@ public sealed partial class PlaywrightOutlookBrowser
             };
             add(el.getAttribute('aria-label'));
             add(el.getAttribute('placeholder'));
-            if (tag === 'button' || role === 'button') {
+            if (tag === 'input' && type === 'file') {
+              add('adjunto accept=' + (el.getAttribute('accept') || '(vacío)'));
+              add(el.hasAttribute('multiple') ? 'adjunto multiple' : 'adjunto simple');
               add(el.getAttribute('title'));
+            }
+            if (tag === 'button' || role === 'button' || role === 'menuitem') {
+              add(el.getAttribute('title'));
+              const automation = el.getAttribute('data-automationid');
+              if (automation) add('control=' + automation);
+              if (el.id) add('id=' + String(el.id).slice(0, 60));
               if (!el.hasAttribute('aria-label')) {
                 const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
                 if (text.length > 0 && text.length <= 60 && !text.includes('@')) labels.push(text);

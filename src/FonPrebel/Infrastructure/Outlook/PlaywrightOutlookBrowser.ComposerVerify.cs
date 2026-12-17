@@ -64,27 +64,8 @@ public sealed partial class PlaywrightOutlookBrowser
         return false;
     }
 
-    private async Task<bool> IsSubjectFieldVisibleAsync()
-    {
-        IPage page = RequirePage();
-
-        foreach (string selector in OutlookComposerSelectors.SubjectFields)
-        {
-            try
-            {
-                if (await page.Locator(selector).First.IsVisibleAsync().ConfigureAwait(false))
-                {
-                    return true;
-                }
-            }
-            catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
-            {
-                // El compositor se está repintando: se prueba el siguiente candidato.
-            }
-        }
-
-        return false;
-    }
+    private async Task<bool> IsSubjectFieldVisibleAsync() =>
+        await AnyVisibleAsync(OutlookComposerSelectors.SubjectFields).ConfigureAwait(false);
 
     /// <summary>
     /// S95/T43: llena Asunto y cuerpo verificando de vuelta; si el re-render los borra o el campo desaparece,
@@ -142,65 +123,38 @@ public sealed partial class PlaywrightOutlookBrowser
 
     private async Task<bool> IsSubjectEqualToAsync(string subject)
     {
-        string expected = (subject ?? string.Empty).Trim();
-        IPage page = RequirePage();
+        // S108/T56: el campo normaliza el texto (FieldTextScript colapsa espacios y recorta) y el nombre del
+        // jubilado puede traer espacios dobles o saltos; se comparan los dos lados normalizados y se mira
+        // cualquier coincidencia visible, no sólo la primera del DOM.
+        string expected = CollapseWhitespace(subject);
 
-        foreach (string selector in OutlookComposerSelectors.SubjectFields)
-        {
-            try
+        return await TryEachVisibleMatchAsync(
+            OutlookComposerSelectors.SubjectFields,
+            async (_, field) =>
             {
-                ILocator field = page.Locator(selector).First;
-
-                if (!await field.IsVisibleAsync().ConfigureAwait(false))
-                {
-                    continue;
-                }
-
                 string actual = await field.EvaluateAsync<string>(FieldTextScript).ConfigureAwait(false)
                     ?? string.Empty;
 
-                return string.Equals(actual.Trim(), expected, StringComparison.Ordinal);
-            }
-            catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
-            {
-                // El re-render cambió el campo mientras se leía: se prueba el siguiente candidato.
-            }
-        }
-
-        return false;
+                return string.Equals(CollapseWhitespace(actual), expected, StringComparison.Ordinal);
+            }).ConfigureAwait(false);
     }
 
     private async Task<bool> IsBodyCompleteAsync(string first, string last)
     {
         string firstText = CollapseWhitespace(first);
         string lastText = CollapseWhitespace(last);
-        IPage page = RequirePage();
 
-        foreach (string selector in OutlookComposerSelectors.BodyFields)
-        {
-            try
+        return await TryEachVisibleMatchAsync(
+            OutlookComposerSelectors.BodyFields,
+            async (_, field) =>
             {
-                ILocator field = page.Locator(selector).First;
-
-                if (!await field.IsVisibleAsync().ConfigureAwait(false))
-                {
-                    continue;
-                }
-
                 string text = await field.EvaluateAsync<string>(FieldTextScript).ConfigureAwait(false)
                     ?? string.Empty;
                 string normalized = CollapseWhitespace(text);
 
                 return normalized.Contains(firstText, StringComparison.Ordinal)
                     && normalized.Contains(lastText, StringComparison.Ordinal);
-            }
-            catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
-            {
-                // El editor se está repintando: se prueba el siguiente candidato.
-            }
-        }
-
-        return false;
+            }).ConfigureAwait(false);
     }
 
     private static string CollapseWhitespace(string? text) =>

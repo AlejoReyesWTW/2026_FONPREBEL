@@ -105,30 +105,14 @@ public sealed partial class PlaywrightOutlookBrowser
         return ComposerReadyOutcome.SendDisabled;
     }
 
-    private async Task<bool> AnyEnabledSendButtonVisibleAsync()
-    {
-        IPage page = RequirePage();
-
-        foreach (string selector in OutlookComposerSelectors.SendButtons)
-        {
-            try
-            {
-                ILocator locator = page.Locator(selector).First;
-
-                if (await locator.IsVisibleAsync().ConfigureAwait(false)
-                    && await locator.IsEnabledAsync().ConfigureAwait(false))
-                {
-                    return true;
-                }
-            }
-            catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
-            {
-                // Un selector que esta pantalla no usa: se prueba el siguiente candidato.
-            }
-        }
-
-        return false;
-    }
+    /// <summary>
+    /// S108/T56: recorre TODAS las coincidencias visibles de cada candidato de Enviar (el DOM real deja nodos
+    /// ocultos antes del botón primario) y no confunde el botón de menú con el primario.
+    /// </summary>
+    private async Task<bool> AnyEnabledSendButtonVisibleAsync() =>
+        await TryEachVisibleMatchAsync(
+            OutlookComposerSelectors.SendButtons,
+            async (_, locator) => await locator.IsEnabledAsync().ConfigureAwait(false)).ConfigureAwait(false);
 
     /// <summary>Comprobación explícita inmediata antes de pulsar Enviar; devuelve el motivo si falta algo.</summary>
     private async Task<string?> VerifyBeforeSendAsync(

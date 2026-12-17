@@ -199,7 +199,13 @@ public sealed partial class ExecutionViewModel
             case EmailSendRunOutcome.Cancelled:
                 // El punto de control ya atendió la cancelación; si no, se atiende acá sobre el último conteo.
                 await StopsForCancelAsync(4, result.Processed, total).ConfigureAwait(true);
-                await ReloadEmailRosterAsync(batchId).ConfigureAwait(true);
+
+                // S98: con la parada ya atendida, el listado quedó vacío y no se vuelve a llenar desde la base.
+                if (!_cancelHonoured)
+                {
+                    await ReloadEmailRosterAsync(batchId).ConfigureAwait(true);
+                }
+
                 NotifySendEmailsChanged();
 
                 return false;

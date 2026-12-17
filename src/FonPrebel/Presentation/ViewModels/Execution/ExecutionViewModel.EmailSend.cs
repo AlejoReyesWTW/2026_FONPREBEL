@@ -47,6 +47,13 @@ public sealed partial class ExecutionViewModel
     /// <summary>Una fila por jubilado del lote con su estado visible (§2.30 r10).</summary>
     public ObservableCollection<EmailProgressRow> EmailProgressRows { get; } = new();
 
+    /// <summary>
+    /// S98: hay listado de correos que mostrar. Vacío —apenas se abre la sección o tras una parada del analista—
+    /// el panel oculta el contador y las filas en lugar de dejar un listado a medias.
+    /// </summary>
+    [ObservableProperty]
+    private bool _hasEmailRoster;
+
     /// <summary>Leyenda literal cuando no hay correo activo configurado (§2.9.3 r2, §2.28 r4).</summary>
     public bool ShowsMissingEmailLegend => !HasActiveEmailConfigured;
 
@@ -236,6 +243,7 @@ public sealed partial class ExecutionViewModel
         EmailSentCount = sent;
         EmailPendingCount = pending;
         EmailCounterText = EmailPhaseNotices.Counter(sent, pending);
+        HasEmailRoster = recipients.Count > 0;
         _hasSendableRecipients = available > 0;
         _hasRetryableFailed = recipients.Any(recipient =>
             IsSendable(recipient) && recipient.SendStatus == SendStatus.FALLIDO);
@@ -284,8 +292,22 @@ public sealed partial class ExecutionViewModel
         EmailSentCount = 0;
         EmailPendingCount = 0;
         EmailCounterText = string.Empty;
+        HasEmailRoster = false;
         _hasRetryableFailed = false;
         _hasPendingSendable = false;
+    }
+
+    /// <summary>
+    /// S98: al confirmar «Cancelar y deshacer» o «Detener aquí» se vacía el listado de correos y sus contadores y el
+    /// lote se suelta de la lista, para que ningún aviso posterior lo vuelva a llenar. La base y el Historial
+    /// conservan los estados reales del lote y de cada correo.
+    /// </summary>
+    private void ClearEmailRosterOnStop()
+    {
+        _emailRosterBatchId = null;
+        _hasSendableRecipients = false;
+        ClearEmailRoster();
+        NotifySendEmailsChanged();
     }
 
     /// <summary>

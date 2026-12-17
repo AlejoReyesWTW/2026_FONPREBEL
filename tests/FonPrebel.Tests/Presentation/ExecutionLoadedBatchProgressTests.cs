@@ -8,9 +8,9 @@ using FonPrebel.Presentation.Views.Shared;
 namespace FonPrebel.Tests.Presentation;
 
 /// <summary>
-/// S89 y A92: con un lote cargado y nada corriendo, la pantalla muestra el estado persistido del lote pero los
-/// anillos, porcentajes y contadores de las fases vuelven a 0: el avance viejo no se repinta al reabrir la
-/// aplicación. Una fase cortada a la mitad conserva la nota honesta de que su detalle no se guardó.
+/// S97 (corrección de S89/S91): al abrir o reintentar un lote cargado, las fases que quedaron COMPLETADA muestran
+/// su anillo y contadores completos; la fase en ejecución o esperando confirmación conserva el aviso honesto de
+/// que su detalle no se guardó, sin inventar progreso. Las pendientes quedan en 0.
 /// </summary>
 /// <remarks>
 /// Las pruebas del anillo y de la tarjeta pasan por el refresco real de la pantalla: la derivación no se arma a
@@ -19,19 +19,36 @@ namespace FonPrebel.Tests.Presentation;
 public sealed class ExecutionLoadedBatchProgressTests
 {
     [Fact]
-    public async Task A_loaded_batch_keeps_its_persisted_status_but_the_rings_rows_and_general_stay_at_zero()
+    public async Task A_loaded_batch_shows_the_completed_phases_full_and_the_pending_ones_at_zero()
     {
         using RunFixture fixture = new(stateQuery: new LoadedBatchQuery(CompletedBatch()));
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
         RunProgress general = fixture.Execution.RunProgress;
 
-        // S89(3): el avance viejo del lote no se repinta en los anillos ni en la barra general.
-        Assert.Equal(0, general.ClosedCount);
-        Assert.Equal(0, general.Percent);
-        Assert.Equal("0", general.PercentText);
+        // S97(1): las fases 1 y 2 quedaron COMPLETADA en la base: sus anillos y contadores se muestran llenos.
+        Assert.Equal(13, general.ClosedCount);
+        Assert.Equal(52, general.Percent);
+        Assert.Equal("52", general.PercentText);
 
-        Assert.All(fixture.Execution.Phases, phase =>
+        foreach (ExecutionPhaseItem completed in fixture.Execution.Phases.Take(2))
+        {
+            Assert.Equal(completed.Total, completed.ClosedCount);
+            Assert.Equal("100", completed.PercentText);
+            Assert.Equal(100, completed.Progress.Percent);
+            Assert.All(completed.Steps, row =>
+            {
+                Assert.Equal(100, row.Percent);
+                Assert.True(row.IsBarFull);
+                Assert.Equal(PhaseStepState.Closed, row.State);
+            });
+        }
+
+        Assert.Equal(5, fixture.Execution.Phases[0].ClosedCount);
+        Assert.Equal(8, fixture.Execution.Phases[1].ClosedCount);
+
+        // Las fases que quedaron PENDIENTE siguen en cero, sin inventar avance.
+        Assert.All(fixture.Execution.Phases.Skip(2), phase =>
         {
             Assert.Equal(0, phase.ClosedCount);
             Assert.Equal("0", phase.PercentText);
@@ -45,6 +62,63 @@ public sealed class ExecutionLoadedBatchProgressTests
         // El estado persistido del lote sigue a la vista.
         Assert.Equal("Completada", fixture.Execution.Phases[0].StatusLabel);
         Assert.Equal("Completada", fixture.Execution.Phases[1].StatusLabel);
+    }
+
+    [Fact]
+    public async Task A_batch_that_reached_the_email_phase_shows_phases_one_to_three_full_and_phase_four_without_invented_progress()
+    {
+        using RunFixture fixture = new(stateQuery: new LoadedBatchQuery(BatchWith(
+            Completed(1, 10),
+            Completed(2, 120, 127),
+            Completed(3, 61, 61),
+            new PhaseSnapshot(4, PhaseStatus.EN_EJECUCION, ProcessedCount: 0, TotalCount: 61),
+            Pending(5))));
+        await fixture.Execution.RefreshCommand.ExecuteAsync(null);
+
+        RunProgress general = fixture.Execution.RunProgress;
+
+        // S97(1): llegó hasta correos porque terminó las tres fases anteriores: los tres anillos se ven llenos.
+        Assert.Equal(18, general.ClosedCount);
+        Assert.Equal(72, general.Percent);
+        Assert.Equal("72", general.PercentText);
+        Assert.Equal(5, fixture.Execution.Phases[0].ClosedCount);
+        Assert.Equal(8, fixture.Execution.Phases[1].ClosedCount);
+        Assert.Equal(5, fixture.Execution.Phases[2].ClosedCount);
+        Assert.All(fixture.Execution.Phases.Take(3), phase => Assert.Equal("100", phase.PercentText));
+
+        // S97(2): la fase en ejecución conserva el aviso de detalle no guardado y no inventa progreso.
+        ExecutionPhaseItem email = fixture.Execution.Phases[3];
+
+        Assert.Equal(0, email.ClosedCount);
+        Assert.Equal("0", email.PercentText);
+        Assert.True(email.IsDetailUnavailable);
+        Assert.Contains("a medias", email.StepDetailNote, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("En ejecución", email.StatusLabel);
+        StaTest.Run(() => Assert.Equal(Visibility.Visible, NoteOf(email).Visibility));
+    }
+
+    [Fact]
+    public async Task A_phase_waiting_for_confirmation_keeps_the_detail_unavailable_note_without_invented_progress()
+    {
+        using RunFixture fixture = new(stateQuery: new LoadedBatchQuery(BatchWith(
+            Completed(1, 10),
+            new PhaseSnapshot(2, PhaseStatus.ESPERANDO_CONFIRMACION, ProcessedCount: 0, TotalCount: 127),
+            Completed(3, 5, 5),
+            Pending(4),
+            Pending(5))));
+        await fixture.Execution.RefreshCommand.ExecuteAsync(null);
+
+        ExecutionPhaseItem waiting = fixture.Execution.Phases[1];
+
+        Assert.Equal(0, waiting.ClosedCount);
+        Assert.Equal("0", waiting.PercentText);
+        Assert.True(waiting.IsDetailUnavailable);
+        Assert.Equal("Esperando confirmación", waiting.StatusLabel);
+
+        // S97(1): las fases COMPLETADA siguen llenas.
+        Assert.Equal(5, fixture.Execution.Phases[0].ClosedCount);
+        Assert.Equal(5, fixture.Execution.Phases[2].ClosedCount);
+        StaTest.Run(() => Assert.Equal(Visibility.Visible, NoteOf(waiting).Visibility));
     }
 
     [Fact]
@@ -111,8 +185,8 @@ public sealed class ExecutionLoadedBatchProgressTests
         fixture.Gate.Report(true);
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
-        // El lote cargado no repinta su avance viejo.
-        Assert.Equal(0, fixture.Execution.RunProgress.Percent);
+        // S97: el lote cargado muestra llenas las fases que quedaron COMPLETADA.
+        Assert.Equal(52, fixture.Execution.RunProgress.Percent);
 
         int reads = 0;
         bool sawLiveNumbersWhileReading = false;

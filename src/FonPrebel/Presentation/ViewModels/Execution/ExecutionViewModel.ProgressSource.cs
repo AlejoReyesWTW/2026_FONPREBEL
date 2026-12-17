@@ -3,20 +3,21 @@ using FonPrebel.Presentation.ViewModels.Execution;
 namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
-/// S89, S91 y §2.24: la única decisión de qué muestra cada fase de la pantalla —el anillo, la barra general, el
+/// S91, S97 y §2.24: la única decisión de qué muestra cada fase de la pantalla —el anillo, la barra general, el
 /// estado del anillo y la tarjeta del detalle—. Con una corrida viva gana el avance vivo; al completar las fases
-/// 1-4 el avance logrado se conserva; con un lote cargado y nada corriendo en esta sesión, los anillos y
-/// contadores vuelven a 0 y el estado persistido del lote sigue a la vista.
+/// 1-4 el avance logrado se conserva; con un lote cargado y nada corriendo en esta sesión, las fases COMPLETADA
+/// muestran su anillo y contador completos y la fase en curso conserva el aviso de detalle no guardado.
 /// </summary>
 /// <remarks>
-/// S91: sólo «Cancelar y deshacer» y «Detener aquí» reemplazan el avance completo por uno en cero. La foto del
-/// lote nunca repinta el avance viejo en los anillos al reabrir la aplicación (S89).
+/// S97: sólo «Cancelar y deshacer» y «Detener aquí» reemplazan el avance completo por uno en cero. La foto del
+/// lote muestra lo que la base dice que se terminó, sin repintar avance inventado (S97).
 /// </remarks>
 public sealed partial class ExecutionViewModel
 {
     /// <summary>
     /// Aplica la fuente que corresponde al momento. Con la corrida viva no toca nada, porque el avance vivo ya es
-    /// la verdad; con el proceso detenido deja los cinco anillos en cero y conserva el estado persistido del lote.
+    /// la verdad; con el proceso detenido muestra las fases COMPLETADA llenas y deja el aviso de detalle no guardado
+    /// en la fase que quedó en ejecución o esperando confirmación.
     /// </summary>
     private void ApplyProgressSource()
     {

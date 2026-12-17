@@ -204,6 +204,57 @@ public sealed class ExecutionRetryFailedTests
         Assert.Equal(BatchStatus.COMPLETADO, (await context.Batches.SingleAsync()).Status);
     }
 
+    [Fact]
+    public async Task Retrying_failed_emails_on_a_reopened_batch_keeps_phases_one_to_three_full_during_phase_four()
+    {
+        using ExecutionPdfFixture fixture = await SeedPassWithFailureAsync();
+        using ExecutionViewModel reopened = fixture.CreateReopenedScreen();
+        await reopened.RefreshCommand.ExecuteAsync(null);
+
+        // S97(1): al abrir el lote con fases completadas, sus anillos se muestran llenos (1-4 quedaron COMPLETADA).
+        Assert.Equal(5, reopened.RunProgress.For(1).ClosedCount);
+        Assert.Equal(8, reopened.RunProgress.For(2).ClosedCount);
+        Assert.Equal(5, reopened.RunProgress.For(3).ClosedCount);
+        Assert.Equal(22, reopened.RunProgress.ClosedCount);
+
+        int phase1WhileSending = -1;
+        int phase2WhileSending = -1;
+        int phase3WhileSending = -1;
+        string status1 = string.Empty;
+        string status2 = string.Empty;
+        string status3 = string.Empty;
+
+        fixture.EmailBrowser.SendHandler = _ =>
+        {
+            RunProgress live = reopened.RunProgress;
+
+            phase1WhileSending = live.For(1).ClosedCount;
+            phase2WhileSending = live.For(2).ClosedCount;
+            phase3WhileSending = live.For(3).ClosedCount;
+            status1 = reopened.Phases[0].StatusLabel;
+            status2 = reopened.Phases[1].StatusLabel;
+            status3 = reopened.Phases[2].StatusLabel;
+
+            return OutlookSendResult.Sent;
+        };
+
+        await reopened.PrimaryActionCommand.ExecuteAsync(null);
+
+        // S97(1): durante el reintento de fallidos, las fases 1-3 siguen visibles y completas.
+        Assert.Equal(5, phase1WhileSending);
+        Assert.Equal(8, phase2WhileSending);
+        Assert.Equal(5, phase3WhileSending);
+        Assert.Equal("Completada", status1);
+        Assert.Equal("Completada", status2);
+        Assert.Equal("Completada", status3);
+
+        // Y al terminar el reintento siguen llenas, con la fase 4 completada.
+        Assert.Equal(5, reopened.RunProgress.For(1).ClosedCount);
+        Assert.Equal(8, reopened.RunProgress.For(2).ClosedCount);
+        Assert.Equal(5, reopened.RunProgress.For(3).ClosedCount);
+        Assert.Equal(4, reopened.RunProgress.For(4).ClosedCount);
+    }
+
     /// <summary>
     /// Deja el lote después de la primera tanda: un enviado, un fallido reintentable y dos omitidos (sin PDF
     /// generado y sin correo) que no deben entrar en la tanda de reintento.

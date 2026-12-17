@@ -237,7 +237,7 @@ public sealed class ExecutionProgressResetsTests
     }
 
     [Fact]
-    public async Task Reopening_the_app_with_the_loaded_batch_does_not_repaint_old_progress_in_the_rings()
+    public async Task Reopening_the_app_with_the_loaded_batch_shows_the_completed_phases_full()
     {
         using ExecutionPdfFixture fixture = new();
         await fixture.RunAsync();
@@ -248,7 +248,33 @@ public sealed class ExecutionProgressResetsTests
         await reopened.RefreshCommand.ExecuteAsync(null);
 
         Assert.True(reopened.HasBatch);
-        AssertAllRingsAtZero(reopened);
+
+        // S97(1): las fases 1-3 quedaron COMPLETADA en la base: al reabrir se muestran con sus anillos llenos.
+        RunProgress general = reopened.RunProgress;
+
+        Assert.Equal(5, general.For(1).ClosedCount);
+        Assert.Equal(8, general.For(2).ClosedCount);
+        Assert.Equal(5, general.For(3).ClosedCount);
+        Assert.Equal(18, general.ClosedCount);
+        Assert.Equal(72, general.Percent);
+        Assert.Equal("72", general.PercentText);
+        Assert.Equal(5, reopened.Phases[0].ClosedCount);
+        Assert.Equal("100", reopened.Phases[0].PercentText);
+        Assert.Equal("Completada", reopened.Phases[0].StatusLabel);
+        Assert.Equal("Completada", reopened.Phases[1].StatusLabel);
+        Assert.Equal("Completada", reopened.Phases[2].StatusLabel);
+
+        // Las fases que siguen pendientes quedan en cero.
+        Assert.All(reopened.Phases.Skip(3), phase =>
+        {
+            Assert.Equal(0, phase.ClosedCount);
+            Assert.Equal("0", phase.PercentText);
+            Assert.All(phase.Steps, row =>
+            {
+                Assert.Equal(0, row.Percent);
+                Assert.False(row.IsBarFull);
+            });
+        });
     }
 
     private static RunFixture CompletedRunFixture()

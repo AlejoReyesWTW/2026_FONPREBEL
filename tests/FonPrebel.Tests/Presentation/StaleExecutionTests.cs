@@ -134,11 +134,15 @@ public sealed class StaleExecutionTests
         Assert.Equal(run.ExecutionId, resumable!.ExecutionId);
         Assert.Equal(BatchStatus.LISTO_PARA_REANUDAR, resumable.Status);
 
-        // S89: el lote cargado conserva su estado persistido a la vista, pero los anillos no repintan el avance
-        // viejo: las cinco fases quedan en cero.
+        // S97: el lote cargado conserva su estado persistido y las fases que quedaron COMPLETADA —la 1 y la 2—
+        // muestran su anillo y su contador llenos; las que siguen pendientes quedan en cero.
         Assert.Equal("Completada", fixture.Execution.Phases[0].StatusLabel);
         Assert.Equal("Completada", fixture.Execution.Phases[1].StatusLabel);
-        Assert.All(fixture.Execution.Phases, phase => Assert.Equal(0, phase.ClosedCount));
+        Assert.Equal(5, fixture.Execution.Phases[0].ClosedCount);
+        Assert.Equal(8, fixture.Execution.Phases[1].ClosedCount);
+        Assert.Equal(13, fixture.Execution.RunProgress.ClosedCount);
+        Assert.Equal(52, fixture.Execution.RunProgress.Percent);
+        Assert.All(fixture.Execution.Phases.Skip(2), phase => Assert.Equal(0, phase.ClosedCount));
     }
 
     /// <summary>

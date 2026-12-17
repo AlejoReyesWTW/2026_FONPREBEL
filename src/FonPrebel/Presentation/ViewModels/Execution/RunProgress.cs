@@ -81,13 +81,14 @@ public sealed class RunProgress : ObservableObject
     }
 
     /// <summary>
-    /// S89 / §2.24 (0.38): con un lote cargado y nada corriendo, los anillos y contadores vuelven a 0. El estado
-    /// persistido del lote sigue a la vista —y una fase cortada a la mitad conserva el aviso de que su detalle no
-    /// se guardó—, pero el avance viejo no se repinta en los anillos: la pantalla queda lista para otra corrida.
+    /// S97: con un lote cargado y nada corriendo, las fases que quedaron COMPLETADA muestran su anillo y contador
+    /// completos —sin inventar nada: la base dice que se terminaron— y el estado persistido del lote sigue a la
+    /// vista. La fase en ejecución o esperando confirmación no dice cuántos pasos cerró: conserva el aviso de que su
+    /// detalle no se guardó. Una fase pendiente queda en cero.
     /// </summary>
     /// <remarks>
-    /// La fase que corrió en esta sesión se salta mientras el avance vivo la alimenta; S91: al completar las fases
-    /// el avance se conserva y sólo las paradas del analista reemplazan el <see cref="RunProgress"/> completo.
+    /// La fase que corrió en esta sesión se salta mientras el avance vivo la alimenta; S97: completar las fases
+    /// conserva el avance y sólo las paradas del analista reemplazan el <see cref="RunProgress"/> completo.
     /// </remarks>
     public void ApplyPersistedRun(ExecutionSnapshot? execution)
     {
@@ -103,7 +104,12 @@ public sealed class RunProgress : ObservableObject
 
             phase.Reset();
 
-            if (status is PhaseStatus.EN_EJECUCION or PhaseStatus.ESPERANDO_CONFIRMACION)
+            if (status == PhaseStatus.COMPLETADA)
+            {
+                phase.MarkAllClosed();
+                phase.MarkFinished();
+            }
+            else if (status is PhaseStatus.EN_EJECUCION or PhaseStatus.ESPERANDO_CONFIRMACION)
             {
                 phase.MarkDetailUnavailable();
             }

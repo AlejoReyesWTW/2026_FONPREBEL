@@ -69,11 +69,13 @@
                        Opacity="0.8"
                        Visibility="{Binding ShowsMissingEmailLegend, Converter={StaticResource EmailProgressVisibility}}" />
 
-            <!-- §2.30 r10: contador visible de enviados contra pendientes. El botón de envío es el play de arriba. -->
+            <!-- §2.30 r10 y S98: contador visible de enviados contra pendientes. El botón de envío es el play de arriba.
+                 Sin listado que mostrar —al abrir o tras una parada del analista— el contador y las filas se ocultan. -->
             <TextBlock x:Name="EmailCounterText"
                        Margin="0,12,0,0"
                        VerticalAlignment="Center"
                        Text="{Binding EmailCounterText, Mode=OneWay}"
+                       Visibility="{Binding HasEmailRoster, Converter={StaticResource EmailProgressVisibility}}"
                        FontSize="13"
                        FontWeight="SemiBold"
                        TextWrapping="Wrap" />
@@ -81,6 +83,7 @@
             <!-- §2.30 r10: una fila por jubilado del lote, con su estado visible y su motivo. -->
             <ItemsControl x:Name="EmailProgressList"
                           Margin="0,8,0,0"
+                          Visibility="{Binding HasEmailRoster, Converter={StaticResource EmailProgressVisibility}}"
                           ItemsSource="{Binding EmailProgressRows}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>

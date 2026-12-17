@@ -117,5 +117,33 @@ public sealed class EmailSendSafetyTests
         Assert.Equal(new[] { false, true }, disposedOnEnsure);
     }
 
+    /// <summary>
+    /// S102: el lote abre siempre en segundo plano —inicial y tras reautenticación— y pide la sesión en modo
+    /// envío; el navegador se cierra siempre al terminar.
+    /// </summary>
+    [Fact]
+    public async Task Sending_and_reauthenticating_open_headless_and_ask_the_session_in_send_mode()
+    {
+        using EmailSendingFixture fixture = new();
+        await fixture.SetActiveEmailAsync(Account, Secret);
+
+        int batchId = await fixture.CreateBatchAsync(new RecipientSeed("1001", "uno@ejemplo.test"));
+
+        fixture.Session.Enqueue(FakeOutlookSessionService.ActiveResult, FakeOutlookSessionService.ActiveResult);
+        fixture.Browser.EnqueueSend(OutlookSendResult.SessionExpired(), OutlookSendResult.Sent);
+
+        EmailSendRunResult result = await fixture.Service.SendBatchAsync(
+            new EmailSendRequest(batchId, "2026-11-104"));
+
+        Assert.Equal(EmailSendRunOutcome.Completed, result.Outcome);
+        Assert.Equal(1, result.Sent);
+        Assert.Equal(2, fixture.Session.EnsureCalls);
+        Assert.Equal(2, fixture.Browsers.Created);
+        Assert.All(fixture.Session.Modes, mode => Assert.Equal(OutlookSessionMode.Send, mode));
+        Assert.Equal(2, fixture.Browser.OpenedHeadlessCount);
+        Assert.Equal(0, fixture.Browser.OpenedVisibleCount);
+        Assert.True(fixture.Browser.Disposed);
+    }
+
     private static string Join(string[] lines) => string.Join('\n', lines);
 }

@@ -85,8 +85,11 @@ public enum OutlookSignInOutcome
 /// </summary>
 public interface IOutlookBrowser : IAsyncDisposable
 {
-    /// <summary>Abre Edge con el perfil de la aplicación y navega a Outlook web.</summary>
-    Task OpenAsync(CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Abre Edge con el perfil de la aplicación y navega a Outlook web. Con <paramref name="headless"/> verdadero
+    /// usa el modo en segundo plano (sin ventana visible ni foco); falso conserva la ventana visible actual.
+    /// </summary>
+    Task OpenAsync(CancellationToken cancellationToken = default, bool headless = false);
 
     /// <summary>Mira la ventana y dice si ya hay sesión, si hay que ingresar o si pide doble factor.</summary>
     Task<OutlookBrowserGate> InspectAsync(CancellationToken cancellationToken = default);

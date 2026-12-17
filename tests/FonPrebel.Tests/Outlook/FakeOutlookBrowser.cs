@@ -23,6 +23,21 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
 
     public bool Opened { get; private set; }
 
+    /// <summary>S102: cuántas veces se abrió en segundo plano (headless).</summary>
+    public int OpenedHeadlessCount { get; private set; }
+
+    /// <summary>S102: cuántas veces se abrió con ventana visible.</summary>
+    public int OpenedVisibleCount { get; private set; }
+
+    /// <summary>S102: verdadero si alguna apertura fue headless.</summary>
+    public bool OpenedHeadless => OpenedHeadlessCount > 0;
+
+    /// <summary>S102: verdadero si alguna apertura fue visible.</summary>
+    public bool OpenedVisible => OpenedVisibleCount > 0;
+
+    /// <summary>S102: modo pedido en cada apertura, en orden.</summary>
+    public List<bool> OpenHeadlessModes { get; } = [];
+
     public int SignInCalls { get; private set; }
 
     public string? ReceivedAccount { get; private set; }
@@ -86,10 +101,20 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
         }
     }
 
-    public Task OpenAsync(CancellationToken cancellationToken = default)
+    public Task OpenAsync(CancellationToken cancellationToken = default, bool headless = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         Opened = true;
+        OpenHeadlessModes.Add(headless);
+
+        if (headless)
+        {
+            OpenedHeadlessCount++;
+        }
+        else
+        {
+            OpenedVisibleCount++;
+        }
 
         return Task.CompletedTask;
     }

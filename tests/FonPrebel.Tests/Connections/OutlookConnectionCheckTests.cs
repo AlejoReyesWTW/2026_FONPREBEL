@@ -59,6 +59,8 @@ public sealed class OutlookConnectionCheckTests
         Assert.Null(result.Reason);
         Assert.NotNull(result.DurationMilliseconds);
         Assert.Equal(1, _session.EnsureCalls);
+        // S102: la validación periódica pide la sesión en modo headless/no interactivo.
+        Assert.Equal(OutlookSessionMode.Validation, _session.LastMode);
         Assert.StartsWith("Responde:", result.Message, StringComparison.Ordinal);
         Assert.Contains("la sesión de Outlook ya estaba activa", result.Message, StringComparison.Ordinal);
         Assert.Contains(Account, result.Message, StringComparison.Ordinal);
@@ -306,6 +308,34 @@ public sealed class OutlookConnectionCheckTests
     }
 
     /// <summary>
+    /// S102: la comprobación periódica corre headless; si Outlook pide 2FA responde de inmediato como gris
+    /// «requiere verificación en dos pasos», sin abrir Edge visible ni esperar los dos minutos.
+    /// </summary>
+    [Fact]
+    public async Task Two_factor_in_the_periodic_check_returns_immediately_without_visible_window_or_wait()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, "clave-de-prueba");
+        context.Browser.Gate = OutlookBrowserGate.LoginRequired;
+        context.Browser.EnqueueSignIn(OutlookSignInOutcome.TwoFactorRequired);
+        OutlookSessionConnectionCheck check = new(context.Service, _profile, TimeSpan.FromSeconds(5));
+
+        ConnectionProbeResult result = await check
+            .CheckAsync(new EmailSettings(Account, true, SessionState: null, SessionCheckedAtUtc: null))
+            .WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Equal(ConnectionProbeStatus.Unknown, result.Status);
+        Assert.Equal(OutlookSessionConnectionCheck.VerificationRequiredReason, result.Reason);
+        Assert.False(result.Responded);
+        Assert.Contains(Account, result.Message, StringComparison.Ordinal);
+        Assert.Equal(1, context.Browser.OpenedHeadlessCount);
+        Assert.Equal(0, context.Browser.OpenedVisibleCount);
+        Assert.False(context.Browser.Waited);
+        Assert.False(context.Browser.WaitStarted.Task.IsCompleted);
+        Assert.True(context.Browser.Disposed);
+    }
+
+    /// <summary>
     /// Doble de la sesión que se queda esperando dentro de <see cref="EnsureSessionAsync"/>: la prueba decide
     /// cuándo termina la comprobación real.
     /// </summary>
@@ -314,6 +344,8 @@ public sealed class OutlookConnectionCheckTests
         public TaskCompletionSource<bool> Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public int EnsureCalls { get; private set; }
+
+        public List<OutlookSessionMode> Modes { get; } = [];
 
         public TaskCompletionSource<bool> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -325,9 +357,12 @@ public sealed class OutlookConnectionCheckTests
             remove { }
         }
 
-        public async Task<OutlookSessionResult> EnsureSessionAsync(CancellationToken cancellationToken = default)
+        public async Task<OutlookSessionResult> EnsureSessionAsync(
+            CancellationToken cancellationToken = default,
+            OutlookSessionMode mode = OutlookSessionMode.Send)
         {
             EnsureCalls++;
+            Modes.Add(mode);
             Started.TrySetResult(true);
             await Release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
 

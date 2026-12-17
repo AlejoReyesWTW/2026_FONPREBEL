@@ -21,6 +21,12 @@ internal sealed class FakeOutlookSessionService : IOutlookSessionService
 
     public int EnsureCalls { get; private set; }
 
+    /// <summary>S102: modo pedido en cada comprobación, en orden.</summary>
+    public List<OutlookSessionMode> Modes { get; } = [];
+
+    /// <summary>S102: último modo pedido; nulo si todavía no se pidió sesión.</summary>
+    public OutlookSessionMode? LastMode => Modes.Count > 0 ? Modes[^1] : null;
+
     /// <summary>Se ejecuta en cada comprobación de sesión, antes de responder: observa el orden (B6).</summary>
     public Action? OnEnsure { get; set; }
 
@@ -64,10 +70,13 @@ internal sealed class FakeOutlookSessionService : IOutlookSessionService
         };
     }
 
-    public Task<OutlookSessionResult> EnsureSessionAsync(CancellationToken cancellationToken = default)
+    public Task<OutlookSessionResult> EnsureSessionAsync(
+        CancellationToken cancellationToken = default,
+        OutlookSessionMode mode = OutlookSessionMode.Send)
     {
         cancellationToken.ThrowIfCancellationRequested();
         EnsureCalls++;
+        Modes.Add(mode);
         OnEnsure?.Invoke();
 
         if (_handler is not null)

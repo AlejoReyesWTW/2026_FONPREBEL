@@ -71,8 +71,11 @@ public sealed partial class EmailSendingService : IEmailSendingService
         // §2.30 r17: la copia configurada se lee y se parte una sola vez para toda la tanda.
         IReadOnlyList<string> cc = EmailSettingsValidation.SplitCcAddresses(settings.Value.Cc);
 
-        // Antes de empezar: la sesión de Outlook tiene que quedar activa; si no, no se envía nada.
-        OutlookSessionResult session = await _session.EnsureSessionAsync(cancellationToken).ConfigureAwait(false);
+        // Antes de empezar: la sesión de Outlook tiene que quedar activa; si no, no se envía nada. S102: modo
+        // envío (headless; visible sólo si el ingreso o el 2FA necesitan al analista).
+        OutlookSessionResult session = await _session
+            .EnsureSessionAsync(cancellationToken, OutlookSessionMode.Send)
+            .ConfigureAwait(false);
 
         if (!session.SessionActive)
         {
@@ -171,7 +174,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
         try
         {
             browser = _browsers.Create();
-            await browser.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await browser.OpenAsync(cancellationToken, headless: true).ConfigureAwait(false);
 
             while (true)
             {
@@ -254,7 +257,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
                     browser = null;
 
                     OutlookSessionResult renewed = await _session
-                        .EnsureSessionAsync(cancellationToken)
+                        .EnsureSessionAsync(cancellationToken, OutlookSessionMode.Send)
                         .ConfigureAwait(false);
 
                     if (!renewed.SessionActive)
@@ -287,7 +290,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
                         batch);
 
                     browser = _browsers.Create();
-                    await browser.OpenAsync(cancellationToken).ConfigureAwait(false);
+                    await browser.OpenAsync(cancellationToken, headless: true).ConfigureAwait(false);
 
                     pending = await ReloadPendingAsync(request, batch, retryFailed, attempted, CancellationToken.None)
                         .ConfigureAwait(false);

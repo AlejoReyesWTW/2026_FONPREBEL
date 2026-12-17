@@ -37,6 +37,10 @@ public sealed class EmailSendingServiceTests
         Assert.Equal(1, result.Sent);
         Assert.Equal(0, result.Failed);
         Assert.Equal(1, fixture.Session.EnsureCalls);
+        // S102: el envío pide la sesión en modo envío y abre el navegador del lote en segundo plano.
+        Assert.Equal(OutlookSessionMode.Send, fixture.Session.LastMode);
+        Assert.Equal(1, fixture.Browser.OpenedHeadlessCount);
+        Assert.Equal(0, fixture.Browser.OpenedVisibleCount);
 
         // §2.30 r9: antes de enviar estaba ENVIANDO; al terminar, ENVIADO con su confirmación.
         Assert.Equal(SendStatus.ENVIANDO, duringSend);
@@ -257,6 +261,10 @@ public sealed class EmailSendingServiceTests
         Assert.Equal(0, result.Failed);
         Assert.Equal(2, fixture.Session.EnsureCalls);
         Assert.Equal(4, fixture.Browser.SendCalls);
+        // S102: tras reautenticar, el navegador también se reabre en segundo plano y sin ventana visible.
+        Assert.Equal(2, fixture.Browser.OpenedHeadlessCount);
+        Assert.Equal(0, fixture.Browser.OpenedVisibleCount);
+        Assert.All(fixture.Session.Modes, mode => Assert.Equal(OutlookSessionMode.Send, mode));
 
         // §2.30 r11: al recuperarse la sesión, la tanda sigue desde el primer pendiente, que es el que se cortó.
         Assert.Equal(

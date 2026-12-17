@@ -112,13 +112,13 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
     }
 
     /// <inheritdoc />
-    public async Task OpenAsync(CancellationToken cancellationToken = default)
+    public async Task OpenAsync(CancellationToken cancellationToken = default, bool headless = false)
     {
         Directory.CreateDirectory(_profileDirectory);
 
         _playwright ??= await Playwright.CreateAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
         _context = await _playwright.Chromium
-            .LaunchPersistentContextAsync(_profileDirectory, LaunchOptions())
+            .LaunchPersistentContextAsync(_profileDirectory, LaunchOptions(headless))
             .WaitAsync(cancellationToken)
             .ConfigureAwait(false);
         _page = _context.Pages.Count > 0
@@ -262,15 +262,17 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
     }
 
     /// <summary>
-    /// §2.30 r1-r2: Edge instalado en la máquina, ventana visible —el analista completa ahí el doble factor— y
-    /// el perfil persistente de la aplicación, que conserva la sesión entre corridas y reinicios.
+    /// §2.30 r1-r2 y S102: Edge instalado, mismo perfil persistente. En headless: sin ventana, viewport fijo y
+    /// argumentos de segundo plano; en visible conserva la ventana maximizada actual para el analista.
     /// </summary>
-    private static BrowserTypeLaunchPersistentContextOptions LaunchOptions() => new()
+    private static BrowserTypeLaunchPersistentContextOptions LaunchOptions(bool headless) => new()
     {
         Channel = EdgeChannel,
-        Headless = false,
-        ViewportSize = ViewportSize.NoViewport,
-        Args = ["--start-maximized"],
+        Headless = headless,
+        ViewportSize = headless ? new ViewportSize { Width = 1366, Height = 900 } : ViewportSize.NoViewport,
+        Args = headless
+            ? ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"]
+            : ["--start-maximized"],
     };
 
     private IPage RequirePage() =>

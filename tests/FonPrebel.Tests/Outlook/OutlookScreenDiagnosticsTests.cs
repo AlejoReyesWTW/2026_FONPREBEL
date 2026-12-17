@@ -205,7 +205,7 @@ public sealed class OutlookScreenDiagnosticsTests
 
         public bool Disposed { get; private set; }
 
-        public Task OpenAsync(CancellationToken cancellationToken = default)
+        public Task OpenAsync(CancellationToken cancellationToken = default, bool headless = false)
         {
             cancellationToken.ThrowIfCancellationRequested();
 

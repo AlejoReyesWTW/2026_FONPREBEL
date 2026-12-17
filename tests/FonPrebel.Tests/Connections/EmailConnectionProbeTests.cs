@@ -119,6 +119,46 @@ public sealed class EmailConnectionProbeTests
         }
     }
 
+    /// <summary>
+    /// S102: la sonda de correo pide la sesión en modo validación (headless) y, si hay 2FA pendiente, informa
+    /// gris «requiere verificación en dos pasos» sin abrir Edge visible ni esperar.
+    /// </summary>
+    [Fact]
+    public async Task The_probe_reports_pending_two_factor_from_a_headless_validation_without_visible_window()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, "clave-de-prueba");
+        context.Browser.Gate = OutlookBrowserGate.LoginRequired;
+        context.Browser.EnqueueSignIn(OutlookSignInOutcome.TwoFactorRequired);
+        EmailConnectionProbe probe = new(
+            context.Store,
+            new OutlookSessionConnectionCheck(context.Service, new OutlookProfileLock(), TimeSpan.FromSeconds(5)));
+
+        ConnectionProbeResult result = await probe.ProbeAsync().WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Equal(EmailConnectionProbe.Key, result.TargetKey);
+        Assert.Equal(ConnectionProbeStatus.Unknown, result.Status);
+        Assert.Equal(OutlookSessionConnectionCheck.VerificationRequiredReason, result.Reason);
+        Assert.False(result.Responded);
+        Assert.Contains(Account, result.Message, StringComparison.Ordinal);
+        Assert.Equal(1, context.Browser.OpenedHeadlessCount);
+        Assert.Equal(0, context.Browser.OpenedVisibleCount);
+        Assert.False(context.Browser.Waited);
+    }
+
+    /// <summary>S102: la comprobación de la sonda pide el modo de validación en segundo plano.</summary>
+    [Fact]
+    public async Task The_probe_asks_the_session_check_to_validate_in_background_mode()
+    {
+        using ConnectionProbeTestContext context = new();
+        await context.SetEmailAsync(Account, "contrasena-de-prueba");
+        FakeOutlookSessionService session = new();
+
+        await context.CreateEmailProbe(session: session).ProbeAsync();
+
+        Assert.Equal(OutlookSessionMode.Validation, session.LastMode);
+    }
+
     [Fact]
     public async Task The_extension_point_is_used_when_a_real_check_exists()
     {

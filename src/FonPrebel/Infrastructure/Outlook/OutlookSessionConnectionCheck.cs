@@ -26,8 +26,9 @@ namespace FonPrebel.Infrastructure.Outlook;
 /// La regla es la misma de siempre: nunca verde sin comprobación real. Sin correo activo es «sin configurar»
 /// y no se pide la sesión; si la sesión queda activa, el correo responde; si no queda activa tras los intentos
 /// de ingreso o si Edge falla, falla con su motivo; sin contraseña utilizable sigue desconocido en vez de
-/// afirmar que funciona. Sólo el camino de respaldo —con el perfil de Edge tomado por una tanda de envío—
-/// informa lo que la base ya tenía guardado, sin abrir el navegador.
+/// afirmar que funciona. S102: la validación corre headless; si Outlook pide verificación en dos pasos informa
+/// gris «requiere verificación en dos pasos» de inmediato, sin abrir ventana visible ni esperar. Sólo el camino
+/// de respaldo —con el perfil de Edge tomado por una tanda de envío— informa lo que la base ya tenía guardado.
 /// </para>
 /// </remarks>
 public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
@@ -49,6 +50,9 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
 
     /// <summary>Motivo cuando la validación de la sesión no terminó dentro del tope de espera.</summary>
     public const string NotFinishedReason = "comprobación sin terminar";
+
+    /// <summary>S102: motivo gris cuando la comprobación headless encontró verificación en dos pasos.</summary>
+    public const string VerificationRequiredReason = "requiere verificación en dos pasos";
 
     /// <summary>
     /// Tope de espera de la validación de la conexión (R4-001, S69): si Outlook pide verificación en dos pasos
@@ -122,7 +126,9 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
 
         try
         {
-            result = await _session.EnsureSessionAsync(wait.Token).ConfigureAwait(false);
+            result = await _session
+                .EnsureSessionAsync(wait.Token, OutlookSessionMode.Validation)
+                .ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (wait.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
@@ -170,6 +176,13 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
                 attemptedAt,
                 CredentialsUnavailableReason,
                 $"Sin comprobar: {LowerFirst(result.Message)} (cuenta {account})."),
+            OutlookSessionOutcome.VerificationRequired => ConnectionProbeResult.Unchecked(
+                TargetKey,
+                TargetName,
+                attemptedAt,
+                VerificationRequiredReason,
+                $"Sin comprobar: la cuenta {account} requiere verificación en dos pasos de Outlook. " +
+                "El envío de correos abrirá Edge para completarla."),
             _ => NotConfigured(attemptedAt),
         };
     }

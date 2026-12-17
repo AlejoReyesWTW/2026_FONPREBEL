@@ -40,6 +40,9 @@ public sealed class OutlookSessionServiceTests
 
         // §2.30 r1-r2: abrió Edge con el perfil propio y no hizo falta teclear nada, ni cerrar el navegador a mano.
         Assert.True(context.Browser.Opened);
+        // S102: el envío usa el perfil en segundo plano; con la sesión ya activa no abre ventana visible.
+        Assert.Equal(1, context.Browser.OpenedHeadlessCount);
+        Assert.Equal(0, context.Browser.OpenedVisibleCount);
         Assert.Equal(0, context.Browser.SignInCalls);
         Assert.False(context.Browser.Waited);
         Assert.True(context.Browser.Disposed);
@@ -68,6 +71,9 @@ public sealed class OutlookSessionServiceTests
         Assert.Equal(Secret, context.Browser.ReceivedPassword);
         Assert.Equal(EmailSessionState.ACTIVA, (await context.ReadEmailAsync()).SessionState);
         Assert.True(context.Browser.Disposed);
+        // S102: el ingreso con credenciales guardadas se intenta en headless; no necesita ventana visible.
+        Assert.Equal(1, context.Browser.OpenedHeadlessCount);
+        Assert.Equal(0, context.Browser.OpenedVisibleCount);
 
         string log = Join(context.ExecutionLogLines());
         Assert.Contains("Ingreso a Outlook: intento 1 de 2", log, StringComparison.Ordinal);
@@ -101,6 +107,9 @@ public sealed class OutlookSessionServiceTests
         Assert.True(context.Browser.Waited);
         Assert.Equal(1, context.Browser.SignInCalls);
         Assert.Equal(EmailSessionState.ACTIVA, (await context.ReadEmailAsync()).SessionState);
+        // S102: si el headless pide 2FA, recién ahí se reabre Edge visible para la intervención humana.
+        Assert.Equal(1, context.Browser.OpenedHeadlessCount);
+        Assert.Equal(1, context.Browser.OpenedVisibleCount);
 
         // §2.30 r4: el aviso es observable para la pantalla y dice qué hacer.
         OutlookSessionStatus notice = Assert.Single(statuses, status => status.Phase == OutlookSessionPhase.TwoFactorPending);
@@ -131,6 +140,8 @@ public sealed class OutlookSessionServiceTests
         Assert.Equal(0, context.Browser.SignInCalls);
         Assert.True(context.Browser.Waited);
         Assert.Equal(EmailSessionState.ACTIVA, (await context.ReadEmailAsync()).SessionState);
+        Assert.Equal(1, context.Browser.OpenedHeadlessCount);
+        Assert.Equal(1, context.Browser.OpenedVisibleCount);
 
         string log = Join(context.ExecutionLogLines());
         Assert.Contains("verificación en dos pasos", log, StringComparison.Ordinal);
@@ -316,6 +327,68 @@ public sealed class OutlookSessionServiceTests
         Assert.Equal(OutlookSessionOutcome.Active, firstResult.Outcome);
         Assert.Equal(OutlookSessionOutcome.Active, secondResult.Outcome);
         Assert.Equal(2, context.Browsers.Created);
+    }
+
+    /// <summary>S102: la validación periódica abre en segundo plano y con la sesión activa no muestra ventana.</summary>
+    [Fact]
+    public async Task Periodic_validation_opens_headless_and_never_a_visible_window()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        context.Browser.Gate = OutlookBrowserGate.SessionActive;
+
+        OutlookSessionResult result = await context.Service.EnsureSessionAsync(mode: OutlookSessionMode.Validation);
+
+        Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
+        Assert.Equal(1, context.Browser.OpenedHeadlessCount);
+        Assert.Equal(0, context.Browser.OpenedVisibleCount);
+        Assert.True(context.Browser.Disposed);
+    }
+
+    /// <summary>
+    /// S102: la validación periódica no abre visible ni espera 2FA: si el headless lo pide, responde de
+    /// inmediato que hace falta verificación y cierra el navegador.
+    /// </summary>
+    [Fact]
+    public async Task Periodic_validation_returns_immediately_when_two_factor_is_required_without_visible_or_wait()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        context.Browser.Gate = OutlookBrowserGate.LoginRequired;
+        context.Browser.EnqueueSignIn(OutlookSignInOutcome.TwoFactorRequired);
+
+        OutlookSessionResult result = await context.Service
+            .EnsureSessionAsync(mode: OutlookSessionMode.Validation)
+            .WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Equal(OutlookSessionOutcome.VerificationRequired, result.Outcome);
+        Assert.False(result.SessionActive);
+        Assert.Equal(1, context.Browser.OpenedHeadlessCount);
+        Assert.Equal(0, context.Browser.OpenedVisibleCount);
+        Assert.False(context.Browser.Waited);
+        Assert.False(context.Browser.WaitStarted.Task.IsCompleted);
+        Assert.True(context.Browser.Disposed);
+        Assert.Null((await context.ReadEmailAsync()).SessionState);
+    }
+
+    /// <summary>S102: una pantalla de 2FA abierta en headless también responde de inmediato, sin teclear ni esperar.</summary>
+    [Fact]
+    public async Task Periodic_validation_on_a_two_factor_screen_does_not_sign_in_or_wait()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        context.Browser.Gate = OutlookBrowserGate.TwoFactorRequired;
+
+        OutlookSessionResult result = await context.Service
+            .EnsureSessionAsync(mode: OutlookSessionMode.Validation)
+            .WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Equal(OutlookSessionOutcome.VerificationRequired, result.Outcome);
+        Assert.Equal(0, context.Browser.SignInCalls);
+        Assert.False(context.Browser.Waited);
+        Assert.Equal(1, context.Browser.OpenedHeadlessCount);
+        Assert.Equal(0, context.Browser.OpenedVisibleCount);
+        Assert.True(context.Browser.Disposed);
     }
 
     private static string Join(string[] lines) => string.Join('\n', lines);

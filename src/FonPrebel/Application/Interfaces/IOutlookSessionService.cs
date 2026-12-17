@@ -14,6 +14,26 @@ public enum OutlookSessionOutcome
 
     /// <summary>Después de dos intentos no quedó una sesión activa: la tanda de envío se detiene (§2.30 r6).</summary>
     Failed = 3,
+
+    /// <summary>
+    /// S102: la comprobación en segundo plano encontró verificación en dos pasos (o ingreso manual) y no abre
+    /// ventana visible ni espera: la intervención humana ocurre sólo cuando el envío la necesita.
+    /// </summary>
+    VerificationRequired = 4,
+}
+
+/// <summary>
+/// S102: cómo pide el llamador la sesión de Outlook. <see cref="Send"/> es el envío: primero headless y, si
+/// hace falta ingreso o 2FA, reabre visible sólo para esa intervención humana. <see cref="Validation"/> es la
+/// comprobación periódica o manual de Conexiones: sólo headless, nunca abre visible ni espera 2FA.
+/// </summary>
+public enum OutlookSessionMode
+{
+    /// <summary>Envío de correos: headless y con respaldo visible sólo para ingreso/2FA.</summary>
+    Send = 0,
+
+    /// <summary>Validación de conexión: headless sin intervención humana ni espera de 2FA.</summary>
+    Validation = 1,
 }
 
 /// <summary>Resultado de <see cref="IOutlookSessionService.EnsureSessionAsync"/>.</summary>
@@ -80,8 +100,11 @@ public interface IOutlookSessionService
     event EventHandler<OutlookSessionStatus>? StatusChanged;
 
     /// <summary>
-    /// Deja la sesión de Outlook comprobada y activa, con dos intentos de ingreso como máximo (§2.30 r6). Al
-    /// cancelar cierra el navegador y propaga <see cref="OperationCanceledException"/>.
+    /// Deja la sesión de Outlook comprobada y activa, con dos intentos de ingreso como máximo (§2.30 r6). El
+    /// modo decide si se permite abrir Edge visible para ingreso/2FA (envío) o si corre siempre en segundo plano
+    /// (validación). Al cancelar cierra el navegador y propaga <see cref="OperationCanceledException"/>.
     /// </summary>
-    Task<OutlookSessionResult> EnsureSessionAsync(CancellationToken cancellationToken = default);
+    Task<OutlookSessionResult> EnsureSessionAsync(
+        CancellationToken cancellationToken = default,
+        OutlookSessionMode mode = OutlookSessionMode.Send);
 }

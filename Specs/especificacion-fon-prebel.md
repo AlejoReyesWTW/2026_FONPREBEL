@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.43 -- Anillos con el avance real y su símbolo de porcentaje, play de la Fase 5 e informe de notificaciones: una fase cuya fase siguiente ya corrió se muestra llena y no en cero; cada anillo muestra el porcentaje con su símbolo «%»; las comprobaciones previas de la PLANILLA no bloquean a un lote ya avanzado; y se construye la Fase 5, que escribe el Excel de notificaciones con sus dos tablas**\
+**Versión 0.44 -- Métricas con tarjetas iguales y cuentas certain, e Historial y reportes: las tarjetas de Métricas se ven todas con el mismo ancho y alto (con el detalle debajo, desplegable si hace falta) y sus conteos cuadran; y la sección Historial pasa a llamarse «Historial y reportes», con un botón de Excel por lote para generar su informe y con la opción de cancelar un lote que quedó con la corrida abierta**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.42.\
+**Documento base:** Versión 0.43.\
 **Fecha de actualización:** 17 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1134,6 +1134,37 @@ La lista anterior es una propuesta inicial. Los indicadores definitivos,
 filtros, gráficos y periodos de comparación quedan pendientes de
 confirmación.
 
+#### Las tarjetas se ven iguales y las cuentas cuadran
+
+-   **Todas las tarjetas tienen el mismo ancho y el mismo alto.** Hoy cada
+    tarjeta se ajusta a su texto y las que tienen más líneas quedan más altas:
+    un tablero con tarjetas de tamaños distintos se ve descuidado y no
+    permite comparar de un vistazo. Las tarjetas de Métricas se dibujan con
+    la **misma medida** y, si una tiene más detalle del que cabe, ese detalle
+    va **debajo, desplegable** (se abre y se cierra), nunca ensanchando ni
+    alargando la tarjeta.
+-   **Cada cuenta cuenta lo que dice su rótulo.** Los desgloses de una tarjeta
+    **suman lo mismo que el número grande**, y los subtotales de los lotes
+    suman el total de lotes:
+    -   Los lotes se cuentan por su estado real: los **cancelados** son los
+        cancelados, y los **terminados por el analista** van en su propia línea
+        (no dentro de «cancelados»). Los lotes **listos para reanudar** van en
+        su propia línea. Con eso, las líneas del desglose suman el total de
+        lotes guardados.
+    -   La tarjeta de envíos separa **quién se puede notificar** de **quién no
+        tiene correo**: los «correos pendientes de enviar» son los que tienen
+        correo y todavía no salieron; los que **no tienen correo** van en su
+        propia línea, porque nunca van a enviarse y no son pendientes de envío.
+    -   La tarjeta de PDFs separa los **pendientes** de los **descartados**:
+        un PDF descartado no está pendiente de nada.
+    -   Cuando un indicador depende de una cifra que la aplicación todavía no
+        calcula (por ejemplo el éxito de los procesos o el tiempo medio por
+        fase), la tarjeta sigue marcada como **pendiente de definir**; no se
+        inventa un número.
+-   **Los contadores no se cuentan lote por lote.** Al refrescar Métricas no se
+    hace una consulta por lote: se leen los destinatarios de los lotes del
+    filtro en una sola consulta.
+
 ### 2.23 Inicio de sesión y control de acceso
 
 **Esta funcionalidad se desarrolla al final**, cuando el resto de la
@@ -2042,9 +2073,28 @@ reemplaza al servidor SMTP.
 
 ### 2.31 Historial
 
-La sección **Historial** consulta los lotes guardados en la base local, del más reciente al
-más antiguo, y es **sólo lectura**: consultar no modifica, no borra, no reanuda y no envía
-nada.
+La sección **Historial y reportes** (antes «Historial») consulta los lotes guardados en la
+base local, del más reciente al más antiguo. Consultar es **sólo lectura**: consultar no
+modifica, no borra, no reanuda y no envía nada. La sección tiene **dos acciones** sobre un
+lote, y sólo esas dos: generar su informe y cerrar un lote que quedó con la corrida
+abierta.
+
+-   **Informe del lote.** En la fila de cada lote, antes del botón que despliega el
+    detalle, hay un botón con el ícono de Excel y una flecha, con el texto
+    emergente «Descargar reporte del lote <código>». Al pulsarlo se **genera el
+    informe de ese lote** (apartado «Fase 5») en la carpeta de salida, dentro de la
+    subcarpeta del lote, y se abre esa carpeta para que el analista vea el archivo.
+    Si el informe ya existe, se abre su carpeta sin volver a escribirlo. No hay
+    una sección nueva de reportes: el botón vive en la fila del lote.
+-   **Cancelar un lote con la corrida abierta.** Un lote cuya ejecución quedó
+    `EJECUTANDO` porque la aplicación se cerró a mitad de una corrida no se
+    reconcilia solo y puede quedar así para siempre. En la fila de ese lote, el
+    Historial ofrece **«Cancelar lote»**: cierra la ejecución y el lote como
+    `CANCELADO_POR_ANALISTA`, **sin borrar nada** (la PLANILLA y los PDFs se
+    conservan donde están, como con «Detener aquí») y avisa de lo que hizo. Con
+    eso, esos lotes dejan de aparecer como «En ejecución» para siempre.
+-   La sección se renombra a **«Historial y reportes»** en el menú y en su
+    encabezado.
 
 -   **Una fila por lote** con: **código** del lote, **fecha** (la de la última ejecución; si
     no hay ejecuciones, la de creación), **estado** del lote con el mismo texto y color que
@@ -2626,7 +2676,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.40 | **Correos en segundo plano y cierre de defectos del envío** (apartados 2.24, 2.27 r6, 2.30 r21-r23 y 2.31): los anillos de fases `COMPLETADA` se ven llenos al cargar o reintentar un lote; el envío de correos y la validación periódica de la conexión corren en headless (sin ventana ni foco; visible solo para login/2FA del envío, y la validación no espera 2FA); el destinatario se confirma por chip visible real, campo vacío por valor real o Enviar habilitado, sin dejar abierto el desplegable de sugerencias; la bandeja usa `https://outlook.cloud.microsoft/mail/` y Enviar se reintenta si desaparece un instante; los diálogos «Discard message» y «Please wait to send» se confirman con OK/Aceptar exacto visible; los botones de los modales de parada tienen colores explícitos y son visibles en tema oscuro; y la pantalla de Ejecución deja de mostrar el listado «Envío de correos», cuyo seguimiento queda solo en Historial. La 0.39 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.39.md`. | Congelada |
 | 0.41 | **PDFs con el nombre del cliente y carpeta por lote** (apartados 2.11, 2.12.2, 2.28 r9 y fase 3): cada PDF se llama con el nombre completo del jubilado de la planilla, con el nombre saneado para Windows y un contador (` (2)`, ` (3)`…) si dos personas comparten nombre; la contraseña del PDF sigue siendo la cédula; los PDFs generados se guardan en `carpeta de salida\<AÑO>\<MM>\<código del lote>\` y los descartados en `Descartados\<AÑO>\<MM>\<código del lote>\`; y el documento deja un margen vertical de unos siete milímetros entre el logo y la tabla de identificación. La 0.40 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.40.md`. | Congelada |
 | 0.42 | **Reintento de inciertos, validación del correo y aviso del segundo intento** (apartados 2.30 r24-r26 y fase 4): el play «Reintentar envíos fallidos» reenvía también los `INCIERTO`, con la leyenda bajo el play que avisa que esos correos pudieron salir y podrían llegar duplicados; un correo del destinatario vacío o mal formado queda **omitido con su motivo**, sin intentar el envío y sin contar como fallo; y tras el segundo intento fallido aparece bajo el play la leyenda que pregunta si se termina conservando los cambios o se cancela, con las salidas que ya existen («Detener aquí» y «Cancelar y deshacer»). La 0.41 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.41.md`. | Congelada |
-| 0.43 | **Anillos reales, play de la Fase 5 e informe de notificaciones** (apartados 2.25 y Fase 5): al reabrir un lote, una fase persistida como fallida **cuya fase siguiente ya corrió** se muestra **llena** (no en 0); cada anillo muestra el porcentaje con su símbolo «%»; la comprobación previa de celdas llenas de la PLANILLA **no bloquea** a un lote ya avanzado (esas celdas las llena la Fase 2); y se construye la **Fase 5**, que escribe en la carpeta de salida `Informe de notificaciones <código del lote>.xlsx` con dos tablas (Notificados: cédula, nombre, correo y fecha de envío; No notificados: cédula, nombre, correo, estado y motivo), cerrando el proceso. La 0.42 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.42.md`. | Vigente |
+| 0.43 | **Anillos reales, play de la Fase 5 e informe de notificaciones** (apartados 2.25 y Fase 5): al reabrir un lote, una fase persistida como fallida **cuya fase siguiente ya corrió** se muestra **llena** (no en 0); cada anillo muestra el porcentaje con su símbolo «%»; la comprobación previa de celdas llenas de la PLANILLA **no bloquea** a un lote ya avanzado (esas celdas las llena la Fase 2); y se construye la **Fase 5**, que escribe en la carpeta de salida `Informe de notificaciones <código del lote>.xlsx` con dos tablas (Notificados: cédula, nombre, correo y fecha de envío; No notificados: cédula, nombre, correo, estado y motivo), cerrando el proceso. La 0.42 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.42.md`. | Congelada |
+| 0.44 | **Métricas parejas y con las cuentas cuadradas, e Historial y reportes** (apartados 2.22 y 2.31): todas las tarjetas de Métricas se dibujan con el mismo ancho y el mismo alto, con el detalle que no cabe debajo y desplegable; los lotes se cuentan por su estado real (los terminados por el analista y los listos para reanudar en su propia línea, de modo que las líneas suman el total); la tarjeta de envíos separa «sin correo» de «pendientes de enviar» y la de PDFs separa «descartados» de «pendientes»; y al refrescar no se consulta lote por lote. La sección **Historial** pasa a llamarse **«Historial y reportes»**: en la fila de cada lote hay un botón con ícono de Excel y flecha («Descargar reporte del lote <código>») que genera el informe de la Fase 5 en la carpeta del lote y abre esa carpeta, y un «Cancelar lote» para los lotes con la corrida abierta, que los cierra como `CANCELADO_POR_ANALISTA` sin borrar nada. La 0.43 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.43.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

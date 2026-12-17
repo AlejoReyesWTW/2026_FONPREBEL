@@ -65,8 +65,9 @@ public sealed class SegmentedRingRenderTests
             return (atStart, ring.AnimatedPercentText);
         });
 
-        Assert.Equal("0", AtStart);
-        Assert.Equal("25", AfterTheTransition);
+        // S117: el centro del anillo lleva el número con su símbolo de porcentaje.
+        Assert.Equal("0 %", AtStart);
+        Assert.Equal("25 %", AfterTheTransition);
     }
 
     /// <summary>Deja correr el reloj de WPF el tiempo pedido, que es lo que hace avanzar la animación.</summary>

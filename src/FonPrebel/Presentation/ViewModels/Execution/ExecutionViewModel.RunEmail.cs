@@ -60,7 +60,7 @@ public sealed partial class ExecutionViewModel
     /// Fase 4: envía los correos del lote en segundo plano. Sin correo activo no arranca y la fase queda en cero
     /// (§2.30 r13); un fallo no frena la tanda y una sesión vencida detiene el lote reanudable (§2.30 r11).
     /// </summary>
-    internal async Task<bool> SendEmailsAsync()
+    internal async Task<bool> SendEmailsAsync(bool retryFailed = false)
     {
         if (_disposed)
         {
@@ -110,7 +110,7 @@ public sealed partial class ExecutionViewModel
             return false;
         }
 
-        int total = await CountAvailableEmailsAsync(batchId).ConfigureAwait(true);
+        int total = await CountAvailableEmailsAsync(batchId, retryFailed).ConfigureAwait(true);
         await RecordPhaseStartedAsync(4, total).ConfigureAwait(true);
 
         PhaseProgress writing = RunProgress.For(4);
@@ -126,7 +126,7 @@ public sealed partial class ExecutionViewModel
         {
             EmailSendRunResult result = await Task.Run(
                     () => _emailSender.SendBatchAsync(
-                        new EmailSendRequest(batchId, recorder.Code, planillaSheet),
+                        new EmailSendRequest(batchId, recorder.Code, planillaSheet, retryFailed),
                         EmailCheckpointAsync,
                         stopWait.Token),
                     CancellationToken.None)
@@ -234,8 +234,19 @@ public sealed partial class ExecutionViewModel
                 writing.MarkFinished();
                 EmailPhase.Complete(detail);
                 ShowEmailOutcome(detail);
-                await CloseBatchAsCompletedAsync().ConfigureAwait(true);
                 await ReloadEmailRosterAsync(batchId).ConfigureAwait(true);
+
+                // S86 (§2.28 r2): si quedan FALLIDO reintentables, el lote sigue abierto y el play ofrece el
+                // reintento; cuando ya no queda ninguno, el lote se cierra COMPLETADO como siempre.
+                if (_hasRetryableFailed)
+                {
+                    _phaseThreeCompleted = await IsPhaseThreeCompletedAsync(batchId).ConfigureAwait(true);
+                    NotifySendEmailsChanged();
+
+                    return true;
+                }
+
+                await CloseBatchAsCompletedAsync().ConfigureAwait(true);
                 _phaseThreeCompleted = false;
                 _hasSendableRecipients = false;
                 NotifySendEmailsChanged();
@@ -285,8 +296,11 @@ public sealed partial class ExecutionViewModel
         return await StopsForCancelAsync(4, processed, total).ConfigureAwait(true);
     }
 
-    /// <summary>Correos disponibles del lote: PDF generado y correo registrado (§3 Fase 4).</summary>
-    private async Task<int> CountAvailableEmailsAsync(int batchId)
+    /// <summary>
+    /// Correos del universo de la tanda: todos los disponibles con PDF generado y correo (§3 Fase 4) o, en el
+    /// reintento (S86), sólo los FALLIDO reintentables.
+    /// </summary>
+    private async Task<int> CountAvailableEmailsAsync(int batchId, bool retryFailed = false)
     {
         if (_recipients is null)
         {
@@ -299,7 +313,9 @@ public sealed partial class ExecutionViewModel
 
         return listed.Succeeded
             ? listed.Value!.Count(recipient =>
-                recipient.PdfStatus == PdfStatus.GENERADO && !string.IsNullOrWhiteSpace(recipient.Email))
+                recipient.PdfStatus == PdfStatus.GENERADO
+                && !string.IsNullOrWhiteSpace(recipient.Email)
+                && (!retryFailed || recipient.SendStatus == SendStatus.FALLIDO))
             : 0;
     }
 

@@ -110,9 +110,13 @@ public sealed partial class EmailSendingService : IEmailSendingService
 
         List<BatchRecipient> recipients = [.. listed.Value!];
 
-        await MarkHalfwayAsUncertainAsync(request, batch, recipients, cancellationToken).ConfigureAwait(false);
+        if (!request.RetryFailed)
+        {
+            await MarkHalfwayAsUncertainAsync(request, batch, recipients, cancellationToken).ConfigureAwait(false);
+        }
 
-        (List<BatchRecipient> pending, int available, int skipped) = PrepareMailingList(batch, recipients);
+        (List<BatchRecipient> pending, int available, int skipped) =
+            PrepareMailingList(batch, recipients, request.RetryFailed);
         int initialPending = pending.Count;
 
         if (initialPending == 0)
@@ -137,6 +141,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
                 available,
                 skipped,
                 cc,
+                request.RetryFailed,
                 checkpoint,
                 cancellationToken)
             .ConfigureAwait(false);
@@ -151,6 +156,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
         int available,
         int skipped,
         IReadOnlyList<string> cc,
+        bool retryFailed,
         EmailBatchCheckpoint? checkpoint,
         CancellationToken cancellationToken)
     {
@@ -159,6 +165,8 @@ public sealed partial class EmailSendingService : IEmailSendingService
         int failed = 0;
         int processed = 0;
         int index = 0;
+        HashSet<string> attempted = [];
+        SendStatus expected = retryFailed ? SendStatus.FALLIDO : SendStatus.PENDIENTE;
 
         try
         {
@@ -167,7 +175,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
 
             while (true)
             {
-                while (index < pending.Count && pending[index].SendStatus != SendStatus.PENDIENTE)
+                while (index < pending.Count && pending[index].SendStatus != expected)
                 {
                     index++;
                 }
@@ -191,6 +199,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
                         .ConfigureAwait(false);
                     failed++;
                     processed++;
+                    attempted.Add(current.Cedula);
 
                     if (await CheckpointAsync(checkpoint, processed, available).ConfigureAwait(false))
                     {
@@ -236,7 +245,8 @@ public sealed partial class EmailSendingService : IEmailSendingService
 
                 if (outcome.Outcome == OutlookSendOutcome.SessionExpired)
                 {
-                    await RevertToPendingAsync(request, current, CancellationToken.None).ConfigureAwait(false);
+                    await RevertToPendingAsync(request, current, retryFailed, CancellationToken.None)
+                        .ConfigureAwait(false);
 
                     // B6: el navegador que tiene abierto el perfil de Edge se cierra antes de pedir la sesión de
                     // nuevo; si no, el motor de sesión abriría un segundo contexto sobre la misma carpeta.
@@ -279,7 +289,8 @@ public sealed partial class EmailSendingService : IEmailSendingService
                     browser = _browsers.Create();
                     await browser.OpenAsync(cancellationToken).ConfigureAwait(false);
 
-                    pending = await ReloadPendingAsync(request, batch, CancellationToken.None).ConfigureAwait(false);
+                    pending = await ReloadPendingAsync(request, batch, retryFailed, attempted, CancellationToken.None)
+                        .ConfigureAwait(false);
                     index = 0;
                     continue;
                 }
@@ -325,6 +336,8 @@ public sealed partial class EmailSendingService : IEmailSendingService
                     failed++;
                     processed++;
                 }
+
+                attempted.Add(current.Cedula);
 
                 if (await CheckpointAsync(checkpoint, processed, available).ConfigureAwait(false))
                 {

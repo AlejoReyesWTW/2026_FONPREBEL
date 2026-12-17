@@ -204,6 +204,9 @@ internal static class ExecutionNotices
     /// <summary>§2.28 r2: leyenda de una línea del play cuando autoriza la fase 4.</summary>
     internal const string SendEmailsActionLegend = "Enviar correos";
 
+    /// <summary>§2.28 r2 (S86): leyenda de una línea del play cuando hay correos FALLIDO reintentables.</summary>
+    internal const string RetryFailedActionLegend = "Reintentar envíos fallidos";
+
     /// <summary>Leyenda de una línea del play mientras el proceso corre: el mismo botón pide la pausa.</summary>
     internal const string PauseActionLegend = "Pausar el proceso";
 

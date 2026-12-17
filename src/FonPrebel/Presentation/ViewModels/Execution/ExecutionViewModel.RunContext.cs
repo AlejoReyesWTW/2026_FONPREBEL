@@ -231,8 +231,7 @@ public sealed partial class ExecutionViewModel
 
         if (IsAwaitingSend)
         {
-            await SendEmailsAsync().ConfigureAwait(true);
-
+            await SendEmailsAsync(OffersRetryFailed).ConfigureAwait(true);
             return;
         }
 
@@ -247,6 +246,7 @@ public sealed partial class ExecutionViewModel
         OnPropertyChanged(nameof(PrimaryActionToolTip));
         OnPropertyChanged(nameof(PrimaryActionIsEnabled));
         OnPropertyChanged(nameof(IsAwaitingSend));
+        OnPropertyChanged(nameof(OffersRetryFailed));
         OnPropertyChanged(nameof(PrimaryActionLegend));
         OnPropertyChanged(nameof(PrimaryActionAutomationName));
         PrimaryActionCommand.NotifyCanExecuteChanged();

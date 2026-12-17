@@ -31,7 +31,15 @@ public enum EmailSendRunOutcome
 /// Pestaña de la PLANILLA que se procesó (S79/T27); de su nombre salen el mes y el año del asunto y del cuerpo
 /// del correo. Nula cuando no se conoce: se usa el mes del envío.
 /// </param>
-public sealed record EmailSendRequest(int BatchId, string? BatchCode = null, string? PlanillaSheet = null);
+/// <param name="RetryFailed">
+/// S86 (§2.28 r2): la tanda se hace sólo con los destinatarios <see cref="SendStatus.FALLIDO"/> que tienen PDF
+/// generado y correo. Los <see cref="SendStatus.ENVIADO"/> no se reenvían y el resto no entra.
+/// </param>
+public sealed record EmailSendRequest(
+    int BatchId,
+    string? BatchCode = null,
+    string? PlanillaSheet = null,
+    bool RetryFailed = false);
 
 /// <summary>
 /// §2.30 r12: punto de control entre un correo y el siguiente. Devuelve verdadero cuando la corrida debe

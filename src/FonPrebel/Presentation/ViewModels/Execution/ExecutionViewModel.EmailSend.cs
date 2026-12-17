@@ -25,6 +25,8 @@ public sealed partial class ExecutionViewModel
     private bool _snapshotPhase3Completed;
     private bool _phaseThreeCompleted;
     private bool _hasSendableRecipients;
+    private bool _hasRetryableFailed;
+    private bool _hasPendingSendable;
 
     [ObservableProperty]
     private bool _hasActiveEmailConfigured;
@@ -72,6 +74,14 @@ public sealed partial class ExecutionViewModel
         && _phaseThreeCompleted;
 
     /// <summary>
+    /// §2.28 r2 (S86): la fase 4 terminó con destinatarios FALLIDO reintentables (PDF generado y correo) y no
+    /// quedan PENDIENTE enviables: el play ofrece una tanda nueva sólo con esos FALLIDO.
+    /// </summary>
+    public bool OffersRetryFailed => IsAwaitingSend
+        && _hasRetryableFailed
+        && !_hasPendingSendable;
+
+    /// <summary>
     /// §2.28: leyenda de una línea que dice qué autoriza el play en este momento. Con el lote esperando envío es
     /// «Enviar correos» o, si no se puede enviar, la leyenda que explica por qué.
     /// </summary>
@@ -86,7 +96,9 @@ public sealed partial class ExecutionViewModel
     /// literal; con correo activo pero sin destinatarios enviables, la leyenda de que no hay nada que enviar.
     /// </summary>
     private string AwaitingSendLegend => CanSendEmails
-        ? ExecutionNotices.SendEmailsActionLegend
+        ? OffersRetryFailed
+            ? ExecutionNotices.RetryFailedActionLegend
+            : ExecutionNotices.SendEmailsActionLegend
         : !HasActiveEmailConfigured
             ? MissingEmailLegendText
             : EmailPhaseNotices.NoSendableRecipientsLegend;
@@ -95,7 +107,9 @@ public sealed partial class ExecutionViewModel
     public string PrimaryActionAutomationName => ActionState == PrimaryActionState.Running
         ? "Pedir que el proceso se detenga"
         : IsAwaitingSend
-            ? ExecutionNotices.SendEmailsActionLegend
+            ? OffersRetryFailed
+                ? ExecutionNotices.RetryFailedActionLegend
+                : ExecutionNotices.SendEmailsActionLegend
             : "Iniciar el proceso";
 
     /// <summary>Texto exacto del aviso del doble factor (§2.30 r4).</summary>
@@ -219,6 +233,10 @@ public sealed partial class ExecutionViewModel
         EmailPendingCount = pending;
         EmailCounterText = EmailPhaseNotices.Counter(sent, pending);
         _hasSendableRecipients = available > 0;
+        _hasRetryableFailed = recipients.Any(recipient =>
+            IsSendable(recipient) && recipient.SendStatus == SendStatus.FALLIDO);
+        _hasPendingSendable = recipients.Any(recipient =>
+            IsSendable(recipient) && recipient.SendStatus == SendStatus.PENDIENTE);
         NotifySendEmailsChanged();
     }
 
@@ -262,6 +280,8 @@ public sealed partial class ExecutionViewModel
         EmailSentCount = 0;
         EmailPendingCount = 0;
         EmailCounterText = string.Empty;
+        _hasRetryableFailed = false;
+        _hasPendingSendable = false;
     }
 
     /// <summary>

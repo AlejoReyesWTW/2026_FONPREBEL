@@ -144,10 +144,14 @@ public sealed partial class EmailSendingService
         }
     }
 
-    /// <summary>Arma la lista de disponibles y pendientes; un jubilado sin correo queda registrado y fuera.</summary>
+    /// <summary>
+    /// Arma la lista de disponibles y pendientes; un jubilado sin correo queda registrado y fuera. En la tanda
+    /// de reintento (S86) sólo entran los FALLIDO con PDF generado y correo: los ENVIADO y el resto quedan fuera.
+    /// </summary>
     private (List<BatchRecipient> Pending, int Available, int Skipped) PrepareMailingList(
         string batch,
-        List<BatchRecipient> recipients)
+        List<BatchRecipient> recipients,
+        bool retryFailed)
     {
         List<BatchRecipient> pending = [];
         int available = 0;
@@ -162,11 +166,26 @@ public sealed partial class EmailSendingService
 
             if (string.IsNullOrWhiteSpace(recipient.Email))
             {
-                skipped++;
-                _logger.LogWarning(
-                    "Lote {Lote:l}: Correo a {Cedula:l}: sin correo registrado; no se envía.",
-                    batch,
-                    recipient.Cedula);
+                if (!retryFailed)
+                {
+                    skipped++;
+                    _logger.LogWarning(
+                        "Lote {Lote:l}: Correo a {Cedula:l}: sin correo registrado; no se envía.",
+                        batch,
+                        recipient.Cedula);
+                }
+
+                continue;
+            }
+
+            if (retryFailed)
+            {
+                if (recipient.SendStatus == SendStatus.FALLIDO)
+                {
+                    available++;
+                    pending.Add(recipient);
+                }
+
                 continue;
             }
 
@@ -184,6 +203,8 @@ public sealed partial class EmailSendingService
     private async Task<List<BatchRecipient>> ReloadPendingAsync(
         EmailSendRequest request,
         string batch,
+        bool retryFailed,
+        IReadOnlySet<string> attempted,
         CancellationToken cancellationToken)
     {
         BatchOperationResult<IReadOnlyList<BatchRecipient>> listed = await _recipients
@@ -200,27 +221,43 @@ public sealed partial class EmailSendingService
             return [];
         }
 
+        SendStatus expected = retryFailed ? SendStatus.FALLIDO : SendStatus.PENDIENTE;
+
         return [.. listed.Value!.Where(recipient =>
             recipient.PdfStatus == PdfStatus.GENERADO
             && !string.IsNullOrWhiteSpace(recipient.Email)
-            && recipient.SendStatus == SendStatus.PENDIENTE)];
+            && recipient.SendStatus == expected
+            && !attempted.Contains(recipient.Cedula))];
     }
 
+    /// <summary>
+    /// Tras una sesión vencida, devuelve al destinatario al estado que tenía antes del intento: PENDIENTE en la
+    /// tanda normal y FALLIDO con su motivo en la tanda de reintento (S86).
+    /// </summary>
     private async Task RevertToPendingAsync(
         EmailSendRequest request,
         BatchRecipient recipient,
+        bool retryFailed,
         CancellationToken cancellationToken)
     {
+        SendStatus target = retryFailed ? SendStatus.FALLIDO : SendStatus.PENDIENTE;
+        RecipientSendUpdate update = retryFailed
+            ? new RecipientSendUpdate(
+                request.BatchId,
+                recipient.Cedula,
+                target,
+                ErrorCode: recipient.LastErrorCode,
+                ErrorMessage: recipient.LastErrorMessage)
+            : new RecipientSendUpdate(request.BatchId, recipient.Cedula, target);
+
         BatchOperationResult reverted = await _recipients
-            .UpdateSendStatusAsync(
-                new RecipientSendUpdate(request.BatchId, recipient.Cedula, SendStatus.PENDIENTE),
-                cancellationToken)
+            .UpdateSendStatusAsync(update, cancellationToken)
             .ConfigureAwait(false);
 
         if (!reverted.Succeeded)
         {
             _logger.LogWarning(
-                "Lote {BatchId}: no se pudo devolver a PENDIENTE la cédula {Cedula:l} — {Motivo:l}",
+                "Lote {BatchId}: no se pudo devolver la cédula {Cedula:l} al estado anterior — {Motivo:l}",
                 request.BatchId,
                 recipient.Cedula,
                 reverted.Detail);
@@ -228,12 +265,20 @@ public sealed partial class EmailSendingService
 
         if (reverted.Succeeded)
         {
-            NotifyRecipientChanged(request.BatchId, recipient.Cedula, SendStatus.PENDIENTE);
+            NotifyRecipientChanged(
+                request.BatchId,
+                recipient.Cedula,
+                target,
+                retryFailed ? recipient.LastErrorMessage : null);
         }
 
-        recipient.SendStatus = SendStatus.PENDIENTE;
-        recipient.LastErrorCode = null;
-        recipient.LastErrorMessage = null;
+        recipient.SendStatus = target;
+
+        if (!retryFailed)
+        {
+            recipient.LastErrorCode = null;
+            recipient.LastErrorMessage = null;
+        }
     }
 
     private async Task MarkFailedAsync(

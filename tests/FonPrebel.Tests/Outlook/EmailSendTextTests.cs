@@ -47,9 +47,26 @@ public sealed class EmailSendTextTests
     }
 
     [Fact]
-    public void Body_is_the_analyst_text_with_the_period_month_and_year()
+    public void Body_is_the_analyst_text_with_the_period_month_and_year_in_paragraphs()
     {
         string body = EmailSendText.Body(new EmailSendPeriod("NOVIEMBRE", 2026));
+        string[] paragraphs = body.Split("\n\n");
+
+        Assert.Equal(
+            new[]
+            {
+                "Cordial saludo",
+                "Estimado Afiliad@",
+                "Adjunto encontrará la cuenta de cobro correspondiente al mes de NOVIEMBRE de 2026 con relación " +
+                "a los compromisos adquiridos con FONPREBEL.",
+                "La contraseña del documento es su documento de Identidad sin puntos ni comas.",
+                "Nota: Importante realizar la consignación a la cuenta corriente número 016-924-379-06, el soporte " +
+                "de pago debe ser enviado al correo: lina.cardona@prebel.com.co",
+                "Agradecemos abstenerse de efectuar el pago hasta recibir la correspondiente cuenta de cobro",
+                "Cualquier duda e inquietud con gusto será atendida.",
+                "Cordialmente;",
+            },
+            paragraphs);
 
         Assert.Equal(
             "Cordial saludo Estimado Afiliad@ Adjunto encontrará la cuenta de cobro correspondiente al mes de " +
@@ -58,6 +75,6 @@ public sealed class EmailSendTextTests
             "consignación a la cuenta corriente número 016-924-379-06, el soporte de pago debe ser enviado al " +
             "correo: lina.cardona@prebel.com.co Agradecemos abstenerse de efectuar el pago hasta recibir la " +
             "correspondiente cuenta de cobro Cualquier duda e inquietud con gusto será atendida. Cordialmente;",
-            body);
+            string.Join(' ', paragraphs));
     }
 }

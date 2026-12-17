@@ -125,8 +125,30 @@ public sealed partial class PlaywrightOutlookBrowser
     }
 
     /// <summary>
-    /// §2.30 r8, r17 y S90: cierra o descarta el compositor abierto tras un fallo para que el siguiente
-    /// destinatario vuelva a la bandeja y encuentre el botón de redactar. Nunca cambia el motivo original.
+    /// S93/T41 (R4-001): fallo posterior a pulsar «Enviar». El envío pudo ser aceptado, así que no se pulsa
+    /// Descartar: se registra el diagnóstico y se recupera la bandeja para el siguiente destinatario.
+    /// </summary>
+    private async Task<OutlookSendResult> FailSendAfterSendAsync(
+        OutlookEmailMessage message,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        if (await AnyVisibleAsync(LoginMarkers).ConfigureAwait(false))
+        {
+            return OutlookSendResult.SessionExpired();
+        }
+
+        await LogSendDiagnosticAsync(reason, message).ConfigureAwait(false);
+        await RecoverMailboxAsync().ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return OutlookSendResult.Failed(reason);
+    }
+
+    /// <summary>
+    /// §2.30 r8, r17, S90 y S93: cierra o descarta el compositor abierto tras un fallo previo a Enviar para que
+    /// el siguiente destinatario vuelva a la bandeja y encuentre el botón de redactar. Nunca cambia el motivo
+    /// original.
     /// </summary>
     private async Task DiscardComposerAsync()
     {

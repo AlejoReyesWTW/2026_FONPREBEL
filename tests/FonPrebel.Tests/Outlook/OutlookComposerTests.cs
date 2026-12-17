@@ -176,7 +176,7 @@ public sealed class OutlookComposerTests
     }
 
     [Fact]
-    public async Task Si_el_compositor_no_se_cierra_tras_enviar_se_descarta_y_se_conserva_el_motivo_original()
+    public async Task Si_el_compositor_no_se_cierra_tras_enviar_no_se_descarta_y_se_recupera_la_bandeja()
     {
         using TempDirectory files = new();
         string attachment = CreateAttachment(files);
@@ -195,6 +195,7 @@ public sealed class OutlookComposerTests
                 state.VisibleSelectors.Clear();
             }
         };
+        state.OnGoto = _ => state.VisibleSelectors.Clear();
 
         OutlookSendResult result;
         using (Logger logger = new Serilog.LoggerConfiguration().CreateLogger())
@@ -208,7 +209,11 @@ public sealed class OutlookComposerTests
 
         Assert.Equal(OutlookSendOutcome.Failed, result.Outcome);
         Assert.Equal("Outlook no cerró el compositor: no se pudo confirmar el envío.", result.FailureReason);
-        Assert.Contains("Escape", state.DocumentKeys);
+        Assert.DoesNotContain("Escape", state.DocumentKeys);
+        Assert.DoesNotContain(state.Actions, action => action.Contains("discard", StringComparison.OrdinalIgnoreCase)
+            && action.StartsWith("click:", StringComparison.Ordinal));
+        Assert.Contains(state.Actions, action => action.StartsWith("goto:https://outlook.office.com/mail/", StringComparison.Ordinal));
+        Assert.DoesNotContain(SubjectEnglish, state.VisibleSelectors);
     }
 
     [Fact]

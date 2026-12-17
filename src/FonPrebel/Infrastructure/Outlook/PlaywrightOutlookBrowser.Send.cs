@@ -95,8 +95,16 @@ public sealed partial class PlaywrightOutlookBrowser
                     .ConfigureAwait(false);
             }
 
-            // Se confirma el destinatario para que Outlook lo resuelva antes de seguir.
-            await ActOnFirstVisibleAsync(OutlookComposerSelectors.ToFields, locator => locator.PressAsync("Enter")).ConfigureAwait(false);
+            // S93/T41: se confirma el destinatario antes de seguir; si no queda como chip o campo vacío, falla.
+            if (!await ConfirmRecipientAsync(message.To, OutlookComposerSelectors.ToFields, cancellationToken).ConfigureAwait(false))
+            {
+                return await FailSendAsync(
+                        message,
+                        EmailSendText.RecipientFailureReason,
+                        composerOpened,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
 
             // §2.30 r17: con copia configurada se abre y se llena el campo Cc; sin copia no se toca.
             if (message.Cc.Count > 0 && !await AddCcAsync(message, cancellationToken).ConfigureAwait(false))
@@ -115,7 +123,7 @@ public sealed partial class PlaywrightOutlookBrowser
                     .ConfigureAwait(false);
             }
 
-            if (!await FillFirstVisibleAsync(OutlookComposerSelectors.BodyFields, message.Body).ConfigureAwait(false))
+            if (!await InsertBodyAsync(message.Body).ConfigureAwait(false))
             {
                 return await FailSendAsync(
                         message,
@@ -125,17 +133,29 @@ public sealed partial class PlaywrightOutlookBrowser
                     .ConfigureAwait(false);
             }
 
-            if (!await AttachFileAsync(message.AttachmentPath, cancellationToken).ConfigureAwait(false))
+            if (!await AttachPdfAsync(message.AttachmentPath, cancellationToken).ConfigureAwait(false))
             {
                 return await FailSendAsync(
                         message,
-                        "No se encontró el campo para adjuntar el PDF en Outlook.",
+                        EmailSendText.AttachmentFailureReason,
                         composerOpened,
                         cancellationToken)
                     .ConfigureAwait(false);
             }
 
-            if (!await ClickFirstVisibleAsync(OutlookComposerSelectors.SendButtons).ConfigureAwait(false))
+            SendButtonClickResult sendClick = await ClickSendButtonAsync().ConfigureAwait(false);
+
+            if (sendClick == SendButtonClickResult.Disabled)
+            {
+                return await FailSendAsync(
+                        message,
+                        EmailSendText.SendDisabledReason,
+                        composerOpened,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            if (sendClick == SendButtonClickResult.NotFound)
             {
                 return await FailSendAsync(
                         message,
@@ -148,10 +168,9 @@ public sealed partial class PlaywrightOutlookBrowser
             OutlookSendResult closed = await WaitForComposerClosedAsync(cancellationToken).ConfigureAwait(false);
 
             return closed.Outcome == OutlookSendOutcome.Failed
-                ? await FailSendAsync(
+                ? await FailSendAfterSendAsync(
                         message,
                         closed.FailureReason ?? "Outlook no cerró el compositor: no se pudo confirmar el envío.",
-                        composerOpened,
                         cancellationToken)
                     .ConfigureAwait(false)
                 : closed;
@@ -239,37 +258,6 @@ public sealed partial class PlaywrightOutlookBrowser
         await ActOnFirstVisibleAsync(OutlookComposerSelectors.CcFields, locator => locator.PressAsync("Enter")).ConfigureAwait(false);
 
         return true;
-    }
-
-    /// <summary>
-    /// §2.30 r7 y r9: adjunta el PDF con <c>SetInputFilesAsync</c> sobre el input de archivo de Outlook. Si el
-    /// input aún no está en la página, pulsa el botón de adjuntar y lo vuelve a buscar.
-    /// </summary>
-    private async Task<bool> AttachFileAsync(string attachmentPath, CancellationToken cancellationToken)
-    {
-        IPage page = RequirePage();
-
-        for (int attempt = 1; attempt <= 2; attempt++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            ILocator inputs = page.Locator(OutlookComposerSelectors.FileInputSelector);
-
-            if (await inputs.CountAsync().ConfigureAwait(false) > 0)
-            {
-                await inputs.First.SetInputFilesAsync(attachmentPath).ConfigureAwait(false);
-
-                return true;
-            }
-
-            if (attempt == 1)
-            {
-                await ClickFirstVisibleAsync(OutlookComposerSelectors.AttachButtons).ConfigureAwait(false);
-                await Task.Delay(_sendPollInterval, cancellationToken).ConfigureAwait(false);
-            }
-        }
-
-        return false;
     }
 
     /// <summary>§2.30 r7: espera a que el compositor se cierre; sólo ahí se da el correo por enviado.</summary>

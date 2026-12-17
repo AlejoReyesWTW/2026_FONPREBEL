@@ -1,3 +1,4 @@
+using System.IO;
 using System.Reflection;
 using FonPrebel.Infrastructure.Outlook;
 using Microsoft.Playwright;
@@ -19,26 +20,65 @@ public sealed class FakeOutlookPageState
 
     public HashSet<string> VisibleSelectors { get; } = new(StringComparer.Ordinal);
 
+    public HashSet<string> DisabledSelectors { get; } = new(StringComparer.Ordinal);
+
     public List<string> Actions { get; } = [];
 
     public List<string> FilledValues { get; } = [];
 
+    public List<string> InsertedTexts { get; } = [];
+
     public List<string> DocumentKeys { get; } = [];
 
+    public Dictionary<string, string> FieldTexts { get; } = new(StringComparer.Ordinal);
+
+    public HashSet<string> ConfirmedRecipients { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public List<string?> FileInputAccepts { get; } = [];
+
+    public List<(int Index, string Selector, string Path)> FileSets { get; } = [];
+
     public int FileInputs { get; set; } = 1;
+
+    public int FileInputCount => FileInputAccepts.Count > 0 ? FileInputAccepts.Count : FileInputs;
+
+    public bool AttachmentAppearsOnSetFiles { get; set; } = true;
+
+    public bool ConfirmEmailOnEnter { get; set; } = true;
+
+    public string? VisibleAttachmentName { get; set; }
 
     public Action<string>? OnClick { get; set; }
 
     public Action<string, string>? OnFill { get; set; }
 
+    public Action<string, string>? OnPress { get; set; }
+
     public Action<string>? OnDocumentKey { get; set; }
 
     public Action<string>? OnSetFiles { get; set; }
 
+    public Action<string>? OnGoto { get; set; }
+
     public bool IsVisible(string selector) => VisibleSelectors.Contains(selector);
 
     public int Count(string selector) =>
-        selector == OutlookComposerSelectors.FileInputSelector && FileInputs > 0 ? FileInputs : IsVisible(selector) ? 1 : 0;
+        selector == OutlookComposerSelectors.FileInputSelector ? FileInputCount : IsVisible(selector) ? 1 : 0;
+
+    public string? GetAttribute(string selector, int index, string attribute)
+    {
+        if (selector == OutlookComposerSelectors.FileInputSelector
+            && string.Equals(attribute, "accept", StringComparison.OrdinalIgnoreCase))
+        {
+            return index >= 0 && index < FileInputAccepts.Count ? FileInputAccepts[index] : null;
+        }
+
+        return null;
+    }
+
+    public bool IsAttachmentVisible(string fileName) =>
+        !string.IsNullOrWhiteSpace(fileName)
+        && string.Equals(VisibleAttachmentName, fileName, StringComparison.OrdinalIgnoreCase);
 
     public void Click(string selector)
     {
@@ -50,12 +90,30 @@ public sealed class FakeOutlookPageState
     {
         Actions.Add("fill:" + selector);
         FilledValues.Add(value);
+        FieldTexts[selector] = value;
         OnFill?.Invoke(selector, value);
     }
 
     public void Press(string selector, string key)
     {
         Actions.Add("press:" + selector + ":" + key);
+
+        if (key == "Enter"
+            && ConfirmEmailOnEnter
+            && FieldTexts.TryGetValue(selector, out string? current)
+            && current.Contains('@', StringComparison.Ordinal))
+        {
+            ConfirmedRecipients.Add(current.Trim());
+            FieldTexts[selector] = string.Empty;
+        }
+
+        OnPress?.Invoke(selector, key);
+    }
+
+    public void InsertText(string text)
+    {
+        Actions.Add("insert:" + text);
+        InsertedTexts.Add(text);
     }
 
     public void PressDocument(string key)
@@ -64,10 +122,23 @@ public sealed class FakeOutlookPageState
         OnDocumentKey?.Invoke(key);
     }
 
-    public void SetFiles(string selector, string path)
+    public void SetFiles(string selector, string path, int index)
     {
-        Actions.Add("file:" + selector + ":" + path);
+        Actions.Add($"file:{selector}[{index}]:{path}");
+        FileSets.Add((index, selector, path));
+
+        if (AttachmentAppearsOnSetFiles)
+        {
+            VisibleAttachmentName = Path.GetFileName(path);
+        }
+
         OnSetFiles?.Invoke(path);
+    }
+
+    public void Goto(string url)
+    {
+        Actions.Add("goto:" + url);
+        OnGoto?.Invoke(url);
     }
 }
 
@@ -95,10 +166,17 @@ public class FakePageProxy : DispatchProxy
             "get_Url" => State.Url,
             "get_Keyboard" => FakeLocatorFactory.Keyboard(State),
             "TitleAsync" => Task.FromResult(State.Title),
+            "GotoAsync" => Goto((string)args![0]!),
             "Locator" => FakeLocatorFactory.Locator(State, (string)args![0]!),
-            "EvaluateAsync" => FakeLocatorFactory.Evaluate(targetMethod, State.Labels),
+            "EvaluateAsync" => FakeLocatorFactory.Evaluate(targetMethod, State, args, selector: null),
             _ => throw new NotSupportedException($"IPage.{name}"),
         };
+    }
+
+    private object Goto(string url)
+    {
+        State.Goto(url);
+        return Task.FromResult<IResponse?>(null);
     }
 }
 
@@ -108,6 +186,8 @@ public class FakeLocatorProxy : DispatchProxy
 
     public string Selector { get; set; } = string.Empty;
 
+    public int Index { get; set; }
+
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         string name = targetMethod!.Name;
@@ -115,10 +195,13 @@ public class FakeLocatorProxy : DispatchProxy
         switch (name)
         {
             case "get_First":
+                return FakeLocatorFactory.Locator(State, Selector, 0);
             case "Nth":
-                return this;
+                return FakeLocatorFactory.Locator(State, Selector, (int)args![0]!);
             case "IsVisibleAsync":
                 return Task.FromResult(State.IsVisible(Selector));
+            case "IsEnabledAsync":
+                return Task.FromResult(!State.DisabledSelectors.Contains(Selector));
             case "FillAsync":
                 State.Fill(Selector, (string)args![0]!);
                 return Task.CompletedTask;
@@ -129,14 +212,14 @@ public class FakeLocatorProxy : DispatchProxy
                 State.Press(Selector, (string)args![0]!);
                 return Task.CompletedTask;
             case "SetInputFilesAsync":
-                State.SetFiles(Selector, args![0]?.ToString() ?? string.Empty);
+                State.SetFiles(Selector, args![0]?.ToString() ?? string.Empty, Index);
                 return Task.CompletedTask;
             case "CountAsync":
                 return Task.FromResult(State.Count(Selector));
             case "GetAttributeAsync":
-                return Task.FromResult<string?>(null);
+                return Task.FromResult(State.GetAttribute(Selector, Index, (string)args![0]!));
             case "EvaluateAsync":
-                return FakeLocatorFactory.Evaluate(targetMethod, State.Labels);
+                return FakeLocatorFactory.Evaluate(targetMethod, State, args, Selector);
             default:
                 throw new NotSupportedException($"ILocator.{name}");
         }
@@ -154,6 +237,9 @@ public class FakeKeyboardProxy : DispatchProxy
             case "PressAsync":
                 State.PressDocument((string)args![0]!);
                 return Task.CompletedTask;
+            case "InsertTextAsync":
+                State.InsertText((string)args![0]!);
+                return Task.CompletedTask;
             default:
                 throw new NotSupportedException($"IKeyboard.{targetMethod.Name}");
         }
@@ -162,12 +248,13 @@ public class FakeKeyboardProxy : DispatchProxy
 
 internal static class FakeLocatorFactory
 {
-    public static ILocator Locator(FakeOutlookPageState state, string selector)
+    public static ILocator Locator(FakeOutlookPageState state, string selector, int index = 0)
     {
         ILocator locator = DispatchProxy.Create<ILocator, FakeLocatorProxy>();
         FakeLocatorProxy proxy = (FakeLocatorProxy)(object)locator;
         proxy.State = state;
         proxy.Selector = selector;
+        proxy.Index = index;
 
         return locator;
     }
@@ -180,18 +267,40 @@ internal static class FakeLocatorFactory
         return keyboard;
     }
 
-    public static object Evaluate(MethodInfo method, string[] labels)
+    public static object Evaluate(
+        MethodInfo method,
+        FakeOutlookPageState state,
+        object?[]? args,
+        string? selector)
     {
         Type resultType = method.ReturnType.GetGenericArguments()[0];
+        string expression = args is { Length: > 0 } ? args[0]?.ToString() ?? string.Empty : string.Empty;
+        object? argument = args is { Length: > 1 } ? args[1] : null;
 
         if (resultType == typeof(string[]))
         {
-            return Task.FromResult(labels);
+            return Task.FromResult(state.Labels);
+        }
+
+        if (resultType == typeof(bool))
+        {
+            string target = argument?.ToString() ?? string.Empty;
+            bool result = expression.Contains("attachment", StringComparison.OrdinalIgnoreCase)
+                ? state.IsAttachmentVisible(target)
+                : expression.Contains("recipient", StringComparison.OrdinalIgnoreCase)
+                    && state.ConfirmedRecipients.Contains(target);
+
+            return Task.FromResult(result);
         }
 
         if (resultType == typeof(string))
         {
-            return Task.FromResult(string.Empty);
+            string fieldText = selector is not null
+                && state.FieldTexts.TryGetValue(selector, out string? current)
+                    ? current
+                    : string.Empty;
+
+            return Task.FromResult(fieldText);
         }
 
         throw new NotSupportedException($"EvaluateAsync<{resultType.Name}>");

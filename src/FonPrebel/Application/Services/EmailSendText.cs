@@ -55,6 +55,15 @@ public static class EmailSendText
     /// </summary>
     public const string CcFailureReason = "No se pudo agregar la copia (CC) en Outlook.";
 
+    /// <summary>S93/T41: motivo claro cuando el PDF no queda adjunto y confirmado en el compositor.</summary>
+    public const string AttachmentFailureReason = "No se pudo adjuntar el PDF en Outlook.";
+
+    /// <summary>S93/T41: motivo claro cuando Outlook no confirma el destinatario escrito en To/Para.</summary>
+    public const string RecipientFailureReason = "No se pudo confirmar el destinatario en Outlook.";
+
+    /// <summary>S93/T41: motivo claro cuando el botón «Enviar» está deshabilitado antes de pulsarlo.</summary>
+    public const string SendDisabledReason = "Outlook no habilitó el botón «Enviar».";
+
     /// <summary>Los meses en español y en mayúsculas, en el orden de <see cref="DateTime.Month"/>.</summary>
     private static readonly string[] MonthNames =
     [
@@ -91,14 +100,27 @@ public static class EmailSendText
     public static string Subject(EmailSendPeriod period, string? fullName) =>
         $"Cuenta de cobro {period.MonthName} AÑO {period.Year}_{Name(fullName)}";
 
-    /// <summary>S79/T27: cuerpo íntegro del correo del analista, con el mes y el año del periodo.</summary>
-    public static string Body(EmailSendPeriod period) =>
-        "Cordial saludo Estimado Afiliad@ Adjunto encontrará la cuenta de cobro correspondiente al mes de " +
-        $"{period.MonthName} de {period.Year} con relación a los compromisos adquiridos con FONPREBEL. " +
-        "La contraseña del documento es su documento de Identidad sin puntos ni comas. " +
+    /// <summary>
+    /// S79/T27 y S93/T41: cuerpo del correo del analista con el mes y el año del periodo, separado en párrafos
+    /// legibles: saludo, destinatario, cuerpo, contraseña, nota, agradecimiento, duda y despedida. Las mismas
+    /// palabras del texto acordado, unidas con una línea en blanco entre párrafos.
+    /// </summary>
+    public static string Body(EmailSendPeriod period) => string.Join("\n\n", BodyParagraphs(period));
+
+    /// <summary>Párrafos del cuerpo del correo, en el orden acordado con el analista (S79 y S93).</summary>
+    public static IReadOnlyList<string> BodyParagraphs(EmailSendPeriod period) =>
+    [
+        "Cordial saludo",
+        "Estimado Afiliad@",
+        "Adjunto encontrará la cuenta de cobro correspondiente al mes de " +
+        $"{period.MonthName} de {period.Year} con relación a los compromisos adquiridos con FONPREBEL.",
+        "La contraseña del documento es su documento de Identidad sin puntos ni comas.",
         "Nota: Importante realizar la consignación a la cuenta corriente número 016-924-379-06, el soporte de pago " +
-        "debe ser enviado al correo: lina.cardona@prebel.com.co Agradecemos abstenerse de efectuar el pago hasta " +
-        "recibir la correspondiente cuenta de cobro Cualquier duda e inquietud con gusto será atendida. Cordialmente;";
+        "debe ser enviado al correo: lina.cardona@prebel.com.co",
+        "Agradecemos abstenerse de efectuar el pago hasta recibir la correspondiente cuenta de cobro",
+        "Cualquier duda e inquietud con gusto será atendida.",
+        "Cordialmente;",
+    ];
 
     /// <summary>Nombre del jubilado en mayúsculas y sin espacios sobrantes, para el final del asunto.</summary>
     private static string Name(string? fullName) => (fullName ?? string.Empty).Trim().ToUpperInvariant();

@@ -1,11 +1,1 @@
-using System.Windows.Controls;
-
-namespace FonPrebel.Presentation.Views.Shared;
-
-public partial class EmailProgressPanel : UserControl
-{
-    public EmailProgressPanel()
-    {
-        InitializeComponent();
-    }
-}
+// S103: el panel «Envío de correos» se retiró de la pantalla de Ejecución; el seguimiento queda en Historial.

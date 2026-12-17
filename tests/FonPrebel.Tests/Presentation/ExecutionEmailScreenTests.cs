@@ -1,4 +1,4 @@
-using FonPrebel.Application.Interfaces;
+﻿using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Database;
@@ -11,9 +11,9 @@ using Microsoft.EntityFrameworkCore;
 namespace FonPrebel.Tests.Presentation;
 
 /// <summary>
-/// T14 y S84 (§2.30 r10, r13 y §2.28 r2-r4): la pantalla del envío. El play único queda habilitado con
-/// correo activo, fase 3 COMPLETADA y al menos un jubilado con PDF GENERADO y correo; la lista y el contador
-/// salen del mismo dato persistido que escribe el servicio y se actualizan durante la tanda.
+/// T14, S84 y S103 (§2.30 r13 y §2.28 r2-r4): la pantalla del envío. El play único queda habilitado con
+/// correo activo, fase 3 COMPLETADA y al menos un jubilado con PDF GENERADO y correo; el envío real sigue
+/// registrando cada estado en la base y avanzando la fase 4, sin el listado retirado de Ejecución.
 /// </summary>
 [Collection(LogCollection.Name)]
 public sealed class ExecutionEmailScreenTests
@@ -123,7 +123,7 @@ public sealed class ExecutionEmailScreenTests
     }
 
     [Fact]
-    public async Task The_progress_list_shows_each_retiree_with_status_and_updates_while_the_batch_runs()
+    public async Task Sending_records_each_status_and_phase_progress_without_the_removed_list()
     {
         using ExecutionPdfFixture fixture = new(withIncompleteRetiree: false);
 
@@ -138,26 +138,6 @@ public sealed class ExecutionEmailScreenTests
         using ExecutionViewModel screen = fixture.CreateReopenedScreen();
         await screen.RefreshCommand.ExecuteAsync(null);
 
-        Assert.Equal(5, screen.EmailProgressRows.Count);
-        Assert.Equal(
-            "Pendiente",
-            screen.EmailProgressRows.Single(row => row.Cedula == "2000001").StatusLabel);
-        Assert.Contains(
-            "sin correo",
-            screen.EmailProgressRows.Single(row => row.Cedula == "2000003").StatusLabel,
-            StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(
-            "PDF",
-            screen.EmailProgressRows.Single(row => row.Cedula == "2000004").StatusLabel,
-            StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(0, screen.EmailSentCount);
-        Assert.Equal(3, screen.EmailPendingCount);
-        Assert.Contains("3 pendientes", screen.EmailCounterText, StringComparison.Ordinal);
-
-        int sentDuring = -1;
-        int pendingDuring = -1;
-        string counterDuring = string.Empty;
-        Dictionary<string, string> labelsDuring = [];
         SendStatus persistedFirstDuring = SendStatus.PENDIENTE;
 
         fixture.EmailBrowser.OnSend = message =>
@@ -167,11 +147,6 @@ public sealed class ExecutionEmailScreenTests
                 return;
             }
 
-            sentDuring = screen.EmailSentCount;
-            pendingDuring = screen.EmailPendingCount;
-            counterDuring = screen.EmailCounterText;
-            labelsDuring = screen.EmailProgressRows.ToDictionary(row => row.Cedula, row => row.StatusLabel);
-
             using AppDbContext context = fixture.Context();
             persistedFirstDuring = context.BatchRecipients
                 .Single(row => row.Cedula == "2000001")
@@ -180,25 +155,19 @@ public sealed class ExecutionEmailScreenTests
 
         await screen.PrimaryActionCommand.ExecuteAsync(null);
 
-        // Mientras se envía el segundo: el primero ya está enviado y el segundo está enviando.
-        Assert.Equal(1, sentDuring);
-        Assert.Equal(2, pendingDuring);
-        Assert.Contains("1 enviado", counterDuring, StringComparison.Ordinal);
-        Assert.Contains("2 pendientes", counterDuring, StringComparison.Ordinal);
-        Assert.Equal("Enviado", labelsDuring["2000001"]);
-        Assert.Equal("Enviando", labelsDuring["2000002"]);
-        Assert.Equal("Pendiente", labelsDuring[ExecutionPdfFixture.CompleteCedula]);
         Assert.Equal(SendStatus.ENVIADO, persistedFirstDuring);
-
         Assert.Equal(3, fixture.EmailBrowser.SendCalls);
-        Assert.Equal(3, screen.EmailSentCount);
-        Assert.Equal(0, screen.EmailPendingCount);
+        Assert.Equal("3 de 3 correos (100%)", screen.EmailProgressText);
+        Assert.True(screen.HasEmailProgress);
+        Assert.Equal(RunPhaseItem.DoneState, screen.EmailPhase.StateLabel);
 
         foreach (string cedula in new[] { "2000001", "2000002", ExecutionPdfFixture.CompleteCedula })
         {
             Assert.Equal(SendStatus.ENVIADO, (await fixture.ReadRecipientAsync(cedula)).SendStatus);
-            Assert.Equal("Enviado", screen.EmailProgressRows.Single(row => row.Cedula == cedula).StatusLabel);
         }
+
+        Assert.Equal(SendStatus.PENDIENTE, (await fixture.ReadRecipientAsync("2000003")).SendStatus);
+        Assert.Equal(SendStatus.PENDIENTE, (await fixture.ReadRecipientAsync("2000004")).SendStatus);
     }
 
     [Fact]

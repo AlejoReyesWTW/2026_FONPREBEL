@@ -1,27 +1,23 @@
-using System.Collections.ObjectModel;
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Presentation.ViewModels.Config;
 using FonPrebel.Presentation.ViewModels.Execution;
-using Serilog;
 
 namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
-/// T14 y S84 (§2.30 r4, r10, r13 y §2.28 r2-r4): la leyenda de «sin correo», el aviso del doble factor y la
-/// lista de progreso del envío. El botón «Enviar correos» aparte ya no existe: el play único es el que envía y
-/// su leyenda lo dice (ver <c>ExecutionViewModel.RunContext.cs</c>). La lista y el contador se leen del mismo
-/// dato persistido que escribe el servicio de envío, y se refrescan con cada aviso de cambio de estado.
+/// T14, S84 y S103 (§2.30 r4, r13 y §2.28 r2-r4): la leyenda de «sin correo», el aviso del doble factor y lo que
+/// el play único necesita para saber si puede ofrecer el envío. El listado y el contador de «Envío de correos» se
+/// retiraron de la pantalla: el seguimiento por persona se consulta en Historial y el estado real vive en la base.
 /// </summary>
 public sealed partial class ExecutionViewModel
 {
     private readonly IOutlookSessionService? _outlookSession;
     private readonly IBatchStateQuery? _stateQuery;
 
-    private int? _emailRosterBatchId;
     private bool _snapshotPhase3Completed;
     private bool _phaseThreeCompleted;
     private bool _hasSendableRecipients;
@@ -34,25 +30,6 @@ public sealed partial class ExecutionViewModel
 
     [ObservableProperty]
     private bool _showsTwoFactorNotice;
-
-    [ObservableProperty]
-    private int _emailSentCount;
-
-    [ObservableProperty]
-    private int _emailPendingCount;
-
-    [ObservableProperty]
-    private string _emailCounterText = string.Empty;
-
-    /// <summary>Una fila por jubilado del lote con su estado visible (§2.30 r10).</summary>
-    public ObservableCollection<EmailProgressRow> EmailProgressRows { get; } = new();
-
-    /// <summary>
-    /// S98: hay listado de correos que mostrar. Vacío —apenas se abre la sección o tras una parada del analista—
-    /// el panel oculta el contador y las filas en lugar de dejar un listado a medias.
-    /// </summary>
-    [ObservableProperty]
-    private bool _hasEmailRoster;
 
     /// <summary>Leyenda literal cuando no hay correo activo configurado (§2.9.3 r2, §2.28 r4).</summary>
     public bool ShowsMissingEmailLegend => !HasActiveEmailConfigured;
@@ -133,11 +110,6 @@ public sealed partial class ExecutionViewModel
             _outlookSession.StatusChanged += OnOutlookStatusChanged;
             ApplyOutlookStatus(_outlookSession.Status);
         }
-
-        if (_emailSender is not null)
-        {
-            _emailSender.RecipientStatusChanged += OnEmailRecipientStatusChanged;
-        }
     }
 
     /// <summary>Se llama al cerrar la pantalla: suelta los dos avisos para no tocar una pantalla que ya no está.</summary>
@@ -147,22 +119,17 @@ public sealed partial class ExecutionViewModel
         {
             _outlookSession.StatusChanged -= OnOutlookStatusChanged;
         }
-
-        if (_emailSender is not null)
-        {
-            _emailSender.RecipientStatusChanged -= OnEmailRecipientStatusChanged;
-        }
     }
 
-    /// <summary>Deja la pantalla del envío como al abrir la sección: sin lote, sin filas y sin contadores.</summary>
+    /// <summary>Deja la pantalla del envío como al abrir la sección: sin lote ni destinatarios que ofrecer.</summary>
     private void ResetEmailSendScreen()
     {
-        _emailRosterBatchId = null;
         _snapshotPhase3Completed = false;
         _phaseThreeCompleted = false;
         _hasSendableRecipients = false;
+        _hasRetryableFailed = false;
+        _hasPendingSendable = false;
         _batchCompleted = false;
-        ClearEmailRoster();
         HasActiveEmailConfigured = false;
         ApplyOutlookStatus(_outlookSession?.Status ?? OutlookSessionStatus.Idle);
         NotifySendEmailsChanged();
@@ -180,35 +147,36 @@ public sealed partial class ExecutionViewModel
         {
             _phaseThreeCompleted = false;
             _hasSendableRecipients = false;
-            ClearEmailRoster();
+            _hasRetryableFailed = false;
+            _hasPendingSendable = false;
             HasActiveEmailConfigured = await ReadHasActiveEmailAsync().ConfigureAwait(true);
             NotifySendEmailsChanged();
 
             return;
         }
 
-        _emailRosterBatchId = id;
         _phaseThreeCompleted = await IsPhaseThreeCompletedAsync(id).ConfigureAwait(true);
-        await ReloadEmailRosterAsync(id).ConfigureAwait(true);
+        await RefreshEmailRecipientsAsync(id).ConfigureAwait(true);
         HasActiveEmailConfigured = await ReadHasActiveEmailAsync().ConfigureAwait(true);
         NotifySendEmailsChanged();
     }
 
-    /// <summary>Vuelve a leer los destinatarios del lote desde la base y actualiza lista y contador juntos.</summary>
-    private async Task ReloadEmailRosterAsync(int batchId)
+    /// <summary>Vuelve a leer los destinatarios del lote y actualiza lo que la compuerta del play necesita.</summary>
+    private async Task RefreshEmailRecipientsAsync(int batchId)
     {
         IReadOnlyList<BatchRecipient>? recipients = await ReadRecipientsAsync(batchId).ConfigureAwait(true);
 
         if (recipients is null)
         {
-            ClearEmailRoster();
             _hasSendableRecipients = false;
+            _hasRetryableFailed = false;
+            _hasPendingSendable = false;
             NotifySendEmailsChanged();
 
             return;
         }
 
-        ApplyEmailRoster(recipients);
+        ApplyEmailRecipients(recipients);
     }
 
     /// <summary>Lee los destinatarios con un contexto nuevo; es la misma fuente que el servicio escribe.</summary>
@@ -226,25 +194,10 @@ public sealed partial class ExecutionViewModel
         return listed.Succeeded ? listed.Value : null;
     }
 
-    /// <summary>Vuelca la lista y el contador desde los destinatarios persistidos: una sola fuente para los dos.</summary>
-    private void ApplyEmailRoster(IReadOnlyList<BatchRecipient> recipients)
+    /// <summary>Actualiza desde los destinatarios persistidos lo que decide si el play ofrece envío o reintento.</summary>
+    private void ApplyEmailRecipients(IReadOnlyList<BatchRecipient> recipients)
     {
-        EmailProgressRows.Clear();
-
-        foreach (BatchRecipient recipient in recipients)
-        {
-            EmailProgressRows.Add(EmailProgressRow.From(recipient));
-        }
-
-        int available = recipients.Count(IsSendable);
-        int sent = recipients.Count(recipient => IsSendable(recipient) && recipient.SendStatus == SendStatus.ENVIADO);
-        int pending = available - sent;
-
-        EmailSentCount = sent;
-        EmailPendingCount = pending;
-        EmailCounterText = EmailPhaseNotices.Counter(sent, pending);
-        HasEmailRoster = recipients.Count > 0;
-        _hasSendableRecipients = available > 0;
+        _hasSendableRecipients = recipients.Any(IsSendable);
         _hasRetryableFailed = recipients.Any(recipient =>
             IsSendable(recipient) && recipient.SendStatus == SendStatus.FALLIDO);
         _hasPendingSendable = recipients.Any(recipient =>
@@ -284,78 +237,6 @@ public sealed partial class ExecutionViewModel
         EmailSettings? settings = await ReadEmailSettingsAsync().ConfigureAwait(true);
 
         return settings is not null && !string.IsNullOrWhiteSpace(settings.Account);
-    }
-
-    private void ClearEmailRoster()
-    {
-        EmailProgressRows.Clear();
-        EmailSentCount = 0;
-        EmailPendingCount = 0;
-        EmailCounterText = string.Empty;
-        HasEmailRoster = false;
-        _hasRetryableFailed = false;
-        _hasPendingSendable = false;
-    }
-
-    /// <summary>
-    /// S98: al confirmar «Cancelar y deshacer» o «Detener aquí» se vacía el listado de correos y sus contadores y el
-    /// lote se suelta de la lista, para que ningún aviso posterior lo vuelva a llenar. La base y el Historial
-    /// conservan los estados reales del lote y de cada correo.
-    /// </summary>
-    private void ClearEmailRosterOnStop()
-    {
-        _emailRosterBatchId = null;
-        _hasSendableRecipients = false;
-        ClearEmailRoster();
-        NotifySendEmailsChanged();
-    }
-
-    /// <summary>
-    /// §2.30 r10: el servicio avisa del estado que ya quedó en la base; la pantalla relee la lista del mismo dato.
-    /// En la aplicación el aviso cambia al hilo de la interfaz; sin aplicación WPF (pruebas) se aplica en el acto.
-    /// </summary>
-    private void OnEmailRecipientStatusChanged(object? sender, EmailRecipientStatusChange change)
-    {
-        if (_disposed || _emailRosterBatchId != change.BatchId || _recipients is null)
-        {
-            return;
-        }
-
-        try
-        {
-            System.Windows.Threading.Dispatcher? dispatcher = System.Windows.Application.Current?.Dispatcher;
-
-            if (dispatcher is not null)
-            {
-                if (dispatcher.CheckAccess())
-                {
-                    _ = ReloadEmailRosterAsync(change.BatchId);
-                }
-                else
-                {
-                    dispatcher.BeginInvoke(new Action(() => _ = ReloadEmailRosterAsync(change.BatchId)));
-                }
-
-                return;
-            }
-
-            IReadOnlyList<BatchRecipient>? recipients = ReadRecipientsAsync(change.BatchId)
-                .ConfigureAwait(false)
-                .GetAwaiter()
-                .GetResult();
-
-            if (recipients is not null)
-            {
-                ApplyEmailRoster(recipients);
-            }
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            // B2 y B3: nunca se registra el objeto excepción crudo; su mensaje podría traer contenido del correo.
-            Log.Warning(
-                "No se pudo actualizar la lista de progreso del envío ({Tipo})",
-                exception.GetType().Name);
-        }
     }
 
     /// <summary>§2.30 r4: el aviso del doble factor se muestra mientras la sesión lo pida y se va al volver a activa.</summary>

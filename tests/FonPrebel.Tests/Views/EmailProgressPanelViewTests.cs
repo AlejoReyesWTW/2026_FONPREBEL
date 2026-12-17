@@ -1,24 +1,25 @@
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using FonPrebel.Application.Services;
 using FonPrebel.Presentation.ViewModels;
 using FonPrebel.Presentation.ViewModels.Config;
 using FonPrebel.Presentation.Views;
-using FonPrebel.Presentation.Views.Shared;
 using FonPrebel.Tests.Presentation;
 
 namespace FonPrebel.Tests.Views;
 
 /// <summary>
-/// T14 y S84 (§2.30 r10, r13 y §2.28 r2-r4): la vista de Ejecución muestra el panel del envío con la leyenda
-/// literal de «sin correo», el aviso del doble factor, la lista de jubilados y el contador, sin un botón
-/// «Enviar correos» aparte: el play único es el que envía y su leyenda de una línea dice qué autoriza.
+/// S103: la pantalla de Ejecución ya no muestra la sección, el contador ni el listado «Envío de correos»; el
+/// seguimiento de cada envío queda en Historial. Se conservan el play único, su leyenda y el aviso del doble
+/// factor, que no son parte del listado retirado.
 /// </summary>
 public sealed class EmailProgressPanelViewTests
 {
     [Fact]
-    public void The_execution_view_carries_the_progress_panel_and_no_separate_send_button()
+    public void The_execution_view_has_no_email_send_list_counter_or_panel()
     {
         StaTest.Run(() =>
         {
@@ -27,7 +28,54 @@ public sealed class EmailProgressPanelViewTests
 
             VisualTreeSearch.Realize(view);
 
-            Assert.NotNull(VisualTreeSearch.Find<EmailProgressPanel>(view).SingleOrDefault());
+            Assert.DoesNotContain(
+                VisualTreeSearch.Find<TextBlock>(view),
+                text => text.Text == "Envío de correos");
+
+            Assert.DoesNotContain(
+                VisualTreeSearch.Find<TextBlock>(view),
+                text => BindingOperations.GetBinding(text, TextBlock.TextProperty)?.Path.Path
+                    == "EmailCounterText");
+
+            Assert.DoesNotContain(
+                VisualTreeSearch.Find<ItemsControl>(view),
+                list => BindingOperations.GetBinding(list, ItemsControl.ItemsSourceProperty)?.Path.Path
+                    == "EmailProgressRows");
+
+            Assert.Null(view.FindName("EmailProgressCard"));
+            Assert.Null(view.FindName("EmailCounterText"));
+            Assert.Null(view.FindName("EmailProgressList"));
+        });
+    }
+
+    [Fact]
+    public void The_email_progress_panel_type_and_the_list_properties_are_gone()
+    {
+        Assert.Null(
+            typeof(ExecutionView).Assembly.GetType("FonPrebel.Presentation.Views.Shared.EmailProgressPanel"));
+
+        foreach (string removed in new[]
+        {
+            "EmailProgressRows",
+            "HasEmailRoster",
+            "EmailCounterText",
+            "EmailSentCount",
+            "EmailPendingCount",
+        })
+        {
+            Assert.Null(typeof(ExecutionViewModel).GetProperty(removed, BindingFlags.Public | BindingFlags.Instance));
+        }
+    }
+
+    [Fact]
+    public void The_execution_view_keeps_the_single_play_legend_and_the_two_factor_notice()
+    {
+        StaTest.Run(() =>
+        {
+            using ExecutionViewModel viewModel = new(new ConfigurationReadinessGate());
+            ExecutionView view = new() { DataContext = viewModel };
+
+            VisualTreeSearch.Realize(view);
 
             // §2.28 r2: no hay un botón de acción aparte para enviar correos.
             Assert.DoesNotContain(
@@ -56,15 +104,7 @@ public sealed class EmailProgressPanelViewTests
                     start,
                     System.Windows.Automation.AutomationProperties.NameProperty)?.Path.Path);
 
-            TextBlock? legend = VisualTreeSearch.Find<TextBlock>(view)
-                .FirstOrDefault(text => text.Text == EmailSettingsViewModel.MissingEmailLegend);
-
-            Assert.NotNull(legend);
-            Assert.Equal(Visibility.Visible, legend!.Visibility);
-            Assert.Equal(
-                nameof(ExecutionViewModel.ShowsMissingEmailLegend),
-                BindingOperations.GetBinding(legend, TextBlock.VisibilityProperty)?.Path.Path);
-
+            // §2.30 r4: el aviso del doble factor sigue en pantalla aunque el listado se haya retirado.
             TextBlock? notice = VisualTreeSearch.Find<TextBlock>(view)
                 .FirstOrDefault(text => text.Text == OutlookSessionService.TwoFactorNotice);
 
@@ -73,15 +113,17 @@ public sealed class EmailProgressPanelViewTests
                 nameof(ExecutionViewModel.ShowsTwoFactorNotice),
                 BindingOperations.GetBinding(notice!, TextBlock.VisibilityProperty)?.Path.Path);
 
-            Assert.Contains(
-                VisualTreeSearch.Find<TextBlock>(view),
-                text => BindingOperations.GetBinding(text, TextBlock.TextProperty)?.Path.Path
-                    == nameof(ExecutionViewModel.EmailCounterText));
+            FrameworkElement? noticeBar = view.FindName("TwoFactorNoticeBar") as FrameworkElement;
 
-            Assert.Contains(
-                VisualTreeSearch.Find<ItemsControl>(view),
-                list => BindingOperations.GetBinding(list, ItemsControl.ItemsSourceProperty)?.Path.Path
-                    == nameof(ExecutionViewModel.EmailProgressRows));
+            Assert.NotNull(noticeBar);
+            Assert.Equal(
+                nameof(ExecutionViewModel.ShowsTwoFactorNotice),
+                BindingOperations.GetBinding(noticeBar!, UIElement.VisibilityProperty)?.Path.Path);
         });
+
+        // §2.9.3 r2: la leyenda literal de «sin correo» sigue saliendo en la leyenda del play.
+        using ExecutionViewModel screen = new(new ConfigurationReadinessGate());
+        Assert.True(screen.ShowsMissingEmailLegend);
+        Assert.Equal(EmailSettingsViewModel.MissingEmailLegend, screen.MissingEmailLegendText);
     }
 }

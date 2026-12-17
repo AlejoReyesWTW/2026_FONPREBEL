@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Enums;
@@ -228,8 +228,6 @@ public sealed partial class ExecutionViewModel
 
         // S91: sólo las paradas del analista —con éxito o con fallo al cerrar el lote— dejan los anillos y
         // contadores en 0; completar las fases conserva el avance logrado.
-        // S98: la parada vacía también el listado de correos y sus contadores, con o sin éxito al cerrar el lote.
-        ClearEmailRosterOnStop();
         ResetRunProgressAfterRun();
     }
 
@@ -318,9 +316,6 @@ public sealed partial class ExecutionViewModel
 
         _cancelHonoured = true;
         NotifyStopActionsChanged();
-
-        // S98: la parada confirmada vacía el listado de correos y sus contadores, también si el cierre falla.
-        ClearEmailRosterOnStop();
 
         string? discardOutcome = undoes
             ? await DiscardCancelledRunAsync().ConfigureAwait(true)

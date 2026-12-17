@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.41 -- PDFs con el nombre del cliente y carpeta por lote: cada PDF se llama con el nombre del jubilado asociado a la cédula; la salida y la carpeta de descartados se organizan en una subcarpeta por lote; y el documento deja aire vertical entre el logo y la tabla**\
+**Versión 0.42 -- Reintento también de los inciertos, validación del correo del destinatario y aviso del segundo intento: el play reenvía los correos `FALLIDO` e `INCIERTO` (con la leyenda que avisa del riesgo de duplicado); un correo con formato inválido se omite con su motivo y no se intenta enviar; y tras el segundo intento fallido aparece bajo el play la leyenda que ofrece terminar conservando los cambios o cancelar**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.40.\
+**Documento base:** Versión 0.41.\
 **Fecha de actualización:** 17 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -2006,6 +2006,28 @@ reemplaza al servidor SMTP.
     muestra la sección/tarjeta «Envío de correos» ni contadores ni filas de personas con
     su estado o motivo; esa información se consulta en el Historial (apartado 2.31), que
     conserva el detalle por lote y persona. El envío real y el registro en base no cambian.
+24. **El reintento también toma los inciertos (S114).** El play «Reintentar envíos
+    fallidos» reenvía los destinatarios en estado `FALLIDO` **y también los
+    `INCIERTO`**, nunca los `ENVIADO` ni los omitidos. Un `INCIERTO` significa que la
+    sesión se perdió y no hubo confirmación: **el correo pudo salir igual**, así que
+    reenviarlo puede hacer que el jubilado reciba dos correos. Por eso la **leyenda
+    bajo el botón de play** nombra cuántos inciertos entran en la tanda y avisa de ese
+    riesgo, sin un paso de confirmación adicional.
+25. **El correo del destinatario se valida antes de enviarlo (S115).** La dirección de
+    la columna de correo se comprueba al registrarla: si está vacía o su formato no es
+    válido, ese destinatario **queda omitido con su motivo** («sin correo registrado» o
+    «correo no válido»), **no se intenta enviar** y **no cuenta como fallo**: no entra
+    en las tandas ni en el reintento, y aparece en el Historial con su motivo. La
+    validación usa el mismo criterio de la tarjeta de correo (apartado 2.9.3).
+26. **Después del segundo intento se avisa (S116).** La aplicación cuenta los intentos
+    de envío de cada destinatario. Cuando, tras una tanda de reintento, quedan
+    destinatarios que **no se pudieron enviar** y que ya tuvieron al menos un
+    reintento, aparece
+    bajo el botón de play una leyenda del tenor de «Hay correos que después del segundo
+    intento siguen sin poder enviarse. ¿Qué deseas hacer: terminar hasta aquí
+    conservando los cambios, o cancelar?». Las dos salidas son las que ya existen:
+    **«Detener aquí»** (conserva la PLANILLA, los PDFs y los correos ya enviados) y
+    **«Cancelar y deshacer»** (restaura la PLANILLA y mueve los PDFs a descartados).
 
 ### 2.31 Historial
 
@@ -2225,6 +2247,10 @@ confirmados.
     confirmado como enviado.
 9.  Los casos pendientes, fallidos o inciertos se muestran de forma diferenciada.
 10. Los errores de envío también se registran en la bitácora de errores.
+11. Un destinatario cuyo correo esté vacío o tenga un formato inválido queda **omitido
+    con su motivo** y no se intenta enviar (apartado 2.30 r25).
+12. El reintento del play reenvía los `FALLIDO` y los `INCIERTO`, con la leyenda que
+    avisa del riesgo de duplicar un envío incierto (apartado 2.30 r24 y r26).
 
 ### Fase 5: Informe de notificaciones
 
@@ -2573,7 +2599,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.38 | **Cierre del proceso y reintento** (apartados 2.24, 2.27 r2 y r5, 2.28 r2, 2.30 r18 y 2.31): el play reintenta los correos `FALLIDO` («Reintentar envíos fallidos», sin reenviar `ENVIADO` ni tocar omitidos); «Detener aquí» deja el lote `TERMINADO_POR_ANALISTA` («Terminado por el analista») y «Cancelar y deshacer» `CANCELADO_POR_ANALISTA`, ambos disponibles también al terminar; los chequeos previos (archivo abierto, celdas llenas) se re-evalúan solos al cambiar los archivos; los anillos y contadores vuelven a 0 al terminar o cancelar (reemplaza la regla de la 0.25); y si el envío no encuentra un botón o campo del redactor, `errores.log` deja URL, título y etiquetas visibles para ajustar los selectores. | Congelada |
 | 0.39 | **Correcciones tras probar el cierre** (apartados 2.24, 2.27 r6, 2.30 r18-r20): los anillos, porcentajes y contadores conservan el avance al completar las fases 1-3 y la fase 4 en `COMPLETADO`; sólo «Cancelar y deshacer» y «Detener aquí» (en curso o lote cargado, con éxito o fallo) los reinician a 0, y una corrida nueva parte de cero (reemplaza la regla de la 0.38); los modales de parada muestran siempre los botones de confirmar y negar con el mensaje desplazable y acotado al área de trabajo; el correo adjunta el PDF por el control correcto y espera verlo antes de Enviar, escribe el cuerpo en párrafos, confirma el destinatario, exige Enviar habilitado y, si tras Enviar el compositor no cierra, no pulsa Descartar y recupera la bandeja; `errores.log` deja URL, título y etiquetas visibles (regla 2.30 r18) sin contenido del correo. La 0.38 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.38.md`. | Congelada |
 | 0.40 | **Correos en segundo plano y cierre de defectos del envío** (apartados 2.24, 2.27 r6, 2.30 r21-r23 y 2.31): los anillos de fases `COMPLETADA` se ven llenos al cargar o reintentar un lote; el envío de correos y la validación periódica de la conexión corren en headless (sin ventana ni foco; visible solo para login/2FA del envío, y la validación no espera 2FA); el destinatario se confirma por chip visible real, campo vacío por valor real o Enviar habilitado, sin dejar abierto el desplegable de sugerencias; la bandeja usa `https://outlook.cloud.microsoft/mail/` y Enviar se reintenta si desaparece un instante; los diálogos «Discard message» y «Please wait to send» se confirman con OK/Aceptar exacto visible; los botones de los modales de parada tienen colores explícitos y son visibles en tema oscuro; y la pantalla de Ejecución deja de mostrar el listado «Envío de correos», cuyo seguimiento queda solo en Historial. La 0.39 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.39.md`. | Congelada |
-| 0.41 | **PDFs con el nombre del cliente y carpeta por lote** (apartados 2.11, 2.12.2, 2.28 r9 y fase 3): cada PDF se llama con el nombre completo del jubilado de la planilla, con el nombre saneado para Windows y un contador (` (2)`, ` (3)`…) si dos personas comparten nombre; la contraseña del PDF sigue siendo la cédula; los PDFs generados se guardan en `carpeta de salida\<AÑO>\<MM>\<código del lote>\` y los descartados en `Descartados\<AÑO>\<MM>\<código del lote>\`; y el documento deja un margen vertical de unos siete milímetros entre el logo y la tabla de identificación. La 0.40 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.40.md`. | Vigente |
+| 0.41 | **PDFs con el nombre del cliente y carpeta por lote** (apartados 2.11, 2.12.2, 2.28 r9 y fase 3): cada PDF se llama con el nombre completo del jubilado de la planilla, con el nombre saneado para Windows y un contador (` (2)`, ` (3)`…) si dos personas comparten nombre; la contraseña del PDF sigue siendo la cédula; los PDFs generados se guardan en `carpeta de salida\<AÑO>\<MM>\<código del lote>\` y los descartados en `Descartados\<AÑO>\<MM>\<código del lote>\`; y el documento deja un margen vertical de unos siete milímetros entre el logo y la tabla de identificación. La 0.40 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.40.md`. | Congelada |
+| 0.42 | **Reintento de inciertos, validación del correo y aviso del segundo intento** (apartados 2.30 r24-r26 y fase 4): el play «Reintentar envíos fallidos» reenvía también los `INCIERTO`, con la leyenda bajo el play que avisa que esos correos pudieron salir y podrían llegar duplicados; un correo del destinatario vacío o mal formado queda **omitido con su motivo**, sin intentar el envío y sin contar como fallo; y tras el segundo intento fallido aparece bajo el play la leyenda que pregunta si se termina conservando los cambios o se cancela, con las salidas que ya existen («Detener aquí» y «Cancelar y deshacer»). La 0.41 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.41.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

@@ -7,8 +7,9 @@ using Microsoft.Extensions.Logging;
 namespace FonPrebel.Infrastructure.Database;
 
 /// <summary>
-/// Consulta de sólo lectura de la sección Historial (§2.31, S85). Cada lectura abre su propio contexto desde
-/// la factoría, sin rastrear cambios: devuelve instantáneas y no modifica, no borra, no reanuda ni envía nada.
+/// Consulta de sólo lectura de la sección Historial (§2.31, S85 y S105). Cada lectura abre su propio contexto
+/// desde la factoría, sin rastrear cambios: devuelve instantáneas y no modifica, no borra, no reanuda ni envía
+/// nada. La página y la búsqueda se resuelven en la base con <c>Skip</c>/<c>Take</c> y conteo total.
 /// </summary>
 public sealed class BatchHistoryQuery : IBatchHistoryQuery
 {
@@ -55,6 +56,78 @@ public sealed class BatchHistoryQuery : IBatchHistoryQuery
             return Array.Empty<BatchHistoryEntry>();
         }
     }
+
+    /// <inheritdoc />
+    public async Task<BatchHistoryPage> QueryPageAsync(
+        int page,
+        string? searchText = null,
+        CancellationToken cancellationToken = default)
+    {
+        int requestedPage = page < 1 ? 1 : page;
+        const int pageSize = BatchHistoryPage.DefaultPageSize;
+
+        try
+        {
+            await using AppDbContext context = await _contextFactory
+                .CreateDbContextAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            IQueryable<Batch> query = context.Batches.AsNoTracking();
+            string needle = searchText?.Trim() ?? string.Empty;
+
+            if (needle.Length > 0)
+            {
+                string pattern = $"%{EscapeLike(needle)}%";
+                query = query.Where(batch =>
+                    EF.Functions.Like(batch.Code, pattern, "\\")
+                    || batch.Recipients.Any(recipient =>
+                        recipient.Email != null && EF.Functions.Like(recipient.Email, pattern, "\\")));
+            }
+
+            int totalCount = await query.CountAsync(cancellationToken).ConfigureAwait(false);
+            int totalPages = totalCount == 0 ? 0 : (totalCount + pageSize - 1) / pageSize;
+            int effectivePage = totalPages == 0 ? 1 : Math.Min(requestedPage, totalPages);
+
+            List<Batch> batches = await OrderNewestFirst(query)
+                .Skip((effectivePage - 1) * pageSize)
+                .Take(pageSize)
+                .AsSplitQuery()
+                .Include(batch => batch.Executions)
+                .Include(batch => batch.Recipients)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            BatchHistoryEntry[] entries = batches
+                .Select(ToEntry)
+                .OrderByDescending(entry => entry.DateUtc)
+                .ThenByDescending(entry => entry.BatchId)
+                .ToArray();
+
+            return new BatchHistoryPage(entries, effectivePage, totalCount, pageSize);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogStorageFailure(exception, "consultar la página del historial de lotes");
+
+            return new BatchHistoryPage(Array.Empty<BatchHistoryEntry>(), requestedPage, 0, pageSize);
+        }
+    }
+
+    /// <summary>Orden estable en la base: la fecha visible más reciente y, a igualdad, el lote más nuevo.</summary>
+    private static IQueryable<Batch> OrderNewestFirst(IQueryable<Batch> query) =>
+        query
+            .OrderByDescending(batch => batch.Executions
+                .OrderByDescending(execution => execution.Number)
+                .ThenByDescending(execution => execution.Id)
+                .Select(execution => (DateTime?)execution.StartedAtUtc)
+                .FirstOrDefault() ?? batch.CreatedAtUtc)
+            .ThenByDescending(batch => batch.Id);
+
+    private static string EscapeLike(string value) =>
+        value
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
 
     private static BatchHistoryEntry ToEntry(Batch batch)
     {
@@ -107,7 +180,9 @@ public sealed class BatchHistoryQuery : IBatchHistoryQuery
                 recipient.Email,
                 recipient.PdfStatus,
                 recipient.SendStatus,
-                recipient.LastErrorMessage))
+                recipient.LastErrorMessage,
+                recipient.LastSendStartedAtUtc,
+                recipient.LastSendDurationMs))
             .ToArray();
 
         return new BatchHistoryEntry(

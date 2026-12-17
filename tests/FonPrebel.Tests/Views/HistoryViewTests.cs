@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Presentation.ViewModels;
 using FonPrebel.Presentation.ViewModels.History;
@@ -66,8 +67,17 @@ public sealed class HistoryViewTests
                     Assert.Equal(BindingMode.TwoWay, binding?.ParentBinding.Mode);
                 });
 
-            // §2.31: la sección no tiene botones de acción: no reanuda, no envía, no descarta y no borra.
-            Assert.Empty(VisualTreeSearch.Find<Button>(view));
+            // §2.31: la sección no tiene botones de acción: sólo los controles de paginación, que no
+            // reanudan, no envían, no descartan y no borran.
+            string[] commands = VisualTreeSearch.Find<Button>(view)
+                .Select(button => BindingOperations.GetBinding(button, ButtonBase.CommandProperty)?.Path.Path ?? string.Empty)
+                .Order(StringComparer.Ordinal)
+                .ToArray();
+
+            Assert.Equal(
+                new[] { nameof(HistoryViewModel.NextPageCommand), nameof(HistoryViewModel.PreviousPageCommand) }
+                    .Order(StringComparer.Ordinal),
+                commands);
         });
     }
 
@@ -144,14 +154,93 @@ public sealed class HistoryViewTests
     }
 
     [Fact]
+    public async Task The_pagination_controls_show_the_page_indicator_and_disable_at_the_limits()
+    {
+        StubHistoryQuery query = new(() =>
+            Enumerable.Range(1, 25)
+                .Select(index => Entry(index, $"FP-2026-11-{index:000}"))
+                .ToArray());
+
+        using HistoryViewModel viewModel = new(query);
+        await RefreshAsync(viewModel);
+
+        StaTest.Run(() =>
+        {
+            HistoryView view = new() { DataContext = viewModel };
+
+            VisualTreeSearch.Realize(view);
+
+            Button previous = Assert.IsAssignableFrom<Button>(view.FindName("PreviousPageButton"));
+            Button next = Assert.IsAssignableFrom<Button>(view.FindName("NextPageButton"));
+            TextBlock indicator = Assert.IsAssignableFrom<TextBlock>(view.FindName("PaginationText"));
+
+            Assert.Equal(
+                nameof(HistoryViewModel.PreviousPageCommand),
+                BindingOperations.GetBinding(previous, ButtonBase.CommandProperty)?.Path.Path);
+            Assert.Equal(
+                nameof(HistoryViewModel.NextPageCommand),
+                BindingOperations.GetBinding(next, ButtonBase.CommandProperty)?.Path.Path);
+            Assert.False(previous.IsEnabled);
+            Assert.True(next.IsEnabled);
+            Assert.Contains("Página 1 de 3", indicator.Text, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task The_recipient_detail_shows_the_time_column_next_to_the_mail_status()
+    {
+        StubHistoryQuery query = new(() =>
+        [
+            Entry(
+                1,
+                "FP-2026-11-001",
+                recipients:
+                [
+                    new BatchHistoryRecipient(
+                        "8123456",
+                        "Ana María",
+                        "ana@ejemplo.test",
+                        PdfStatus.GENERADO,
+                        SendStatus.ENVIADO,
+                        null,
+                        SendStartedAtUtc: null,
+                        SendDurationMs: 12_400),
+                ]),
+        ]);
+
+        using HistoryViewModel viewModel = new(query);
+        await RefreshAsync(viewModel);
+
+        StaTest.Run(() =>
+        {
+            HistoryView view = new() { DataContext = viewModel };
+
+            VisualTreeSearch.Realize(view);
+
+            ToggleButton toggle = Assert.Single(VisualTreeSearch.Find<ToggleButton>(view));
+            toggle.IsChecked = true;
+            view.UpdateLayout();
+
+            Assert.Contains(VisualTreeSearch.Find<TextBlock>(view), text => text.Text == "Tiempo");
+            Assert.Contains(
+                VisualTreeSearch.Find<TextBlock>(view),
+                text => BindingOperations.GetBinding(text, TextBlock.TextProperty)?.Path.Path
+                    == nameof(HistoryRecipientRow.DurationText));
+            Assert.Contains(VisualTreeSearch.Find<TextBlock>(view), text => text.Text == "12.4 s");
+        });
+    }
+
+    [Fact]
     public async Task A_search_without_matches_shows_the_no_results_message_instead_of_the_empty_state()
     {
         StubHistoryQuery query = new(() => [Entry(1, "FP-2026-10-001")]);
 
         using HistoryViewModel viewModel = new(query);
+        viewModel.SearchDebounce = TimeSpan.FromMilliseconds(20);
         await RefreshAsync(viewModel);
 
         viewModel.SearchText = "sin-coincidencias";
+        await WaitUntilAsync(() => viewModel.HasNoResults);
 
         StaTest.Run(() =>
         {

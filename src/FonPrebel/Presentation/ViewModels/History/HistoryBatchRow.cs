@@ -14,9 +14,11 @@ public sealed partial class HistoryBatchRow : ObservableObject
     [ObservableProperty]
     private bool _isExpanded;
 
-    public HistoryBatchRow(BatchHistoryEntry entry)
+    public HistoryBatchRow(BatchHistoryEntry entry, DateTime? nowUtc = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
+
+        DateTime now = nowUtc ?? DateTime.UtcNow;
 
         BatchId = entry.BatchId;
         Code = entry.Code;
@@ -27,7 +29,7 @@ public sealed partial class HistoryBatchRow : ObservableObject
         EmailsText = ComposeEmails(entry.Emails);
         PdfsText = ComposePdfs(entry.PdfGeneratedCount, entry.TotalRecipientCount);
         SummaryText = $"Lote {Code} · {PeriodText} · {StatusText} · {EmailsText} · {PdfsText}";
-        Recipients = entry.Recipients.Select(HistoryRecipientRow.From).ToArray();
+        Recipients = entry.Recipients.Select(recipient => HistoryRecipientRow.From(recipient, now)).ToArray();
     }
 
     public int BatchId { get; }

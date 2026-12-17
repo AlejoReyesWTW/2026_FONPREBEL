@@ -136,27 +136,30 @@ public sealed class HistoryViewModelTests
         ]);
 
         using HistoryViewModel viewModel = new(query);
+        viewModel.SearchDebounce = TimeSpan.FromMilliseconds(20);
         await RefreshAsync(viewModel);
 
         Assert.Equal(2, viewModel.Batches.Count);
 
         viewModel.SearchText = "2026-11";
 
-        Assert.Equal(new[] { "FP-2026-11-002" }, Codes(viewModel));
+        await WaitUntilAsync(() => Codes(viewModel).SequenceEqual(new[] { "FP-2026-11-002" }));
 
         viewModel.SearchText = "OTRO.test";
 
-        Assert.Equal(new[] { "FP-2026-10-001" }, Codes(viewModel));
+        await WaitUntilAsync(() => Codes(viewModel).SequenceEqual(new[] { "FP-2026-10-001" }));
 
         viewModel.SearchText = "ana@EJEMPLO";
 
-        Assert.Equal(new[] { "FP-2026-11-002" }, Codes(viewModel));
+        await WaitUntilAsync(() => Codes(viewModel).SequenceEqual(new[] { "FP-2026-11-002" }));
 
         viewModel.SearchText = "   ";
 
-        Assert.Equal(2, viewModel.Batches.Count);
+        await WaitUntilAsync(() => viewModel.Batches.Count == 2);
 
         viewModel.SearchText = "no-existe";
+
+        await WaitUntilAsync(() => viewModel.HasNoResults);
 
         Assert.Empty(viewModel.Batches);
         Assert.True(viewModel.HasNoResults);
@@ -166,7 +169,7 @@ public sealed class HistoryViewModelTests
 
         viewModel.SearchText = string.Empty;
 
-        Assert.Equal(2, viewModel.Batches.Count);
+        await WaitUntilAsync(() => viewModel.Batches.Count == 2);
         Assert.False(viewModel.HasNoResults);
         Assert.True(viewModel.HasVisibleBatches);
     }

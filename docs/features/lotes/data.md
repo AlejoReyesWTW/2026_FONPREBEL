@@ -44,6 +44,8 @@ Tablas del lote y de su ejecución en la base local SQLite. Las cinco están dec
 `AppDbContext` (`src/FonPrebel/Infrastructure/Database/AppDbContext.cs:18-24,30`) y definidas por las
 migraciones `InitialCreate` (`src/FonPrebel/Infrastructure/Database/Migrations/20261106210417_InitialCreate.cs:27-179`)
 y `AddPlanillaRestorePoint` (`src/FonPrebel/Infrastructure/Database/Migrations/20261201150000_AddPlanillaRestorePoint.cs:16-29`).
+`BatchRecipient` suma el inicio y la duración del último intento de envío con `AddSendTiming`
+(`src/Fonprebel/Infrastructure/Database/Migrations/20261215200000_AddSendTiming.cs`).
 Las otras dos tablas del contexto no son de esta feature: `EmailConfiguration` → [correo/data.md](../correo/data.md);
 `AppConfiguration` → [config](../../operations/config.md).
 
@@ -104,6 +106,8 @@ erDiagram
         TEXT ConfirmedAtUtc "opcional"
         TEXT LastErrorCode "opcional"
         TEXT LastErrorMessage "opcional"
+        TEXT LastSendStartedAtUtc "opcional"
+        INTEGER LastSendDurationMs "opcional"
         TEXT UpdatedAtUtc
     }
     EXECUTIONINPUTFINGERPRINT {
@@ -202,6 +206,8 @@ erDiagram
 | `ConfirmedAtUtc` | TEXT, nulo | Momento de la confirmación de envío | ISO-8601 UTC o nulo; sólo con `ENVIADO` y confirmación obligatoria | — | `BatchRecipientStore.UpdateSendAsync` (`src/FonPrebel/Infrastructure/Database/BatchRecipientStore.cs:247-251`); la confirmación es obligatoria en `BatchRecipientService.UpdateSendStatusAsync` (`src/FonPrebel/Application/Services/BatchRecipientService.cs:152-158`) |
 | `LastErrorCode` | TEXT, nulo | Código estable del último error | texto o nulo (p. ej. `SIN_PDF`, `ENVIO_FALLIDO`) | — | `BatchRecipientStore.UpdateSendAsync` (`src/FonPrebel/Infrastructure/Database/BatchRecipientStore.cs:237`) desde el envío (`src/FonPrebel/Application/Services/EmailSendingService.Recipients.cs:84-115,209-243`) |
 | `LastErrorMessage` | TEXT, nulo | Mensaje del último error; nunca con secretos | texto o nulo | — | `BatchRecipientStore` (`src/FonPrebel/Infrastructure/Database/BatchRecipientStore.cs:172,238`); también el motivo de un PDF fallido (`src/FonPrebel/Presentation/ViewModels/Execution/ExecutionViewModel.RunPdfFiles.cs:90,115`) |
+| `LastSendStartedAtUtc` | TEXT, nulo | Inicio del último intento de envío (S106) | ISO-8601 UTC o nulo; se registra al pasar a `ENVIANDO` y se limpia al volver a `PENDIENTE` | — | `BatchRecipientStore.UpdateSendAsync` con `ApplySendTiming` (`src/Fonprebel/Infrastructure/Database/BatchRecipientStore.cs`) |
+| `LastSendDurationMs` | INTEGER, nulo | Duración del último intento de envío terminado (S106) | milisegundos ≥ 0 o nulo; se limpia al pasar a `ENVIANDO` y se calcula al pasar a `ENVIADO` o `FALLIDO`; un `INCIERTO` no inventa duración | milisegundos | `BatchRecipientStore.UpdateSendAsync` con `ApplySendTiming` (`src/Fonprebel/Infrastructure/Database/BatchRecipientStore.cs`) |
 | `UpdatedAtUtc` | TEXT | Momento de la última actualización del registro | ISO-8601 UTC | — | `BatchRecipientService.RegisterAsync` (`src/FonPrebel/Application/Services/BatchRecipientService.cs:86`); `BatchRecipientStore` (`src/FonPrebel/Infrastructure/Database/BatchRecipientStore.cs:174,239`) |
 
 Índices: `(BatchId, Cedula)` único, `(BatchId, SendStatus)` y `(BatchId, PdfStatus)`

@@ -33,6 +33,12 @@ public sealed class BatchRecipient
     /// <summary>Momento del último intento, en UTC.</summary>
     public DateTime? LastAttemptAtUtc { get; set; }
 
+    /// <summary>Momento en que empezó el último intento de envío, en UTC (S106).</summary>
+    public DateTime? LastSendStartedAtUtc { get; set; }
+
+    /// <summary>Duración en milisegundos del último intento de envío ya terminado (S106).</summary>
+    public int? LastSendDurationMs { get; set; }
+
     /// <summary>Momento de la confirmación de envío; sólo se escribe con confirmación (§2.8 regla 12).</summary>
     public DateTime? ConfirmedAtUtc { get; set; }
 

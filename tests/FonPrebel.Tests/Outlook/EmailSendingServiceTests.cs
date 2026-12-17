@@ -351,5 +351,47 @@ public sealed class EmailSendingServiceTests
         Assert.Equal(["send:uno@ejemplo.test", "checkpoint:1/2"], events);
     }
 
+    [Fact]
+    public async Task Sending_records_the_start_and_duration_of_sent_and_failed_attempts()
+    {
+        using EmailSendingFixture fixture = new();
+        await fixture.SetActiveEmailAsync(Account, Secret);
+
+        int batchId = await fixture.CreateBatchAsync(
+            new RecipientSeed("1001", "uno@ejemplo.test"),
+            new RecipientSeed("1002", "dos@ejemplo.test"));
+
+        Dictionary<string, (DateTime? Started, int? Duration)> during = new();
+        fixture.Browser.OnSend = message =>
+        {
+            string cedula = message.To == "uno@ejemplo.test" ? "1001" : "1002";
+            BatchRecipient row = fixture.ReadRecipient(batchId, cedula);
+            during[cedula] = (row.LastSendStartedAtUtc, row.LastSendDurationMs);
+        };
+        fixture.Browser.EnqueueSend(OutlookSendResult.Sent, OutlookSendResult.Failed("Outlook rechazó"));
+
+        EmailSendRunResult result = await fixture.Service.SendBatchAsync(
+            new EmailSendRequest(batchId, "2026-11-010"));
+
+        Assert.Equal(EmailSendRunOutcome.Completed, result.Outcome);
+        Assert.Equal(1, result.Sent);
+        Assert.Equal(1, result.Failed);
+
+        foreach (string cedula in new[] { "1001", "1002" })
+        {
+            Assert.NotNull(during[cedula].Started);
+            Assert.Null(during[cedula].Duration);
+
+            BatchRecipient stored = await fixture.ReadRecipientAsync(batchId, cedula);
+
+            Assert.Equal(during[cedula].Started, stored.LastSendStartedAtUtc);
+            Assert.NotNull(stored.LastSendDurationMs);
+            Assert.InRange(stored.LastSendDurationMs!.Value, 0, 60_000);
+        }
+
+        Assert.Equal(SendStatus.ENVIADO, (await fixture.ReadRecipientAsync(batchId, "1001")).SendStatus);
+        Assert.Equal(SendStatus.FALLIDO, (await fixture.ReadRecipientAsync(batchId, "1002")).SendStatus);
+    }
+
     private static string Join(string[] lines) => string.Join('\n', lines);
 }

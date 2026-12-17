@@ -2,6 +2,8 @@ using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
+using FonPrebel.Infrastructure.Database;
+using Microsoft.EntityFrameworkCore;
 
 namespace FonPrebel.Tests.Batches;
 
@@ -184,6 +186,140 @@ public sealed class BatchRecipientTests
 
         Assert.Equal(BatchOutcome.RecipientNotFound, pdf.Outcome);
         Assert.Equal(BatchOutcome.RecipientNotFound, send.Outcome);
+    }
+
+    [Fact]
+    public async Task Moving_to_ENVIANDO_records_the_start_and_finishing_records_the_elapsed_duration()
+    {
+        using BatchTestContext context = new();
+        BatchCreated created = await context.CreateAsync();
+        string cedula = await context.RegisterAsync(created.BatchId, "8123456");
+        DateTime before = DateTime.UtcNow;
+
+        await context.Recipients.UpdateSendStatusAsync(
+            new RecipientSendUpdate(created.BatchId, cedula, SendStatus.ENVIANDO));
+
+        BatchRecipient started = await ReadAsync(context, created.BatchId, cedula);
+
+        Assert.Equal(SendStatus.ENVIANDO, started.SendStatus);
+        Assert.NotNull(started.LastSendStartedAtUtc);
+        Assert.InRange(started.LastSendStartedAtUtc!.Value, before.AddSeconds(-1), DateTime.UtcNow.AddSeconds(1));
+        Assert.Null(started.LastSendDurationMs);
+
+        DateTime knownStart = DateTime.UtcNow.AddMilliseconds(-1500);
+        await SetStartedAsync(context, created.BatchId, cedula, knownStart);
+
+        await context.Recipients.UpdateSendStatusAsync(
+            new RecipientSendUpdate(created.BatchId, cedula, SendStatus.ENVIADO, DateTime.UtcNow));
+
+        BatchRecipient finished = await ReadAsync(context, created.BatchId, cedula);
+
+        Assert.Equal(SendStatus.ENVIADO, finished.SendStatus);
+        Assert.Equal(knownStart, finished.LastSendStartedAtUtc);
+        Assert.NotNull(finished.LastSendDurationMs);
+        Assert.InRange(finished.LastSendDurationMs!.Value, 1300, 10_000);
+    }
+
+    [Fact]
+    public async Task A_failed_attempt_records_duration_and_a_retry_replaces_the_previous_attempt()
+    {
+        using BatchTestContext context = new();
+        BatchCreated created = await context.CreateAsync();
+        string cedula = await context.RegisterAsync(created.BatchId, "8123456");
+
+        await context.Recipients.UpdateSendStatusAsync(
+            new RecipientSendUpdate(created.BatchId, cedula, SendStatus.ENVIANDO));
+        DateTime firstStart = DateTime.UtcNow.AddMilliseconds(-1200);
+        await SetStartedAsync(context, created.BatchId, cedula, firstStart);
+        await context.Recipients.UpdateSendStatusAsync(
+            new RecipientSendUpdate(
+                created.BatchId,
+                cedula,
+                SendStatus.FALLIDO,
+                ErrorCode: "ENVIO_FALLIDO",
+                ErrorMessage: "falló"));
+
+        BatchRecipient failed = await ReadAsync(context, created.BatchId, cedula);
+
+        Assert.Equal(SendStatus.FALLIDO, failed.SendStatus);
+        Assert.Equal(firstStart, failed.LastSendStartedAtUtc);
+        Assert.InRange(failed.LastSendDurationMs!.Value, 1000, 10_000);
+
+        int firstDuration = failed.LastSendDurationMs.Value;
+
+        await context.Recipients.UpdateSendStatusAsync(
+            new RecipientSendUpdate(created.BatchId, cedula, SendStatus.ENVIANDO));
+
+        BatchRecipient retrying = await ReadAsync(context, created.BatchId, cedula);
+
+        Assert.Equal(SendStatus.ENVIANDO, retrying.SendStatus);
+        Assert.NotNull(retrying.LastSendStartedAtUtc);
+        Assert.NotEqual(firstStart, retrying.LastSendStartedAtUtc);
+        Assert.Null(retrying.LastSendDurationMs);
+
+        DateTime secondStart = DateTime.UtcNow.AddMilliseconds(-400);
+        await SetStartedAsync(context, created.BatchId, cedula, secondStart);
+        await context.Recipients.UpdateSendStatusAsync(
+            new RecipientSendUpdate(created.BatchId, cedula, SendStatus.ENVIADO, DateTime.UtcNow));
+
+        BatchRecipient sent = await ReadAsync(context, created.BatchId, cedula);
+
+        Assert.Equal(SendStatus.ENVIADO, sent.SendStatus);
+        Assert.Equal(secondStart, sent.LastSendStartedAtUtc);
+        Assert.NotNull(sent.LastSendDurationMs);
+        Assert.NotEqual(firstDuration, sent.LastSendDurationMs!.Value);
+        Assert.InRange(sent.LastSendDurationMs.Value, 300, 10_000);
+    }
+
+    [Fact]
+    public async Task Reverting_to_PENDIENTE_or_marking_INCIERTO_does_not_invent_a_duration()
+    {
+        using BatchTestContext context = new();
+        BatchCreated created = await context.CreateAsync();
+        string cedula = await context.RegisterAsync(created.BatchId, "8123456");
+
+        await context.Recipients.UpdateSendStatusAsync(
+            new RecipientSendUpdate(created.BatchId, cedula, SendStatus.ENVIANDO));
+        await context.Recipients.UpdateSendStatusAsync(
+            new RecipientSendUpdate(created.BatchId, cedula, SendStatus.PENDIENTE));
+
+        BatchRecipient reverted = await ReadAsync(context, created.BatchId, cedula);
+
+        Assert.Equal(SendStatus.PENDIENTE, reverted.SendStatus);
+        Assert.Null(reverted.LastSendStartedAtUtc);
+        Assert.Null(reverted.LastSendDurationMs);
+
+        await context.Recipients.UpdateSendStatusAsync(
+            new RecipientSendUpdate(created.BatchId, cedula, SendStatus.ENVIANDO));
+        await context.Recipients.UpdateSendStatusAsync(
+            new RecipientSendUpdate(
+                created.BatchId,
+                cedula,
+                SendStatus.INCIERTO,
+                ErrorCode: "ENVIO_INTERRUMPIDO",
+                ErrorMessage: "sin confirmación"));
+
+        BatchRecipient uncertain = await ReadAsync(context, created.BatchId, cedula);
+
+        Assert.Equal(SendStatus.INCIERTO, uncertain.SendStatus);
+        Assert.NotNull(uncertain.LastSendStartedAtUtc);
+        Assert.Null(uncertain.LastSendDurationMs);
+    }
+
+    private static async Task<BatchRecipient> ReadAsync(BatchTestContext context, int batchId, string cedula)
+    {
+        IReadOnlyList<BatchRecipient> recipients = (await context.Recipients.ListAsync(batchId)).Value!;
+
+        return Assert.Single(recipients, recipient => recipient.Cedula == cedula);
+    }
+
+    private static async Task SetStartedAsync(BatchTestContext context, int batchId, string cedula, DateTime startedUtc)
+    {
+        using AppDbContext db = context.Database.CreateContext();
+        BatchRecipient recipient = await db.BatchRecipients.SingleAsync(
+            row => row.BatchId == batchId && row.Cedula == cedula);
+        recipient.LastSendStartedAtUtc = startedUtc;
+        await db.SaveChangesAsync();
     }
 
     private static Task MarkSentAsync(BatchTestContext context, int batchId, string cedula) =>

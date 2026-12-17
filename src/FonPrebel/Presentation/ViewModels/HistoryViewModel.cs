@@ -7,23 +7,20 @@ using FonPrebel.Presentation.ViewModels.History;
 namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
-/// Sección Historial (§2.31, S85): tabla de lotes guardados, del más reciente al más antiguo, con su fecha,
-/// su estado, sus correos y sus PDFs, búsqueda por código de lote o por el correo de alguna persona y detalle
-/// expandible de cada lote con su resumen y sus personas. Es de sólo lectura: no reanuda, no envía, no
-/// descarta y no borra nada.
+/// Sección Historial (§2.31, S85, S105 y S107): tabla paginada de lotes guardados, del más reciente al más
+/// antiguo, con su fecha, su estado, sus correos y sus PDFs, búsqueda en la base por código de lote o por el
+/// correo de alguna persona y detalle expandible de cada lote con su resumen y sus personas. Es de sólo
+/// lectura: no reanuda, no envía, no descarta y no borra nada.
 /// </summary>
 /// <remarks>
-/// Cada refresco lee todos los lotes desde SQLite con <see cref="IBatchHistoryQuery"/> en segundo plano y
-/// arma filas nuevas con la expansión colapsada. El filtrado de la búsqueda se hace en memoria sobre lo ya
-/// leído, sin volver a consultar la base. La vista pide un refresco cada vez que se muestra, así los lotes
-/// nuevos aparecen al abrir la sección.
+/// Cada consulta pide a <see cref="IBatchHistoryQuery"/> una página de 10 lotes desde SQLite, en segundo
+/// plano. La búsqueda espera un debounce de 350 ms y vuelve a consultar desde la página 1; mientras la
+/// sección está visible, un temporizador de 2 s refresca la página y la búsqueda actuales sin consultas
+/// solapadas y conservando las filas expandidas.
 /// </remarks>
 public sealed partial class HistoryViewModel : SectionViewModel, IDisposable
 {
     private readonly IBatchHistoryQuery _query;
-
-    private CancellationTokenSource? _loadCancellation;
-    private IReadOnlyList<HistoryBatchRow> _allRows = Array.Empty<HistoryBatchRow>();
     private bool _hasLoaded;
     private bool _disposed;
 
@@ -35,6 +32,21 @@ public sealed partial class HistoryViewModel : SectionViewModel, IDisposable
 
     [ObservableProperty]
     private string _lastRefreshText = "Todavía no se consultaron los lotes.";
+
+    [ObservableProperty]
+    private int _currentPage = 1;
+
+    [ObservableProperty]
+    private int _totalPages = 1;
+
+    [ObservableProperty]
+    private int _totalCount;
+
+    /// <summary>Intervalo del refresco automático mientras la sección está visible (S107); inyectable en pruebas.</summary>
+    internal TimeSpan RefreshInterval { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>Espera del buscador antes de consultar la base (S105); inyectable en pruebas.</summary>
+    internal TimeSpan SearchDebounce { get; set; } = TimeSpan.FromMilliseconds(350);
 
     public HistoryViewModel(IBatchHistoryQuery query)
         : base(
@@ -49,22 +61,32 @@ public sealed partial class HistoryViewModel : SectionViewModel, IDisposable
         RefreshCommand.Execute(null);
     }
 
-    /// <summary>Lotes visibles: todos los guardados o, con texto en la búsqueda, sólo los que coinciden.</summary>
+    /// <summary>Lotes de la página visible que devolvió la consulta.</summary>
     public ObservableCollection<HistoryBatchRow> Batches { get; } = new();
 
     /// <summary>Sin lotes guardados: se muestra el estado vacío de la sección.</summary>
-    public bool IsEmpty => _hasLoaded && _allRows.Count == 0;
+    public bool IsEmpty => _hasLoaded && TotalCount == 0 && string.IsNullOrWhiteSpace(SearchText);
 
     /// <summary>Hay lotes guardados pero ninguno coincide con la búsqueda.</summary>
-    public bool HasNoResults => _hasLoaded && _allRows.Count > 0 && Batches.Count == 0;
+    public bool HasNoResults => _hasLoaded && !IsEmpty && Batches.Count == 0;
 
     /// <summary>Hay filas que mostrar en la tabla.</summary>
     public bool HasVisibleBatches => Batches.Count > 0;
 
     /// <summary>Mensaje del estado sin coincidencias de la búsqueda.</summary>
-    public string NoResultsText => $"Ningún lote coincide con la búsqueda «{SearchText.Trim()}».";
+    public string NoResultsText => $"Ningún lote coincide con la búsqueda «{(SearchText ?? string.Empty).Trim()}».";
 
-    /// <summary>Se llama al mostrarse la vista: vuelve a leer los lotes para que aparezcan los nuevos.</summary>
+    /// <summary>Hay una página anterior disponible.</summary>
+    public bool HasPreviousPage => CurrentPage > 1;
+
+    /// <summary>Hay una página siguiente disponible.</summary>
+    public bool HasNextPage => CurrentPage < TotalPages;
+
+    /// <summary>Indicador de página y total de lotes de la consulta actual.</summary>
+    public string PaginationText =>
+        $"Página {CurrentPage} de {TotalPages} · {TotalCount} {(TotalCount == 1 ? "lote" : "lotes")}";
+
+    /// <summary>Se llama al mostrarse la vista: consulta la página actual y arranca el refresco de 2 s.</summary>
     public void Activate()
     {
         if (_disposed)
@@ -72,20 +94,38 @@ public sealed partial class HistoryViewModel : SectionViewModel, IDisposable
             return;
         }
 
+        _isActive = true;
         RefreshCommand.Execute(null);
+        StartPeriodicRefresh();
     }
 
-    /// <summary>Se llama al cerrarse la vista: cancela la lectura pendiente.</summary>
-    public void Deactivate() => CancelPendingLoad();
+    /// <summary>Se llama al cerrarse la vista: detiene el refresco y cancela carga y debounce pendientes.</summary>
+    public void Deactivate()
+    {
+        _isActive = false;
+        StopPeriodicRefresh();
+        CancelSearchDebounce();
+        CancelPendingLoad();
+        IsBusy = false;
+    }
 
     /// <inheritdoc />
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
+        _isActive = false;
+        StopPeriodicRefresh();
+        CancelSearchDebounce();
         CancelPendingLoad();
+        IsBusy = false;
     }
 
-    /// <summary>Vuelve a leer todos los lotes desde la base y rearma las filas con la expansión colapsada.</summary>
+    /// <summary>Vuelve a consultar la página y la búsqueda actuales en la base.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task RefreshAsync()
     {
@@ -94,80 +134,106 @@ public sealed partial class HistoryViewModel : SectionViewModel, IDisposable
             return;
         }
 
-        CancellationTokenSource cancellation = new();
-        CancellationTokenSource? previous = Interlocked.Exchange(ref _loadCancellation, cancellation);
-        previous?.Cancel();
-        previous?.Dispose();
-
-        CancellationToken cancellationToken = cancellation.Token;
-
-        IsBusy = true;
-
-        try
-        {
-            IReadOnlyList<BatchHistoryEntry> entries = await Task
-                .Run(() => _query.ListBatchesAsync(cancellationToken), cancellationToken)
-                .ConfigureAwait(true);
-
-            if (cancellationToken.IsCancellationRequested || _disposed)
-            {
-                return;
-            }
-
-            _allRows = entries.Select(entry => new HistoryBatchRow(entry)).ToArray();
-            _hasLoaded = true;
-            ApplyFilter();
-            LastRefreshText = $"Actualizado a las {DateTime.Now:HH:mm:ss}.";
-        }
-        catch (OperationCanceledException)
-        {
-            // Un refresco nuevo o el cierre de la vista canceló esta lectura: no se pisa nada.
-        }
-        finally
-        {
-            if (!cancellationToken.IsCancellationRequested)
-            {
-                IsBusy = false;
-            }
-        }
+        CancelSearchDebounce();
+        await LoadPageAsync(CurrentPage, NormalizeSearch(SearchText), showBusy: true).ConfigureAwait(true);
     }
 
-    partial void OnSearchTextChanged(string value) => ApplyFilter();
-
-    /// <summary>
-    /// Filtra en memoria por código de lote o por el correo de alguna de sus personas, sin distinguir
-    /// mayúsculas; sin texto se muestran todos. Las filas son las mismas, así su expansión no se pierde.
-    /// </summary>
-    private void ApplyFilter()
+    /// <summary>Consulta en la base la página anterior; en la primera página el comando queda deshabilitado.</summary>
+    [RelayCommand(CanExecute = nameof(CanGoPrevious))]
+    private async Task PreviousPageAsync()
     {
-        string needle = SearchText?.Trim() ?? string.Empty;
+        if (_disposed || !CanGoPrevious())
+        {
+            return;
+        }
 
-        IEnumerable<HistoryBatchRow> visible = needle.Length == 0
-            ? _allRows
-            : _allRows.Where(row => Matches(row, needle));
+        CancelSearchDebounce();
+        await LoadPageAsync(CurrentPage - 1, NormalizeSearch(SearchText), showBusy: true).ConfigureAwait(true);
+    }
+
+    /// <summary>Consulta en la base la página siguiente; en la última página el comando queda deshabilitado.</summary>
+    [RelayCommand(CanExecute = nameof(CanGoNext))]
+    private async Task NextPageAsync()
+    {
+        if (_disposed || !CanGoNext())
+        {
+            return;
+        }
+
+        CancelSearchDebounce();
+        await LoadPageAsync(CurrentPage + 1, NormalizeSearch(SearchText), showBusy: true).ConfigureAwait(true);
+    }
+
+    private bool CanGoPrevious() => !_disposed && CurrentPage > 1;
+
+    private bool CanGoNext() => !_disposed && CurrentPage < TotalPages;
+
+    partial void OnSearchTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(NoResultsText));
+
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (CurrentPage != 1)
+        {
+            CurrentPage = 1;
+        }
+
+        ScheduleSearchQuery();
+    }
+
+    partial void OnCurrentPageChanged(int value) => NotifyPaginationChanged();
+
+    partial void OnTotalPagesChanged(int value) => NotifyPaginationChanged();
+
+    private static string? NormalizeSearch(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private void NotifyPaginationChanged()
+    {
+        OnPropertyChanged(nameof(HasPreviousPage));
+        OnPropertyChanged(nameof(HasNextPage));
+        OnPropertyChanged(nameof(PaginationText));
+        PreviousPageCommand.NotifyCanExecuteChanged();
+        NextPageCommand.NotifyCanExecuteChanged();
+    }
+
+    private void ApplyPage(BatchHistoryPage page)
+    {
+        HashSet<int> expanded = Batches
+            .Where(row => row.IsExpanded)
+            .Select(row => row.BatchId)
+            .ToHashSet();
+
+        DateTime now = DateTime.UtcNow;
+        HistoryBatchRow[] rows = page.Entries
+            .Select(entry =>
+            {
+                HistoryBatchRow row = new(entry, now);
+                row.IsExpanded = expanded.Contains(entry.BatchId);
+                return row;
+            })
+            .ToArray();
 
         Batches.Clear();
-
-        foreach (HistoryBatchRow row in visible)
+        foreach (HistoryBatchRow row in rows)
         {
             Batches.Add(row);
         }
+
+        _hasLoaded = true;
+        TotalCount = page.TotalCount;
+        TotalPages = Math.Max(1, page.TotalPages);
+        CurrentPage = Math.Clamp(page.Page, 1, TotalPages);
 
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(HasNoResults));
         OnPropertyChanged(nameof(HasVisibleBatches));
         OnPropertyChanged(nameof(NoResultsText));
-    }
-
-    private static bool Matches(HistoryBatchRow row, string needle) =>
-        row.Code.Contains(needle, StringComparison.OrdinalIgnoreCase)
-        || row.Recipients.Any(recipient =>
-            recipient.Email.Contains(needle, StringComparison.OrdinalIgnoreCase));
-
-    private void CancelPendingLoad()
-    {
-        CancellationTokenSource? pending = Interlocked.Exchange(ref _loadCancellation, null);
-        pending?.Cancel();
-        pending?.Dispose();
+        NotifyPaginationChanged();
+        LastRefreshText = $"Actualizado a las {DateTime.Now:HH:mm:ss}.";
     }
 }

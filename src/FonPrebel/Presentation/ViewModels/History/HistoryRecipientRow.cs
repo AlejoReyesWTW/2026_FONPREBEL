@@ -1,4 +1,5 @@
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Domain.Enums;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Presentation.ViewModels.Execution;
 
@@ -31,6 +32,12 @@ public sealed class HistoryRecipientRow
     /// <summary>Color del estado, el mismo de la aplicación.</summary>
     public string StatusColor { get; private init; } = string.Empty;
 
+    /// <summary>
+    /// Tiempo del último intento de envío (S106): cronómetro en vivo mientras está ENVIANDO, duración final
+    /// cuando terminó en ENVIADO o FALLIDO y «—» cuando no hay tiempo que mostrar.
+    /// </summary>
+    public string DurationText { get; private init; } = SendTimingText.None;
+
     /// <summary>Motivo del fallo o de la omisión; vacío cuando no hay nada que explicar.</summary>
     public string Reason { get; private init; } = string.Empty;
 
@@ -38,7 +45,7 @@ public sealed class HistoryRecipientRow
     public bool HasReason => Reason.Length > 0;
 
     /// <summary>Traduce la persona guardada en el lote a la fila visible del Historial.</summary>
-    public static HistoryRecipientRow From(BatchHistoryRecipient recipient)
+    public static HistoryRecipientRow From(BatchHistoryRecipient recipient, DateTime? nowUtc = null)
     {
         ArgumentNullException.ThrowIfNull(recipient);
 
@@ -61,7 +68,18 @@ public sealed class HistoryRecipientRow
             Email = row.Email,
             StatusLabel = row.StatusLabel,
             StatusColor = row.StatusColor,
+            DurationText = ComposeDuration(recipient, nowUtc ?? DateTime.UtcNow),
             Reason = row.Detail,
         };
     }
+
+    private static string ComposeDuration(BatchHistoryRecipient recipient, DateTime nowUtc) =>
+        recipient.SendStatus switch
+        {
+            SendStatus.ENVIANDO when recipient.SendStartedAtUtc is DateTime started =>
+                SendTimingText.Running(started, nowUtc),
+            SendStatus.ENVIADO or SendStatus.FALLIDO when recipient.SendDurationMs is int durationMs =>
+                SendTimingText.Format(durationMs),
+            _ => SendTimingText.None,
+        };
 }

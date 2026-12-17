@@ -156,6 +156,12 @@ namespace FonPrebel.Infrastructure.Database.Migrations
                     b.Property<string>("LastErrorMessage")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("LastSendDurationMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("LastSendStartedAtUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("PdfPath")
                         .HasColumnType("TEXT");
 

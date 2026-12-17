@@ -4,6 +4,8 @@ using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Database;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace FonPrebel.Tests;
 
@@ -227,6 +229,73 @@ public sealed class DatabaseSchemaTests
 
         Assert.Equal(Expected, ReadText(database.DatabasePath, "Batch", "CreatedAtUtc"));
         Assert.Equal(Expected, ReadText(database.DatabasePath, "BatchExecution", "LastCheckpointAtUtc"));
+    }
+
+    /// <summary>
+    /// S106 (T54): la migración de tiempos de envío agrega dos columnas nullable a <c>BatchRecipient</c> y
+    /// conserva las filas anteriores, que quedan con los tiempos en nulo.
+    /// </summary>
+    [Fact]
+    public async Task Send_timing_migration_adds_nullable_columns_and_keeps_previous_rows()
+    {
+        using TestDatabase database = new();
+
+        using (AppDbContext previous = database.CreateContext())
+        {
+            previous.GetService<IMigrator>().Migrate("20261215120000_AddEmailCc");
+        }
+
+        using (SqliteConnection connection = OpenRaw(database.DatabasePath))
+        {
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText =
+                "INSERT INTO \"Batch\" (\"Code\", \"PeriodYear\", \"PeriodMonth\", \"Status\", " +
+                "\"CreatedAtUtc\", \"CreatedBy\") VALUES ('VIEJO-2026-11', 2026, 11, 'LISTO', " +
+                "'2026-11-06T12:00:00.0000000Z', 'prueba'); " +
+                "INSERT INTO \"BatchRecipient\" (\"BatchId\", \"Cedula\", \"FullName\", \"Email\", " +
+                "\"PdfStatus\", \"PdfPath\", \"SendStatus\", \"SendAttemptCount\", \"LastAttemptAtUtc\", " +
+                "\"ConfirmedAtUtc\", \"LastErrorCode\", \"LastErrorMessage\", \"UpdatedAtUtc\") " +
+                "SELECT \"Id\", '12345678', 'Jubilado viejo', 'viejo@ejemplo.test', 'PENDIENTE', NULL, " +
+                "'ENVIANDO', 0, NULL, NULL, NULL, NULL, '2026-11-06T12:00:00.0000000Z' FROM \"Batch\" " +
+                "WHERE \"Code\" = 'VIEJO-2026-11';";
+            command.ExecuteNonQuery();
+        }
+
+        database.Migrate();
+
+        Dictionary<string, bool> columns = ReadColumnNullability(database.DatabasePath, "BatchRecipient");
+
+        Assert.True(columns.ContainsKey("LastSendStartedAtUtc"));
+        Assert.True(columns.ContainsKey("LastSendDurationMs"));
+        Assert.False(columns["LastSendStartedAtUtc"]);
+        Assert.False(columns["LastSendDurationMs"]);
+
+        using AppDbContext reloaded = database.CreateContext();
+        BatchRecipient stored = await reloaded.BatchRecipients.SingleAsync();
+
+        Assert.Equal("12345678", stored.Cedula);
+        Assert.Equal(SendStatus.ENVIANDO, stored.SendStatus);
+        Assert.Null(stored.LastSendStartedAtUtc);
+        Assert.Null(stored.LastSendDurationMs);
+    }
+
+    private static Dictionary<string, bool> ReadColumnNullability(string databasePath, string table)
+    {
+        using SqliteConnection connection = OpenRaw(databasePath);
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA table_info(\"{table}\");";
+
+        using SqliteDataReader reader = command.ExecuteReader();
+        Dictionary<string, bool> columns = new(StringComparer.Ordinal);
+
+        while (reader.Read())
+        {
+            string name = reader.GetString(1);
+            bool notNull = reader.GetInt64(3) != 0;
+            columns[name] = notNull;
+        }
+
+        return columns;
     }
 
     private static int InsertBatch(TestDatabase database)

@@ -244,6 +244,8 @@ public sealed class BatchRecipientStore : IBatchRecipientStore
                 recipient.LastAttemptAtUtc = now;
             }
 
+            ApplySendTiming(recipient, status, now);
+
             // §2.8 regla 12: la confirmación sólo se escribe cuando el envío está confirmado como enviado.
             if (status == SendStatus.ENVIADO && confirmedAtUtc is not null)
             {
@@ -262,6 +264,45 @@ public sealed class BatchRecipientStore : IBatchRecipientStore
                 BatchOutcome.StorageUnavailable,
                 "La base local no está accesible o no está migrada; no se modificó nada.");
         }
+    }
+
+    /// <summary>
+    /// S106: al empezar un intento se guarda su inicio y se limpia la duración anterior; al terminarlo en
+    /// ENVIADO o FALLIDO se calcula la duración desde ese inicio. Volver a PENDIENTE descarta el intento
+    /// abandonado y pasar a INCIERTO no inventa una duración que no se conoce.
+    /// </summary>
+    private static void ApplySendTiming(BatchRecipient recipient, SendStatus status, DateTime now)
+    {
+        switch (status)
+        {
+            case SendStatus.ENVIANDO:
+                recipient.LastSendStartedAtUtc = now;
+                recipient.LastSendDurationMs = null;
+                break;
+            case SendStatus.ENVIADO:
+            case SendStatus.FALLIDO:
+                recipient.LastSendDurationMs = ElapsedMilliseconds(recipient.LastSendStartedAtUtc, now);
+                break;
+            case SendStatus.PENDIENTE:
+                recipient.LastSendStartedAtUtc = null;
+                recipient.LastSendDurationMs = null;
+                break;
+            default:
+                // INCIERTO: no se inventa una duración; el inicio y la duración previos quedan como estaban.
+                break;
+        }
+    }
+
+    private static int? ElapsedMilliseconds(DateTime? startedUtc, DateTime now)
+    {
+        if (startedUtc is null)
+        {
+            return null;
+        }
+
+        long elapsed = (long)Math.Round((now - startedUtc.Value).TotalMilliseconds, MidpointRounding.AwayFromZero);
+
+        return (int)Math.Clamp(elapsed, 0, int.MaxValue);
     }
 
     private void LogStorageFailure(Exception exception, string action) =>

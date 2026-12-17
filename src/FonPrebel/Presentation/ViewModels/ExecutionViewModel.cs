@@ -130,7 +130,8 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         IStartReadinessProbe? startReadinessProbe = null,
         IEmailSendingService? emailSender = null,
         IEmailSettingsStore? emailSettings = null,
-        IOutlookSessionService? outlookSession = null)
+        IOutlookSessionService? outlookSession = null,
+        INotificationReportService? notificationReportService = null)
         : base(
             "execution",
             "Ejecución",
@@ -160,6 +161,7 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         _emailSender = emailSender;
         _emailSettings = emailSettings;
         _outlookSession = outlookSession;
+        _notificationReport = notificationReportService;
         _gate.Changed += OnReadinessChanged;
         InitializeEmailScreen();
 
@@ -194,7 +196,8 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
         && !IsRunning
         && !HasInterruptedExecution
         && !HasLockedInput
-        && !HasFilledPolicyCells;
+        && !HasFilledPolicyCells
+        && !HasAdvancedBatch;
 
     /// <summary>Texto acordado de la alerta de celdas sin completar (S59), con sus dos párrafos.</summary>
     public string IncompleteCellsAlertText => ExecutionNotices.IncompleteCellsAlert;
@@ -273,6 +276,8 @@ public sealed partial class ExecutionViewModel : SectionViewModel, IDisposable
 
             Apply(result);
             await RefreshEmailSendStateAsync().ConfigureAwait(true);
+            await RefreshReportAvailabilityAsync().ConfigureAwait(true);
+            ReapplyFilledPolicyWarning();
             ReadErrorText = string.Empty;
             HasReadError = false;
             LastRefreshText = $"Actualizado a las {ExecutionLabels.Time(DateTime.Now)}.";

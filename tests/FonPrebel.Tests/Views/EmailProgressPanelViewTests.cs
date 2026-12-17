@@ -87,11 +87,13 @@ public sealed class EmailProgressPanelViewTests
                 candidate => BindingOperations.GetBinding(candidate, Button.CommandProperty)?.Path.Path
                     == "SendEmailsCommand");
 
-            // §2.28: el play único lleva su leyenda de una línea y su nombre accesible.
+            // §2.28: el play único lleva su leyenda de una línea y su nombre accesible. Con la Fase 5
+            // disponible, la leyenda y el nombre accesible los publica `PlayLegend`/`PlayAutomationName`,
+            // que eligen entre el informe de notificaciones y la leyenda de siempre.
             Assert.Contains(
                 VisualTreeSearch.Find<TextBlock>(view),
                 text => BindingOperations.GetBinding(text, TextBlock.TextProperty)?.Path.Path
-                    == nameof(ExecutionViewModel.PrimaryActionLegend));
+                    == nameof(ExecutionViewModel.PlayLegend));
 
             Button start = Assert.IsAssignableFrom<Button>(view.FindName("StartButton"));
 
@@ -99,7 +101,7 @@ public sealed class EmailProgressPanelViewTests
                 nameof(ExecutionViewModel.PrimaryActionCommand),
                 BindingOperations.GetBinding(start, Button.CommandProperty)?.Path.Path);
             Assert.Equal(
-                nameof(ExecutionViewModel.PrimaryActionAutomationName),
+                nameof(ExecutionViewModel.PlayAutomationName),
                 BindingOperations.GetBinding(
                     start,
                     System.Windows.Automation.AutomationProperties.NameProperty)?.Path.Path);

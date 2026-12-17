@@ -121,6 +121,11 @@ internal static class AtomicFileReplacement
         {
             File.Replace(temporary, target, destinationBackupFileName: null, ignoreMetadataErrors: true);
         }
+        catch (FileNotFoundException)
+        {
+            // No había original que reemplazar: el temporal pasa a ser el archivo definitivo en un solo paso.
+            File.Move(temporary, target);
+        }
         catch (Exception exception) when (exception is PlatformNotSupportedException or NotSupportedException)
         {
             File.Move(temporary, target, overwrite: true);

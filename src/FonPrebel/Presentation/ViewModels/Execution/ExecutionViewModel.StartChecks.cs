@@ -40,6 +40,9 @@ public sealed partial class ExecutionViewModel
     [ObservableProperty]
     private bool _hasFilledPolicyCells;
 
+    /// <summary>Última lectura de la sonda, para reaplicar el aviso cuando cambia el estado del lote.</summary>
+    private StartReadiness? _lastReadiness;
+
     /// <summary>
     /// Filas de póliza con importes que la comprobación previa ya informó en la bitácora. La pantalla relee su
     /// estado muchas veces, así que la línea se escribe cuando el hallazgo cambia y no en cada refresco.
@@ -156,6 +159,7 @@ public sealed partial class ExecutionViewModel
                 "Proceso desde Ejecución: no se pudo comprobar si los dos insumos se pueden escribir — {Motivo}",
                 exception.Message);
 
+            _lastReadiness = null;
             HasLockedInput = true;
             LockedInputText = StartNotices.Unverifiable;
             HasFilledPolicyCells = false;
@@ -166,16 +170,30 @@ public sealed partial class ExecutionViewModel
     /// <summary>Publica lo que la comprobación encontró, en un solo paso, para que la vista no lo lea a medias.</summary>
     private void ApplyReadiness(StartReadiness readiness)
     {
+        _lastReadiness = readiness;
         HasLockedInput = !readiness.CanStart;
         LockedInputText = HasLockedInput ? StartNotices.LockedInputs(readiness.LockedInputs) : string.Empty;
+        ApplyFilledPolicyWarning();
+    }
 
-        // El aviso de la PLANILLA llena sólo tiene sentido cuando la PLANILLA se puede abrir: con el archivo tomado
-        // manda el aviso de cerrarlo.
-        HasFilledPolicyCells = !HasLockedInput && readiness.HasFilledPolicyCells;
-        FilledPolicyCellsText = HasFilledPolicyCells
-            ? StartNotices.FilledPolicyCells(readiness.FilledPolicyRows)
+    /// <summary>
+    /// S118: el aviso de celdas con importe sólo corresponde a una corrida que empieza de cero. En un lote
+    /// avanzado esas celdas las llenó la propia Fase 2, así que el aviso ni se muestra ni bloquea el play.
+    /// </summary>
+    private void ApplyFilledPolicyWarning()
+    {
+        bool filled = _lastReadiness is { HasFilledPolicyCells: true } readiness
+            && !HasLockedInput
+            && !HasAdvancedBatch;
+
+        HasFilledPolicyCells = filled;
+        FilledPolicyCellsText = filled
+            ? StartNotices.FilledPolicyCells(_lastReadiness!.FilledPolicyRows)
             : string.Empty;
     }
+
+    /// <summary>Vuelve a aplicar el aviso de la PLANILLA con el estado del lote ya refrescado.</summary>
+    internal void ReapplyFilledPolicyWarning() => ApplyFilledPolicyWarning();
 
     /// <summary>
     /// §2.29 (spec 0.30, regla 3): la PLANILLA que llega con importes es una incongruencia detectada, así que deja su

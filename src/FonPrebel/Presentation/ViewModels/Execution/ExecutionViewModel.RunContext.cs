@@ -9,14 +9,7 @@ using Wpf.Ui.Controls;
 
 namespace FonPrebel.Presentation.ViewModels;
 
-/// <summary>
-/// El contexto de la corrida de las fases 1 y 2: las piezas que la pantalla necesita, las rutas y hojas
-/// guardadas en Configuración, la confirmación previa a escribir y la lectura de cada clave.
-/// </summary>
-/// <remarks>
-/// Va aparte de <c>ExecutionViewModel.Run.cs</c> para que el archivo del flujo quede corto y se lea de arriba
-/// abajo, como pide S2. El flujo —fase 1, fase 2 y el avance de los subprocesos— vive en el otro archivo.
-/// </remarks>
+/// <summary>El contexto de la corrida: piezas, rutas y hojas guardadas, confirmación y lectura de claves.</summary>
 public sealed partial class ExecutionViewModel
 {
     /// <summary>La escritura nunca arranca sola: el analista ve la ruta y los conteos antes de confirmar.</summary>
@@ -60,10 +53,7 @@ public sealed partial class ExecutionViewModel
         return new RunSettings(basePath, baseSheet, planillaPath, planillaSheet, EmailSendText.PeriodFromSheet(planillaSheet, DateTime.Now));
     }
 
-    /// <summary>
-    /// S59: la alerta amarilla aparece cuando la corrida escribió el resto y dejó grupos sin completar; cuando
-    /// dejó todo completo se apaga, y al empezar otra corrida la apaga <see cref="ResetRun"/>.
-    /// </summary>
+    /// <summary>S59: la alerta aparece cuando quedaron grupos sin completar y se apaga al empezar otra corrida.</summary>
     private void ShowIncompleteCellsAlert(PlanillaFillPlan plan)
     {
         HasIncompleteCellsAlert = plan.UntouchedGroups.Count > 0;
@@ -72,11 +62,7 @@ public sealed partial class ExecutionViewModel
             : string.Empty;
     }
 
-    /// <summary>
-    /// S57: cada grupo que quedó sin tocar se escribe como aviso —queda en <c>ejecucion.log</c> en el orden de la
-    /// corrida— y, por la marca del evento, también en <c>inconsistencias.log</c>, que es la que se revisa para
-    /// decidir qué corregir. <c>errores.log</c> no recibe nada de esto.
-    /// </summary>
+    /// <summary>S57: cada grupo sin tocar deja su aviso en la bitácora de incongruencias y en ejecucion.log.</summary>
     private static void LogInconsistencies(WorkbookSheet target, PlanillaFillPlan plan)
     {
         foreach (string line in InconsistencyLines.From(target.SheetName, plan))
@@ -174,7 +160,7 @@ public sealed partial class ExecutionViewModel
     /// </summary>
     public PrimaryActionState ActionState => IsRunning
         ? PrimaryActionState.Running
-        : IsAwaitingSend
+        : IsReportAvailable || IsAwaitingSend
             ? PrimaryActionState.Ready
             : !_gate.IsConfigurationComplete
                 ? PrimaryActionState.NotConfigured
@@ -187,11 +173,11 @@ public sealed partial class ExecutionViewModel
         ? SymbolRegular.Pause24
         : SymbolRegular.Play24;
 
-    /// <summary>Detenido, el tooltip dice qué autoriza el play: iniciar, continuar o enviar los correos.</summary>
+    /// <summary>Detenido, el tooltip dice qué autoriza el play: iniciar, continuar, enviar o generar el informe.</summary>
     public string PrimaryIdleToolTip => ActionState == PrimaryActionState.Paused
         ? ExecutionNotices.PausedExplanation
-        : IsAwaitingSend
-            ? PrimaryActionLegend
+        : IsAwaitingSend || IsReportAvailable
+            ? PlayLegend
             : StartToolTip;
 
     /// <summary>A95: el tooltip del único botón: pausa si corre; detenido, qué hace el play.</summary>
@@ -199,20 +185,16 @@ public sealed partial class ExecutionViewModel
         ? PauseToolTip
         : PrimaryIdleToolTip;
 
-    /// <summary>
-    /// A95 y S84: el botón actúa si tiene algo que hacer —pausar, enviar los correos o iniciar—; con el lote
-    /// esperando envío, sin correo activo o sin destinatarios enviables queda deshabilitado (§2.28 r4).
-    /// </summary>
+    /// <summary>El botón actúa si tiene algo que hacer: pausar, generar el informe, enviar los correos o iniciar.</summary>
     public bool PrimaryActionIsEnabled => ActionState == PrimaryActionState.Running
         ? CanRequestStop
-        : IsAwaitingSend
-            ? CanSendEmails
-            : CanStart;
+        : IsReportAvailable
+            ? CanGenerateReport
+            : IsAwaitingSend
+                ? CanSendEmails
+                : CanStart;
 
-    /// <summary>
-    /// A95 y S84: la única acción de la pantalla. Con el lote esperando envío ejecuta la fase 4; con un lote
-    /// nuevo inicia la corrida; mientras corre sólo pide la pausa.
-    /// </summary>
+    /// <summary>A95, S84 y S118: la única acción: informe, envío, corrida o pausa según el estado del lote.</summary>
     [RelayCommand(CanExecute = nameof(PrimaryActionIsEnabled))]
     private async Task PrimaryActionAsync()
     {
@@ -228,13 +210,23 @@ public sealed partial class ExecutionViewModel
             return;
         }
 
+        if (IsReportAvailable)
+        {
+            await GenerateReportAsync().ConfigureAwait(true);
+            return;
+        }
+
         if (IsAwaitingSend)
         {
             await SendEmailsAsync(OffersRetryFailed).ConfigureAwait(true);
+            await RefreshReportAvailabilityAsync().ConfigureAwait(true);
+            ReapplyFilledPolicyWarning();
             return;
         }
 
         await PrimaryIdleAsync().ConfigureAwait(true);
+        await RefreshReportAvailabilityAsync().ConfigureAwait(true);
+        ReapplyFilledPolicyWarning();
     }
 
     /// <summary>Avisa a la vista que la acción principal cambió, con todo lo que sale de su estado.</summary>
@@ -248,6 +240,7 @@ public sealed partial class ExecutionViewModel
         OnPropertyChanged(nameof(OffersRetryFailed));
         OnPropertyChanged(nameof(PrimaryActionLegend));
         OnPropertyChanged(nameof(PrimaryActionAutomationName));
+        NotifyReportActionChanged();
         PrimaryActionCommand.NotifyCanExecuteChanged();
     }
 
@@ -281,11 +274,7 @@ public sealed partial class ExecutionViewModel
         ShowNotice((PauseRequestedNotice, InfoBarSeverity.Informational));
     }
 
-    /// <summary>
-    /// Consume la marca en un punto de control autorizado: devuelve verdadero una sola vez por pedido y la
-    /// deja limpia para la corrida siguiente. El escritor del libro nunca la consulta. A98: la pausa aceptada es
-    /// la que el analista pidió en esta sesión, y es lo único que deja el botón en amarillo.
-    /// </summary>
+    /// <summary>Consume la pausa en un punto de control: devuelve verdadero una vez y deja la marca limpia.</summary>
     private bool ConsumeStopRequest()
     {
         if (!IsStopRequested)
@@ -313,10 +302,7 @@ public sealed partial class ExecutionViewModel
         return true;
     }
 
-    /// <summary>
-    /// A95: el resultado de la escritura y su alerta. Cuando la pausa se pidió en medio del reemplazo, la nota
-    /// se agrega después de la frase que afirma que la PLANILLA quedó completa, para no contradecirla.
-    /// </summary>
+    /// <summary>A95: el resultado de la escritura y su alerta, con la nota de pausa si se atendió después.</summary>
     private void ShowWriteOutcome(PlanillaFillPlan plan, bool stoppedAfterWrite)
     {
         if (stoppedAfterWrite)
@@ -340,6 +326,7 @@ public sealed partial class ExecutionViewModel
         CompletePhase.Reset();
         PdfPhase.Reset();
         EmailPhase.Reset();
+        ResetReportPhase();
         RunProgress = new RunProgress();
         PdfProgressText = string.Empty;
         HasPdfProgress = false;

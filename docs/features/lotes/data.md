@@ -17,11 +17,15 @@ sources:
   - src/FonPrebel/Application/Services/PdfReportFiles.cs
   - src/FonPrebel/Application/Services/PdfFileName.cs
   - src/FonPrebel/Application/Services/PhaseExecutionService.cs
+  - src/FonPrebel/Application/Services/NotificationReportService.cs
+  - src/FonPrebel/Application/Services/NotificationReportData.cs
   - src/FonPrebel/Application/Services/InputFingerprintService.cs
   - src/FonPrebel/Application/Services/FileFingerprintReader.cs
   - src/FonPrebel/Application/Services/EmailSendingService.cs
   - src/FonPrebel/Application/Services/EmailSendingService.Recipients.cs
   - src/FonPrebel/Application/Interfaces/IPhaseExecutionService.cs
+  - src/FonPrebel/Application/Interfaces/INotificationReportService.cs
+  - src/FonPrebel/Application/Interfaces/INotificationReportWriter.cs
   - src/FonPrebel/Infrastructure/Database/AppDbContext.cs
   - src/FonPrebel/Infrastructure/Database/BatchRecipientStore.cs
   - src/FonPrebel/Infrastructure/Database/BatchStateQuery.cs
@@ -30,6 +34,8 @@ sources:
   - src/FonPrebel/Presentation/ViewModels/Execution/ExecutionViewModel.RunSheet.cs
   - src/FonPrebel/Presentation/ViewModels/Execution/ExecutionViewModel.RunPdf.cs
   - src/FonPrebel/Presentation/ViewModels/Execution/ExecutionViewModel.RunPdfFiles.cs
+  - src/FonPrebel/Infrastructure/Excel/NotificationReportWorkbookWriter.cs
+  - src/FonPrebel/Presentation/ViewModels/Execution/ExecutionViewModel.RunReport.cs
   - src/FonPrebel/Infrastructure/Database/Configurations/Batch*.cs
   - src/FonPrebel/Infrastructure/Database/Configurations/PhaseExecutionEntityConfiguration.cs
   - src/FonPrebel/Infrastructure/Database/Configurations/ExecutionInputFingerprintEntityConfiguration.cs
@@ -252,6 +258,25 @@ mes ya existe. La copia de evidencia de la PLANILLA escrita, con fecha y hora, s
 del período de descartados, sin la subcarpeta del lote.
 - **Base y correo:** `BatchRecipient.PdfPath` guarda la ruta completa con el nombre y la subcarpeta nuevos, y el
 correo adjunta el archivo con ese mismo nombre.
+
+## Informe de notificaciones (Fase 5)
+
+S118 y S119 (spec 0.43, §3 Fase 5): terminada la Fase 4 y sin correos pendientes por enviar o reintentar, el play
+ofrece «Generar informe de notificaciones» y ejecuta la Fase 5. La fase se registra en `PhaseExecution` como
+`EN_EJECUCION` y luego `COMPLETADA` con sus contadores, y el lote queda `COMPLETADO`.
+
+- **Archivo:** `Informe de notificaciones <código del lote>.xlsx` en
+`<carpeta de salida>\<AAAA>\<MM>\<código del lote>\`, la misma subcarpeta de los PDFs del lote
+(`PdfReportFiles.BatchFolder`). Se escribe en un solo paso con temporal en la carpeta y reemplazo atómico
+(`AtomicFileReplacement`); no queda un Excel a medias. Sin carpeta de salida configurada no se escribe archivo: la
+fase queda registrada en el historial sin fallar.
+- **Hoja «Notificados»:** columnas `CÉDULA`, `NOMBRE`, `CORREO` y `FECHA DE ENVÍO`. Incluye sólo destinatarios
+`ENVIADO` con su `ConfirmedAtUtc`.
+- **Hoja «No notificados»:** columnas `CÉDULA`, `NOMBRE`, `CORREO`, `ESTADO` y `MOTIVO`. Incluye `FALLIDO`,
+`INCIERTO`, `PENDIENTE` y los omitidos (sin PDF, sin correo o con correo no válido), con su estado y su motivo;
+cuando no hay motivo se escribe «—».
+- **Datos:** salen de los destinatarios del lote (`BatchRecipient`) leídos con `IBatchRecipientService.ListAsync`,
+sólo lectura.
 
 ## Reglas de dinero
 

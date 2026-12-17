@@ -1,5 +1,6 @@
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
+using FonPrebel.Infrastructure.Excel;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace FonPrebel.Infrastructure.Database;
@@ -37,6 +38,10 @@ public static class BatchServiceCollectionExtensions
         services.AddSingleton<IInputFingerprintService, InputFingerprintService>();
         services.AddSingleton<IBatchResumeService, BatchResumeService>();
         services.AddSingleton<IPhaseExecutionService, PhaseExecutionService>();
+
+        // T67/S119: la fase 5 arma el informe de notificaciones y lo escribe con OpenXml en la subcarpeta del lote.
+        services.AddSingleton<INotificationReportWriter, NotificationReportWorkbookWriter>();
+        services.AddSingleton<INotificationReportService, NotificationReportService>();
 
         // T3 y Anexo F.7: las corridas vivas de esta sesión y la detección de la que quedó en EJECUTANDO sin
         // ningún proceso que la esté haciendo.

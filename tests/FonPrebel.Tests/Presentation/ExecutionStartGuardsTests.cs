@@ -2,10 +2,13 @@ using System.IO;
 using System.Windows.Controls;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
+using FonPrebel.Domain.Entities;
+using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Excel;
 using FonPrebel.Presentation.ViewModels;
 using FonPrebel.Presentation.Views.Shared;
 using FonPrebel.Tests.Excel;
+using FonPrebel.Tests.Execution;
 
 namespace FonPrebel.Tests.Presentation;
 
@@ -165,10 +168,74 @@ public sealed class ExecutionStartGuardsTests : IDisposable
     }
 
     /// <summary>
+    /// S118 (T66): un lote avanzado con la fase 4 terminada no queda bloqueado por el aviso de celdas llenas
+    /// —esas celdas las llenó la propia Fase 2— y el play ofrece el informe de notificaciones sin reiniciar el lote.
+    /// </summary>
+    [Fact]
+    public async Task Filled_policy_cells_do_not_block_the_play_of_an_advanced_batch_that_offers_the_report()
+    {
+        Planilla(filledCuota: true);
+        DateTime started = new(2026, 8, 1, 13, 0, 0, DateTimeKind.Utc);
+        BatchStateSnapshot snapshot = new(
+            7,
+            "2026-08-007",
+            2026,
+            8,
+            BatchStatus.COMPLETADO,
+            started,
+            "analista",
+            [
+                new ExecutionSnapshot(
+                    11,
+                    1,
+                    BatchStatus.COMPLETADO,
+                    started,
+                    started,
+                    null,
+                    null,
+                    [
+                        new PhaseSnapshot(1, PhaseStatus.COMPLETADA, 4, 4),
+                        new PhaseSnapshot(2, PhaseStatus.COMPLETADA, 2, 2),
+                        new PhaseSnapshot(3, PhaseStatus.COMPLETADA, 1, 1),
+                        new PhaseSnapshot(4, PhaseStatus.COMPLETADA, 1, 1),
+                        new PhaseSnapshot(5, PhaseStatus.PENDIENTE, 0, null),
+                    ]),
+            ]);
+        BatchRecipient sent = new()
+        {
+            Cedula = "10203040",
+            FullName = "ANA PEREZ",
+            Email = "ana@ejemplo.test",
+            PdfStatus = PdfStatus.GENERADO,
+            SendStatus = SendStatus.ENVIADO,
+            ConfirmedAtUtc = started,
+        };
+        ExecutionViewModel screen = Screen(
+            stateQuery: new AdvancedBatchQuery(snapshot),
+            recipients: new FixedRecipients([sent]));
+
+        await screen.RefreshCommand.ExecuteAsync(null);
+
+        Assert.False(screen.HasFilledPolicyCells);
+        Assert.True(screen.HasAdvancedBatch);
+        Assert.True(screen.IsReportAvailable);
+        Assert.True(screen.PrimaryActionIsEnabled);
+        Assert.True(screen.PrimaryActionCommand.CanExecute(null));
+        Assert.Equal(ExecutionViewModel.ReportActionLegend, screen.PlayLegend);
+        Assert.Equal(ExecutionViewModel.ReportActionLegend, screen.PrimaryActionToolTip);
+        Assert.Equal(ExecutionViewModel.ReportActionLegend, screen.PlayAutomationName);
+        Assert.False(screen.StartCommand.CanExecute(null));
+
+        screen.Dispose();
+    }
+
+    /// <summary>
     /// La pantalla con la sonda real del producto: el lector de libros de verdad y la sonda de escritura de verdad,
     /// las dos apuntando a los archivos de esta prueba.
     /// </summary>
-    private ExecutionViewModel Screen()
+    private ExecutionViewModel Screen(
+        IBatchStateQuery? stateQuery = null,
+        IBatchRecipientService? recipients = null)
     {
         FakeRunConfigurationStore store = new();
         store[AppConfigurationKeys.ConsolidadoPath] = _basePath;
@@ -178,8 +245,13 @@ public sealed class ExecutionStartGuardsTests : IDisposable
 
         ExecutionViewModel screen = new(
             _gate,
+            stateQuery: stateQuery,
             configurationStore: store,
-            startReadinessProbe: new StartReadinessProbe(new OpenXmlWorkbookReader()));
+            startReadinessProbe: new StartReadinessProbe(new OpenXmlWorkbookReader()),
+            batchService: stateQuery is null ? null : new UnusedBatchService(),
+            fingerprintService: stateQuery is null ? null : new UnusedFingerprints(),
+            phaseExecutionService: stateQuery is null ? null : new UnusedPhases(),
+            recipientService: recipients);
 
         _gate.Report(true);
 

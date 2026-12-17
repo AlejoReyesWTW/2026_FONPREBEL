@@ -10,6 +10,9 @@ namespace FonPrebel.Presentation.Dialogs;
 /// </summary>
 public sealed class ConfirmationWindow : Window
 {
+    private const double DialogMaxHeight = 560;
+    private const double ActionsAndChromeHeight = 120;
+
     public ConfirmationWindow(string title, string message, string confirmLabel, string declineLabel)
     {
         Title = title;
@@ -20,20 +23,41 @@ public sealed class ConfirmationWindow : Window
         MinWidth = 420;
         MaxWidth = 560;
 
-        Content = BuildContent(message, confirmLabel, declineLabel);
+        // S92: el modal nunca puede ser más alto que el área de trabajo; si el mensaje no cabe, se desplaza
+        // dentro del ScrollViewer y los botones de confirmar/negar quedan siempre visibles abajo.
+        double workAreaHeight = SystemParameters.WorkArea.Height;
+        double available = workAreaHeight > 0 ? workAreaHeight * 0.85 : DialogMaxHeight;
+        MaxHeight = Math.Max(220, Math.Min(DialogMaxHeight, available));
+        double messageMaxHeight = Math.Max(80, MaxHeight - ActionsAndChromeHeight);
+
+        Content = BuildContent(message, confirmLabel, declineLabel, messageMaxHeight);
     }
 
-    private static UIElement BuildContent(string message, string confirmLabel, string declineLabel)
+    private static UIElement BuildContent(
+        string message,
+        string confirmLabel,
+        string declineLabel,
+        double messageMaxHeight)
     {
-        StackPanel content = new() { Margin = new Thickness(24) };
+        Grid layout = new() { Margin = new Thickness(24) };
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        content.Children.Add(new TextBlock
+        ScrollViewer scroll = new()
         {
-            Text = message,
-            TextWrapping = TextWrapping.Wrap,
-            MaxWidth = 500,
-            FontSize = 13,
-        });
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            MaxHeight = messageMaxHeight,
+            Content = new TextBlock
+            {
+                Text = message,
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 500,
+                FontSize = 13,
+            },
+        };
+
+        layout.Children.Add(scroll);
 
         StackPanel actions = new()
         {
@@ -45,9 +69,10 @@ public sealed class ConfirmationWindow : Window
         actions.Children.Add(CreateButton(declineLabel, confirms: false));
         actions.Children.Add(CreateButton(confirmLabel, confirms: true));
 
-        content.Children.Add(actions);
+        Grid.SetRow(actions, 1);
+        layout.Children.Add(actions);
 
-        return content;
+        return layout;
     }
 
     private static Button CreateButton(string label, bool confirms)

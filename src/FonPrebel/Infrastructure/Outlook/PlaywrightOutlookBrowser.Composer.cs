@@ -261,6 +261,7 @@ public sealed partial class PlaywrightOutlookBrowser
     private async Task<SendButtonClickResult> ClickSendButtonAsync(CancellationToken cancellationToken)
     {
         DateTime deadline = DateTime.UtcNow.Add(_sendStepTimeout);
+        SendButtonClickResult last = SendButtonClickResult.NotFound;
 
         while (true)
         {
@@ -269,14 +270,16 @@ public sealed partial class PlaywrightOutlookBrowser
 
             SendButtonClickResult attempt = await TryClickEnabledSendButtonAsync().ConfigureAwait(false);
 
-            if (attempt != SendButtonClickResult.Disabled)
+            if (attempt == SendButtonClickResult.Clicked)
             {
                 return attempt;
             }
 
+            last = attempt;
+
             if (DateTime.UtcNow >= deadline)
             {
-                return SendButtonClickResult.Disabled;
+                return last;
             }
 
             await Task.Delay(_sendPollInterval, cancellationToken).ConfigureAwait(false);
@@ -292,23 +295,29 @@ public sealed partial class PlaywrightOutlookBrowser
         {
             try
             {
-                ILocator locator = page.Locator(selector).First;
+                ILocator all = page.Locator(selector);
+                int count = await all.CountAsync().ConfigureAwait(false);
 
-                if (!await locator.IsVisibleAsync().ConfigureAwait(false))
+                for (int index = 0; index < Math.Min(count, 40); index++)
                 {
-                    continue;
+                    ILocator locator = all.Nth(index);
+
+                    if (!await locator.IsVisibleAsync().ConfigureAwait(false))
+                    {
+                        continue;
+                    }
+
+                    if (!await locator.IsEnabledAsync().ConfigureAwait(false))
+                    {
+                        sawDisabled = true;
+                        continue;
+                    }
+
+                    await locator.ClickAsync(
+                        new LocatorClickOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
+
+                    return SendButtonClickResult.Clicked;
                 }
-
-                if (!await locator.IsEnabledAsync().ConfigureAwait(false))
-                {
-                    sawDisabled = true;
-                    continue;
-                }
-
-                await locator.ClickAsync(
-                    new LocatorClickOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
-
-                return SendButtonClickResult.Clicked;
             }
             catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
             {

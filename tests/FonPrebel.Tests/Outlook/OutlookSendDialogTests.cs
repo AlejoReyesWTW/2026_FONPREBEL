@@ -158,7 +158,7 @@ public sealed class OutlookSendDialogTests
         };
         state.OnGoto = _ => state.VisibleSelectors.Clear();
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 180).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 450).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Failed, result.Outcome);

@@ -47,7 +47,7 @@ public sealed class PlaywrightOutlookBrowserFactory : IOutlookBrowserFactory
 public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagnostics
 {
     /// <summary>Bandeja de entrada de Outlook web; el perfil persistente conserva la sesión que la abra.</summary>
-    public const string OutlookMailUrl = "https://outlook.office.com/mail/";
+    public const string OutlookMailUrl = "https://outlook.cloud.microsoft/mail/";
 
     /// <summary>Canal de Edge instalado (§2.30 r1): no se descarga ni se usa otro navegador.</summary>
     public const string EdgeChannel = "msedge";

@@ -245,6 +245,11 @@ internal static class OutlookComposerSelectors
     // Botón OK/Aceptar de ese diálogo modal.
     internal static readonly string[] WaitToSendOkButtons =
     [
+        "button:text-is(\"OK\")",
+        "button:text-is(\"Ok\")",
+        "button:text-is(\"Aceptar\")",
+        "[role=\"button\"]:text-is(\"OK\")",
+        "[role=\"button\"]:text-is(\"Aceptar\")",
         "button:has-text(\"OK\")",
         "button:has-text(\"Ok\")",
         "button:has-text(\"Aceptar\")",
@@ -271,6 +276,11 @@ internal static class OutlookComposerSelectors
     // Botones de confirmación de descarte: descartar, eliminar, sí, confirmar (ES/EN).
     internal static readonly string[] DiscardConfirmButtons =
     [
+        "button:text-is(\"OK\")",
+        "button:text-is(\"Ok\")",
+        "button:text-is(\"Aceptar\")",
+        "[role=\"button\"]:text-is(\"OK\")",
+        "[role=\"button\"]:text-is(\"Aceptar\")",
         "button:has-text(\"OK\")",
         "button:has-text(\"Ok\")",
         "button:has-text(\"Aceptar\")",

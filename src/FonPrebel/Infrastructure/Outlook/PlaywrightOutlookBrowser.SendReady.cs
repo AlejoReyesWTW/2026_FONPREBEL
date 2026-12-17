@@ -201,7 +201,7 @@ public sealed partial class PlaywrightOutlookBrowser
                 return false;
             }
 
-            await ClickFirstVisibleAsync(OutlookComposerSelectors.WaitToSendOkButtons).ConfigureAwait(false);
+            await ClickFirstVisibleMatchAsync(OutlookComposerSelectors.WaitToSendOkButtons).ConfigureAwait(false);
 
             for (int attempt = 0; attempt < 4; attempt++)
             {

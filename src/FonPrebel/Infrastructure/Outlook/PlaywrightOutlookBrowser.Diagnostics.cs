@@ -166,7 +166,12 @@ public sealed partial class PlaywrightOutlookBrowser
             bool confirmed = await IsComposerOpenAsync().ConfigureAwait(false)
                 && await TryConfirmDiscardDialogAsync().ConfigureAwait(false);
 
-            if (await IsComposerOpenAsync().ConfigureAwait(false))
+            if (confirmed)
+            {
+                await Task.Delay(_sendPollInterval).ConfigureAwait(false);
+            }
+
+            if (!confirmed && await IsComposerOpenAsync().ConfigureAwait(false))
             {
                 await RequirePage().Keyboard.PressAsync("Escape").ConfigureAwait(false);
                 await Task.Delay(_sendPollInterval).ConfigureAwait(false);
@@ -204,7 +209,46 @@ public sealed partial class PlaywrightOutlookBrowser
             return false;
         }
 
-        return await ClickFirstVisibleAsync(OutlookComposerSelectors.DiscardConfirmButtons).ConfigureAwait(false);
+        return await ClickFirstVisibleMatchAsync(OutlookComposerSelectors.DiscardConfirmButtons).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// S101/T49: pulsa el primer control visible entre TODAS las coincidencias de cada selector, no solo la
+    /// primera del DOM (puede haber un OK oculto antes del botón visible del diálogo).
+    /// </summary>
+    private async Task<bool> ClickFirstVisibleMatchAsync(string[] selectors)
+    {
+        IPage page = RequirePage();
+
+        foreach (string selector in selectors)
+        {
+            try
+            {
+                ILocator all = page.Locator(selector);
+                int count = await all.CountAsync().ConfigureAwait(false);
+
+                for (int index = 0; index < Math.Min(count, 40); index++)
+                {
+                    ILocator candidate = all.Nth(index);
+
+                    if (!await candidate.IsVisibleAsync().ConfigureAwait(false))
+                    {
+                        continue;
+                    }
+
+                    await candidate.ClickAsync(
+                        new LocatorClickOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }).ConfigureAwait(false);
+
+                    return true;
+                }
+            }
+            catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
+            {
+                // Otro candidato: se prueba el siguiente selector.
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Dice si el compositor sigue abierto por alguno de sus controles reconocibles.</summary>

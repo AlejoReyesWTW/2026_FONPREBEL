@@ -26,11 +26,15 @@ public sealed class FakeOutlookPageState
 
     public List<string> FilledValues { get; } = [];
 
+    public List<string> TypedValues { get; } = [];
+
     public List<string> InsertedTexts { get; } = [];
 
     public List<string> DocumentKeys { get; } = [];
 
     public Dictionary<string, string> FieldTexts { get; } = new(StringComparer.Ordinal);
+
+    public HashSet<string> TypedFields { get; } = new(StringComparer.Ordinal);
 
     public HashSet<string> ConfirmedRecipients { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -46,6 +50,12 @@ public sealed class FakeOutlookPageState
 
     public bool ConfirmEmailOnEnter { get; set; } = true;
 
+    public bool? ConfirmEmailOnTab { get; set; }
+
+    public int EnabledChecks { get; private set; }
+
+    public Action<string>? OnEnabledCheck { get; set; }
+
     public string? VisibleAttachmentName { get; set; }
 
     public Action<string>? OnClick { get; set; }
@@ -53,6 +63,8 @@ public sealed class FakeOutlookPageState
     public Action<string, string>? OnFill { get; set; }
 
     public Action<string, string>? OnPress { get; set; }
+
+    public Action<string>? OnType { get; set; }
 
     public Action<string>? OnDocumentKey { get; set; }
 
@@ -94,17 +106,44 @@ public sealed class FakeOutlookPageState
         OnFill?.Invoke(selector, value);
     }
 
+    public void TypeSequentially(string selector, string value)
+    {
+        Actions.Add("type:" + selector + ":" + value);
+        TypedValues.Add(value);
+
+        FieldTexts[selector] = (FieldTexts.TryGetValue(selector, out string? current) ? current : string.Empty) + value;
+        TypedFields.Add(selector);
+        OnType?.Invoke(selector);
+    }
+
+    public void ProbeEnabled(string selector)
+    {
+        EnabledChecks++;
+        OnEnabledCheck?.Invoke(selector);
+    }
+
     public void Press(string selector, string key)
     {
         Actions.Add("press:" + selector + ":" + key);
 
-        if (key == "Enter"
-            && ConfirmEmailOnEnter
+        if (key is "Backspace" or "Delete")
+        {
+            FieldTexts[selector] = string.Empty;
+            TypedFields.Remove(selector);
+        }
+
+        bool confirmsKey = key == "Enter"
+            ? ConfirmEmailOnEnter
+            : key == "Tab" && (ConfirmEmailOnTab ?? ConfirmEmailOnEnter);
+
+        if (confirmsKey
+            && TypedFields.Contains(selector)
             && FieldTexts.TryGetValue(selector, out string? current)
             && current.Contains('@', StringComparison.Ordinal))
         {
             ConfirmedRecipients.Add(current.Trim());
             FieldTexts[selector] = string.Empty;
+            TypedFields.Remove(selector);
         }
 
         OnPress?.Invoke(selector, key);
@@ -201,9 +240,13 @@ public class FakeLocatorProxy : DispatchProxy
             case "IsVisibleAsync":
                 return Task.FromResult(State.IsVisible(Selector));
             case "IsEnabledAsync":
+                State.ProbeEnabled(Selector);
                 return Task.FromResult(!State.DisabledSelectors.Contains(Selector));
             case "FillAsync":
                 State.Fill(Selector, (string)args![0]!);
+                return Task.CompletedTask;
+            case "PressSequentiallyAsync":
+                State.TypeSequentially(Selector, (string)args![0]!);
                 return Task.CompletedTask;
             case "ClickAsync":
                 State.Click(Selector);

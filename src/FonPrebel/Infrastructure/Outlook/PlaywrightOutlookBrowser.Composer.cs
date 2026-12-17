@@ -39,29 +39,6 @@ public sealed partial class PlaywrightOutlookBrowser
         }
         """;
 
-    private const string RecipientChipScript = """
-        // recipient
-        (email) => {
-          const wanted = String(email || '').trim().toLowerCase();
-          if (!wanted) return false;
-          const nodes = document.querySelectorAll(
-            '[aria-label], [title], [role="option"], [role="listitem"], [data-automationid*="recipient" i]'
-          );
-          for (const el of nodes) {
-            for (const attr of ['aria-label', 'title']) {
-              const value = el.getAttribute(attr);
-              if (value && value.toLowerCase().includes(wanted)) return true;
-            }
-            const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
-            if (text.length > 0 && text.length <= 200 && text.toLowerCase().includes(wanted)) return true;
-          }
-          return false;
-        }
-        """;
-
-    private const string FieldTextScript =
-        "el => ((el.value ?? el.textContent ?? '') + '').replace(/\\s+/g, ' ').trim()";
-
     /// <summary>
     /// S93/T41: adjunta el PDF con el control de archivos que admite PDF (no el de imágenes del editor), lo
     /// vuelve a buscar tras pulsar Adjuntar si hace falta y espera a que el nombre aparezca en el compositor.
@@ -191,94 +168,37 @@ public sealed partial class PlaywrightOutlookBrowser
     }
 
     /// <summary>
-    /// S93/T41: escribe el destinatario, pulsa Enter, comprueba que quedó confirmado (chip visible o campo
-    /// vacío) y, si no, reintenta Enter antes de fallar.
+    /// S94/T42: busca un botón «Enviar» visible y habilitado entre todos los candidatos; si todos los visibles
+    /// están deshabilitados, espera y reintenta durante el plazo acotado del paso antes de rendirse.
     /// </summary>
-    private async Task<bool> ConfirmRecipientAsync(
-        string email,
-        string[] fieldSelectors,
-        CancellationToken cancellationToken)
+    private async Task<SendButtonClickResult> ClickSendButtonAsync(CancellationToken cancellationToken)
     {
-        bool pressed = await ActOnFirstVisibleAsync(
-            fieldSelectors,
-            locator => locator.PressAsync("Enter")).ConfigureAwait(false);
-
-        if (!pressed)
-        {
-            return false;
-        }
-
         DateTime deadline = DateTime.UtcNow.Add(_sendStepTimeout);
-        bool retried = false;
 
-        while (DateTime.UtcNow < deadline)
+        while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (await IsRecipientConfirmedAsync(email, fieldSelectors).ConfigureAwait(false))
+            SendButtonClickResult attempt = await TryClickEnabledSendButtonAsync().ConfigureAwait(false);
+
+            if (attempt != SendButtonClickResult.Disabled)
             {
-                return true;
+                return attempt;
             }
 
-            if (!retried)
+            if (DateTime.UtcNow >= deadline)
             {
-                await ActOnFirstVisibleAsync(
-                    fieldSelectors,
-                    locator => locator.PressAsync("Enter")).ConfigureAwait(false);
-                retried = true;
+                return SendButtonClickResult.Disabled;
             }
 
             await Task.Delay(_sendPollInterval, cancellationToken).ConfigureAwait(false);
         }
-
-        return await IsRecipientConfirmedAsync(email, fieldSelectors).ConfigureAwait(false);
     }
 
-    private async Task<bool> IsRecipientConfirmedAsync(string email, string[] fieldSelectors)
+    private async Task<SendButtonClickResult> TryClickEnabledSendButtonAsync()
     {
         IPage page = RequirePage();
-
-        try
-        {
-            if (await page.EvaluateAsync<bool>(RecipientChipScript, email).ConfigureAwait(false))
-            {
-                return true;
-            }
-        }
-        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
-        {
-            // Sin chip legible: se mira si el campo se vació.
-        }
-
-        foreach (string selector in fieldSelectors)
-        {
-            try
-            {
-                ILocator field = page.Locator(selector).First;
-
-                if (!await field.IsVisibleAsync().ConfigureAwait(false))
-                {
-                    continue;
-                }
-
-                string text = await field.EvaluateAsync<string>(FieldTextScript).ConfigureAwait(false)
-                    ?? string.Empty;
-
-                return text.Length == 0;
-            }
-            catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
-            {
-                // El campo cambió mientras se leía: se prueba el siguiente candidato.
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>S93/T41: busca el primer botón «Enviar» visible y comprueba que esté habilitado antes de pulsarlo.</summary>
-    private async Task<SendButtonClickResult> ClickSendButtonAsync()
-    {
-        IPage page = RequirePage();
+        bool sawDisabled = false;
 
         foreach (string selector in OutlookComposerSelectors.SendButtons)
         {
@@ -293,7 +213,8 @@ public sealed partial class PlaywrightOutlookBrowser
 
                 if (!await locator.IsEnabledAsync().ConfigureAwait(false))
                 {
-                    return SendButtonClickResult.Disabled;
+                    sawDisabled = true;
+                    continue;
                 }
 
                 await locator.ClickAsync(
@@ -307,7 +228,7 @@ public sealed partial class PlaywrightOutlookBrowser
             }
         }
 
-        return SendButtonClickResult.NotFound;
+        return sawDisabled ? SendButtonClickResult.Disabled : SendButtonClickResult.NotFound;
     }
 
     /// <summary>

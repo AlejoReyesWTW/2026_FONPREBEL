@@ -115,7 +115,7 @@ public sealed class OutlookComposerTests
         });
 
         Assert.Equal(OutlookSendOutcome.Sent, result.Outcome);
-        Assert.Contains("destinatario@ejemplo.test", state.FilledValues);
+        Assert.Contains("destinatario@ejemplo.test", state.TypedValues);
         Assert.Contains("copia@ejemplo.test", state.FilledValues);
         Assert.Contains("Asunto de prueba", state.FilledValues);
         Assert.Contains("Cuerpo de prueba", state.FilledValues);
@@ -275,7 +275,7 @@ public sealed class OutlookComposerTests
         });
 
         Assert.Equal(OutlookSendOutcome.Sent, result.Outcome);
-        Assert.Contains("destinatario@ejemplo.test", state.FilledValues);
+        Assert.Contains("destinatario@ejemplo.test", state.TypedValues);
         Assert.Contains("copia@ejemplo.test", state.FilledValues);
         Assert.Contains("Asunto en español", state.FilledValues);
         Assert.Contains("Cuerpo en español", state.FilledValues);

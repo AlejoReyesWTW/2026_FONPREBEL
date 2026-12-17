@@ -85,7 +85,8 @@ public sealed partial class PlaywrightOutlookBrowser
                     .ConfigureAwait(false);
             }
 
-            if (!await FillFirstVisibleAsync(OutlookComposerSelectors.ToFields, message.To).ConfigureAwait(false))
+            // S94/T42: se escribe con teclado real sobre el campo Para/To y se confirma con Enter/Tab.
+            if (!await TypeRecipientAsync(message.To, OutlookComposerSelectors.ToFields).ConfigureAwait(false))
             {
                 return await FailSendAsync(
                         message,
@@ -143,7 +144,7 @@ public sealed partial class PlaywrightOutlookBrowser
                     .ConfigureAwait(false);
             }
 
-            SendButtonClickResult sendClick = await ClickSendButtonAsync().ConfigureAwait(false);
+            SendButtonClickResult sendClick = await ClickSendButtonAsync(cancellationToken).ConfigureAwait(false);
 
             if (sendClick == SendButtonClickResult.Disabled)
             {

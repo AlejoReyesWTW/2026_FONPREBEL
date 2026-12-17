@@ -47,7 +47,7 @@ Orden obligatorio de la barra lateral:
 ```text
 [logo]
   Ejecución          ← sección por defecto al abrir
-  Historial
+  Historial y reportes
   Logs
   Configuración
   Métricas
@@ -61,7 +61,7 @@ Orden obligatorio de la barra lateral:
 | Id | Nombre | Sección | Propósito | Estado |
 |---|---|---|---|---|
 | V1 | Ejecución | Ejecución | Operar el lote: iniciar, reanudar, seguir el avance | diseñada |
-| V2 | Historial | Historial | Consultar lotes anteriores, ejecuciones y resultados | diseñada |
+| V2 | Historial y reportes | Historial y reportes | Consultar lotes anteriores, descargar el informe de un lote y cerrar un lote con la corrida abierta | diseñada |
 | V3 | Logs | Logs | Leer `execution.log`, `errors.log` e `inconsistencias.log` sin salir de la app | diseñada |
 | V4 | Configuración | Configuración | Editar y validar todos los parámetros | diseñada |
 | V5 | Métricas | Métricas | Indicadores acumulados calculados desde SQLite | pendiente de indicadores definitivos (§2.22) |
@@ -109,15 +109,27 @@ Orden obligatorio de la barra lateral:
 
 **Reglas de negocio visibles.** "No es un bot desatendido: un analista opera la aplicación y confirma los pasos entre fases" (§1). Nunca se muestra un correo no confirmado como enviado (§2.18).
 
-### V2 — Historial
+### V2 — Historial y reportes
 
-**Propósito.** Consultar lotes anteriores sin tocar el lote activo (§2.8 regla 10).
+**Propósito.** Consultar lotes anteriores sin tocar el lote activo (§2.8 regla 10) y, desde la fila del lote,
+descargar su informe o cerrar un lote cuya corrida quedó abierta (S121).
 
-**Layout.** Tabla maestra de lotes (código, periodo, estado, ejecuciones, fecha) → panel de detalle con la lista de `BatchRecipient`: cédula, nombre, estado del PDF, estado del envío, motivo del fallo.
+**Layout.** Tabla maestra de lotes (código, fecha, estado, correos, PDFs) con búsqueda y paginación → panel de
+detalle con la lista de `BatchRecipient`: nombre, cédula, correo, estado del correo, tiempo y motivo del fallo.
+Cada fila lleva, antes del botón que despliega el detalle, un botón con ícono de Excel y flecha cuyo texto
+emergente es «Descargar reporte del lote <código>»; los lotes con la corrida abierta muestran además «Cancelar
+lote».
 
-**Estados.** *Vacío* (sin lotes), *cargando*, *seleccionado*, *error de lectura*. Sólo lectura: no hay acción de borrar (§2.8 regla 9).
+**Estados.** *Vacío* (sin lotes), *sin coincidencias*, *cargando*, *seleccionado*, *error de lectura*.
 
-**Reglas visibles.** Los lotes históricos no se sobrescriben ni se eliminan; se listan los estados pendiente / enviado / fallido / incierto con etiquetas distintas.
+**Acciones.** Descargar el reporte: genera el informe de la fase 5 en la carpeta del lote con
+`INotificationReportService` y abre esa carpeta; si el informe ya está escrito, sólo la abre. Cancelar lote:
+pide confirmación, cierra la ejecución y el lote como `CANCELADO_POR_ANALISTA` sin borrar nada y avisa de lo que
+hizo.
+
+**Reglas visibles.** Los lotes históricos no se sobrescriben ni se eliminan; se listan los estados pendiente /
+enviado / fallido / incierto con etiquetas distintas. Consultar no modifica nada: las dos acciones de la fila son
+las únicas que escriben; no hay acción de borrar (§2.8 regla 9).
 
 ### V3 — Logs
 
@@ -227,6 +239,6 @@ Aviso literal, en tono suave amarillo/naranja:
 | Nombre y formato del archivo del logo | §2.20, §5.6 | Se usa el PNG del repo; el definitivo no está definido |
 | Indicadores, filtros y gráficos de métricas | §2.22, §5.6 | V5 queda como marco con indicadores vacíos |
 | Fórmula del progreso general | §2.16, §5.6 | La barra global muestra "pendiente de fórmula" en vez de un porcentaje inventado |
-| Detalles visuales de Historial y Configuración | §5.6 | Se implementa la estructura propuesta |
+| Detalles visuales de las secciones Historial y reportes y Configuración | §5.6 | Se implementa la estructura propuesta |
 | Diseño del PDF | §3 | Afecta B4, no estas pantallas |
 | Modal de seguimiento | §2.22 | V8 queda como propuesta a validar |

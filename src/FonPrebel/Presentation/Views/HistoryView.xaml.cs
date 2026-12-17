@@ -5,9 +5,10 @@ using FonPrebel.Presentation.ViewModels;
 namespace FonPrebel.Presentation.Views;
 
 /// <summary>
-/// Vista de la sección Historial (§2.31, S85): tabla de lotes con búsqueda y detalle expandible, de sólo
-/// lectura. Toda la lógica vive en el ViewModel; la vista sólo pide una lectura nueva cada vez que se muestra,
-/// para que los lotes creados desde la última vez aparezcan al abrir la sección.
+/// Vista de la sección «Historial y reportes» (§2.31, S85 y S121): tabla de lotes con búsqueda y detalle
+/// expandible, con el botón de Excel de cada fila y la acción para cancelar un lote con la corrida abierta.
+/// Toda la lógica vive en el ViewModel; la vista sólo pide una lectura nueva cada vez que se muestra, para que
+/// los lotes creados desde la última vez aparezcan al abrir la sección.
 /// </summary>
 public partial class HistoryView : UserControl
 {

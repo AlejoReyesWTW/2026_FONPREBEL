@@ -70,9 +70,10 @@
             </DataTemplate>
 
             <!--
-                S85 (§2.31): una fila por lote. Arriba, las cinco columnas de la tabla con su indicador de
-                expandir/colapsar; abajo, el detalle que se abre sólo en esta fila con el resumen del lote y
-                el listado de personas. Nada de esto modifica el lote: la sección es de sólo lectura.
+                S85 (§2.31) y S121: una fila por lote. Arriba, las cinco columnas de la tabla con su botón de Excel
+                —descargar el reporte del lote—, la acción para cancelar un lote con la corrida abierta y el indicador
+                de expandir/colapsar; abajo, el detalle que se abre sólo en esta fila con el resumen del lote y
+                el listado de personas. Consultar no modifica el lote: las únicas acciones son ésas dos.
             -->
             <DataTemplate x:Key="HistoryBatchRowTemplate" DataType="{x:Type history:HistoryBatchRow}">
                 <ui:Card Margin="0,0,0,10" Padding="16,12">
@@ -84,6 +85,8 @@
                                 <ColumnDefinition Width="1.3*" />
                                 <ColumnDefinition Width="1.8*" />
                                 <ColumnDefinition Width="1*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
@@ -113,7 +116,33 @@
                                        Style="{StaticResource HistoryCell}"
                                        Text="{Binding PdfsText}" />
 
-                            <ToggleButton Grid.Column="5"
+                            <!-- S121: botón de Excel con flecha; su texto emergente nombra el lote. -->
+                            <ui:Button Grid.Column="5"
+                                       Margin="8,0,0,0"
+                                       Padding="6"
+                                       Appearance="Secondary"
+                                       VerticalAlignment="Center"
+                                       Command="{Binding DownloadReportCommand}"
+                                       ToolTip="{Binding ReportToolTip}"
+                                       AutomationProperties.Name="{Binding ReportToolTip}">
+                                <ui:Button.Icon>
+                                    <ui:SymbolIcon Symbol="DocumentTable24" />
+                                </ui:Button.Icon>
+                                <ui:SymbolIcon Symbol="ArrowDownload16" FontSize="12" />
+                            </ui:Button>
+
+                            <!-- S121: sólo aparece en los lotes cuya ejecución quedó abierta. -->
+                            <ui:Button Grid.Column="6"
+                                       Margin="8,0,0,0"
+                                       Padding="10,6"
+                                       VerticalAlignment="Center"
+                                       Content="{Binding CancelActionText}"
+                                       Command="{Binding CancelBatchCommand}"
+                                       ToolTip="Cierra la ejecución y el lote como cancelados por el analista, sin borrar la PLANILLA ni los PDFs"
+                                       AutomationProperties.Name="Cancelar lote"
+                                       Visibility="{Binding CanCancel, Converter={StaticResource HistoryVisibility}}" />
+
+                            <ToggleButton Grid.Column="7"
                                           Margin="8,0,0,0"
                                           Padding="6"
                                           Background="Transparent"
@@ -266,6 +295,8 @@
                         <ColumnDefinition Width="1.3*" />
                         <ColumnDefinition Width="1.8*" />
                         <ColumnDefinition Width="1*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 

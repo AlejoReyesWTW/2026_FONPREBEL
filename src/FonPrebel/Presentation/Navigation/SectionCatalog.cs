@@ -13,7 +13,7 @@ public static class SectionCatalog
     public static IReadOnlyList<SectionDefinition> Sections { get; } = new SectionDefinition[]
     {
         new("execution", "Ejecución", Wpf.Ui.Controls.SymbolRegular.Play24),
-        new("history", "Historial", Wpf.Ui.Controls.SymbolRegular.History24),
+        new("history", "Historial y reportes", Wpf.Ui.Controls.SymbolRegular.History24),
         new("logs", "Logs", Wpf.Ui.Controls.SymbolRegular.DocumentText24),
         new("settings", "Configuración", Wpf.Ui.Controls.SymbolRegular.Settings24),
         new("metrics", "Métricas", Wpf.Ui.Controls.SymbolRegular.DataBarVertical24),

@@ -1,4 +1,4 @@
----
+﻿---
 title: 0003 — Pantallas: WPF con WPF-UI Fluent y siete secciones en el orden del spec
 owner: TBD
 sources:
@@ -15,7 +15,7 @@ status: current
 - **Status:** accepted
 - **Date:** `TBD (owner: TBD)`
 - **Deciders:** `TBD (owner: TBD)`
-- **Affects:** [lotes](../features/lotes/README.md) (Ejecución, Historial, Logs, Métricas), [planilla](../features/planilla/README.md) y [correo](../features/correo/README.md) (Configuración, Conexiones)
+- **Affects:** [lotes](../features/lotes/README.md) (Ejecución, Historial y reportes, Logs, Métricas), [planilla](../features/planilla/README.md) y [correo](../features/correo/README.md) (Configuración, Conexiones)
 
 ## Context
 
@@ -45,8 +45,8 @@ en el historial de git, `07804d0`).
   pie y deshabilitada (`src/FonPrebel/Presentation/Navigation/SectionCatalog.cs:3-25`;
   `Specs/especificacion-fon-prebel.md:1017-1031`). La sección por defecto es Ejecución
   (`src/FonPrebel/Presentation/Navigation/SectionCatalog.cs:9-10`).
-- **Secciones:** una vista por sección en `src/FonPrebel/Presentation/Views` (Ejecución, Historial, Logs,
-  Configuración, Métricas, Conexiones) más un marcador deliberado en Inicio de sesión
+- **Secciones:** una vista por sección en `src/FonPrebel/Presentation/Views` (Ejecución, Historial y reportes,
+  Logs, Configuración, Métricas, Conexiones) más un marcador deliberado en Inicio de sesión
   (`src/FonPrebel/Presentation/Views/LoginView.xaml:14-17`). Los modales y confirmaciones viven en
   `src/FonPrebel/Presentation/Dialogs`.
 - **Logo:** se registra como `Resource` y `EmbeddedResource` para que viaje dentro del ejecutable
@@ -101,7 +101,7 @@ El resto de las decisiones visuales (rejilla, tipografías, animaciones) no tien
 - El seguimiento en vivo por jubilado figuraba en el diseño de pantallas como propuesta a validar
   (`docs/diseno/03-pantallas.md` en `07804d0`) y no hay ninguna vista que lo implemente en
   `src/FonPrebel/Presentation/Views` — `TBD (owner: TBD)`.
-- Detalles visuales finales de las secciones Historial y Configuración — `TBD (owner: TBD)`
+- Detalles visuales finales de las secciones Historial y reportes y Configuración — `TBD (owner: TBD)`
   (`Specs/especificacion-fon-prebel.md:2231-2232`).
 - La notificación flotante al terminar cada fase que pide el §2.21 no está construida (no hay `Snackbar` ni
   `Toast` en `src/FonPrebel`): si se implementa y con qué control — `TBD (owner: TBD)`

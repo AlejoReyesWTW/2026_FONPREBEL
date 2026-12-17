@@ -2,21 +2,27 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Infrastructure.FileStorage;
 using FonPrebel.Presentation.ViewModels.History;
 
 namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
-/// Sección Historial (§2.31, S85, S105 y S107): tabla paginada de lotes guardados, del más reciente al más
-/// antiguo, con su fecha, su estado, sus correos y sus PDFs, búsqueda en la base por código de lote o por el
-/// correo de alguna persona y detalle expandible de cada lote con su resumen y sus personas. Es de sólo
-/// lectura: no reanuda, no envía, no descarta y no borra nada.
+/// Sección «Historial y reportes» (§2.31, S85, S105, S107 y S121): tabla paginada de lotes guardados, del más
+/// reciente al más antiguo, con su fecha, su estado, sus correos y sus PDFs, búsqueda en la base por código de
+/// lote o por el correo de alguna persona y detalle expandible de cada lote con su resumen y sus personas.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Cada consulta pide a <see cref="IBatchHistoryQuery"/> una página de 10 lotes desde SQLite, en segundo
 /// plano. La búsqueda espera un debounce de 350 ms y vuelve a consultar desde la página 1; mientras la
 /// sección está visible, un temporizador de 2 s refresca la página y la búsqueda actuales sin consultas
 /// solapadas y conservando las filas expandidas.
+/// </para>
+/// <para>
+/// Consultar es de sólo lectura. Las dos únicas acciones que escriben son las de la fila, en
+/// <c>HistoryReportActions.cs</c>: descargar el informe de un lote y cancelar un lote con la corrida abierta.
+/// </para>
 /// </remarks>
 public sealed partial class HistoryViewModel : SectionViewModel, IDisposable
 {
@@ -48,15 +54,34 @@ public sealed partial class HistoryViewModel : SectionViewModel, IDisposable
     /// <summary>Espera del buscador antes de consultar la base (S105); inyectable en pruebas.</summary>
     internal TimeSpan SearchDebounce { get; set; } = TimeSpan.FromMilliseconds(350);
 
-    public HistoryViewModel(IBatchHistoryQuery query)
+    public HistoryViewModel(
+        IBatchHistoryQuery query,
+        IAppConfigurationStore? configuration = null,
+        INotificationReportService? notificationReport = null,
+        IFolderOpener? folderOpener = null,
+        IBatchRecipientService? recipients = null,
+        IBatchStateQuery? stateQuery = null,
+        IBatchService? batches = null,
+        ILiveRunRegistry? liveRuns = null,
+        IConfirmationDialog? confirmation = null)
         : base(
             "history",
-            "Historial",
-            "Consulta de lotes anteriores, sus ejecuciones, el estado de cada fase y el resultado de cada notificación. Sólo lectura.")
+            "Historial y reportes",
+            "Consulta de lotes anteriores, sus ejecuciones, el estado de cada fase y el resultado de cada " +
+            "notificación. Desde aquí descargas el informe de un lote y cierras un lote que quedó en ejecución; " +
+            "para el resto, la sección es de sólo lectura.")
     {
         ArgumentNullException.ThrowIfNull(query);
 
         _query = query;
+        _configuration = configuration;
+        _notificationReport = notificationReport;
+        _folderOpener = folderOpener ?? new FolderOpener();
+        _recipients = recipients;
+        _stateQuery = stateQuery;
+        _batches = batches;
+        _liveRuns = liveRuns;
+        _confirmation = confirmation;
 
         RefreshCommand.Execute(null);
     }
@@ -212,7 +237,7 @@ public sealed partial class HistoryViewModel : SectionViewModel, IDisposable
         HistoryBatchRow[] rows = page.Entries
             .Select(entry =>
             {
-                HistoryBatchRow row = new(entry, now);
+                HistoryBatchRow row = new(entry, now, DownloadReportAsync, CancelBatchAsync);
                 row.IsExpanded = expanded.Contains(entry.BatchId);
                 return row;
             })

@@ -1,5 +1,6 @@
-using FonPrebel.Application.Interfaces;
+﻿using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Enums;
+using FonPrebel.Presentation.Navigation;
 using FonPrebel.Presentation.ViewModels;
 using FonPrebel.Presentation.ViewModels.Execution;
 using FonPrebel.Presentation.ViewModels.History;
@@ -15,6 +16,27 @@ namespace FonPrebel.Tests.History;
 /// </summary>
 public sealed class HistoryViewModelTests
 {
+    [Fact]
+    public void The_section_is_named_historial_y_reportes_in_the_catalog_and_in_the_header()
+    {
+        SectionDefinition section = Assert.Single(
+            SectionCatalog.Sections,
+            item => item.Key == "history");
+
+        Assert.Equal("Historial y reportes", section.Title);
+        Assert.True(section.IsEnabled);
+
+        StubHistoryQuery query = new(() => []);
+
+        using HistoryViewModel viewModel = new(query);
+
+        // S121: la clave de navegación no cambia; lo que cambia es el nombre visible de la sección.
+        Assert.Equal("history", viewModel.SectionKey);
+        Assert.Equal("Historial y reportes", viewModel.Title);
+        Assert.Equal(section.Title, viewModel.Title);
+        Assert.Contains("informe", viewModel.Description, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task Each_row_shows_the_code_date_status_emails_and_pdfs_of_its_batch()
     {
@@ -231,4 +253,62 @@ public sealed class HistoryViewModelTests
 
     private static string[] Codes(HistoryViewModel viewModel) =>
         viewModel.Batches.Select(row => row.Code).ToArray();
+}
+
+/// <summary>Almacén de configuración de mentira: sólo guarda los textos que la prueba le carga.</summary>
+internal sealed class StubConfigurationStore : IAppConfigurationStore
+{
+    internal Dictionary<string, string?> Text { get; } = new(StringComparer.Ordinal);
+
+    internal List<string> Reads { get; } = new();
+
+    public Task<ConfigurationReadResult<string>> ReadTextAsync(
+        string key,
+        CancellationToken cancellationToken = default)
+    {
+        Reads.Add(key);
+        Text.TryGetValue(key, out string? value);
+
+        return Task.FromResult(ConfigurationReadResult<string>.Ok(value));
+    }
+
+    public Task<ConfigurationIntResult> ReadIntAsync(string key, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<ConfigurationBoolResult> ReadBoolAsync(string key, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<ConfigurationDurationResult> ReadDurationAsync(
+        string key,
+        ConfigurationTimeUnit unit,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<ConfigurationWriteResult> WriteTextAsync(
+        string key,
+        string? value,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<ConfigurationWriteResult> WriteIntAsync(
+        string key,
+        int? value,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<ConfigurationWriteResult> WriteBoolAsync(
+        string key,
+        bool? value,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<ConfigurationWriteResult> WriteDurationAsync(
+        string key,
+        TimeSpan? value,
+        ConfigurationTimeUnit unit,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<ConfigurationWriteResult> EnsureDefaultsAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
 }

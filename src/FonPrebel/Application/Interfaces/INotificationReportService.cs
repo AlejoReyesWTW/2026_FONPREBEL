@@ -24,6 +24,13 @@ public interface INotificationReportService
     /// <summary>Nombre exacto del archivo del informe para el lote.</summary>
     string FileName(string batchCode);
 
+    /// <summary>
+    /// S121 (T69): ruta del informe del lote cuando ya está escrito en la carpeta del lote; nula si todavía no
+    /// existe o si falta la carpeta de salida configurada. No escribe nada: es la consulta que evita volver a
+    /// escribir un informe que ya está.
+    /// </summary>
+    string? FindExistingPath(string batchCode, int periodYear, int periodMonth, string? outputFolder);
+
     /// <summary>Arma y, con carpeta de salida, escribe el informe del lote.</summary>
     NotificationReportResult Generate(NotificationReportRequest request);
 }

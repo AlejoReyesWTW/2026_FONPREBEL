@@ -1,7 +1,9 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Media;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Presentation.ViewModels;
@@ -15,8 +17,9 @@ using static FonPrebel.Tests.History.HistoryTestData;
 namespace FonPrebel.Tests.Views;
 
 /// <summary>
-/// S85 (§2.31): la vista del Historial. La caja de búsqueda, la lista de lotes y el indicador de expandir
-/// cada fila están enlazados al ViewModel; la sección es de sólo lectura, sin botones de acción.
+/// S85 (§2.31) y S121: la vista del Historial. La caja de búsqueda, la lista de lotes y el indicador de expandir
+/// cada fila están enlazados al ViewModel; las únicas acciones de escritura son las dos de la fila —descargar el
+/// informe del lote y cancelar un lote con la corrida abierta— y el resto de la sección sigue de sólo lectura.
 /// </summary>
 public sealed class HistoryViewTests
 {
@@ -67,17 +70,96 @@ public sealed class HistoryViewTests
                     Assert.Equal(BindingMode.TwoWay, binding?.ParentBinding.Mode);
                 });
 
-            // §2.31: la sección no tiene botones de acción: sólo los controles de paginación, que no
-            // reanudan, no envían, no descartan y no borran.
+            // S121: las únicas acciones de la sección son las de paginar y las dos de cada fila —descargar
+            // el informe del lote y cancelar un lote con la corrida abierta—. No hay ninguna otra: la
+            // consulta no reanuda, no envía, no descarta y no borra.
             string[] commands = VisualTreeSearch.Find<Button>(view)
                 .Select(button => BindingOperations.GetBinding(button, ButtonBase.CommandProperty)?.Path.Path ?? string.Empty)
                 .Order(StringComparer.Ordinal)
                 .ToArray();
 
             Assert.Equal(
-                new[] { nameof(HistoryViewModel.NextPageCommand), nameof(HistoryViewModel.PreviousPageCommand) }
-                    .Order(StringComparer.Ordinal),
+                new[]
+                {
+                    nameof(HistoryViewModel.NextPageCommand),
+                    nameof(HistoryViewModel.PreviousPageCommand),
+                    nameof(HistoryBatchRow.DownloadReportCommand),
+                    nameof(HistoryBatchRow.DownloadReportCommand),
+                    nameof(HistoryBatchRow.CancelBatchCommand),
+                    nameof(HistoryBatchRow.CancelBatchCommand),
+                }.Order(StringComparer.Ordinal),
                 commands);
+        });
+    }
+
+    [Fact]
+    public async Task The_batch_row_has_the_excel_button_before_the_detail_toggle_and_the_cancel_action_for_open_runs()
+    {
+        StubHistoryQuery query = new(() =>
+        [
+            Entry(2, "FP-2026-11-002", BatchStatus.EJECUTANDO),
+            Entry(1, "FP-2026-10-001"),
+        ]);
+
+        using HistoryViewModel viewModel = new(query, confirmation: new RecordingConfirmationDialog());
+        await RefreshAsync(viewModel);
+
+        StaTest.Run(() =>
+        {
+            HistoryView view = new() { DataContext = viewModel };
+
+            VisualTreeSearch.Realize(view);
+
+            PageLayout layout = Assert.IsType<PageLayout>(view.Content);
+
+            Assert.Equal("Historial y reportes", Assert.IsType<string>(layout.HeaderTitle));
+
+            Button[] buttons = VisualTreeSearch.Find<Button>(view).ToArray();
+
+            Button[] reportButtons = buttons
+                .Where(button => BindingOperations.GetBinding(button, ButtonBase.CommandProperty)?.Path.Path
+                    == nameof(HistoryBatchRow.DownloadReportCommand))
+                .ToArray();
+
+            Assert.Equal(2, reportButtons.Length);
+
+            foreach (Button report in reportButtons)
+            {
+                HistoryBatchRow row = Assert.IsType<HistoryBatchRow>(report.DataContext);
+
+                // S121: ícono de Excel y el texto emergente con el código del lote.
+                Wpf.Ui.Controls.SymbolIcon icon = Assert.IsType<Wpf.Ui.Controls.SymbolIcon>(
+                    Assert.IsType<Wpf.Ui.Controls.Button>(report).Icon);
+
+                Assert.Equal(Wpf.Ui.Controls.SymbolRegular.DocumentTable24, icon.Symbol);
+                Assert.Equal(
+                    nameof(HistoryBatchRow.ReportToolTip),
+                    BindingOperations.GetBinding(report, FrameworkElement.ToolTipProperty)?.Path.Path);
+                Assert.Equal($"Descargar reporte del lote {row.Code}", Assert.IsType<string>(report.ToolTip));
+                Assert.Equal(row.ReportToolTip, AutomationProperties.GetName(report));
+
+                // El botón es hermano del que despliega el detalle, no hijo, y queda a su izquierda.
+                ToggleButton toggle = Assert.Single(
+                    VisualTreeSearch.Find<ToggleButton>(view),
+                    item => ReferenceEquals(item.DataContext, row));
+
+                Assert.Same(VisualTreeHelper.GetParent(report), VisualTreeHelper.GetParent(toggle));
+                Assert.True(Grid.GetColumn(report) < Grid.GetColumn(toggle));
+            }
+
+            // S121: «Cancelar lote» aparece sólo en el lote con la corrida abierta.
+            Button[] cancelButtons = buttons
+                .Where(button => BindingOperations.GetBinding(button, ButtonBase.CommandProperty)?.Path.Path
+                    == nameof(HistoryBatchRow.CancelBatchCommand))
+                .ToArray();
+
+            Assert.Equal(2, cancelButtons.Length);
+            Assert.Equal(
+                nameof(HistoryBatchRow.CanCancel),
+                BindingOperations.GetBinding(cancelButtons[0], UIElement.VisibilityProperty)?.Path.Path);
+            Assert.Equal(Visibility.Visible, cancelButtons[0].Visibility);
+            Assert.Equal(Visibility.Collapsed, cancelButtons[1].Visibility);
+            Assert.Equal("Cancelar lote", Assert.IsType<string>(cancelButtons[0].Content));
         });
     }
 

@@ -1,4 +1,4 @@
----
+﻿---
 title: Feature lotes — ciclo de vida del lote y ejecución de las fases
 owner: TBD
 sources:
@@ -57,7 +57,7 @@ y descartar una corrida cancelada moviendo PDFs y restaurando la PLANILLA
 |---|---|
 | Analista | Pantalla **Ejecución**: pulsa INICIAR, confirmar escritura, CANCELAR / «Detener aquí», REANUDAR y CANCELAR de una corrida interrumpida (`src/FonPrebel/Presentation/ViewModels/ExecutionViewModel.cs:187-195`; `src/FonPrebel/Presentation/ViewModels/Execution/ExecutionViewModel.Cancel.cs:71-98`; `src/FonPrebel/Presentation/ViewModels/Execution/ExecutionViewModel.Stops.cs:100-127`; `src/FonPrebel/Presentation/ViewModels/Execution/ExecutionViewModel.Actions.cs:53-107`; `src/FonPrebel/Presentation/ViewModels/Execution/ExecutionViewModel.Recovery.cs:73-134`) |
 | Pantalla **Métricas** | Lee lotes y destinatarios por lotes del alcance (`src/FonPrebel/Presentation/ViewModels/MetricsViewModel.cs:161-173`) |
-| Pantalla **Historial** | Existe como sección pero hoy no consulta ningún dato (`src/FonPrebel/Presentation/ViewModels/HistoryViewModel.cs:4-11`); la consulta de lotes está expuesta en `IBatchStateQuery.ListBatchesAsync` (`src/FonPrebel/Application/Interfaces/IBatchStore.cs:98`) |
+| Pantalla **Historial y reportes** | Consulta la página de lotes con `IBatchHistoryQuery` (`src/Fonprebel/Presentation/ViewModels/HistoryViewModel.cs:1-264`) y ofrece las dos únicas acciones de escritura de la sección (S121): descargar el informe del lote con `INotificationReportService` —o reutilizarlo si ya está escrito— y abrir su carpeta con `IFolderOpener` (`src/Fonprebel/Presentation/ViewModels/History/HistoryReportActions.cs:34-96`; `src/Fonprebel/Infrastructure/FileStorage/FolderOpener.cs:1-56`), y cerrar como `CANCELADO_POR_ANALISTA` un lote con la corrida abierta con `IBatchService.CloseExecutionAsync`, sin borrar ni mover la PLANILLA ni los PDFs (`src/Fonprebel/Presentation/ViewModels/History/HistoryReportActions.cs:98-169`) |
 
 ## Casos de uso
 
@@ -174,8 +174,6 @@ Registro de dependencias: `AddFonPrebelBatches` (`src/FonPrebel/Infrastructure/D
   (`src/FonPrebel/Application/Services/RecipientProcessingPolicy.cs:15-18`; `Specs/especificacion-fon-prebel.md:2165-2177`) — `TBD (owner: TBD)`.
 - Fórmula del progreso general de la corrida, que la pantalla no calcula (`src/FonPrebel/Presentation/ViewModels/ExecutionViewModel.cs:28-29`;
   `Specs/especificacion-fon-prebel.md:2219-2233`) — `TBD (owner: TBD)`.
-- Sección **Historial**: el modelo de consulta existe (`IBatchStateQuery.ListBatchesAsync`), pero la pantalla no lo
-  consume (`src/FonPrebel/Presentation/ViewModels/HistoryViewModel.cs:4-11`) — `TBD (owner: TBD)`.
 - Papel `PolicySource` de `InputFileRole`: definido en el dominio pero ninguna corrida lo captura
   (`src/FonPrebel/Domain/ValueObjects/InputFileRole.cs:15-16`; `src/FonPrebel/Presentation/ViewModels/Execution/RunBatchRecorder.cs:134-142`) — `TBD (owner: TBD)`.
 - La fase 5 (informe) tiene tres subprocesos en el catálogo pero la corrida no la ejecuta

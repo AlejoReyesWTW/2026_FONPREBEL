@@ -1,20 +1,30 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Domain.Enums;
 using FonPrebel.Presentation.ViewModels.Execution;
 
 namespace FonPrebel.Presentation.ViewModels.History;
 
 /// <summary>
-/// Una fila de la tabla del Historial (§2.31, S85): el lote con su código, su fecha, su estado con el mismo
-/// texto y color que el resto de la aplicación, sus correos y sus PDFs, y su lista de personas. Cada fila se
-/// expande y se colapsa por su cuenta y arranca colapsada.
+/// Una fila de la tabla del Historial (§2.31, S85 y S121): el lote con su código, su fecha, su estado con el
+/// mismo texto y color que el resto de la aplicación, sus correos y sus PDFs, y su lista de personas. Cada fila
+/// se expande y se colapsa por su cuenta y arranca colapsada.
 /// </summary>
+/// <remarks>
+/// S121: la fila expone además sus dos únicas acciones —descargar el informe del lote y, cuando la corrida quedó
+/// abierta, cancelar el lote—. Los comandos llegan de quien construye la fila; sin ellos la fila es sólo lectura.
+/// </remarks>
 public sealed partial class HistoryBatchRow : ObservableObject
 {
     [ObservableProperty]
     private bool _isExpanded;
 
-    public HistoryBatchRow(BatchHistoryEntry entry, DateTime? nowUtc = null)
+    public HistoryBatchRow(
+        BatchHistoryEntry entry,
+        DateTime? nowUtc = null,
+        Func<HistoryBatchRow, Task>? downloadReport = null,
+        Func<HistoryBatchRow, Task>? cancelBatch = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
@@ -26,16 +36,27 @@ public sealed partial class HistoryBatchRow : ObservableObject
         StatusText = ExecutionLabels.BatchStatusLabel(entry.Status);
         StatusColor = ExecutionLabels.BatchStatusColor(entry.Status);
         PeriodText = ExecutionLabels.Period(entry.PeriodYear, entry.PeriodMonth);
+        PeriodYear = entry.PeriodYear;
+        PeriodMonth = entry.PeriodMonth;
+        CanCancel = entry.Status == BatchStatus.EJECUTANDO;
         EmailsText = ComposeEmails(entry.Emails);
         PdfsText = ComposePdfs(entry.PdfGeneratedCount, entry.TotalRecipientCount);
         SummaryText = $"Lote {Code} · {PeriodText} · {StatusText} · {EmailsText} · {PdfsText}";
         Recipients = entry.Recipients.Select(recipient => HistoryRecipientRow.From(recipient, now)).ToArray();
+        DownloadReportCommand = downloadReport is null ? null : new AsyncRelayCommand(() => downloadReport(this));
+        CancelBatchCommand = cancelBatch is null ? null : new AsyncRelayCommand(() => cancelBatch(this));
     }
 
     public int BatchId { get; }
 
     /// <summary>Código legible del lote.</summary>
     public string Code { get; }
+
+    /// <summary>Año del período del lote, el que nombra su carpeta de salida.</summary>
+    public int PeriodYear { get; }
+
+    /// <summary>Mes del período del lote, el que nombra su carpeta de salida.</summary>
+    public int PeriodMonth { get; }
 
     /// <summary>Fecha visible: la última ejecución o la creación, en hora local.</summary>
     public string DateText { get; }
@@ -63,6 +84,26 @@ public sealed partial class HistoryBatchRow : ObservableObject
 
     /// <summary>Verdadero cuando el lote tiene personas registradas.</summary>
     public bool HasRecipients => Recipients.Count > 0;
+
+    /// <summary>
+    /// S121 (T70): la corrida del lote quedó abierta —su estado es <c>EJECUTANDO</c>—, así que la fila ofrece
+    /// «Cancelar lote».
+    /// </summary>
+    public bool CanCancel { get; }
+
+    /// <summary>Rótulo de la acción que cierra un lote con la corrida abierta (S121).</summary>
+    public string CancelActionText => "Cancelar lote";
+
+    /// <summary>
+    /// Texto emergente del botón de Excel de la fila: nombra el lote cuyo informe se va a descargar (S121).
+    /// </summary>
+    public string ReportToolTip => $"Descargar reporte del lote {Code}";
+
+    /// <summary>S121: descarga el informe del lote y abre su carpeta; nulo cuando la fila no trae acciones.</summary>
+    public IAsyncRelayCommand? DownloadReportCommand { get; }
+
+    /// <summary>S121: cancela el lote con la corrida abierta; nulo cuando la fila no trae acciones.</summary>
+    public IAsyncRelayCommand? CancelBatchCommand { get; }
 
     /// <summary>Leyenda cuando el lote todavía no tiene personas.</summary>
     public string EmptyRecipientsText => "Este lote no tiene personas registradas.";

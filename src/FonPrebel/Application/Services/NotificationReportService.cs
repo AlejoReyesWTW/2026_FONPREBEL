@@ -30,6 +30,23 @@ public sealed class NotificationReportService : INotificationReportService
     }
 
     /// <inheritdoc />
+    public string? FindExistingPath(string batchCode, int periodYear, int periodMonth, string? outputFolder)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(batchCode);
+
+        // Sin carpeta de salida configurada el informe no se escribe en ninguna parte: no hay nada que buscar.
+        if (string.IsNullOrWhiteSpace(outputFolder))
+        {
+            return null;
+        }
+
+        string folder = PdfReportFiles.BatchFolder(outputFolder.Trim(), periodYear, periodMonth, batchCode);
+        string path = Path.Combine(folder, FileName(batchCode));
+
+        return File.Exists(path) ? path : null;
+    }
+
+    /// <inheritdoc />
     public NotificationReportResult Generate(NotificationReportRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);

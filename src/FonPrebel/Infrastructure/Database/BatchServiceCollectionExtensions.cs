@@ -1,6 +1,7 @@
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Infrastructure.Excel;
+using FonPrebel.Infrastructure.FileStorage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace FonPrebel.Infrastructure.Database;
@@ -42,6 +43,10 @@ public static class BatchServiceCollectionExtensions
         // T67/S119: la fase 5 arma el informe de notificaciones y lo escribe con OpenXml en la subcarpeta del lote.
         services.AddSingleton<INotificationReportWriter, NotificationReportWorkbookWriter>();
         services.AddSingleton<INotificationReportService, NotificationReportService>();
+
+        // S121: el abridor de carpetas del «Historial y reportes» (el botón de Excel abre la carpeta del
+        // informe del lote). Va registrado como el resto de la infraestructura para poder sustituirlo.
+        services.AddSingleton<IFolderOpener, FolderOpener>();
 
         // T3 y Anexo F.7: las corridas vivas de esta sesión y la detección de la que quedó en EJECUTANDO sin
         // ningún proceso que la esté haciendo.

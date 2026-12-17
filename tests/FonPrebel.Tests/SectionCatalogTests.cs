@@ -22,7 +22,7 @@ public sealed class SectionCatalogTests
     private static readonly string[] ExpectedTitles =
     {
         "Ejecución",
-        "Historial",
+        "Historial y reportes",
         "Logs",
         "Configuración",
         "Métricas",

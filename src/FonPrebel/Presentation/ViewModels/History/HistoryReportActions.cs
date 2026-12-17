@@ -1,0 +1,241 @@
+using System.IO;
+using FonPrebel.Application.Interfaces;
+using FonPrebel.Domain.Entities;
+using FonPrebel.Domain.Enums;
+using FonPrebel.Infrastructure.FileStorage;
+using FonPrebel.Presentation.ViewModels.History;
+
+namespace FonPrebel.Presentation.ViewModels;
+
+/// <summary>
+/// S121 (T69 y T70): las dos únicas acciones que escriben desde el Historial. Descargar el informe del lote
+/// reutiliza el servicio de la fase 5 y abre la carpeta del lote sin volver a escribir un informe que ya está;
+/// cancelar un lote con la corrida abierta cierra su ejecución y el lote como
+/// <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/> sin borrar ni mover la PLANILLA ni los PDFs.
+/// </summary>
+public sealed partial class HistoryViewModel
+{
+    private const string ReportTitle = "Descargar reporte del lote";
+    private const string CancelTitle = "Cancelar lote";
+
+    private readonly IAppConfigurationStore? _configuration;
+    private readonly INotificationReportService? _notificationReport;
+    private readonly IFolderOpener _folderOpener;
+    private readonly IBatchRecipientService? _recipients;
+    private readonly IBatchStateQuery? _stateQuery;
+    private readonly IBatchService? _batches;
+    private readonly ILiveRunRegistry? _liveRuns;
+    private readonly IConfirmationDialog? _confirmation;
+
+    /// <summary>
+    /// S121 (T69): entrega el informe del lote y abre la carpeta donde quedó. Si el informe ya está escrito no se
+    /// vuelve a escribir: se abre su carpeta. Lo que no se pueda hacer se avisa, nunca se calla.
+    /// </summary>
+    private async Task DownloadReportAsync(HistoryBatchRow row)
+    {
+        if (_disposed || row is null || _configuration is null || _notificationReport is null)
+        {
+            return;
+        }
+
+        try
+        {
+            string? outputFolder = await ReadOutputFolderAsync().ConfigureAwait(true);
+
+            if (string.IsNullOrWhiteSpace(outputFolder))
+            {
+                Notify(
+                    ReportTitle,
+                    $"No se generó el informe del lote {row.Code} porque falta la carpeta de salida. Configúrala en " +
+                    "la pantalla Configuración, en la tarjeta «Carpeta de PDFs de salida».");
+
+                return;
+            }
+
+            string? existing = _notificationReport.FindExistingPath(
+                row.Code,
+                row.PeriodYear,
+                row.PeriodMonth,
+                outputFolder);
+
+            if (existing is not null)
+            {
+                OpenReportFolder(existing, row.Code);
+
+                return;
+            }
+
+            if (_recipients is null)
+            {
+                Notify(
+                    ReportTitle,
+                    $"No se pudo leer la lista de personas del lote {row.Code}: el informe no se generó.");
+
+                return;
+            }
+
+            NotificationReportResult? result = await GenerateReportAsync(row, outputFolder, _recipients, _notificationReport)
+                .ConfigureAwait(true);
+
+            if (result is not null)
+            {
+                OpenReportFolder(result.Path!, row.Code);
+            }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Notify(
+                ReportTitle,
+                $"No se pudo preparar el informe del lote {row.Code} ({exception.GetType().Name}). No se modificó el lote.");
+        }
+    }
+
+    /// <summary>
+    /// S121 (T70): cierra el lote cuya corrida quedó abierta, con la confirmación del analista y sin tocar
+    /// archivos. El lote y su ejecución quedan como <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/> y la fila se
+    /// refresca para que el lote deje de contar como «En ejecución».
+    /// </summary>
+    private async Task CancelBatchAsync(HistoryBatchRow row)
+    {
+        if (_disposed || row is null || _confirmation is null || _stateQuery is null || _batches is null)
+        {
+            return;
+        }
+
+        try
+        {
+            BatchStateSnapshot? snapshot = await _stateQuery.GetBatchAsync(row.BatchId).ConfigureAwait(true);
+            ExecutionSnapshot? open = snapshot?.Executions
+                .LastOrDefault(execution => execution.Status == BatchStatus.EJECUTANDO);
+
+            if (snapshot is null || open is null)
+            {
+                Notify(CancelTitle, $"El lote {row.Code} ya no tiene una ejecución abierta: no se modificó nada.");
+                await RefreshAfterActionAsync().ConfigureAwait(true);
+
+                return;
+            }
+
+            // Anexo F.7 y F.10: la corrida interrumpida es la que no tiene proceso vivo; una corrida viva se
+            // detiene desde la pantalla Ejecución, no desde el Historial.
+            if (_liveRuns?.IsRunning(open.ExecutionId) == true)
+            {
+                Notify(
+                    CancelTitle,
+                    $"El lote {row.Code} se está ejecutando en esta sesión. Cancélalo desde la pantalla Ejecución.");
+
+                return;
+            }
+
+            // Sólo se pide confirmación cuando hay algo que cerrar: se dice qué va a pasar y qué se conserva.
+            if (!_confirmation.Confirm(
+                    CancelTitle,
+                    $"Se cerrará la ejecución abierta del lote {row.Code} y el lote quedará como " +
+                    "CANCELADO_POR_ANALISTA. No se borra ni se mueve nada: la PLANILLA y los PDFs se conservan donde están.",
+                    "Cancelar lote",
+                    "Dejar el lote como está"))
+            {
+                return;
+            }
+
+            BatchOperationResult closed = await _batches
+                .CloseExecutionAsync(open.ExecutionId, BatchStatus.CANCELADO_POR_ANALISTA)
+                .ConfigureAwait(true);
+
+            if (!closed.Succeeded)
+            {
+                Notify(
+                    CancelTitle,
+                    $"No se pudo cancelar el lote {row.Code}: " +
+                    $"{closed.Detail ?? closed.Outcome.ToString()}. No se modificó nada.");
+
+                return;
+            }
+
+            Notify(
+                CancelTitle,
+                $"El lote {row.Code} quedó como CANCELADO_POR_ANALISTA: la ejecución abierta se cerró y el lote ya no " +
+                "cuenta como «En ejecución». No se borró ni se movió nada: la PLANILLA y los PDFs siguen donde estaban.");
+
+            await RefreshAfterActionAsync().ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Notify(
+                CancelTitle,
+                $"No se pudo cancelar el lote {row.Code} ({exception.GetType().Name}). No se modificó nada.");
+        }
+    }
+
+    /// <summary>Escribe el informe del lote con el servicio de la fase 5; nulo cuando no se pudo escribir.</summary>
+    private async Task<NotificationReportResult?> GenerateReportAsync(
+        HistoryBatchRow row,
+        string outputFolder,
+        IBatchRecipientService recipients,
+        INotificationReportService service)
+    {
+        BatchOperationResult<IReadOnlyList<BatchRecipient>> listed = await recipients
+            .ListAsync(row.BatchId)
+            .ConfigureAwait(true);
+
+        if (!listed.Succeeded || listed.Value is null)
+        {
+            Notify(
+                ReportTitle,
+                $"No se pudo leer la lista de personas del lote {row.Code}: el informe no se generó.");
+
+            return null;
+        }
+
+        NotificationReportRequest request = new(
+            row.Code,
+            row.PeriodYear,
+            row.PeriodMonth,
+            outputFolder,
+            listed.Value);
+
+        NotificationReportResult result = await Task
+            .Run(() => service.Generate(request))
+            .ConfigureAwait(true);
+
+        if (!result.Written || result.Path is null)
+        {
+            Notify(ReportTitle, $"El informe del lote {row.Code} no se pudo escribir en la carpeta de salida.");
+
+            return null;
+        }
+
+        return result;
+    }
+
+    /// <summary>Abre la carpeta donde quedó el informe; si no se puede abrir, lo dice con la ruta.</summary>
+    private void OpenReportFolder(string reportPath, string batchCode)
+    {
+        string folder = Path.GetDirectoryName(reportPath) ?? reportPath;
+
+        if (!_folderOpener.Open(folder))
+        {
+            Notify(
+                ReportTitle,
+                $"El informe del lote {batchCode} está en {folder}, pero no se pudo abrir la carpeta.");
+        }
+    }
+
+    private async Task<string?> ReadOutputFolderAsync()
+    {
+        if (_configuration is null)
+        {
+            return null;
+        }
+
+        ConfigurationReadResult<string> result = await _configuration
+            .ReadTextAsync(AppConfigurationKeys.OutputFolder)
+            .ConfigureAwait(true);
+
+        return result.Succeeded ? result.Value : null;
+    }
+
+    private Task RefreshAfterActionAsync() => LoadPageAsync(CurrentPage, NormalizeSearch(SearchText), showBusy: true);
+
+    private void Notify(string title, string message) => _confirmation?.Acknowledge(title, message);
+}

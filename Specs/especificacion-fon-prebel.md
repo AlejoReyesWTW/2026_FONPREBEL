@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.42 -- Reintento también de los inciertos, validación del correo del destinatario y aviso del segundo intento: el play reenvía los correos `FALLIDO` e `INCIERTO` (con la leyenda que avisa del riesgo de duplicado); un correo con formato inválido se omite con su motivo y no se intenta enviar; y tras el segundo intento fallido aparece bajo el play la leyenda que ofrece terminar conservando los cambios o cancelar**\
+**Versión 0.43 -- Anillos con el avance real y su símbolo de porcentaje, play de la Fase 5 e informe de notificaciones: una fase cuya fase siguiente ya corrió se muestra llena y no en cero; cada anillo muestra el porcentaje con su símbolo «%»; las comprobaciones previas de la PLANILLA no bloquean a un lote ya avanzado; y se construye la Fase 5, que escribe el Excel de notificaciones con sus dos tablas**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.41.\
+**Documento base:** Versión 0.42.\
 **Fecha de actualización:** 17 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1328,6 +1328,17 @@ nueva parte de cero por sí sola. Al **abrir o reintentar un lote cargado**, las
 quedan en 0; una fase en ejecución o esperando confirmación conserva el aviso de detalle
 no guardado. (Reemplaza la regla de la 0.39 que dejaba los anillos en 0 al reabrir.)
 
+**Una fase cuya fase siguiente ya corrió se muestra llena.** Las fases corren en orden, así
+que si la fase siguiente llegó a ejecutarse, la anterior hizo su trabajo: al reabrir un
+lote, una fase que quedó persistida como `FALLIDA` **pero cuya fase siguiente ya corrió**
+se muestra **llena** (100 %), no en cero. Un anillo en cero junto a una fase posterior
+completa no puede ser cierto. Sólo se muestra en cero —o como fallida— cuando ninguna fase
+posterior llegó a ejecutarse.
+
+**El anillo muestra el porcentaje con su símbolo.** En el centro de cada anillo, junto al
+número, aparece el símbolo `«%»» (por ejemplo `100 %`), para que se lea como un
+porcentaje y no como una cantidad.
+
 #### Si un archivo está abierto, el play no se habilita
 
 Antes de habilitar el botón, la aplicación comprueba que **la BASE y la PLANILLA se
@@ -2270,9 +2281,23 @@ confirmados.
     un log. Los logs técnicos y de ejecución siguen en archivos `.log`
     (apartado 2.17).
 
-Pendiente: definir las columnas exactas de cada tabla (por ejemplo
-cédula, nombre, correo, motivo de no envío) y el nombre del archivo. Los datos de cada
-jubilado disponibles están en el Anexo B.
+7.  **Columnas de las tablas (definidas en esta versión).**
+    -   Tabla **Notificados**: `CÉDULA`, `NOMBRE`, `CORREO` y `FECHA DE ENVÍO`.
+    -   Tabla **No notificados**: `CÉDULA`, `NOMBRE`, `CORREO`, `ESTADO` y `MOTIVO`. El
+        estado es el que ya muestra el Historial (Enviado, Fallido, Incierto, Pendiente,
+        Omitido) y el motivo es su explicación, o «—» si no la tiene.
+8.  **Nombre y ubicación del archivo.** El informe se llama
+    `Informe de notificaciones <código del lote>.xlsx` (por ejemplo
+    `Informe de notificaciones 2026-12-044.xlsx`) y se escribe en la **carpeta de salida
+    configurada**, en la subcarpeta del lote junto con sus PDFs (apartado 2.12.2).
+9.  **Cómo se llega a la Fase 5.** Terminada la Fase 4, el botón de juego ofrece
+    **«Generar informe de notificaciones»**. La comprobación previa que avisa de que la
+    PLANILLA trae importes escritos en `CUOTA MENSUAL` o `TOTAL MENSUAL POLIZA` **no
+    bloquea a un lote ya avanzado**: esas celdas las llena la propia Fase 2, así que el
+    aviso sólo aplica a una corrida que empieza de cero. Con el informe generado, la
+    Fase 5 queda `COMPLETADA` y el lote se cierra.
+
+Los datos de cada jubilado disponibles están en el Anexo B.
 
 ------------------------------------------------------------------------
 
@@ -2600,7 +2625,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.39 | **Correcciones tras probar el cierre** (apartados 2.24, 2.27 r6, 2.30 r18-r20): los anillos, porcentajes y contadores conservan el avance al completar las fases 1-3 y la fase 4 en `COMPLETADO`; sólo «Cancelar y deshacer» y «Detener aquí» (en curso o lote cargado, con éxito o fallo) los reinician a 0, y una corrida nueva parte de cero (reemplaza la regla de la 0.38); los modales de parada muestran siempre los botones de confirmar y negar con el mensaje desplazable y acotado al área de trabajo; el correo adjunta el PDF por el control correcto y espera verlo antes de Enviar, escribe el cuerpo en párrafos, confirma el destinatario, exige Enviar habilitado y, si tras Enviar el compositor no cierra, no pulsa Descartar y recupera la bandeja; `errores.log` deja URL, título y etiquetas visibles (regla 2.30 r18) sin contenido del correo. La 0.38 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.38.md`. | Congelada |
 | 0.40 | **Correos en segundo plano y cierre de defectos del envío** (apartados 2.24, 2.27 r6, 2.30 r21-r23 y 2.31): los anillos de fases `COMPLETADA` se ven llenos al cargar o reintentar un lote; el envío de correos y la validación periódica de la conexión corren en headless (sin ventana ni foco; visible solo para login/2FA del envío, y la validación no espera 2FA); el destinatario se confirma por chip visible real, campo vacío por valor real o Enviar habilitado, sin dejar abierto el desplegable de sugerencias; la bandeja usa `https://outlook.cloud.microsoft/mail/` y Enviar se reintenta si desaparece un instante; los diálogos «Discard message» y «Please wait to send» se confirman con OK/Aceptar exacto visible; los botones de los modales de parada tienen colores explícitos y son visibles en tema oscuro; y la pantalla de Ejecución deja de mostrar el listado «Envío de correos», cuyo seguimiento queda solo en Historial. La 0.39 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.39.md`. | Congelada |
 | 0.41 | **PDFs con el nombre del cliente y carpeta por lote** (apartados 2.11, 2.12.2, 2.28 r9 y fase 3): cada PDF se llama con el nombre completo del jubilado de la planilla, con el nombre saneado para Windows y un contador (` (2)`, ` (3)`…) si dos personas comparten nombre; la contraseña del PDF sigue siendo la cédula; los PDFs generados se guardan en `carpeta de salida\<AÑO>\<MM>\<código del lote>\` y los descartados en `Descartados\<AÑO>\<MM>\<código del lote>\`; y el documento deja un margen vertical de unos siete milímetros entre el logo y la tabla de identificación. La 0.40 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.40.md`. | Congelada |
-| 0.42 | **Reintento de inciertos, validación del correo y aviso del segundo intento** (apartados 2.30 r24-r26 y fase 4): el play «Reintentar envíos fallidos» reenvía también los `INCIERTO`, con la leyenda bajo el play que avisa que esos correos pudieron salir y podrían llegar duplicados; un correo del destinatario vacío o mal formado queda **omitido con su motivo**, sin intentar el envío y sin contar como fallo; y tras el segundo intento fallido aparece bajo el play la leyenda que pregunta si se termina conservando los cambios o se cancela, con las salidas que ya existen («Detener aquí» y «Cancelar y deshacer»). La 0.41 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.41.md`. | Vigente |
+| 0.42 | **Reintento de inciertos, validación del correo y aviso del segundo intento** (apartados 2.30 r24-r26 y fase 4): el play «Reintentar envíos fallidos» reenvía también los `INCIERTO`, con la leyenda bajo el play que avisa que esos correos pudieron salir y podrían llegar duplicados; un correo del destinatario vacío o mal formado queda **omitido con su motivo**, sin intentar el envío y sin contar como fallo; y tras el segundo intento fallido aparece bajo el play la leyenda que pregunta si se termina conservando los cambios o se cancela, con las salidas que ya existen («Detener aquí» y «Cancelar y deshacer»). La 0.41 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.41.md`. | Congelada |
+| 0.43 | **Anillos reales, play de la Fase 5 e informe de notificaciones** (apartados 2.25 y Fase 5): al reabrir un lote, una fase persistida como fallida **cuya fase siguiente ya corrió** se muestra **llena** (no en 0); cada anillo muestra el porcentaje con su símbolo «%»; la comprobación previa de celdas llenas de la PLANILLA **no bloquea** a un lote ya avanzado (esas celdas las llena la Fase 2); y se construye la **Fase 5**, que escribe en la carpeta de salida `Informe de notificaciones <código del lote>.xlsx` con dos tablas (Notificados: cédula, nombre, correo y fecha de envío; No notificados: cédula, nombre, correo, estado y motivo), cerrando el proceso. La 0.42 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.42.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

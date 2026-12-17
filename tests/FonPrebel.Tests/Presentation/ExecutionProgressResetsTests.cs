@@ -14,37 +14,57 @@ using Microsoft.EntityFrameworkCore;
 namespace FonPrebel.Tests.Presentation;
 
 /// <summary>
-/// S89 (spec 0.38, §2.24): terminada una corrida —bien, con advertencia, con error, detenida por el analista o
-/// cancelada— los anillos, porcentajes y contadores de fases de la pantalla Ejecución vuelven a 0, mientras la
-/// base conserva el resultado real del lote. Al reabrir la aplicación con el lote cargado tampoco se repinta el
-/// avance viejo en los anillos.
+/// S91 (corrección de S89): los anillos, porcentajes y contadores conservan el avance logrado al completar las
+/// fases 1-3 y al cerrar la fase 4 en COMPLETADO; sólo «Cancelar y deshacer» y «Detener aquí» —corrida en curso
+/// o lote cargado, con éxito o fallo— los dejan en 0. Una corrida nueva parte de cero y la base conserva el
+/// resultado real del lote.
 /// </summary>
 [Collection(LogCollection.Name)]
 public sealed class ExecutionProgressResetsTests
 {
     [Fact]
-    public async Task After_a_completed_run_without_warning_every_ring_and_counter_returns_to_zero()
+    public async Task After_a_completed_run_the_rings_and_counters_keep_the_progress_achieved()
     {
         using RunFixture fixture = CompletedRunFixture();
 
         await fixture.Execution.StartCommand.ExecuteAsync(null);
 
-        AssertAllRingsAtZero(fixture.Execution);
+        RunProgress general = fixture.Execution.RunProgress;
+
+        Assert.Equal(4, general.For(1).ClosedCount);
+        Assert.Equal(7, general.For(2).ClosedCount);
+        Assert.Equal(5, general.For(3).ClosedCount);
+        Assert.Equal(5, general.For(3).OmittedCount);
+        Assert.Equal(16, general.ClosedCount);
+        Assert.Equal(64, general.Percent);
+        Assert.Equal("64", general.PercentText);
+        Assert.Equal(3, Assert.Single(general.OmittedPhases));
+        Assert.Equal(4, fixture.Execution.Phases[0].ClosedCount);
+        Assert.Equal(7, fixture.Execution.Phases[1].ClosedCount);
+        Assert.Equal(5, fixture.Execution.Phases[2].ClosedCount);
     }
 
     [Fact]
-    public async Task After_a_completed_run_with_a_warning_that_a_retiree_has_no_document_every_ring_returns_to_zero()
+    public async Task After_a_completed_run_with_a_warning_that_a_retiree_has_no_document_the_rings_keep_the_progress()
     {
         using ExecutionPdfFixture fixture = new();
 
         await fixture.RunAsync();
 
         Assert.Contains("quedó sin documento", fixture.Execution.PdfOutcomeText, StringComparison.Ordinal);
-        AssertAllRingsAtZero(fixture.Execution);
+
+        RunProgress general = fixture.Execution.RunProgress;
+
+        Assert.Equal(5, general.For(1).ClosedCount);
+        Assert.Equal(8, general.For(2).ClosedCount);
+        Assert.Equal(5, general.For(3).ClosedCount);
+        Assert.Equal(18, general.ClosedCount);
+        Assert.Equal(72, general.Percent);
+        Assert.Equal("72", general.PercentText);
     }
 
     [Fact]
-    public async Task After_a_failed_run_every_ring_and_counter_returns_to_zero()
+    public async Task After_a_failed_run_the_rings_and_counters_keep_the_progress_achieved()
     {
         using RunFixture fixture = CompletedRunFixture();
         fixture.Writer.Failure = new WorkbookWriteException("la verificación posterior no coincidió");
@@ -52,7 +72,14 @@ public sealed class ExecutionProgressResetsTests
         await fixture.Execution.StartCommand.ExecuteAsync(null);
 
         Assert.Equal(RunPhaseItem.FailedState, fixture.Execution.CompletePhase.StateLabel);
-        AssertAllRingsAtZero(fixture.Execution);
+
+        RunProgress general = fixture.Execution.RunProgress;
+
+        Assert.Equal(4, general.For(1).ClosedCount);
+        Assert.Equal(3, general.For(2).ClosedCount);
+        Assert.Equal(7, general.ClosedCount);
+        Assert.Equal(28, general.Percent);
+        Assert.Equal("28", general.PercentText);
     }
 
     [Fact]
@@ -61,10 +88,16 @@ public sealed class ExecutionProgressResetsTests
         using CancelRunFixture fixture = new();
 
         fixture.Dialog.CancelResponse = true;
-        fixture.Dialog.WhileConfirmingWrite = () => fixture.Execution.CancelCommand.Execute(null);
+        int closedBeforeCancel = 0;
+        fixture.Dialog.WhileConfirmingWrite = () =>
+        {
+            closedBeforeCancel = fixture.Execution.RunProgress.ClosedCount;
+            fixture.Execution.CancelCommand.Execute(null);
+        };
 
         await fixture.RunAsync();
 
+        Assert.True(closedBeforeCancel > 0, "la corrida debía llevar avance logrado antes de cancelar.");
         AssertAllRingsAtZero(fixture.Execution);
 
         using AppDbContext context = fixture.Context();
@@ -84,10 +117,35 @@ public sealed class ExecutionProgressResetsTests
     }
 
     [Fact]
+    public async Task Stopping_here_in_a_running_corrida_returns_the_rings_to_zero_even_when_the_batch_cannot_be_closed()
+    {
+        CancelAfterPdfReports reports = new();
+        using ExecutionPdfFixture fixture = new(
+            reports: reports,
+            wrapBatches: real => new FailingCloseBatchService(real));
+
+        int closedBeforeStop = 0;
+        fixture.Dialog.StopResponse = true;
+        reports.AfterFirstBuild = () =>
+        {
+            closedBeforeStop = fixture.Execution.RunProgress.ClosedCount;
+            fixture.Execution.StopHereCommand.Execute(null);
+        };
+
+        await fixture.RunAsync();
+
+        Assert.True(closedBeforeStop > 0, "la corrida debía llevar avance logrado antes de detenerse.");
+        AssertAllRingsAtZero(fixture.Execution);
+        Assert.Contains("no se pudo dejar el lote", fixture.Execution.RunResultText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Stopping_here_returns_the_rings_to_zero_and_the_batch_keeps_its_real_result()
     {
         using ExecutionPdfFixture fixture = new();
         await fixture.RunAsync();
+
+        Assert.Equal(18, fixture.Execution.RunProgress.ClosedCount);
 
         fixture.Dialog.StopResponse = true;
         await InvokeAsync(fixture.Execution.StopHereCommand);
@@ -108,16 +166,43 @@ public sealed class ExecutionProgressResetsTests
     }
 
     [Fact]
-    public async Task After_the_email_run_completes_the_batch_the_rings_return_to_zero()
+    public async Task Stopping_here_on_a_loaded_lot_returns_the_rings_to_zero_even_when_the_batch_cannot_be_closed()
+    {
+        using ExecutionPdfFixture fixture = new(wrapBatches: real => new FailingCloseBatchService(real));
+        await fixture.RunAsync();
+
+        Assert.Equal(18, fixture.Execution.RunProgress.ClosedCount);
+
+        fixture.Dialog.StopResponse = true;
+        await InvokeAsync(fixture.Execution.StopHereCommand);
+
+        AssertAllRingsAtZero(fixture.Execution);
+        Assert.Contains("no se pudo dejar el lote", fixture.Execution.RunResultText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task After_the_email_run_completes_the_batch_the_rings_keep_the_progress()
     {
         using ExecutionPdfFixture fixture = new();
         await fixture.SetActiveEmailAsync();
         await fixture.RunAsync();
         fixture.SetRecipientEmail(ExecutionPdfFixture.CompleteCedula, "completo@ejemplo.test");
 
+        Assert.Equal(18, fixture.Execution.RunProgress.ClosedCount);
+
         Assert.True(await fixture.Execution.SendEmailsAsync());
 
-        AssertAllRingsAtZero(fixture.Execution);
+        RunProgress general = fixture.Execution.RunProgress;
+
+        Assert.Equal(5, general.For(1).ClosedCount);
+        Assert.Equal(8, general.For(2).ClosedCount);
+        Assert.Equal(5, general.For(3).ClosedCount);
+        Assert.Equal(4, general.For(4).ClosedCount);
+        Assert.Equal(4, general.For(4).Total);
+        Assert.Equal(22, general.ClosedCount);
+        Assert.Equal(88, general.Percent);
+        Assert.Equal("88", general.PercentText);
+        Assert.Equal(RunPhaseItem.DoneState, fixture.Execution.EmailPhase.StateLabel);
 
         using AppDbContext context = fixture.Context();
         Batch batch = await context.Batches.SingleAsync();
@@ -126,10 +211,38 @@ public sealed class ExecutionProgressResetsTests
     }
 
     [Fact]
+    public async Task Starting_a_new_run_after_completing_starts_from_zero_again()
+    {
+        using RunFixture fixture = CompletedRunFixture();
+
+        await fixture.Execution.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal(16, fixture.Execution.RunProgress.ClosedCount);
+
+        int phase1WhileWriting = -1;
+        int phase2WhileWriting = -1;
+        fixture.Writer.WhileWriting = () =>
+        {
+            RunProgress live = fixture.Execution.RunProgress;
+
+            phase1WhileWriting = live.For(1).ClosedCount;
+            phase2WhileWriting = live.For(2).ClosedCount;
+        };
+
+        await fixture.Execution.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal(4, phase1WhileWriting);
+        Assert.Equal(3, phase2WhileWriting);
+        Assert.Equal(16, fixture.Execution.RunProgress.ClosedCount);
+    }
+
+    [Fact]
     public async Task Reopening_the_app_with_the_loaded_batch_does_not_repaint_old_progress_in_the_rings()
     {
         using ExecutionPdfFixture fixture = new();
         await fixture.RunAsync();
+
+        Assert.Equal(18, fixture.Execution.RunProgress.ClosedCount);
 
         using ExecutionViewModel reopened = fixture.CreateReopenedScreen();
         await reopened.RefreshCommand.ExecuteAsync(null);
@@ -189,4 +302,44 @@ public sealed class ExecutionProgressResetsTests
         command.Execute(null);
         await Task.Yield();
     }
+}
+
+/// <summary>Doble del servicio de lotes que conserva todo y hace fallar el cierre de la ejecución.</summary>
+internal sealed class FailingCloseBatchService(IBatchService inner) : IBatchService
+{
+    public Task<BatchOperationResult<BatchCreated>> CreateAsync(
+        BatchCreationRequest request,
+        CancellationToken cancellationToken = default) =>
+        inner.CreateAsync(request, cancellationToken);
+
+    public Task<BatchOperationResult<ExecutionAppended>> StartExecutionAsync(
+        int executionId,
+        CancellationToken cancellationToken = default) =>
+        inner.StartExecutionAsync(executionId, cancellationToken);
+
+    public Task<BatchOperationResult<ExecutionAppended>> ResumeAsync(
+        int batchId,
+        CancellationToken cancellationToken = default) =>
+        inner.ResumeAsync(batchId, cancellationToken);
+
+    public Task<BatchOperationResult> CloseExecutionAsync(
+        int executionId,
+        BatchStatus terminalStatus,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(BatchOperationResult.Failed(
+            BatchOutcome.StorageUnavailable,
+            "la base local no respondió"));
+
+    public Task<BatchOperationResult> SetStateAsync(
+        int executionId,
+        BatchStatus status,
+        CancellationToken cancellationToken = default) =>
+        inner.SetStateAsync(executionId, status, cancellationToken);
+
+    public Task<BatchOperationResult> SetPlanillaRestorePointAsync(
+        int executionId,
+        string planillaPath,
+        string backupPath,
+        CancellationToken cancellationToken = default) =>
+        inner.SetPlanillaRestorePointAsync(executionId, planillaPath, backupPath, cancellationToken);
 }

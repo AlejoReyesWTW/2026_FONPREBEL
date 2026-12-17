@@ -53,9 +53,9 @@ public sealed partial class ExecutionViewModel
     private RunProgress _runProgress = new();
 
     /// <summary>
-    /// Una corrida nueva reemplaza el avance —y es el único momento en que los ítems de las fases se vuelven a crear
-    /// para apuntar al avance nuevo—: el anillo de cada fase arranca de cero, y desde ahí la fase que corre manda
-    /// sobre cualquier foto del lote (§2.24, spec 0.25: «el avance no se borra al terminar»).
+    /// Una corrida nueva o una parada del analista reemplazan el avance —y es el momento en que los ítems de las fases
+    /// se vuelven a crear para apuntar al avance nuevo—: el anillo de cada fase arranca de cero, y desde ahí la fase
+    /// que corre manda sobre cualquier foto del lote (§2.24, S91).
     /// </summary>
     partial void OnRunProgressChanged(RunProgress value) => BuildPhases(_lastExecution);
 
@@ -178,9 +178,10 @@ public sealed partial class ExecutionViewModel
 
             // T3: la corrida dejó de estar viva. Si la base todavía dice EJECUTANDO, la próxima lectura la
             // detecta como corrida interrumpida en lugar de dejar el play muerto para siempre.
+            // S91: al completar las fases 1-3 el avance logrado se conserva; sólo las paradas del analista lo
+            // reinician (HonourCancelAsync y StopLoadedLotAsync).
             MarkRunStopped();
             IsRunning = false;
-            ResetRunProgressAfterRun();
         }
     }
 

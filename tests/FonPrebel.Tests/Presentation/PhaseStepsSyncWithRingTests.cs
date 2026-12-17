@@ -157,7 +157,13 @@ public sealed class PhaseStepsSyncWithRingTests
         Assert.Equal(0, finishedReading.InProgressRows);
         Assert.Equal(80, finishedReading.RingPercent);
 
-        // S89: al terminar la corrida los anillos vuelven a 0, y la fase que no se ejecutó sigue en cero.
+        // S91: la fase 2 terminada conserva sus filas cerradas, y la fase que no se ejecutó sigue en cero.
+        ExecutionPhaseCard finishedCompleting = CardOf(fixture, phase: 2);
+
+        Assert.Equal(7, finishedCompleting.RingClosed);
+        Assert.Equal(7, finishedCompleting.ClosedRows);
+        Assert.Equal(0, finishedCompleting.InProgressRows);
+
         ExecutionPhaseCard notRun = CardOf(fixture, phase: 4);
 
         Assert.Equal(0, notRun.RingClosed);

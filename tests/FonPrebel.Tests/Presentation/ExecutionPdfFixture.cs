@@ -83,12 +83,14 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
     /// Correo que trae la columna <c>CORREO ELECTRÓNICO</c> de la PLANILLA (Anexo B). Nulo deja la hoja sin esa
     /// columna, como la traían las pruebas de la fase 3 antes de leer el correo del jubilado.
     /// </param>
+    /// <param name="wrapBatches">Envuelve el servicio real de lotes para las pruebas que necesitan simular un fallo al cerrar.</param>
     internal ExecutionPdfFixture(
         bool withOutputFolder = true,
         IPdfReportBuilder? reports = null,
         bool withIncompleteRetiree = true,
         string? planillaEmail = null,
-        string planillaSheet = PlanillaSheet)
+        string planillaSheet = PlanillaSheet,
+        Func<IBatchService, IBatchService>? wrapBatches = null)
     {
         _withIncompleteRetiree = withIncompleteRetiree;
         _planillaEmail = planillaEmail;
@@ -144,7 +146,9 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
             fillCalculator: Calculator,
             workbookWriter: Writer,
             confirmationDialog: Dialog,
-            batchService: _provider.GetRequiredService<IBatchService>(),
+            batchService: wrapBatches is null
+                ? Batches
+                : wrapBatches(Batches),
             fingerprintService: _provider.GetRequiredService<IInputFingerprintService>(),
             phaseExecutionService: _provider.GetRequiredService<IPhaseExecutionService>(),
             pdfReportBuilder: Reports,

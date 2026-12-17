@@ -225,6 +225,10 @@ public sealed partial class ExecutionViewModel
             undoes
                 ? RunTrace.Cancelled(batchCode, phase, processedCount, totalCount)
                 : RunTrace.StoppedHere(batchCode, phase, processedCount, totalCount));
+
+        // S91: sólo las paradas del analista —con éxito o con fallo al cerrar el lote— dejan los anillos y
+        // contadores en 0; completar las fases conserva el avance logrado.
+        ResetRunProgressAfterRun();
     }
 
     /// <summary>

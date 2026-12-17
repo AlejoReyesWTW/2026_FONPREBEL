@@ -77,9 +77,9 @@ public sealed class ExecutionDestinationLockedTests : IDisposable
         Assert.Contains("play", fixture.Execution.RunResultText, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>La corrida detenida por el archivo tomado termina con los anillos en cero (S89).</summary>
+    /// <summary>La corrida detenida por el archivo tomado conserva el avance alcanzado (S91).</summary>
     [Fact]
-    public async Task A_locked_planilla_ends_the_run_with_every_ring_at_zero()
+    public async Task A_locked_planilla_keeps_the_progress_achieved_instead_of_resetting_the_rings()
     {
         using RunFixture fixture = Fixture();
 
@@ -89,9 +89,12 @@ public sealed class ExecutionDestinationLockedTests : IDisposable
         }
 
         Assert.Equal(RunPhaseItem.FailedState, fixture.Execution.ReadPhase.StateLabel);
-        Assert.Equal(0, fixture.Execution.RunProgress.ClosedCount);
+        Assert.Equal(3, fixture.Execution.RunProgress.For(1).ClosedCount);
+        Assert.Equal(3, fixture.Execution.RunProgress.ClosedCount);
+        Assert.Equal(12, fixture.Execution.RunProgress.Percent);
+        Assert.Equal(3, fixture.Execution.Phases[0].ClosedCount);
         Assert.All(
-            fixture.Execution.Phases,
+            fixture.Execution.Phases.Where(phase => phase.Number > 1),
             phase => Assert.Equal(0, phase.ClosedCount));
     }
 
@@ -127,9 +130,11 @@ public sealed class ExecutionDestinationLockedTests : IDisposable
         Assert.Equal(_planilla, fixture.Writer.LastPath);
         Assert.Equal(RunPhaseItem.DoneState, fixture.Execution.ReadPhase.StateLabel);
 
-        // S89: terminada la corrida, los anillos vuelven a 0.
-        Assert.Equal(0, fixture.Execution.RunProgress.ClosedCount);
-        Assert.All(fixture.Execution.Phases, phase => Assert.Equal(0, phase.ClosedCount));
+        // S91: terminada la corrida, los anillos conservan el avance logrado.
+        Assert.Equal(16, fixture.Execution.RunProgress.ClosedCount);
+        Assert.Equal(4, fixture.Execution.RunProgress.For(1).ClosedCount);
+        Assert.Equal(7, fixture.Execution.RunProgress.For(2).ClosedCount);
+        Assert.Equal(5, fixture.Execution.RunProgress.For(3).ClosedCount);
     }
 
     /// <summary>El aviso está en tuteo colombiano —nunca voseo— y nombra el archivo.</summary>

@@ -68,10 +68,16 @@ public sealed class ExecutionSendEmailsTests
             Assert.Equal(PhaseStatus.COMPLETADA, phase4.Status);
         }
 
-        // S89: al terminar la corrida los anillos y contadores vuelven a 0; la base conserva el resultado real.
-        Assert.Equal(0, fixture.Execution.RunProgress.For(4).ClosedCount);
-        Assert.Equal(4, fixture.Execution.RunProgress.For(4).Total);
-        Assert.Equal(0, fixture.Execution.RunProgress.ClosedCount);
+        // S91: al cerrar el lote en COMPLETADO los anillos conservan el avance logrado; la base conserva el resultado.
+        RunProgress progress = fixture.Execution.RunProgress;
+
+        Assert.Equal(4, progress.For(4).ClosedCount);
+        Assert.Equal(4, progress.For(4).Total);
+        Assert.Equal(5, progress.For(1).ClosedCount);
+        Assert.Equal(8, progress.For(2).ClosedCount);
+        Assert.Equal(5, progress.For(3).ClosedCount);
+        Assert.Equal(22, progress.ClosedCount);
+        Assert.Equal(88, progress.Percent);
         Assert.Equal(RunPhaseItem.DoneState, fixture.Execution.EmailPhase.StateLabel);
     }
 

@@ -36,7 +36,7 @@ public sealed class RunProgressWiringTests
     /// fases 4 y 5 siguen sin ejecutarse.
     /// </summary>
     [Fact]
-    public async Task While_the_first_two_phases_run_their_subprocesses_close_and_at_the_end_the_rings_return_to_zero()
+    public async Task While_the_first_two_phases_run_their_subprocesses_close_and_at_the_end_the_progress_stays()
     {
         using RunFixture fixture = new();
         fixture.Gate.Report(true);
@@ -78,15 +78,14 @@ public sealed class RunProgressWiringTests
         Assert.Equal(0, phase5Closed);
         Assert.Equal(RunPhaseItem.OmittedState, fixture.Execution.PdfPhase.StateLabel);
 
-        // S89: al terminar la corrida los anillos y contadores vuelven a 0.
+        // S91: al terminar la corrida los anillos y contadores conservan el avance logrado.
         RunProgress progress = fixture.Execution.RunProgress;
 
-        Assert.Equal(0, progress.ClosedCount);
-        Assert.Equal(0, progress.Percent);
-        Assert.All(SubprocessCatalog.All, step =>
-            Assert.NotEqual(SubprocessState.Closed, StateOf(progress, step.Id)));
-        Assert.Empty(progress.OmittedPhases);
-        Assert.All(ExpectedClosed, id => Assert.NotEqual(SubprocessState.Closed, StateOf(progress, id)));
+        Assert.Equal(16, progress.ClosedCount);
+        Assert.Equal(64, progress.Percent);
+        Assert.Equal("64", progress.PercentText);
+        Assert.All(ExpectedClosed, id => Assert.Equal(SubprocessState.Closed, StateOf(progress, id)));
+        Assert.Contains(3, progress.OmittedPhases);
     }
 
     [Fact]
@@ -119,11 +118,12 @@ public sealed class RunProgressWiringTests
         Assert.Equal(2, closedAtConfirmation);
         Assert.Equal(SubprocessState.Current, confirmsAtConfirmation);
 
-        // S89: al terminar la corrida los anillos y contadores vuelven a 0.
+        // S91: al rechazar la confirmación la corrida conserva el avance que logró.
         RunProgress progress = fixture.Execution.RunProgress;
 
-        Assert.Equal(0, progress.ClosedCount);
-        Assert.Equal(0, progress.For(2).ClosedCount);
+        Assert.Equal(6, progress.ClosedCount);
+        Assert.Equal(4, progress.For(1).ClosedCount);
+        Assert.Equal(2, progress.For(2).ClosedCount);
         Assert.DoesNotContain(PhaseSubprocess.Phase2ReplacesWorkbook, Closed(progress));
         Assert.Equal(RunPhaseItem.CancelledState, fixture.Execution.CompletePhase.StateLabel);
     }

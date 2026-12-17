@@ -86,8 +86,8 @@ public sealed class RunProgress : ObservableObject
     /// se guardó—, pero el avance viejo no se repinta en los anillos: la pantalla queda lista para otra corrida.
     /// </summary>
     /// <remarks>
-    /// La fase que corrió en esta sesión se salta mientras el avance vivo la alimenta; al terminar la corrida se
-    /// reemplaza el <see cref="RunProgress"/> completo, así que todas vuelven a empezar de cero.
+    /// La fase que corrió en esta sesión se salta mientras el avance vivo la alimenta; S91: al completar las fases
+    /// el avance se conserva y sólo las paradas del analista reemplazan el <see cref="RunProgress"/> completo.
     /// </remarks>
     public void ApplyPersistedRun(ExecutionSnapshot? execution)
     {

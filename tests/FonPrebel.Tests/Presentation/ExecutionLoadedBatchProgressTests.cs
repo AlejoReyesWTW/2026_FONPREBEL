@@ -105,7 +105,7 @@ public sealed class ExecutionLoadedBatchProgressTests
     }
 
     [Fact]
-    public async Task While_a_run_is_live_the_live_numbers_win_and_at_the_end_the_rings_return_to_zero()
+    public async Task While_a_run_is_live_the_live_numbers_win_and_at_the_end_the_progress_stays()
     {
         using RunFixture fixture = new(stateQuery: new LoadedBatchQuery(CompletedBatch()));
         fixture.Gate.Report(true);
@@ -131,8 +131,10 @@ public sealed class ExecutionLoadedBatchProgressTests
         await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
 
         Assert.True(sawLiveNumbersWhileReading, "mientras la corrida vive gana su avance, no el del lote cargado.");
-        Assert.Equal(0, fixture.Execution.RunProgress.Percent);
-        Assert.Equal(0, fixture.Execution.RunProgress.For(1).ClosedCount);
+        // S91: al terminar la corrida conserva el avance logrado en lugar de volver a cero.
+        Assert.Equal(4, fixture.Execution.RunProgress.For(1).ClosedCount);
+        Assert.Equal(6, fixture.Execution.RunProgress.ClosedCount);
+        Assert.Equal(24, fixture.Execution.RunProgress.Percent);
     }
 
     /// <summary>La tarjeta ya armada de una fase, para leer la nota que dice si su detalle se guardó o no.</summary>

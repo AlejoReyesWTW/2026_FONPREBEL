@@ -158,11 +158,11 @@ public sealed class ExecutionRunBatchTests
     }
 
     /// <summary>
-    /// Con la corrida completa la fase 1 llega a sus cinco partes y la fase 2 a sus ocho; al terminar, S89 deja
-    /// los anillos y contadores en cero mientras la base conserva las dos fases completadas.
+    /// Con la corrida completa la fase 1 llega a sus cinco partes y la fase 2 a sus ocho; al terminar, S91
+    /// conserva el avance logrado en los anillos y contadores mientras la base conserva las dos fases completadas.
     /// </summary>
     [Fact]
-    public async Task A_full_run_closes_the_two_phases_in_the_database_and_ends_with_the_rings_at_zero()
+    public async Task A_full_run_closes_the_two_phases_in_the_database_and_keeps_the_progress_achieved()
     {
         using RunBatchFixture fixture = new();
 
@@ -191,9 +191,13 @@ public sealed class ExecutionRunBatchTests
         RunProgress progress = fixture.Execution.RunProgress;
 
         Assert.Equal(25, progress.Total);
-        Assert.Equal(0, progress.ClosedCount);
-        Assert.Equal(0, progress.Percent);
-        Assert.Empty(progress.OmittedPhases);
+        Assert.Equal(5, progress.For(1).ClosedCount);
+        Assert.Equal(8, progress.For(2).ClosedCount);
+        Assert.Equal(5, progress.For(3).ClosedCount);
+        Assert.Equal(5, progress.For(3).OmittedCount);
+        Assert.Equal(18, progress.ClosedCount);
+        Assert.Equal(72, progress.Percent);
+        Assert.Contains(3, progress.OmittedPhases);
 
         using AppDbContext context = fixture.Context();
         BatchExecution execution = await context.BatchExecutions.SingleAsync();

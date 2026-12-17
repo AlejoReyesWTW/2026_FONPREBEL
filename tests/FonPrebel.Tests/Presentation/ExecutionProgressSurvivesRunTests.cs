@@ -5,26 +5,32 @@ using FonPrebel.Presentation.ViewModels.Execution;
 namespace FonPrebel.Tests.Presentation;
 
 /// <summary>
-/// S89 (spec 0.38, §2.24): terminada una corrida —bien, cancelada o con error— los anillos, porcentajes y
-/// contadores de fases de la pantalla Ejecución vuelven a 0, también después de un refresco. El estado visible de
-/// la última acción de cada fase se conserva; el resultado real del lote vive en la base y en el Historial.
+/// S91 (corrección de S89): terminada una corrida —bien o con error— los anillos, porcentajes y contadores de
+/// fases de la pantalla Ejecución conservan el avance logrado, también después de un refresco. Sólo las paradas
+/// del analista los devuelven a 0; el resultado real del lote vive en la base y en el Historial.
 /// </summary>
 public sealed class ExecutionProgressSurvivesRunTests
 {
     [Fact]
-    public async Task After_a_completed_run_every_phase_ring_is_back_at_zero_even_after_refresh()
+    public async Task After_a_completed_run_the_rings_keep_the_progress_even_after_refresh()
     {
         using RunFixture fixture = CompletedRunFixture();
 
         await fixture.Execution.StartCommand.ExecuteAsync(null);
 
-        AssertAllRingsAtZero(fixture.Execution);
+        Assert.Equal(16, fixture.Execution.RunProgress.ClosedCount);
+        Assert.Equal(4, fixture.Execution.RunProgress.For(1).ClosedCount);
+        Assert.Equal(7, fixture.Execution.RunProgress.For(2).ClosedCount);
         Assert.Equal(RunPhaseItem.DoneState, fixture.Execution.ReadPhase.StateLabel);
         Assert.Equal(RunPhaseItem.DoneState, fixture.Execution.CompletePhase.StateLabel);
 
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
-        AssertAllRingsAtZero(fixture.Execution);
+        Assert.Equal(16, fixture.Execution.RunProgress.ClosedCount);
+        Assert.Equal(64, fixture.Execution.RunProgress.Percent);
+        Assert.Equal("64", fixture.Execution.RunProgress.PercentText);
+        Assert.Equal(4, fixture.Execution.RunProgress.For(1).ClosedCount);
+        Assert.Equal(7, fixture.Execution.RunProgress.For(2).ClosedCount);
     }
 
     [Fact]
@@ -59,7 +65,7 @@ public sealed class ExecutionProgressSurvivesRunTests
     }
 
     [Fact]
-    public async Task After_a_failed_run_every_ring_returns_to_zero_and_the_failed_phase_stays_visible()
+    public async Task After_a_failed_run_the_rings_keep_the_progress_and_the_failed_phase_stays_visible()
     {
         using RunFixture fixture = CompletedRunFixture();
         fixture.Writer.Failure = new WorkbookWriteException("la verificación posterior no coincidió");
@@ -68,12 +74,15 @@ public sealed class ExecutionProgressSurvivesRunTests
 
         Assert.Equal(RunPhaseItem.FailedState, fixture.Execution.CompletePhase.StateLabel);
         Assert.Equal(RunPhaseItem.DoneState, fixture.Execution.ReadPhase.StateLabel);
-
-        AssertAllRingsAtZero(fixture.Execution);
+        Assert.Equal(7, fixture.Execution.RunProgress.ClosedCount);
+        Assert.Equal(4, fixture.Execution.RunProgress.For(1).ClosedCount);
+        Assert.Equal(3, fixture.Execution.RunProgress.For(2).ClosedCount);
 
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
-        AssertAllRingsAtZero(fixture.Execution);
+        Assert.Equal(7, fixture.Execution.RunProgress.ClosedCount);
+        Assert.Equal(4, fixture.Execution.RunProgress.For(1).ClosedCount);
+        Assert.Equal(3, fixture.Execution.RunProgress.For(2).ClosedCount);
     }
 
     private static void AssertAllRingsAtZero(FonPrebel.Presentation.ViewModels.ExecutionViewModel screen)

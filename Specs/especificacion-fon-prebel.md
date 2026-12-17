@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.40 -- Correos en segundo plano y cierre de los defectos del envío: anillos completos al reintentar; envío y validación de conexión en headless sin robar foco (visible solo para login/2FA del envío); destinatario confirmado por chip real o Enviar habilitado; botones de modales visibles; diálogos OK/Aceptar; bandeja en outlook.cloud.microsoft; y fuera el listado de correos de Ejecución (su seguimiento queda en Historial)**\
+**Versión 0.41 -- PDFs con el nombre del cliente y carpeta por lote: cada PDF se llama con el nombre del jubilado asociado a la cédula; la salida y la carpeta de descartados se organizan en una subcarpeta por lote; y el documento deja aire vertical entre el logo y la tabla**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.39.\
+**Documento base:** Versión 0.40.\
 **Fecha de actualización:** 17 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -753,6 +753,9 @@ Comportamiento visual y funcional acordado:
 
 -   Cada PDF se protege con contraseña apenas termina de generarse.
 -   La contraseña es la cédula del jubilado asociado a las pólizas.
+-   El **nombre del archivo** del PDF es el nombre del jubilado (apartado 2.12.2).
+    Eso es sólo una convención de lectura para el analista y **no cambia la
+    contraseña**: el documento sigue abriéndose con la cédula.
 -   Pendiente: formato exacto de la cédula como contraseña (con o sin
     puntos) y si el correo indica cuál es la contraseña.
 -   La regla de usar la cédula como contraseña debe validarse con las
@@ -797,6 +800,39 @@ aplicación no los lee (apartados 1.1 y 1.2).
     carpeta de descartados y restaura la PLANILLA (apartado 2.28).
 -   El informe en Excel de la fase 5 se escribe en la carpeta de salida
     configurada, igual que los PDFs.
+
+#### 2.12.2 Nombre y carpetas de los PDFs
+
+Los PDFs se nombran y se guardan para que el analista los reconozca de un
+vistazo y para que se sepa a qué lote pertenecen.
+
+**Nombre del archivo**
+
+-   Cada PDF se llama con el **nombre completo del jubilado** tal como viene en
+    la planilla (`NOMBRE ASOCIADO`), seguido de `.pdf`. Ya no se llama con la
+    cédula.
+-   El nombre se limpia para que Windows lo acepte: se reemplazan los
+    caracteres no válidos (`\ / : * ? " < > |`) y el control, se quitan los
+    espacios del final y el punto final, y se recorta a un máximo de 100
+    caracteres (contando la extensión) para que la ruta no se corte.
+-   Si dentro de la misma carpeta ya existe un PDF con ese mismo nombre —dos
+    personas con el mismo nombre—, al nuevo se le añade un contador: ` (2)`,
+    ` (3)`… El PDF sigue conteniendo la cédula, que es su contraseña.
+-   La **contraseña** del PDF no cambia: sigue siendo la cédula sin puntos
+    (apartado 2.11).
+
+**Carpetas**
+
+-   Los PDFs generados se guardan en la carpeta de salida configurada, con el
+    año y el mes (apartado 2.28 r15) y **una subcarpeta por lote**:
+    `2026\12\2026-12-043\NOMBRE DEL JUBILADO.pdf`. El nombre de la subcarpeta
+    es el código del lote.
+-   Los PDFs descartados se mueven a la carpeta de descartados con la misma
+    regla: año, mes y subcarpeta del lote
+    (`Descartados\2026\12\2026-12-043\NOMBRE DEL JUBILADO.pdf`), de modo que
+    los PDFs de un lote se reconocerán aunque se mezclen con los de otro.
+-   La base de datos guarda la ruta completa de cada PDF, así que el cambio de
+    nombre y de carpeta no altera el historial de los lotes ya cerrados.
 
 #### 2.12.2 Qué pasa si un archivo no está disponible
 
@@ -1694,7 +1730,10 @@ botones de acción aparte para cada paso.
     - **Los PDFs ya generados se mueven** a la **carpeta de PDFs descartados**, en una
       subcarpeta por año y mes: dos carpetas, el año y dentro el mes en número de dos
       dígitos (por ejemplo `2026\12`). Si esa carpeta del mes ya existe en la carpeta de
-      descartados, se usa la siguiente enumerada: `12 (1)`, `12 (2)`… Sólo se mueven los
+      descartados, se usa la siguiente enumerada: `12 (1)`, `12 (2)`… Dentro de esa
+      carpeta hay **una subcarpeta por lote** con el código del lote (por ejemplo
+      `2026-12-043`) y los PDFs de ese lote van ahí, con el nombre del jubilado
+      (apartado 2.12.2). Sólo se mueven los
       PDFs generados por esa corrida: los de otras corridas no se tocan. Dejan de estar en
       la carpeta de salida, para que esa carpeta signifique «PDFs de una corrida que
       terminó».
@@ -2093,7 +2132,9 @@ y la columna TOTAL MENSUAL POLIZA es la que calcula la aplicación.
 4.  Los PDFs se guardan en la carpeta de salida configurada, dentro de dos carpetas: la
     del año y, dentro, la del mes en número de dos dígitos (por ejemplo `2026\12`), con
     el año y el mes de la pestaña de la PLANILLA (apartado 2.28 r15). El título del PDF
-    usa ese mismo período. **Si no hay carpeta configurada, la fase 3 y la fase 4 se
+    usa ese mismo período. Dentro de esa carpeta hay **una subcarpeta por lote** con el
+    código del lote (por ejemplo `2026-12-043`), y cada PDF se llama con el **nombre del
+    jubilado** (apartado 2.12.2). **Si no hay carpeta configurada, la fase 3 y la fase 4 se
     omiten** y el proceso termina después de la fase 2 informándolo (apartado 2.24.1).
 5.  La generación corre en segundo plano y su barra de progreso muestra
     los PDFs generados sobre el total.
@@ -2110,7 +2151,10 @@ Un PDF por jubilado, con este contenido y este orden:
 
 1.  **Encabezado**: el logo de Fonprebel arriba a la derecha, chico y opaco,
     y centrado el título «REPORTE FACTURACIÓN MENSUAL FONPREBEL AÑO» seguido
-    del año del período del lote. El año no se escribe a mano.
+    del año del período del lote. El año no se escribe a mano. Entre el bloque
+    del logo y el bloque de identificación queda **un margen vertical claro**
+    (del orden de siete milímetros), para que el logo no quede pegado a la
+    tabla.
 2.  **Bloque de identificación**, una fila de encabezados y una de valores:
     `MES`, `CÉDULA ASOCIADO` y `NOMBRE ASOCIADO`. El mes es el del lote, en
     mayúsculas, y el nombre es el del asociado en la planilla.
@@ -2528,7 +2572,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.37 | **La sección Historial** (apartado 2.31, nuevo; 2.19 actualizado): tabla de lotes del más reciente al más antiguo (código, fecha, estado, correos y PDFs), búsqueda por código de lote o correo de una persona, y detalle expandible por lote con el resumen y el listado de personas con el estado de su correo y su motivo; sección de sólo lectura. | Vigente |
 | 0.38 | **Cierre del proceso y reintento** (apartados 2.24, 2.27 r2 y r5, 2.28 r2, 2.30 r18 y 2.31): el play reintenta los correos `FALLIDO` («Reintentar envíos fallidos», sin reenviar `ENVIADO` ni tocar omitidos); «Detener aquí» deja el lote `TERMINADO_POR_ANALISTA` («Terminado por el analista») y «Cancelar y deshacer» `CANCELADO_POR_ANALISTA`, ambos disponibles también al terminar; los chequeos previos (archivo abierto, celdas llenas) se re-evalúan solos al cambiar los archivos; los anillos y contadores vuelven a 0 al terminar o cancelar (reemplaza la regla de la 0.25); y si el envío no encuentra un botón o campo del redactor, `errores.log` deja URL, título y etiquetas visibles para ajustar los selectores. | Congelada |
 | 0.39 | **Correcciones tras probar el cierre** (apartados 2.24, 2.27 r6, 2.30 r18-r20): los anillos, porcentajes y contadores conservan el avance al completar las fases 1-3 y la fase 4 en `COMPLETADO`; sólo «Cancelar y deshacer» y «Detener aquí» (en curso o lote cargado, con éxito o fallo) los reinician a 0, y una corrida nueva parte de cero (reemplaza la regla de la 0.38); los modales de parada muestran siempre los botones de confirmar y negar con el mensaje desplazable y acotado al área de trabajo; el correo adjunta el PDF por el control correcto y espera verlo antes de Enviar, escribe el cuerpo en párrafos, confirma el destinatario, exige Enviar habilitado y, si tras Enviar el compositor no cierra, no pulsa Descartar y recupera la bandeja; `errores.log` deja URL, título y etiquetas visibles (regla 2.30 r18) sin contenido del correo. La 0.38 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.38.md`. | Congelada |
-| 0.40 | **Correos en segundo plano y cierre de defectos del envío** (apartados 2.24, 2.27 r6, 2.30 r21-r23 y 2.31): los anillos de fases `COMPLETADA` se ven llenos al cargar o reintentar un lote; el envío de correos y la validación periódica de la conexión corren en headless (sin ventana ni foco; visible solo para login/2FA del envío, y la validación no espera 2FA); el destinatario se confirma por chip visible real, campo vacío por valor real o Enviar habilitado, sin dejar abierto el desplegable de sugerencias; la bandeja usa `https://outlook.cloud.microsoft/mail/` y Enviar se reintenta si desaparece un instante; los diálogos «Discard message» y «Please wait to send» se confirman con OK/Aceptar exacto visible; los botones de los modales de parada tienen colores explícitos y son visibles en tema oscuro; y la pantalla de Ejecución deja de mostrar el listado «Envío de correos», cuyo seguimiento queda solo en Historial. La 0.39 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.39.md`. | Vigente |
+| 0.40 | **Correos en segundo plano y cierre de defectos del envío** (apartados 2.24, 2.27 r6, 2.30 r21-r23 y 2.31): los anillos de fases `COMPLETADA` se ven llenos al cargar o reintentar un lote; el envío de correos y la validación periódica de la conexión corren en headless (sin ventana ni foco; visible solo para login/2FA del envío, y la validación no espera 2FA); el destinatario se confirma por chip visible real, campo vacío por valor real o Enviar habilitado, sin dejar abierto el desplegable de sugerencias; la bandeja usa `https://outlook.cloud.microsoft/mail/` y Enviar se reintenta si desaparece un instante; los diálogos «Discard message» y «Please wait to send» se confirman con OK/Aceptar exacto visible; los botones de los modales de parada tienen colores explícitos y son visibles en tema oscuro; y la pantalla de Ejecución deja de mostrar el listado «Envío de correos», cuyo seguimiento queda solo en Historial. La 0.39 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.39.md`. | Congelada |
+| 0.41 | **PDFs con el nombre del cliente y carpeta por lote** (apartados 2.11, 2.12.2, 2.28 r9 y fase 3): cada PDF se llama con el nombre completo del jubilado de la planilla, con el nombre saneado para Windows y un contador (` (2)`, ` (3)`…) si dos personas comparten nombre; la contraseña del PDF sigue siendo la cédula; los PDFs generados se guardan en `carpeta de salida\<AÑO>\<MM>\<código del lote>\` y los descartados en `Descartados\<AÑO>\<MM>\<código del lote>\`; y el documento deja un margen vertical de unos siete milímetros entre el logo y la tabla de identificación. La 0.40 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.40.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

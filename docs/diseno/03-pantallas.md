@@ -64,7 +64,7 @@ Orden obligatorio de la barra lateral:
 | V2 | Historial y reportes | Historial y reportes | Consultar lotes anteriores, descargar el informe de un lote y cerrar un lote con la corrida abierta | diseñada |
 | V3 | Logs | Logs | Leer `execution.log`, `errors.log` e `inconsistencias.log` sin salir de la app | diseñada |
 | V4 | Configuración | Configuración | Editar y validar todos los parámetros | diseñada |
-| V5 | Métricas | Métricas | Indicadores acumulados calculados desde SQLite | pendiente de indicadores definitivos (§2.22) |
+| V5 | Métricas | Métricas | Indicadores acumulados calculados desde SQLite | indicadores definidos (§2.22) |
 | V6 | Conexiones | Conexiones | Probar el acceso a los archivos y al correo | diseñada |
 | V7 | Inicio de sesión | Inicio de sesión | Placeholder de la etapa final | no funcional a propósito |
 | V8 | Seguimiento en vivo | Modal | Detalle por jubilado de las fases 2-4 | propuesta a validar |
@@ -159,7 +159,7 @@ las únicas que escriben; no hay acción de borrar (§2.8 regla 9).
 
 **Layout.** Fila de tarjetas filtrables por periodo y por lote: lotes procesados, jubilados notificados, % de éxito con numerador y denominador explícitos, fallos por causa, tiempo medio por fase.
 
-**Estado.** Diseño estructural listo; **los indicadores definitivos, filtros, gráficos y periodos de comparación están pendientes** (§2.22, §5.6). Se implementa el marco y se dejan los indicadores vacíos hasta que se definan.
+**Estado.** Implementada con los indicadores definidos en la versión 0.45 de la spec (§2.22): lotes registrados y ejecuciones, jubilados registrados, PDFs generados/con error/descartados, correos por estado, **éxito de los procesos** (éxito total, éxito parcial, fracaso y detenido o descartado por el analista, con su porcentaje, numerador y denominador), **fallos por causa** y **tiempo medio por fase** (con cuántas corridas lo ejecutaron). Los indicadores se filtran **por periodo y por lote** y el detalle de cada tarjeta es desplegable, con su título y sus líneas redactadas en palabras. Pendientes: los gráficos y la comparación entre periodos (§5.6).
 
 ### V6 — Conexiones
 

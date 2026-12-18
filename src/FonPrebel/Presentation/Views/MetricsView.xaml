@@ -103,6 +103,10 @@
                     </ToggleButton.Style>
                 </ToggleButton>
 
+                <!--
+                    S129: el detalle pertenece a su tarjeta y lo dice con su título, así se entiende de quién es
+                    sin mirar la tarjeta de arriba; cada línea está redactada en palabras.
+                -->
                 <Border x:Name="DetailPanel"
                         Margin="0,6,0,0"
                         Padding="10"
@@ -110,6 +114,14 @@
                         Background="#0F000000"
                         Visibility="{Binding IsChecked, ElementName=DetailToggle, Converter={StaticResource BooleanToVisibility}}">
                     <StackPanel>
+                        <TextBlock x:Name="DetailTitle"
+                                   Text="{Binding DetailTitle}"
+                                   Margin="0,0,0,4"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap"
+                                   Opacity="0.85" />
+
                         <ItemsControl ItemsSource="{Binding Details}"
                                       ItemTemplate="{StaticResource MetricDetailTemplate}" />
 
@@ -157,8 +169,18 @@
                        HorizontalAlignment="Left" />
         </StackPanel>
 
-        <!-- Barra superior: alcance del tablero, refresco y estado de la última lectura. -->
+        <!-- Barra superior: alcance del tablero (periodo y lote), refresco y estado de la última lectura. -->
         <WrapPanel Grid.Row="1" Margin="0,16,0,12" Orientation="Horizontal">
+            <TextBlock Text="Periodo:"
+                       VerticalAlignment="Center"
+                       Opacity="0.7" />
+            <ComboBox Width="190"
+                      Margin="6,0,16,0"
+                      VerticalAlignment="Center"
+                      ItemsSource="{Binding PeriodOptions}"
+                      DisplayMemberPath="Display"
+                      SelectedItem="{Binding SelectedPeriod, Mode=TwoWay}"
+                      AutomationProperties.Name="Periodo por el que se filtran los indicadores" />
             <TextBlock Text="Lote:"
                        VerticalAlignment="Center"
                        Opacity="0.7" />

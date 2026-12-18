@@ -131,7 +131,7 @@
                                 <ui:SymbolIcon Symbol="ArrowDownload16" FontSize="12" />
                             </ui:Button>
 
-                            <!-- S121: sólo aparece en los lotes cuya ejecución quedó abierta. -->
+                            <!-- S130: aparece en toda fila no terminal; se oculta en completadas y canceladas. -->
                             <ui:Button Grid.Column="6"
                                        Margin="8,0,0,0"
                                        Padding="10,6"

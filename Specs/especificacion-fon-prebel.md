@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.45 -- Métricas con indicadores que dicen algo: clasificación de éxito por lote (total, parcial, fracaso y detenidos o descartados), fallos por causa, tiempo medio por fase, filtro por periodo y detalle de cada tarjeta bien rotulado**\
+**Versión 0.46 -- La última corrida a la vista, el informe con sus fases y un tablero de Métricas legible: al abrir la aplicación los anillos muestran la última corrida real (con la Fase 5 llena cuando el informe se generó); el informe de notificaciones lista siempre las cinco fases con su estado y el motivo de las omitidas; y el tablero de Métricas se queda sin botones sueltos, con el detalle desplegable dentro de cada tarjeta mediante una flecha, con títulos autoexplicativos y sin la tarjeta «Comparación entre periodos»**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.44.\
+**Documento base:** Versión 0.45.\
 **Fecha de actualización:** 17 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1162,12 +1162,21 @@ confirmación.
 -   **Los indicadores se pueden filtrar por periodo.** Además del filtro por
     lote, hay un filtro por periodo (año y mes) que acota los indicadores a
     ese mes; sin filtros, los indicadores son acumulados de todo el histórico.
--   **El detalle de cada tarjeta se lee solo.** El detalle desplegable
-    pertenece a su tarjeta, lleva su título («Detalle de: …») y cada línea
-    está redactada en palabras, de modo que se entienda a qué tarjeta
-    pertenece y qué cuenta sin depender de la tarjeta de arriba.
--   Pendientes de confirmación: los **gráficos** y la **comparación entre
-    periodos**.
+-   **El detalle de cada tarjeta se lee solo, y no hay botones sueltos.** El
+    detalle se despliega **dentro de la tarjeta** con una **flecha** (abajo al
+    cerrado, arriba al abierto) y, al abrirse, **la tarjeta crece**; cerrada,
+    todas las tarjetas miden lo mismo. No hay botones «Ver detalle» debajo de
+    las tarjetas. Cada línea está redactada en palabras, de modo que se entienda
+    qué cuenta sin depender de la tarjeta de arriba.
+-   **Los títulos y las cifras se entienden solos.** Se ven de un vistazo, con
+    su rótulo: los **éxitos totales**, los **éxitos parciales**, los **fracasos**,
+    los **cancelados** y los **detenidos o descartados por el analista**; el
+    **total de correos enviados** y los demás estados del correo; y los **PDFs
+    generados** con sus estados. Ninguna cifra aparece sin rótulo.
+-   **La tarjeta «Comparación entre periodos» no existe.** Salió de la lista
+    de indicadores «pendientes de confirmación» (§5.6) y no aporta nada: se
+    elimina del tablero.
+-   Pendientes de confirmación: los **gráficos**.
 
 #### Las tarjetas se ven iguales y las cuentas cuadran
 
@@ -1397,6 +1406,15 @@ nueva parte de cero por sí sola. Al **abrir o reintentar un lote cargado**, las
 `COMPLETADA` muestran su anillo y contadores **llenos** (no en 0) y las fases pendientes
 quedan en 0; una fase en ejecución o esperando confirmación conserva el aviso de detalle
 no guardado. (Reemplaza la regla de la 0.39 que dejaba los anillos en 0 al reabrir.)
+
+**Al abrir la aplicación se ve la última corrida.** Cuando no hay ningún lote
+activo —porque el último terminó o porque el analista lo dejó atrás—, la
+pantalla de Ejecución **muestra la última corrida guardada** con el avance real
+de sus cinco fases, incluida la **Fase 5** cuando el informe de notificaciones
+se generó. Esa corrida es **informativa**: el botón de juego **arranca un lote
+nuevo** con la PLANILLA del momento, no se le reenvía correo ni se le
+reinician fases. La Fase 5 nunca se dibuja como «Sin lote» si su ejecución
+quedó completa.
 
 **Una fase cuya fase siguiente ya corrió se muestra llena.** Las fases corren en orden, así
 que si la fase siguiente llegó a ejecutarse, la anterior hizo su trabajo: al reabrir un
@@ -2362,7 +2380,11 @@ confirmados.
 3.  El Excel se genera en la carpeta de salida configurada. Si no hay
     carpeta configurada, el informe se muestra en pantalla y se registra
     en el historial, pero no se escribe ningún archivo. El informe nombra
-    las fases que se omitieron y por qué.
+    las fases que se omitieron y por qué, **venga el informe de la pantalla de
+    Ejecución o del Historial**: la hoja de fases lista **las cinco fases**
+    con su estado (completada, fallida, pendiente u omitida) y, cuando la
+    fase se omitió o falló, **el motivo** que quedó registrado; si no hay
+    motivo, se escribe «—».
 4.  Con este informe se cierra el proceso.
 5.  El informe debe corresponder al lote procesado e identificarlo para
     mantener trazabilidad.
@@ -2717,7 +2739,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.42 | **Reintento de inciertos, validación del correo y aviso del segundo intento** (apartados 2.30 r24-r26 y fase 4): el play «Reintentar envíos fallidos» reenvía también los `INCIERTO`, con la leyenda bajo el play que avisa que esos correos pudieron salir y podrían llegar duplicados; un correo del destinatario vacío o mal formado queda **omitido con su motivo**, sin intentar el envío y sin contar como fallo; y tras el segundo intento fallido aparece bajo el play la leyenda que pregunta si se termina conservando los cambios o se cancela, con las salidas que ya existen («Detener aquí» y «Cancelar y deshacer»). La 0.41 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.41.md`. | Congelada |
 | 0.43 | **Anillos reales, play de la Fase 5 e informe de notificaciones** (apartados 2.25 y Fase 5): al reabrir un lote, una fase persistida como fallida **cuya fase siguiente ya corrió** se muestra **llena** (no en 0); cada anillo muestra el porcentaje con su símbolo «%»; la comprobación previa de celdas llenas de la PLANILLA **no bloquea** a un lote ya avanzado (esas celdas las llena la Fase 2); y se construye la **Fase 5**, que escribe en la carpeta de salida `Informe de notificaciones <código del lote>.xlsx` con dos tablas (Notificados: cédula, nombre, correo y fecha de envío; No notificados: cédula, nombre, correo, estado y motivo), cerrando el proceso. La 0.42 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.42.md`. | Congelada |
 | 0.44 | **Métricas parejas y con las cuentas cuadradas, e Historial y reportes** (apartados 2.22 y 2.31): todas las tarjetas de Métricas se dibujan con el mismo ancho y el mismo alto, con el detalle que no cabe debajo y desplegable; los lotes se cuentan por su estado real (los terminados por el analista y los listos para reanudar en su propia línea, de modo que las líneas suman el total); la tarjeta de envíos separa «sin correo» de «pendientes de enviar» y la de PDFs separa «descartados» de «pendientes»; y al refrescar no se consulta lote por lote. La sección **Historial** pasa a llamarse **«Historial y reportes»**: en la fila de cada lote hay un botón con ícono de Excel y flecha («Descargar reporte del lote <código>») que genera el informe de la Fase 5 en la carpeta del lote y abre esa carpeta, y un «Cancelar lote» para los lotes con la corrida abierta, que los cierra como `CANCELADO_POR_ANALISTA` sin borrar nada. La 0.43 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.43.md`. | Congelada |
-| 0.45 | **Métricas con indicadores que dicen algo** (apartado 2.22): cada lote se clasifica en **éxito total**, **éxito parcial**, **fracaso** y **detenido o descartado por el analista**, y el indicador «Éxito de los procesos» muestra el porcentaje con numerador y denominador; «Fallos por causa» agrupa los fallos por motivo (falta de correo, falta de PDF, adjunto, destinatario, asunto, Enviar, sesión caída y otros); «Tiempo medio por fase» muestra el promedio de cada fase y cuántas corridas la ejecutaron; los indicadores se pueden filtrar **por periodo** además de por lote; y el detalle desplegable pertenece a su tarjeta, lleva su título y cada línea está redactada en palabras. La 0.44 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.44.md`. | Vigente |
+| 0.45 | **Métricas con indicadores que dicen algo** (apartado 2.22): cada lote se clasifica en **éxito total**, **éxito parcial**, **fracaso** y **detenido o descartado por el analista**, y el indicador «Éxito de los procesos» muestra el porcentaje con numerador y denominador; «Fallos por causa» agrupa los fallos por motivo (falta de correo, falta de PDF, adjunto, destinatario, asunto, Enviar, sesión caída y otros); «Tiempo medio por fase» muestra el promedio de cada fase y cuántas corridas la ejecutaron; los indicadores se pueden filtrar **por periodo** además de por lote; y el detalle desplegable pertenece a su tarjeta, lleva su título y cada línea está redactada en palabras. La 0.44 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.44.md`. | Congelada |
+| 0.46 | **La última corrida a la vista, el informe con sus fases y un tablero de Métricas legible** (apartados 2.24, 2.22 y Fase 5): al abrir la aplicación, los anillos muestran la última corrida guardada con su avance real, incluida la **Fase 5** cuando el informe se generó (esa corrida es informativa: el play arranca un lote nuevo); el informe de notificaciones lista **siempre las cinco fases** con su estado y el motivo de las omitidas, venga de Ejecución o del Historial; y el tablero de Métricas se queda **sin botones «Ver detalle»**, con el detalle desplegable **dentro de la tarjeta mediante una flecha** que cambia al abrirse y hace crecer la tarjeta, con **títulos autoexplicativos** y a la vista los éxitos totales, éxitos parciales, fracasos, cancelados y detenidos o descartados por el analista, el total de correos enviados y los PDFs generados; la tarjeta «Comparación entre periodos» **se elimina**. La 0.45 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.45.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

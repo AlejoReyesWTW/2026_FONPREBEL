@@ -201,6 +201,13 @@ internal static class ExecutionNotices
     /// <summary>§2.28 r1: leyenda de una línea del play cuando autoriza la corrida (fases 1 a 3).</summary>
     internal const string StartActionLegend = "Iniciar proceso";
 
+    /// <summary>S134 (spec 0.47): leyenda y nombre accesible del play azul cuando la corrida terminó.</summary>
+    internal const string NewRunActionLegend = "Nueva ejecución";
+
+    /// <summary>S134: qué hace el play azul al pulsarlo: vuelve a validar la PLANILLA para otro lote.</summary>
+    internal const string NewRunToolTip =
+        "Nueva ejecución: vuelve a comprobar la PLANILLA para habilitar el inicio de otro lote.";
+
     /// <summary>§2.28 r2: leyenda de una línea del play cuando autoriza la fase 4.</summary>
     internal const string SendEmailsActionLegend = "Enviar correos";
 

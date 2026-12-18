@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.ComponentModel;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Presentation.ViewModels.Execution;
@@ -234,4 +235,88 @@ public sealed partial class ExecutionViewModel
     }
 
     private void RunAutomaticRefresh() => _ = RefreshStartChecksAsync(CancellationToken.None);
+
+    private bool _isNewRunOffered;
+    private bool _runWasActive;
+    private ExecutionPrimaryActionPresenter? _primaryPresenter;
+
+    /// <summary>
+    /// S134 (spec 0.47): terminada la corrida —informe, «Cancelar y deshacer» o «Detener aquí»— el play queda azul
+    /// con «Nueva ejecución». Sobrevive al reinicio de los anillos y al refresco; se limpia al pulsarlo o al iniciar
+    /// una corrida nueva.
+    /// </summary>
+    public bool IsNewRunOffered => _isNewRunOffered;
+
+    /// <summary>Rótulo visible del play: «Nueva ejecución» cuando la corrida terminó; si no, el de siempre.</summary>
+    public string PrimaryLegendText => _isNewRunOffered ? ExecutionNotices.NewRunActionLegend : PlayLegend;
+
+    /// <summary>Nombre accesible del play: el de la nueva ejecución cuando la corrida terminó; si no, el de siempre.</summary>
+    public string PrimaryAutomationLabel =>
+        _isNewRunOffered ? ExecutionNotices.NewRunActionLegend : PlayAutomationName;
+
+    /// <summary>S134: una fuente única para los valores que la vista enlaza del botón y de su leyenda.</summary>
+    public ExecutionPrimaryActionPresenter PrimaryAction => _primaryPresenter ??= new ExecutionPrimaryActionPresenter(this);
+
+    /// <summary>
+    /// S134: pulsar «Nueva ejecución» no toca archivos ni el lote anterior: vuelve a comprobar la PLANILLA como al
+    /// inicio de una corrida y deja el botón en verde habilitado o inactivo con el aviso de que está llena.
+    /// </summary>
+    private async Task AcceptNewRunAsync()
+    {
+        _isNewRunOffered = false;
+        _runWasActive = false;
+        NotifyPrimaryActionChanged();
+        await RefreshStartChecksAsync().ConfigureAwait(true);
+        NotifyPrimaryActionChanged();
+    }
+
+    /// <summary>
+    /// S134: el único reinicio de los anillos es <c>ResetRunProgressAfterRun</c>, que reasigna <c>RunProgress</c>.
+    /// Esa señal es la que enciende el estado azul; <c>ResetRun</c> limpia la marca antes de arrancar otra corrida.
+    /// </summary>
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+
+        if (e.PropertyName == nameof(RunProgress) && _runWasActive)
+        {
+            _runWasActive = false;
+            _isNewRunOffered = true;
+            NotifyPrimaryActionChanged();
+        }
+    }
+}
+
+/// <summary>
+/// S134: los valores que la vista del play enlaza por sus nombres de siempre. Conserva los nombres de las
+/// propiedades del ViewModel para no romper los enlaces existentes y publica el rótulo, el nombre accesible y el
+/// color del estado «Nueva ejecución» desde un único punto del ViewModel.
+/// </summary>
+public sealed class ExecutionPrimaryActionPresenter : INotifyPropertyChanged
+{
+    private readonly ExecutionViewModel _owner;
+
+    internal ExecutionPrimaryActionPresenter(ExecutionViewModel owner)
+    {
+        _owner = owner;
+        _owner.PropertyChanged += (_, _) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public System.Windows.Input.ICommand PrimaryActionCommand => _owner.PrimaryActionCommand;
+
+    public bool PrimaryActionIsEnabled => _owner.PrimaryActionIsEnabled;
+
+    public string PrimaryActionToolTip => _owner.PrimaryActionToolTip;
+
+    public string PlayLegend => _owner.PrimaryLegendText;
+
+    public string PlayAutomationName => _owner.PrimaryAutomationLabel;
+
+    public Wpf.Ui.Controls.SymbolRegular PrimaryActionSymbol => _owner.PrimaryActionSymbol;
+
+    public ExecutionViewModel.PrimaryActionState ActionState => _owner.ActionState;
+
+    public bool IsNewRunOffered => _owner.IsNewRunOffered;
 }

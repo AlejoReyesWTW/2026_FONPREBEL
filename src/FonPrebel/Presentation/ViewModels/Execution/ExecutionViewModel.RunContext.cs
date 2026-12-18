@@ -176,7 +176,7 @@ public sealed partial class ExecutionViewModel
     /// <summary>Detenido, el tooltip dice qué autoriza el play: iniciar, continuar, enviar o generar el informe.</summary>
     public string PrimaryIdleToolTip => ActionState == PrimaryActionState.Paused
         ? ExecutionNotices.PausedExplanation
-        : IsAwaitingSend || IsReportAvailable
+        : IsNewRunOffered ? ExecutionNotices.NewRunToolTip : IsAwaitingSend || IsReportAvailable
             ? PlayLegend
             : StartToolTip;
 
@@ -188,11 +188,11 @@ public sealed partial class ExecutionViewModel
     /// <summary>El botón actúa si tiene algo que hacer: pausar, generar el informe, enviar los correos o iniciar.</summary>
     public bool PrimaryActionIsEnabled => ActionState == PrimaryActionState.Running
         ? CanRequestStop
-        : IsReportAvailable
+        : IsNewRunOffered || (IsReportAvailable
             ? CanGenerateReport
             : IsAwaitingSend
                 ? CanSendEmails
-                : CanStart;
+                : CanStart);
 
     /// <summary>A95, S84 y S118: la única acción: informe, envío, corrida o pausa según el estado del lote.</summary>
     [RelayCommand(CanExecute = nameof(PrimaryActionIsEnabled))]
@@ -206,6 +206,13 @@ public sealed partial class ExecutionViewModel
         if (ActionState == PrimaryActionState.Running)
         {
             RequestStop();
+
+            return;
+        }
+
+        if (IsNewRunOffered)
+        {
+            await AcceptNewRunAsync().ConfigureAwait(true);
 
             return;
         }
@@ -232,6 +239,9 @@ public sealed partial class ExecutionViewModel
     /// <summary>Avisa a la vista que la acción principal cambió, con todo lo que sale de su estado.</summary>
     private void NotifyPrimaryActionChanged()
     {
+        if (IsRunning || _batch is not null) { _runWasActive = true; }
+
+        OnPropertyChanged(nameof(IsNewRunOffered));
         OnPropertyChanged(nameof(ActionState));
         OnPropertyChanged(nameof(PrimaryActionSymbol));
         OnPropertyChanged(nameof(PrimaryActionToolTip));
@@ -336,6 +346,8 @@ public sealed partial class ExecutionViewModel
         HasEmailProgress = false;
         EmailOutcomeText = string.Empty;
         HasEmailOutcome = false;
+        _isNewRunOffered = false;
+        _runWasActive = false;
         RunResultText = string.Empty;
         HasRunResult = false;
         ReadErrorText = string.Empty;

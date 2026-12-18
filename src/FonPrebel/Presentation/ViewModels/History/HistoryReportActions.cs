@@ -1,6 +1,5 @@
 using System.IO;
 using FonPrebel.Application.Interfaces;
-using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.FileStorage;
@@ -195,8 +194,7 @@ public sealed partial class HistoryViewModel
             row.PeriodYear,
             row.PeriodMonth,
             outputFolder,
-            listed.Value,
-            NotificationReportData.PhaseSources(await ReadPersistedPhasesAsync(row.BatchId).ConfigureAwait(true)));
+            listed.Value);
 
         NotificationReportResult result = await Task
             .Run(() => service.Generate(request))
@@ -210,23 +208,6 @@ public sealed partial class HistoryViewModel
         }
 
         return result;
-    }
-
-    /// <summary>
-    /// S132: las fases del lote tal como quedaron en la base, para que la hoja «Fases» del informe las liste con su
-    /// estado y su motivo. Sin consulta de estado no hay detalle que inventar y el informe las escribe como
-    /// pendientes; si la lectura falla, el informe no se genera y la pantalla lo dice.
-    /// </summary>
-    private async Task<IReadOnlyList<PhaseSnapshot>> ReadPersistedPhasesAsync(int batchId)
-    {
-        if (_stateQuery is null)
-        {
-            return [];
-        }
-
-        BatchStateSnapshot? snapshot = await _stateQuery.GetBatchAsync(batchId).ConfigureAwait(true);
-
-        return snapshot?.LastExecution?.Phases ?? [];
     }
 
     /// <summary>Abre la carpeta donde quedó el informe; si no se puede abrir, lo dice con la ruta.</summary>

@@ -81,11 +81,13 @@ public sealed partial class ExecutionViewModel
     /// §2.28: leyenda de una línea que dice qué autoriza el play en este momento. Con el lote esperando envío es
     /// «Enviar correos» o, si no se puede enviar, la leyenda que explica por qué.
     /// </summary>
-    public string PrimaryActionLegend => ActionState == PrimaryActionState.Running
-        ? ExecutionNotices.PauseActionLegend
-        : IsAwaitingSend
-            ? AwaitingSendLegend
-            : ExecutionNotices.StartActionLegend;
+    public string PrimaryActionLegend => IsNewRunOffered
+        ? ExecutionNotices.NewRunActionLegend
+        : ActionState == PrimaryActionState.Running
+            ? ExecutionNotices.PauseActionLegend
+            : IsAwaitingSend
+                ? AwaitingSendLegend
+                : ExecutionNotices.StartActionLegend;
 
     /// <summary>
     /// §2.28 r4: por qué el play no envía cuando el lote espera envío: sin correo activo manda la leyenda
@@ -109,13 +111,15 @@ public sealed partial class ExecutionViewModel
         : ExecutionNotices.RetryFailedActionLegend;
 
     /// <summary>Nombre accesible del botón: es sólo un ícono, así que el lector de pantalla lee esto.</summary>
-    public string PrimaryActionAutomationName => ActionState == PrimaryActionState.Running
-        ? "Pedir que el proceso se detenga"
-        : IsAwaitingSend
-            ? OffersRetryFailed
-                ? ExecutionNotices.RetryFailedActionLegend
-                : ExecutionNotices.SendEmailsActionLegend
-            : "Iniciar el proceso";
+    public string PrimaryActionAutomationName => IsNewRunOffered
+        ? ExecutionNotices.NewRunActionLegend
+        : ActionState == PrimaryActionState.Running
+            ? "Pedir que el proceso se detenga"
+            : IsAwaitingSend
+                ? OffersRetryFailed
+                    ? ExecutionNotices.RetryFailedActionLegend
+                    : ExecutionNotices.SendEmailsActionLegend
+                : "Iniciar el proceso";
 
     /// <summary>Texto exacto del aviso del doble factor (§2.30 r4).</summary>
     public string TwoFactorNoticeText => OutlookSessionService.TwoFactorNotice;

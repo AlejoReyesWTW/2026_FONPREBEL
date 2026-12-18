@@ -3,14 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:shared="clr-namespace:FonPrebel.Presentation.Views.Shared">
-    <!--
-        Ficha V1 del diseño (§2.18): la pantalla donde el analista opera el lote. El contenido vive en un
-        contenedor centrado de ancho máximo 960, con márgenes de 32 por lado y bloques separados por 16 a 24
-        de aire, para que no quede pegado a los bordes ni amontonado. La única acción —el botón redondo— vive
-        arriba, dentro del contenido, para que esté a la vista con y sin lote; el pie anclado no tiene botones
-        y sólo lleva las notas de estado. La marca de agua del logo de la ventana queda detrás de las tarjetas,
-        que son las que llevan el texto.
-    -->
+    <!-- Ficha V1 (§2.18): contenido centrado de ancho máximo 960, márgenes de 32 y la única acción —el botón
+         redondo— arriba, dentro del contenido, para que esté a la vista con y sin lote. -->
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -38,6 +32,40 @@
                 <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="Opacity" Value="0.8" />
                 <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+
+            <!-- S134: azul del estado «Nueva ejecución» y estilo del play con sus cuatro caras de color. -->
+            <SolidColorBrush x:Key="NewRunActionSurface" Color="#0F6CBD" />
+            <Style x:Key="StartActionButton" TargetType="ui:Button">
+                <Setter Property="Foreground" Value="#FFFFFF" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ui:Button">
+                            <Border x:Name="Surface" Padding="{TemplateBinding Padding}" Background="#107C10"
+                                    CornerRadius="36" BorderThickness="2" BorderBrush="Transparent">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#0E6B0E" /></Trigger>
+                                <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="#0A5A0A" /></Trigger>
+                                <DataTrigger Binding="{Binding ActionState}" Value="Paused">
+                                    <Setter TargetName="Surface" Property="Background" Value="{StaticResource PausedActionSurface}" />
+                                    <Setter Property="Foreground" Value="{StaticResource PausedActionInk}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsNewRunOffered}" Value="True">
+                                    <Setter TargetName="Surface" Property="Background" Value="{StaticResource NewRunActionSurface}" />
+                                    <Setter Property="Foreground" Value="#FFFFFF" />
+                                </DataTrigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="Surface" Property="Background" Value="#A9C3A9" />
+                                    <Setter Property="Foreground" Value="#334433" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#FFFFFF" /></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
@@ -73,15 +101,10 @@
                                    Opacity="0.7" />
                     </StackPanel>
 
-                    <!--
-                        A95: la única acción principal de la pantalla. Es redonda —72x72, sólo el ícono y
-                        centrada— y vive arriba, dentro del contenido, no en el pie: así está a la vista haya
-                        o no un lote y no desaparece cuando la corrida abre el suyo. El ícono, el tooltip, el
-                        habilitado y el color salen todos del estado que expone el ViewModel; la vista no
-                        decide ninguno de los cuatro.
-                    -->
+                    <!-- A95: el único botón redondo arriba; ícono, tooltip, habilitado y color salen del ViewModel. -->
                     <ui:Button x:Name="StartButton"
                                Style="{StaticResource StartActionButton}"
+                               DataContext="{Binding PrimaryAction}"
                                Margin="0,20,0,0"
                                Width="72"
                                Height="72"
@@ -98,11 +121,9 @@
                                        VerticalAlignment="Center" />
                     </ui:Button>
 
-                    <!--
-                        §2.28 r1-r4 y S84: leyenda de una línea debajo del play único; dice siempre qué autoriza
-                        —«Iniciar proceso», «Enviar correos» o la leyenda que explica por qué no se puede enviar—.
-                    -->
+                    <!-- §2.28 y S134: leyenda de una línea debajo del play único. -->
                     <TextBlock x:Name="PrimaryActionLegend"
+                               DataContext="{Binding PrimaryAction}"
                                Margin="0,10,0,0"
                                MaxWidth="620"
                                HorizontalAlignment="Center"
@@ -118,17 +139,12 @@
                     <!-- T3 y Anexo F.10: la corrida que quedó en ejecución sin proceso vivo, con sus dos salidas. -->
                     <shared:InterruptedRunPanel />
 
-                    <!--
-                        S48: barra amarilla permanente. Mientras falte la configuración mínima dice qué falta
-                        y por dónde se completa, y se va sola cuando está completa: no se cierra ni se
-                        descarta. Reemplaza al aviso suelto del Anexo D, que queda en el tooltip de INICIAR.
-                    -->
+                    <!-- S48: barra amarilla permanente mientras falte la configuración mínima. -->
                     <Border x:Name="MinimumConfigurationAlertBar"
                             Margin="0,16,0,0"
                             Style="{StaticResource MinimumConfigurationAlert}"
                             AutomationProperties.Name="Alerta de configuración mínima pendiente">
-                        <!-- Grid y no StackPanel horizontal: un panel horizontal da ancho infinito a sus
-                             hijos, así que el TextWrapping no envuelve y el mensaje se corta. -->
+                        <!-- Grid y no StackPanel horizontal: un panel horizontal da ancho infinito y corta el texto. -->
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -151,18 +167,12 @@
                         </Grid>
                     </Border>
 
-                    <!--
-                        S59 (A68): alerta amarilla de celdas sin completar. Aparece sólo después de una corrida
-                        que dejó grupos sin tocar y escribió el resto, y el detalle queda en la bitácora de
-                        incongruencias. No tiene botón de cierre: se apaga al empezar otra corrida. Misma paleta
-                        ámbar que la barra de configuración mínima.
-                    -->
+                    <!-- S59: alerta amarilla de celdas sin completar; se apaga al empezar otra corrida. -->
                     <Border x:Name="IncompleteCellsAlertBar"
                             Margin="0,16,0,0"
                             Style="{StaticResource IncompleteCellsAlert}"
                             AutomationProperties.Name="Alerta de celdas sin completar">
-                        <!-- Grid y no StackPanel horizontal: un panel horizontal da ancho infinito a sus hijos, así
-                             que el texto no envuelve y el mensaje se corta. -->
+                        <!-- Grid y no StackPanel horizontal: un panel horizontal da ancho infinito y corta el texto. -->
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -241,9 +251,7 @@
                         </WrapPanel>
                     </ui:Card>
 
-                    <!-- Estado vacío: sin lote no hay datos que mostrar y no se inventa ninguno. La acción de
-                         iniciar no vive acá: está arriba, en el contenido, para que no desaparezca cuando la
-                         corrida abre su lote. -->
+                    <!-- Estado vacío: sin lote no se inventan datos; la acción de iniciar vive arriba. -->
                     <ui:Card x:Name="EmptyStateCard"
                              Margin="0,20,0,0"
                              Padding="24,20"
@@ -264,11 +272,7 @@
                         </StackPanel>
                     </ui:Card>
 
-                    <!-- S51 (A59): el resultado de la corrida vive en la tarjeta de fases de arriba; acá ya
-                         no hay una tarjeta aparte de pasos, que era redundante con las cinco fases. -->
-
-                    <!-- Indicador de las cinco fases: siempre visible, con el punto de estado de cada una.
-                         Acá vive el avance del proceso; no hay una tarjeta aparte de pasos. -->
+                    <!-- Indicador de las cinco fases: siempre visible, con el punto de estado de cada una. -->
                     <ui:Card Margin="0,16,0,0" Padding="20,16,20,12">
                         <StackPanel>
                             <TextBlock Text="Fases del proceso"
@@ -299,17 +303,11 @@
                                        AutomationProperties.Name="Resultado de la generación de PDFs"
                                        Visibility="{Binding HasPdfOutcome, Converter={StaticResource BooleanToVisibility}}" />
 
-                            <!--
-                                 S54, S57 y §2.29 regla 1: acá estaba el informe de la corrida —BASE, PLANILLA,
-                                 grupos, filas sin dato y conflictos— como una caja de registros debajo de los
-                                 anillos. Se retiró: ese recorrido se escribe en ejecucion.log y en
-                                 inconsistencias.log y se lee en Logs. La pantalla conserva sólo los avisos de
-                                 estado: el resultado de la corrida y el motivo de cada fase, que están arriba.
-                            -->
+                            <!-- S54/S57: el informe de la corrida se lee en ejecucion.log y en inconsistencias.log. -->
                         </StackPanel>
                     </ui:Card>
 
-                    <!-- S103: el listado «Envío de correos» se retiró; se conserva el aviso del doble factor (§2.30 r4). -->
+                    <!-- S103: se conserva el aviso del doble factor (§2.30 r4). -->
                     <Border x:Name="TwoFactorNoticeBar" Margin="0,16,0,0" Padding="14,12" CornerRadius="8"
                             Background="#FFF3CD" BorderThickness="1" BorderBrush="#9D5D00"
                             Visibility="{Binding ShowsTwoFactorNotice, Converter={StaticResource BooleanToVisibility}}"

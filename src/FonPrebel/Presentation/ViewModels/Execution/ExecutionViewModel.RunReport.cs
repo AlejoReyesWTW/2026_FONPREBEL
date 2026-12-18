@@ -267,17 +267,28 @@ public sealed partial class ExecutionViewModel
     /// aplicación cede el turno al despachador de la interfaz, detrás de lo que se está pintando; sin interfaz
     /// —las pruebas— cede el turno al contexto actual, que es la misma frontera.
     /// </summary>
+    /// <remarks>
+    /// T80:ceder el turno no basta para que el anillo se **vea** llenado: el informe se escribe en menos de un
+    /// segundo y el reinicio vendría justo detrás. Por eso se espera un instante breve antes de reiniciar, de
+    /// modo que el analista llegue a ver la Fase 5 al 100 % antes de que el tablero se limpie.
+    /// </remarks>
     private static async Task LetViewShowCompletedReportPhaseAsync()
     {
         if (SynchronizationContext.Current is System.Windows.Threading.DispatcherSynchronizationContext)
         {
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
 
+            await Task.Delay(ReportRingVisibleDelay).ConfigureAwait(true);
+
             return;
         }
 
         await Task.Yield();
+        await Task.Delay(ReportRingVisibleDelay).ConfigureAwait(true);
     }
+
+    /// <summary>Cuánto se deja ver el anillo de la Fase 5 antes de reiniciar el ciclo (T80).</summary>
+    private static readonly TimeSpan ReportRingVisibleDelay = TimeSpan.FromMilliseconds(900);
 
     /// <summary>
     /// S131 (spec 0.46): deja el lote del informe fuera de la pantalla igual que las dos paradas del analista:

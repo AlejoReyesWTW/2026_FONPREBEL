@@ -45,7 +45,7 @@ public sealed class OutlookClipMenuRetryTests
         OutlookSendResult result;
         using (Logger logger = FonPrebelLogging.CreateConfiguration(paths).CreateLogger())
         {
-            result = await NewBrowser(state, files, logger, timeoutMs: 900).SendEmailAsync(
+            result = await NewBrowser(state, files, logger, timeoutMs: OutlookSendTestClock.StepMilliseconds).SendEmailAsync(
                 new OutlookEmailMessage(Recipient, "Asunto confidencial 2026", "Cuerpo confidencial", attachment));
         }
 
@@ -100,7 +100,7 @@ public sealed class OutlookClipMenuRetryTests
 
         using (Logger logger = FonPrebelLogging.CreateConfiguration(paths).CreateLogger())
         {
-            await NewBrowser(state, files, logger, timeoutMs: 300).SendEmailAsync(
+            await NewBrowser(state, files, logger, timeoutMs: OutlookSendTestClock.StepMilliseconds).SendEmailAsync(
                 new OutlookEmailMessage(Recipient, "Asunto confidencial 2026", "Cuerpo confidencial", attachment));
         }
 
@@ -127,7 +127,7 @@ public sealed class OutlookClipMenuRetryTests
         FakeOutlookPageState state,
         TempDirectory files,
         Serilog.ILogger? logger = null,
-        int timeoutMs = 300)
+        int timeoutMs = OutlookSendTestClock.StepMilliseconds)
     {
         IPage page = FakePlaywrightPage.Create(state);
 

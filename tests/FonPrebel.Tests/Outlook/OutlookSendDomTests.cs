@@ -56,7 +56,7 @@ public sealed class OutlookSendDomTests
         };
         const string subject = "Cuenta de cobro  OCTUBRE\nAÑO  2026";
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 900).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, subject, "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Sent, result.Outcome);
@@ -80,7 +80,7 @@ public sealed class OutlookSendDomTests
             }
         };
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 900).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto visible", "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Sent, result.Outcome);
@@ -107,7 +107,7 @@ public sealed class OutlookSendDomTests
             }
         };
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 900).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Sent, result.Outcome);
@@ -130,7 +130,7 @@ public sealed class OutlookSendDomTests
             }
         };
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 900).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Sent, result.Outcome);
@@ -156,7 +156,7 @@ public sealed class OutlookSendDomTests
             }
         };
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 900).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Sent, result.Outcome);
@@ -185,7 +185,7 @@ public sealed class OutlookSendDomTests
             }
         };
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 900).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Sent, result.Outcome);
@@ -241,7 +241,7 @@ public sealed class OutlookSendDomTests
         OutlookSendResult result;
         using (Logger logger = FonPrebelLogging.CreateConfiguration(paths).CreateLogger())
         {
-            result = await NewBrowser(state, files, logger, timeoutMs: 900).SendEmailAsync(
+            result = await NewBrowser(state, files, logger).SendEmailAsync(
                 new OutlookEmailMessage(
                     "destinatario@secreto.test",
                     "Asunto confidencial 2026",
@@ -306,7 +306,7 @@ public sealed class OutlookSendDomTests
         FakeOutlookPageState state,
         TempDirectory files,
         Serilog.ILogger? logger = null,
-        int timeoutMs = 300)
+        int timeoutMs = OutlookSendTestClock.StepMilliseconds)
     {
         IPage page = FakePlaywrightPage.Create(state);
 
@@ -315,6 +315,6 @@ public sealed class OutlookSendDomTests
             page,
             logger,
             TimeSpan.FromMilliseconds(timeoutMs),
-            TimeSpan.FromMilliseconds(1));
+            TimeSpan.FromMilliseconds(OutlookSendTestClock.PollMilliseconds));
     }
 }

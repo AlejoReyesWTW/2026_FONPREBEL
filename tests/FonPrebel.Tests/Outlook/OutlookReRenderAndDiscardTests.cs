@@ -54,7 +54,7 @@ public sealed class OutlookReRenderAndDiscardTests
         };
         const string body = "Primer párrafo\n\nSegundo párrafo";
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 900).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto verificado", body, attachment));
 
         Assert.Equal(OutlookSendOutcome.Sent, result.Outcome);
@@ -80,7 +80,7 @@ public sealed class OutlookReRenderAndDiscardTests
             }
         };
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 900).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Failed, result.Outcome);
@@ -119,7 +119,7 @@ public sealed class OutlookReRenderAndDiscardTests
             }
         };
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 900).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Failed, result.Outcome);
@@ -151,7 +151,7 @@ public sealed class OutlookReRenderAndDiscardTests
             }
         };
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 900).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Sent, result.Outcome);
@@ -189,7 +189,7 @@ public sealed class OutlookReRenderAndDiscardTests
             }
         };
 
-        PlaywrightOutlookBrowser browser = NewBrowser(state, files, timeoutMs: 900);
+        PlaywrightOutlookBrowser browser = NewBrowser(state, files);
         OutlookSendResult first = await browser.SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
         Assert.Equal(OutlookSendOutcome.Failed, first.Outcome);
@@ -234,7 +234,7 @@ public sealed class OutlookReRenderAndDiscardTests
             }
         };
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 900).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Failed, result.Outcome);
@@ -269,7 +269,7 @@ public sealed class OutlookReRenderAndDiscardTests
             }
         };
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 900).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Failed, result.Outcome);
@@ -310,7 +310,7 @@ public sealed class OutlookReRenderAndDiscardTests
     private static PlaywrightOutlookBrowser NewBrowser(
         FakeOutlookPageState state,
         TempDirectory files,
-        int timeoutMs)
+        int timeoutMs = OutlookSendTestClock.StepMilliseconds)
     {
         IPage page = FakePlaywrightPage.Create(state);
 
@@ -319,6 +319,6 @@ public sealed class OutlookReRenderAndDiscardTests
             page,
             logger: null,
             TimeSpan.FromMilliseconds(timeoutMs),
-            TimeSpan.FromMilliseconds(1));
+            TimeSpan.FromMilliseconds(OutlookSendTestClock.PollMilliseconds));
     }
 }

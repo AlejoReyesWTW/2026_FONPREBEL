@@ -359,7 +359,7 @@ public sealed class OutlookComposerTests
             Path.Combine(files.Path, "perfil"),
             page,
             logger,
-            TimeSpan.FromMilliseconds(300),
-            TimeSpan.FromMilliseconds(1));
+            TimeSpan.FromMilliseconds(OutlookSendTestClock.StepMilliseconds),
+            TimeSpan.FromMilliseconds(OutlookSendTestClock.PollMilliseconds));
     }
 }

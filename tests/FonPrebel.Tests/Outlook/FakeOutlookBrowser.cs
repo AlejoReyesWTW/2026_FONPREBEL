@@ -3,6 +3,30 @@ using FonPrebel.Application.Interfaces;
 namespace FonPrebel.Tests.Outlook;
 
 /// <summary>
+/// S137/T83: reloj de las pruebas que manejan <c>PlaywrightOutlookBrowser</c> con el doble de página
+/// (<see cref="FakeOutlookPageState"/>). El guion de éxito del envío gasta entre 30 y 80 ms de reloj real
+/// —cada sondeo del motor es un <c>Task.Delay</c> que espera turno del pool—, así que un plazo de paso de
+/// 180-300 ms deja dos o tres veces de margen: con la suite completa en paralelo el mismo guion se retrasa,
+/// el plazo vence antes de tiempo y el envío devuelve un motivo que la prueba no esperaba («Outlook no abrió
+/// el compositor del correo.» en vez de «Outlook no habilitó el botón «Enviar».»).
+/// </summary>
+/// <remarks>
+/// El estado del doble no es el problema: <see cref="FakeOutlookPageState"/> y <see cref="FakeOutlookBrowser"/>
+/// guardan su guion en campos de instancia y no tienen ningún campo estático mutable, así que dos pruebas en
+/// paralelo no pueden pisarse (lo fijan las pruebas de aislamiento de <c>OutlookRecipientSendTests</c>). El
+/// plazo de abajo da veinte veces de margen y no cambia lo que cada prueba comprueba: las que esperan un plazo
+/// lo siguen esperando, sólo que con holgura.
+/// </remarks>
+internal static class OutlookSendTestClock
+{
+    /// <summary>Plazo de cada paso del envío: 1500 ms en vez de 180-500 ms.</summary>
+    public const int StepMilliseconds = 1500;
+
+    /// <summary>Sondeo entre intentos, el mismo de siempre: 1 ms.</summary>
+    public const int PollMilliseconds = 1;
+}
+
+/// <summary>
 /// §2.30 r1-r6 (spec 0.31): doble del navegador. Ninguna prueba de la suite abre Edge de verdad: este doble
 /// anota lo que el motor le pidió y responde lo que la prueba preparó, igual que lo haría la ventana real.
 /// </summary>

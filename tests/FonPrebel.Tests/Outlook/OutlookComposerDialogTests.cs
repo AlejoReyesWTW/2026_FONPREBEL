@@ -158,7 +158,7 @@ public sealed class OutlookComposerDialogTests
             }
         };
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 300).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: OutlookSendTestClock.StepMilliseconds).SendEmailAsync(
             new OutlookEmailMessage(Recipient, Subject, "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Failed, result.Outcome);
@@ -206,7 +206,7 @@ public sealed class OutlookComposerDialogTests
         state.VisibleSelectors.Add(NewEmailAsSplitButton);
         state.SetElementAttribute(NewEmailAsSplitButton, "aria-label", "New email");
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 300).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: OutlookSendTestClock.StepMilliseconds).SendEmailAsync(
             new OutlookEmailMessage(Recipient, Subject, "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Failed, result.Outcome);
@@ -255,7 +255,7 @@ public sealed class OutlookComposerDialogTests
             }
         };
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 300).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: OutlookSendTestClock.StepMilliseconds).SendEmailAsync(
             new OutlookEmailMessage(Recipient, Subject, "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Failed, result.Outcome);

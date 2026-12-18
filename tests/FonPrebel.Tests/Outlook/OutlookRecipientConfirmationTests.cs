@@ -36,7 +36,7 @@ public sealed class OutlookRecipientConfirmationTests
         AddComposer(state, DiscardEnglish);
         state.OnClick = ClearOnDiscard(state);
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 220).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.NotEqual(EmailSendText.RecipientFailureReason, result.FailureReason);
@@ -76,7 +76,7 @@ public sealed class OutlookRecipientConfirmationTests
         };
         state.OnClick = ClearOnDiscard(state);
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 220).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.NotEqual(EmailSendText.RecipientFailureReason, result.FailureReason);
@@ -93,7 +93,7 @@ public sealed class OutlookRecipientConfirmationTests
         AddComposer(state);
         state.OnClick = ClearOnSend(state);
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 300).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Sent, result.Outcome);
@@ -112,7 +112,7 @@ public sealed class OutlookRecipientConfirmationTests
         AddComposer(state, DiscardEnglish);
         state.OnClick = ClearOnDiscard(state);
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 220).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Failed, result.Outcome);
@@ -138,7 +138,7 @@ public sealed class OutlookRecipientConfirmationTests
         };
         state.OnClick = ClearOnSend(state);
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 300).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Sent, result.Outcome);
@@ -170,7 +170,7 @@ public sealed class OutlookRecipientConfirmationTests
             }
         };
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 300).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Sent, result.Outcome);
@@ -192,7 +192,7 @@ public sealed class OutlookRecipientConfirmationTests
         AddComposer(state, DiscardEnglish);
         state.OnClick = ClearOnDiscard(state);
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 180).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto", "Cuerpo", attachment));
 
         Assert.Equal(OutlookSendOutcome.Failed, result.Outcome);
@@ -240,7 +240,7 @@ public sealed class OutlookRecipientConfirmationTests
         };
         state.OnClick = ClearOnSend(state);
 
-        OutlookSendResult result = await NewBrowser(state, files, timeoutMs: 300).SendEmailAsync(
+        OutlookSendResult result = await NewBrowser(state, files).SendEmailAsync(
             new OutlookEmailMessage(Recipient, "Asunto visible", "Cuerpo visible", attachment));
 
         Assert.Equal(OutlookSendOutcome.Sent, result.Outcome);
@@ -268,7 +268,7 @@ public sealed class OutlookRecipientConfirmationTests
         OutlookSendResult result;
         using (Logger logger = FonPrebelLogging.CreateConfiguration(paths).CreateLogger())
         {
-            result = await NewBrowser(state, files, timeoutMs: 180, logger).SendEmailAsync(
+            result = await NewBrowser(state, files, logger).SendEmailAsync(
                 new OutlookEmailMessage(Recipient, "Asunto confidencial", "Cuerpo confidencial", attachment));
         }
 
@@ -333,8 +333,8 @@ public sealed class OutlookRecipientConfirmationTests
     private static PlaywrightOutlookBrowser NewBrowser(
         FakeOutlookPageState state,
         TempDirectory files,
-        int timeoutMs,
-        Serilog.ILogger? logger = null)
+        Serilog.ILogger? logger = null,
+        int timeoutMs = OutlookSendTestClock.StepMilliseconds)
     {
         IPage page = FakePlaywrightPage.Create(state);
 

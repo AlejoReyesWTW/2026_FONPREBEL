@@ -99,6 +99,36 @@ public sealed class MetricsFilterTests
         Assert.Equal(0, recipients.SingleBatchCalls);
     }
 
+    [Fact]
+    public async Task Refreshing_does_not_modify_the_cards_collection_while_the_view_reads_it()
+    {
+        FakeRecipients recipients = new(Recipients());
+        MetricsViewModel screen = new(new FakeStateQuery(Batches()), recipients);
+
+        await screen.RefreshCommand.ExecuteAsync(null);
+
+        // La vista está recorriendo la colección publicada cuando llega otro refresco en segundo plano.
+        IReadOnlyList<MetricCard> before = screen.Cards.ToArray();
+        using IEnumerator<MetricCard> reading = screen.Cards.GetEnumerator();
+
+        Assert.True(reading.MoveNext());
+
+        Task refresh = Task.Run(() => screen.RefreshCommand.ExecuteAsync(null));
+
+        await refresh;
+
+        List<string> titles = [reading.Current.Title];
+
+        while (reading.MoveNext())
+        {
+            titles.Add(reading.Current.Title);
+        }
+
+        Assert.Equal(before.Select(card => card.Title), titles);
+        Assert.Equal("3", Card(screen, "Lotes registrados").Value);
+        Assert.Equal("4", Card(screen, "Destinatarios").Value);
+    }
+
     private static BatchSummary[] Batches() =>
     [
         new(1, "2026-11-001", 2026, 11, BatchStatus.COMPLETADO, DateTime.UtcNow, 1),

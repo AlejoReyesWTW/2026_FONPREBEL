@@ -8,23 +8,23 @@ using FonPrebel.Presentation.ViewModels.Metrics;
 namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
-/// Sección Métricas (ficha V5, §2.22): indicadores acumulados e históricos calculados siempre desde los
-/// registros de SQLite, filtrables por periodo y por lote, con numerador y denominador visibles en los porcentajes.
+/// Sección Métricas (ficha V5, §2.22): indicadores acumulados e históricos calculados siempre desde SQLite,
+/// filtrables por periodo y por lote, con numerador y denominador visibles en los porcentajes.
 /// </summary>
 /// <remarks>
-/// La pantalla no mantiene contadores propios: cada refresco lee los lotes una vez
-/// (<see cref="IBatchStateQuery.ListBatchesAsync"/>), lee los destinatarios de todos los lotes del alcance en
-/// una sola consulta (<see cref="IBatchRecipientService.ListByBatchIdsAsync"/>) y arma las tarjetas con esos
-/// datos. La lectura corre en
-/// segundo plano y se cancela al cerrar la vista, así la interfaz nunca se congela. Lo que la
-/// especificación deja pendiente se muestra marcado como pendiente, nunca con un número inventado.
+/// Cada refresco lee los lotes y los destinatarios del alcance en una sola consulta y publica tarjetas nuevas de
+/// una sola vez, sin mutar la colección que la vista recorre. La lectura corre en segundo plano, se serializa y
+/// se cancela al cerrar la vista, así la interfaz nunca se congela ni muestra un número inventado.
 /// </remarks>
 public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
 {
     private readonly IBatchStateQuery _stateQuery;
     private readonly IBatchRecipientService _recipientService;
-
+    private readonly SemaphoreSlim _loadGate = new(1, 1);
+    private readonly SynchronizationContext? _uiContext =
+        SynchronizationContext.Current is System.Windows.Threading.DispatcherSynchronizationContext ? SynchronizationContext.Current : null;
     private CancellationTokenSource? _loadCancellation;
+    private long _refreshVersion;
     private MetricsTotals _totals = MetricsTotals.Empty;
     private bool _suppressReload;
     private bool _hasLoaded;
@@ -65,24 +65,24 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
 
         _stateQuery = stateQuery;
         _recipientService = recipientService;
-
         _selectedOption = BatchFilterOption.AllBatches;
-        BatchOptions.Add(BatchFilterOption.AllBatches);
         _selectedPeriod = PeriodFilterOption.AllPeriods;
-        PeriodOptions.Add(PeriodFilterOption.AllPeriods);
 
         // La pantalla nunca arranca vacía: primero se ven las tarjetas en cero y el refresco las completa.
         Apply(_totals);
     }
 
     /// <summary>Entradas del selector: "Todos los lotes" y un ítem por lote guardado.</summary>
-    public ObservableCollection<BatchFilterOption> BatchOptions { get; } = new();
+    [ObservableProperty]
+    private ObservableCollection<BatchFilterOption> _batchOptions = new() { BatchFilterOption.AllBatches };
 
     /// <summary>Entradas del selector de periodo: "Todos los periodos" y un ítem por año y mes con lotes (S129).</summary>
-    public ObservableCollection<PeriodFilterOption> PeriodOptions { get; } = new();
+    [ObservableProperty]
+    private ObservableCollection<PeriodFilterOption> _periodOptions = new() { PeriodFilterOption.AllPeriods };
 
     /// <summary>Tarjetas del tablero, en orden de lectura.</summary>
-    public ObservableCollection<MetricCard> Cards { get; } = new();
+    [ObservableProperty]
+    private ObservableCollection<MetricCard> _cards = new();
 
     /// <summary>Se llama al mostrarse la vista: vuelve a leer los indicadores desde la base.</summary>
     public void Activate()
@@ -114,35 +114,46 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
             return;
         }
 
+        long version = Interlocked.Increment(ref _refreshVersion);
         CancellationTokenSource cancellation = new();
-        CancellationTokenSource? previous = Interlocked.Exchange(ref _loadCancellation, cancellation);
-        previous?.Cancel();
-        previous?.Dispose();
+        TryCancel(Interlocked.Exchange(ref _loadCancellation, cancellation));
 
         CancellationToken cancellationToken = cancellation.Token;
         BatchFilterOption scope = SelectedOption ?? BatchFilterOption.AllBatches;
         PeriodFilterOption period = SelectedPeriod ?? PeriodFilterOption.AllPeriods;
+        bool entered = false;
 
         IsBusy = true;
 
         try
         {
-            MetricsLoadResult result = await Task
-                .Run(() => LoadAsync(scope, period, cancellationToken), cancellationToken)
-                .ConfigureAwait(true);
+            await _loadGate.WaitAsync(cancellationToken).ConfigureAwait(true);
+            entered = true;
 
-            if (cancellationToken.IsCancellationRequested)
+            if (IsStale(version, cancellationToken))
             {
                 return;
             }
 
-            ApplyOptions(result.Options, result.Periods);
-            Apply(result.Totals);
-            ReadErrorText = result.Totals.RecipientsComplete ? string.Empty : ExplainPartialRead(result);
-            HasReadError = !result.Totals.RecipientsComplete;
-            _hasLoaded = true;
-            UpdateNotice();
-            LastRefreshText = $"Actualizado a las {DateTime.Now:HH:mm:ss}.";
+            MetricsLoadResult result = await Task
+                .Run(() => LoadAsync(scope, period, cancellationToken), cancellationToken)
+                .ConfigureAwait(true);
+
+            RunOnUiContext(() =>
+            {
+                if (IsStale(version, cancellationToken))
+                {
+                    return;
+                }
+
+                ApplyOptions(result.Options, result.Periods);
+                Apply(result.Totals);
+                ReadErrorText = result.Totals.RecipientsComplete ? string.Empty : ExplainPartialRead(result);
+                HasReadError = !result.Totals.RecipientsComplete;
+                _hasLoaded = true;
+                UpdateNotice();
+                LastRefreshText = $"Actualizado a las {DateTime.Now:HH:mm:ss}.";
+            });
         }
         catch (OperationCanceledException)
         {
@@ -150,22 +161,41 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            ReadErrorText = $"No se pudieron calcular los indicadores: {exception.Message}";
-            HasReadError = true;
+            RunOnUiContext(() =>
+            {
+                if (IsStale(version, cancellationToken))
+                {
+                    return;
+                }
+
+                ReadErrorText = $"No se pudieron calcular los indicadores: {exception.Message}";
+                HasReadError = true;
+            });
         }
         finally
         {
-            if (!cancellationToken.IsCancellationRequested)
+            if (entered)
+            {
+                _loadGate.Release();
+            }
+
+            Interlocked.CompareExchange(ref _loadCancellation, null, cancellation);
+
+            if (version == Volatile.Read(ref _refreshVersion))
             {
                 IsBusy = false;
             }
+
+            cancellation.Dispose();
         }
     }
 
+    private bool IsStale(long version, CancellationToken cancellationToken) => _disposed || cancellationToken.IsCancellationRequested || version != Volatile.Read(ref _refreshVersion);
+
+
     /// <summary>
     /// Lee la base una vez por consulta: lotes y ejecuciones en una sola lista, y los destinatarios de todos
-    /// los lotes del alcance en una sola consulta (S120: nunca una consulta por lote). No hay consulta por
-    /// tarjeta ni contadores paralelos.
+    /// los lotes del alcance en una sola consulta (S120: nunca una consulta por lote ni contadores paralelos).
     /// </summary>
     private async Task<MetricsLoadResult> LoadAsync(
         BatchFilterOption scope,
@@ -221,28 +251,19 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
         int? previousBatchId = SelectedOption?.BatchId;
         (int? Year, int? Month) previousPeriod = (SelectedPeriod?.Year, SelectedPeriod?.Month);
 
+        BatchFilterOption selected = options.FirstOrDefault(option => option.BatchId == previousBatchId)
+            ?? BatchFilterOption.AllBatches;
+        PeriodFilterOption selectedPeriod = periods.FirstOrDefault(
+                option => (option.Year, option.Month) == previousPeriod)
+            ?? PeriodFilterOption.AllPeriods;
+
         _suppressReload = true;
 
         try
         {
-            BatchOptions.Clear();
-
-            foreach (BatchFilterOption option in options)
-            {
-                BatchOptions.Add(option);
-            }
-
-            BatchFilterOption selected = options.FirstOrDefault(option => option.BatchId == previousBatchId)
-                ?? BatchFilterOption.AllBatches;
-
-            PeriodOptions.Clear();
-            foreach (PeriodFilterOption option in periods)
-            {
-                PeriodOptions.Add(option);
-            }
-
-            SelectedPeriod = periods.FirstOrDefault(option => (option.Year, option.Month) == previousPeriod)
-                ?? PeriodFilterOption.AllPeriods;
+            BatchOptions = new ObservableCollection<BatchFilterOption>(options);
+            PeriodOptions = new ObservableCollection<PeriodFilterOption>(periods);
+            SelectedPeriod = selectedPeriod;
 
             // El lote elegido sólo se conserva si sigue en el periodo; si no, vuelve a «Todos los lotes».
             SelectedOption = selected;
@@ -256,15 +277,7 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
     private void Apply(MetricsTotals totals)
     {
         _totals = totals;
-
-        IReadOnlyList<MetricCard> cards = MetricsCardBuilder.Build(totals, ScopeText());
-
-        Cards.Clear();
-
-        foreach (MetricCard card in cards)
-        {
-            Cards.Add(card);
-        }
+        Cards = new ObservableCollection<MetricCard>(MetricsCardBuilder.Build(totals, ScopeText()));
     }
 
     /// <summary>Textos del alcance para los rótulos: global o un lote concreto, y el periodo si lo hay.</summary>
@@ -329,11 +342,32 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
             $"no incluyen a {(single ? "ese lote" : "esos lotes")} y no están completos.{detail}";
     }
 
-    private void CancelPendingLoad()
+    private void CancelPendingLoad() =>
+        TryCancel(Interlocked.Exchange(ref _loadCancellation, null));
+
+    private static void TryCancel(CancellationTokenSource? cancellation)
     {
-        CancellationTokenSource? pending = Interlocked.Exchange(ref _loadCancellation, null);
-        pending?.Cancel();
-        pending?.Dispose();
+        try
+        {
+            cancellation?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // La lectura anterior terminó justo mientras se cancelaba.
+        }
+    }
+
+    private void RunOnUiContext(Action action)
+    {
+        SynchronizationContext? context = _uiContext;
+
+        if (context is null || SynchronizationContext.Current == context)
+        {
+            action();
+            return;
+        }
+
+        context.Send(_ => action(), null);
     }
 
     partial void OnSelectedOptionChanged(BatchFilterOption? value)

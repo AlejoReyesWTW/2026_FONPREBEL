@@ -97,7 +97,20 @@ public sealed class BatchStateQuery : IBatchStateQuery
                     item.PeriodMonth,
                     item.Status,
                     item.CreatedAtUtc,
-                    item.Executions.Count))
+                    item.Executions.Count,
+                    item.Executions
+                        .SelectMany(execution => execution.Phases)
+                        .OrderBy(phase => phase.Phase)
+                        .Select(phase => new PhaseSnapshot(
+                            phase.Phase,
+                            phase.Status,
+                            phase.ProcessedCount,
+                            phase.TotalCount,
+                            phase.StartedAtUtc,
+                            phase.FinishedAtUtc,
+                            phase.LastErrorCode,
+                            phase.LastErrorMessage))
+                        .ToList()))
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -228,7 +241,11 @@ public sealed class BatchStateQuery : IBatchStateQuery
                             phase.Phase,
                             phase.Status,
                             phase.ProcessedCount,
-                            phase.TotalCount))
+                            phase.TotalCount,
+                            phase.StartedAtUtc,
+                            phase.FinishedAtUtc,
+                            phase.LastErrorCode,
+                            phase.LastErrorMessage))
                         .ToArray()))
                 .ToArray());
 

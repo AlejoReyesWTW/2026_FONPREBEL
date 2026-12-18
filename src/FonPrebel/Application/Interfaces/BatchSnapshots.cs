@@ -32,10 +32,33 @@ public sealed record ExecutionSnapshot(
     int? ResumedFromExecutionId,
     IReadOnlyList<PhaseSnapshot> Phases);
 
-/// <summary>Vista del estado de una de las cinco fases dentro de una ejecución (§3.3).</summary>
-public sealed record PhaseSnapshot(int Phase, PhaseStatus Status, int ProcessedCount, int? TotalCount);
+/// <summary>
+/// Vista del estado de una de las cinco fases dentro de una ejecución (§3.3). Los tiempos y el último error son
+/// los de la fila <c>PhaseExecution</c> y son nulos mientras la fase no los tenga registrados (S129).
+/// </summary>
+public sealed record PhaseSnapshot(
+    int Phase,
+    PhaseStatus Status,
+    int ProcessedCount,
+    int? TotalCount,
+    DateTime? StartedAtUtc = null,
+    DateTime? FinishedAtUtc = null,
+    string? LastErrorCode = null,
+    string? LastErrorMessage = null)
+{
+    /// <summary>Verdadero cuando la fase tiene hora de inicio y de fin coherentes: es la que entra en el promedio.</summary>
+    public bool HasDuration =>
+        StartedAtUtc is DateTime start && FinishedAtUtc is DateTime end && end >= start;
 
-/// <summary>Fila resumida de un lote, para listar el historial sin sobrescribirlo (§2.8 reglas 9 y 10).</summary>
+    /// <summary>Lo que tardó la fase; nulo cuando no tiene tiempos registrados.</summary>
+    public TimeSpan? Duration => HasDuration ? FinishedAtUtc!.Value - StartedAtUtc!.Value : null;
+}
+
+/// <summary>
+/// Fila resumida de un lote, para listar el historial sin sobrescribirlo (§2.8 reglas 9 y 10).
+/// <see cref="Phases"/> trae las fases de todas sus ejecuciones, aplanadas: una entrada por fase y corrida, que es
+/// lo que S129 necesita para el tiempo medio por fase y los fallos por causa.
+/// </summary>
 public sealed record BatchSummary(
     int BatchId,
     string Code,
@@ -43,7 +66,12 @@ public sealed record BatchSummary(
     int PeriodMonth,
     BatchStatus Status,
     DateTime CreatedAtUtc,
-    int ExecutionCount);
+    int ExecutionCount,
+    IReadOnlyList<PhaseSnapshot>? Phases = null)
+{
+    /// <summary>Fases registradas del lote; vacía cuando la consulta no las trajo.</summary>
+    public IReadOnlyList<PhaseSnapshot> PhaseHistory => Phases ?? Array.Empty<PhaseSnapshot>();
+}
 
 /// <summary>
 /// Ejecución interrumpida que puede reanudarse: el último intento en uno de los estados recuperables del

@@ -84,6 +84,34 @@ public sealed class MetricsCardsUniformTests
         });
     }
 
+    [Fact]
+    public async Task Every_detail_panel_carries_the_title_of_its_own_card()
+    {
+        MetricsViewModel viewModel = await BuildViewModelAsync();
+
+        StaTest.Run(() =>
+        {
+            MetricsView view = new() { DataContext = viewModel };
+
+            VisualTreeSearch.Realize(view, 1180, 1800);
+
+            TextBlock[] titles = VisualTreeSearch.Find<TextBlock>(view)
+                .Where(block => block.Name == "DetailTitle")
+                .ToArray();
+            Border[] panels = VisualTreeSearch.Find<Border>(view)
+                .Where(border => border.Name == "DetailPanel")
+                .ToArray();
+
+            Assert.NotEmpty(panels);
+            Assert.Equal(panels.Length, titles.Length);
+
+            // S129: el detalle pertenece a su tarjeta y lo dice con su título, sin depender de la de arriba.
+            Assert.Equal(
+                viewModel.Cards.Select(card => $"Detalle de: {card.Title}").ToArray(),
+                titles.Select(block => block.Text).ToArray());
+        });
+    }
+
     private static async Task<MetricsViewModel> BuildViewModelAsync()
     {
         BatchSummary[] batches =

@@ -214,8 +214,8 @@ public sealed class TerminatedByAnalystTests
         MetricCard batchCard = MetricsCardBuilder.Build(totals, "todos los lotes")
             .Single(card => card.Title == "Lotes registrados");
 
-        Assert.Equal("0", batchCard.Details.Single(detail => detail.Label == "Cancelados").Value);
-        Assert.Equal("1", batchCard.Details.Single(detail => detail.Label == "Terminados por el analista").Value);
+        Assert.Equal("0", batchCard.Details.Single(detail => detail.Label == "Lotes cancelados").Value);
+        Assert.Equal("1", batchCard.Details.Single(detail => detail.Label == "Lotes terminados por el analista").Value);
 
         Assert.True(BatchStatusRules.IsFinishedByAnalyst(terminated));
     }

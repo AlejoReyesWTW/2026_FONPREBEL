@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
@@ -42,9 +42,9 @@ public sealed class MetricsTotalsTests
 
         MetricCard card = Card(MetricsCardBuilder.Build(totals, Scope), "Lotes registrados");
 
-        Assert.Equal("2", Detail(card, "Cancelados"));
-        Assert.Equal("1", Detail(card, "Terminados por el analista"));
-        Assert.Equal("2", Detail(card, "Listos para reanudar"));
+        Assert.Equal("2", Detail(card, "Lotes cancelados"));
+        Assert.Equal("1", Detail(card, "Lotes terminados por el analista"));
+        Assert.Equal("2", Detail(card, "Lotes listos para reanudar"));
         Assert.Equal(9, DetailSum(card));
         Assert.Equal(int.Parse(card.Value, CultureInfo.InvariantCulture), DetailSum(card));
     }
@@ -76,15 +76,15 @@ public sealed class MetricsTotalsTests
         Assert.Contains("considerados en el envío", card.Caption, StringComparison.OrdinalIgnoreCase);
 
         // Lo accionable sigue en su línea: los correos pendientes de enviar (correo válido y todavía sin salir).
-        Assert.Equal("2", Detail(card, "Pendientes de enviar"));
+        Assert.Equal("2", Detail(card, "Correos pendientes de enviar"));
 
         // El desglose reparte por el estado real de envío: un destinatario ya enviado cuenta como enviado
         // aunque su correo no tenga formato válido (S126).
-        Assert.Equal("2", Detail(card, "Enviados"));
-        Assert.Equal("1", Detail(card, "Fallidos"));
-        Assert.Equal("1", Detail(card, "Inciertos"));
-        Assert.Equal("1", Detail(card, "En envío"));
-        Assert.Equal("4", Detail(card, "Sin correo"));
+        Assert.Equal("2", Detail(card, "Correos enviados"));
+        Assert.Equal("1", Detail(card, "Correos fallidos"));
+        Assert.Equal("1", Detail(card, "Correos inciertos"));
+        Assert.Equal("1", Detail(card, "Correos en envío"));
+        Assert.Equal("4", Detail(card, "Destinatarios sin correo"));
 
         // Las líneas no repiten ni pierden destinatarios: suman el conjunto completo y el número grande.
         Assert.Equal(11, DetailSum(card));
@@ -114,9 +114,9 @@ public sealed class MetricsTotalsTests
         MetricCard card = Card(MetricsCardBuilder.Build(totals, Scope), "PDFs");
 
         Assert.Equal("2", card.Value);
-        Assert.Equal("3", Detail(card, "Pendientes"));
-        Assert.Equal("1", Detail(card, "Fallidos"));
-        Assert.Equal("4", Detail(card, "Descartados"));
+        Assert.Equal("3", Detail(card, "PDFs pendientes"));
+        Assert.Equal("1", Detail(card, "PDFs fallidos"));
+        Assert.Equal("4", Detail(card, "PDFs descartados"));
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public sealed class MetricsTotalsTests
         MetricCard card = Card(MetricsCardBuilder.Build(totals, Scope), "Ejecuciones");
 
         Assert.Equal("5", card.Value);
-        Assert.DoesNotContain(card.Details, detail => detail.Label == "En curso");
+        Assert.DoesNotContain(card.Details, detail => detail.Label.Contains("en curso", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

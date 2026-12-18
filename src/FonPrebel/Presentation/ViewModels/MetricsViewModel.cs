@@ -9,7 +9,7 @@ namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
 /// Sección Métricas (ficha V5, §2.22): indicadores acumulados e históricos calculados siempre desde los
-/// registros de SQLite, filtrables por lote, con numerador y denominador visibles en los porcentajes.
+/// registros de SQLite, filtrables por periodo y por lote, con numerador y denominador visibles en los porcentajes.
 /// </summary>
 /// <remarks>
 /// La pantalla no mantiene contadores propios: cada refresco lee los lotes una vez
@@ -34,6 +34,9 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
     private BatchFilterOption? _selectedOption;
 
     [ObservableProperty]
+    private PeriodFilterOption? _selectedPeriod;
+
+    [ObservableProperty]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -55,7 +58,7 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
         : base(
             "metrics",
             "Métricas",
-            "Indicadores acumulados calculados desde la base local, filtrables por lote, con numerador y denominador visibles. Los indicadores que la especificación deja pendientes se muestran marcados como pendientes.")
+            "Indicadores acumulados calculados desde la base local, filtrables por periodo y por lote, con numerador y denominador visibles. Los indicadores que la especificación deja pendientes se muestran marcados como pendientes.")
     {
         ArgumentNullException.ThrowIfNull(stateQuery);
         ArgumentNullException.ThrowIfNull(recipientService);
@@ -65,6 +68,8 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
 
         _selectedOption = BatchFilterOption.AllBatches;
         BatchOptions.Add(BatchFilterOption.AllBatches);
+        _selectedPeriod = PeriodFilterOption.AllPeriods;
+        PeriodOptions.Add(PeriodFilterOption.AllPeriods);
 
         // La pantalla nunca arranca vacía: primero se ven las tarjetas en cero y el refresco las completa.
         Apply(_totals);
@@ -72,6 +77,9 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
 
     /// <summary>Entradas del selector: "Todos los lotes" y un ítem por lote guardado.</summary>
     public ObservableCollection<BatchFilterOption> BatchOptions { get; } = new();
+
+    /// <summary>Entradas del selector de periodo: "Todos los periodos" y un ítem por año y mes con lotes (S129).</summary>
+    public ObservableCollection<PeriodFilterOption> PeriodOptions { get; } = new();
 
     /// <summary>Tarjetas del tablero, en orden de lectura.</summary>
     public ObservableCollection<MetricCard> Cards { get; } = new();
@@ -113,13 +121,14 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
 
         CancellationToken cancellationToken = cancellation.Token;
         BatchFilterOption scope = SelectedOption ?? BatchFilterOption.AllBatches;
+        PeriodFilterOption period = SelectedPeriod ?? PeriodFilterOption.AllPeriods;
 
         IsBusy = true;
 
         try
         {
             MetricsLoadResult result = await Task
-                .Run(() => LoadAsync(scope, cancellationToken), cancellationToken)
+                .Run(() => LoadAsync(scope, period, cancellationToken), cancellationToken)
                 .ConfigureAwait(true);
 
             if (cancellationToken.IsCancellationRequested)
@@ -127,7 +136,7 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
                 return;
             }
 
-            ApplyOptions(result.Options);
+            ApplyOptions(result.Options, result.Periods);
             Apply(result.Totals);
             ReadErrorText = result.Totals.RecipientsComplete ? string.Empty : ExplainPartialRead(result);
             HasReadError = !result.Totals.RecipientsComplete;
@@ -158,15 +167,23 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
     /// los lotes del alcance en una sola consulta (S120: nunca una consulta por lote). No hay consulta por
     /// tarjeta ni contadores paralelos.
     /// </summary>
-    private async Task<MetricsLoadResult> LoadAsync(BatchFilterOption scope, CancellationToken cancellationToken)
+    private async Task<MetricsLoadResult> LoadAsync(
+        BatchFilterOption scope,
+        PeriodFilterOption period,
+        CancellationToken cancellationToken)
     {
         IReadOnlyList<BatchSummary> batches = await _stateQuery
             .ListBatchesAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        // S129: el periodo acota primero el histórico y el lote se combina encima, así la consulta de
+        // destinatarios sigue siendo una sola para los lotes que quedan en el alcance. Un lote que no es del
+        // periodo elegido no filtra: el tablero muestra el periodo completo y el selector vuelve a «Todos los lotes».
+        IReadOnlyList<BatchSummary> periodBatches = period.Apply(batches);
         List<BatchSummary> inScope = scope.BatchId is int batchId
-            ? batches.Where(batch => batch.BatchId == batchId).ToList()
-            : batches.ToList();
+            && periodBatches.Any(batch => batch.BatchId == batchId)
+                ? periodBatches.Where(batch => batch.BatchId == batchId).ToList()
+                : periodBatches.ToList();
 
         IReadOnlyList<BatchRecipient> recipients = Array.Empty<BatchRecipient>();
         int failedReads = 0;
@@ -192,15 +209,17 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
         }
 
         return new MetricsLoadResult(
-            BatchFilterOption.ComputeOptions(batches),
+            BatchFilterOption.ComputeOptions(periodBatches),
+            PeriodFilterOption.ComputeOptions(batches),
             MetricsTotals.From(inScope, recipients, failedReads),
             failureDetail);
     }
 
-    /// <summary>Reemplaza las entradas del selector sin disparar una lectura por cada cambio.</summary>
-    private void ApplyOptions(IReadOnlyList<BatchFilterOption> options)
+    /// <summary>Reemplaza las entradas de los selectores sin disparar una lectura por cada cambio.</summary>
+    private void ApplyOptions(IReadOnlyList<BatchFilterOption> options, IReadOnlyList<PeriodFilterOption> periods)
     {
         int? previousBatchId = SelectedOption?.BatchId;
+        (int? Year, int? Month) previousPeriod = (SelectedPeriod?.Year, SelectedPeriod?.Month);
 
         _suppressReload = true;
 
@@ -216,6 +235,16 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
             BatchFilterOption selected = options.FirstOrDefault(option => option.BatchId == previousBatchId)
                 ?? BatchFilterOption.AllBatches;
 
+            PeriodOptions.Clear();
+            foreach (PeriodFilterOption option in periods)
+            {
+                PeriodOptions.Add(option);
+            }
+
+            SelectedPeriod = periods.FirstOrDefault(option => (option.Year, option.Month) == previousPeriod)
+                ?? PeriodFilterOption.AllPeriods;
+
+            // El lote elegido sólo se conserva si sigue en el periodo; si no, vuelve a «Todos los lotes».
             SelectedOption = selected;
         }
         finally
@@ -238,11 +267,17 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
         }
     }
 
-    /// <summary>Textos del alcance para los rótulos: global o un lote concreto.</summary>
-    private string ScopeText() =>
-        SelectedOption is { BatchId: int } option && !string.IsNullOrWhiteSpace(option.Code)
+    /// <summary>Textos del alcance para los rótulos: global o un lote concreto, y el periodo si lo hay.</summary>
+    private string ScopeText()
+    {
+        string scope = SelectedOption is { BatchId: int } option && !string.IsNullOrWhiteSpace(option.Code)
             ? $"el lote {option.Code}"
             : "todos los lotes";
+
+        return SelectedPeriod is { Year: not null, Display: var display }
+            ? $"{scope}, del periodo {display}"
+            : scope;
+    }
 
     /// <summary>Leyenda que explica por qué los contadores están en cero.</summary>
     private void UpdateNotice()
@@ -257,7 +292,9 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
 
         if (_totals.BatchCount == 0)
         {
-            NoticeText = "Todavía no hay lotes procesados: los contadores están en cero hasta que se registre el primer lote.";
+            NoticeText = SelectedOption?.BatchId is not null || SelectedPeriod?.Year is not null
+                ? "No hay lotes en el alcance elegido: los contadores están en cero."
+                : "Todavía no hay lotes procesados: los contadores están en cero hasta que se registre el primer lote.";
         }
         else if (_totals.RecipientCount == 0 && SelectedOption?.BatchId is not null)
         {
@@ -309,9 +346,20 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
         RefreshCommand.Execute(null);
     }
 
-    /// <summary>Resultado de una lectura: entradas del selector, contadores y, si falló, el motivo.</summary>
+    partial void OnSelectedPeriodChanged(PeriodFilterOption? value)
+    {
+        if (_suppressReload || _disposed)
+        {
+            return;
+        }
+
+        RefreshCommand.Execute(null);
+    }
+
+    /// <summary>Resultado de una lectura: entradas de los selectores, contadores y, si falló, el motivo.</summary>
     private sealed record MetricsLoadResult(
         IReadOnlyList<BatchFilterOption> Options,
+        IReadOnlyList<PeriodFilterOption> Periods,
         MetricsTotals Totals,
         string? FailureDetail);
 }

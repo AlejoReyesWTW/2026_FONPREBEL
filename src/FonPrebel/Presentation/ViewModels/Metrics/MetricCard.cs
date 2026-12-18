@@ -1,4 +1,4 @@
-using Wpf.Ui.Controls;
+﻿using Wpf.Ui.Controls;
 
 namespace FonPrebel.Presentation.ViewModels.Metrics;
 
@@ -22,6 +22,12 @@ public sealed record MetricCard(
 {
     /// <summary>Verdadero cuando la tarjeta tiene detalle que se puede desplegar debajo (S120).</summary>
     public bool HasDetail => Details.Count > 0 || !string.IsNullOrWhiteSpace(Note);
+
+    /// <summary>
+    /// Título del detalle desplegable: dice a qué tarjeta pertenece, para que el bloque se entienda sin mirar la
+    /// tarjeta de arriba (S129).
+    /// </summary>
+    public string DetailTitle => $"Detalle de: {Title}";
 }
 
 /// <summary>Una línea de detalle de una tarjeta: etiqueta corta y su contador ya formateado.</summary>

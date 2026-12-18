@@ -1,4 +1,4 @@
-using FonPrebel.Application.Interfaces;
+﻿using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
@@ -44,6 +44,23 @@ public sealed record MetricsTotals(
     /// <summary>Todos los contadores en cero: lo que se muestra antes de la primera lectura.</summary>
     public static MetricsTotals Empty { get; } =
         new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+
+    // S129 (spec 0.45): lotes cerrados por cómo terminaron —éxito total, éxito parcial, fracaso y los detenidos o
+    // descartados por el analista—. El porcentaje de éxito es el éxito total sobre los lotes cerrados; los lotes
+    // que siguen en curso no entran.
+    public int SuccessTotalBatchCount { get; init; }
+    public int SuccessPartialBatchCount { get; init; }
+    public int FailedBatchCount { get; init; }
+    public int AnalystStoppedBatchCount { get; init; }
+    public int ClosedBatchCount =>
+        SuccessTotalBatchCount + SuccessPartialBatchCount + FailedBatchCount + AnalystStoppedBatchCount;
+
+    // Fallos registrados por causa, en el orden de la taxonomía del §2.22, y su total.
+    public IReadOnlyList<FailureCauseCount> FailureCauses { get; init; } = Array.Empty<FailureCauseCount>();
+    public int FailureCount => FailureCauses.Sum(cause => cause.Count);
+
+    // Tiempo medio de cada fase que alguna corrida ejecutó, con cuántas corridas la ejecutaron.
+    public IReadOnlyList<PhaseAverage> PhaseAverages { get; init; } = Array.Empty<PhaseAverage>();
 
     /// <summary>Verdadero cuando se pudieron leer los destinatarios de todos los lotes del alcance.</summary>
     public bool RecipientsComplete => FailedBatchReads == 0;
@@ -170,6 +187,10 @@ public sealed record MetricsTotals(
             }
         }
 
+        // S129: los agregados de éxito por lote, fallos por causa y tiempo medio por fase viven en
+        // MetricsAggregates; acá sólo se guardan en sus contadores.
+        OutcomeCounts outcomes = MetricsAggregates.CountOutcomes(batches, recipients);
+
         return new MetricsTotals(
             batches.Count,
             completedBatches,
@@ -192,6 +213,14 @@ public sealed record MetricsTotals(
             pdfPending,
             pdfFailed,
             pdfDiscarded,
-            failedBatchReads);
+            failedBatchReads)
+        {
+            SuccessTotalBatchCount = outcomes.SuccessTotal,
+            SuccessPartialBatchCount = outcomes.SuccessPartial,
+            FailedBatchCount = outcomes.Failed,
+            AnalystStoppedBatchCount = outcomes.AnalystStopped,
+            FailureCauses = MetricsAggregates.FailureCauses(batches, recipients),
+            PhaseAverages = MetricsAggregates.PhaseAverages(batches),
+        };
     }
 }

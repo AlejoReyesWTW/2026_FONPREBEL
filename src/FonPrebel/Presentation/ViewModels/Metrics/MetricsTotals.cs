@@ -12,9 +12,10 @@ namespace FonPrebel.Presentation.ViewModels.Metrics;
 /// <remarks>
 /// Los estados salen de las entidades reales: el lote y su ejecución de <see cref="BatchSummary"/>, el
 /// PDF de <see cref="BatchRecipient.PdfStatus"/> y el envío de <see cref="BatchRecipient.SendStatus"/>.
-/// Los envíos separan los correos válidos de los destinatarios sin correo (S120) y los PDFs separan los
-/// descartados de los pendientes. Cada línea de desglose cuenta un estado distinto, así las líneas del
-/// lote suman el total y el desglose de envíos suma lo mismo que su número grande.
+/// Los envíos reparten los destinatarios por su estado real de envío y apartan en su propia línea a los que no
+/// tienen correo válido, así no se repite ni se pierde ninguno; los PDFs separan los descartados de los
+/// pendientes. S126 (spec 0.44): las líneas del lote suman el total de lotes y el desglose de envíos suma lo mismo
+/// que su número grande, que es el total de destinatarios considerados en el envío.
 /// </remarks>
 public sealed record MetricsTotals(
     int BatchCount,
@@ -52,6 +53,12 @@ public sealed record MetricsTotals(
     /// lotes cuyos destinatarios no se pudieron leer, para que la pantalla no presente una suma parcial
     /// como si fuera el total.
     /// </summary>
+    /// <remarks>
+    /// S126 (R3-003): los envíos se reparten primero por su estado real —un destinatario ya enviado cuenta como
+    /// enviado aunque su correo no tenga formato válido— y los pendientes sin correo válido van en la línea
+    /// «sin correo». <see cref="SendPending"/> son los correos pendientes de enviar: con correo válido y todavía
+    /// sin salir, y son la suma accionable del desglose, no su número grande.
+    /// </remarks>
     public static MetricsTotals From(
         IReadOnlyList<BatchSummary> batches,
         IReadOnlyList<BatchRecipient> recipients,
@@ -117,32 +124,33 @@ public sealed record MetricsTotals(
                 withEmail++;
             }
 
-            // S120: los correos pendientes de enviar son los que tienen correo válido y todavía no
-            // salieron; sin correo usable (vacío o mal formado) va en su propia línea.
-            if (!RecipientProcessingPolicy.IsDeliverableEmail(recipient.Email))
+            // S126 (spec 0.44): manda el estado real de envío; los pendientes se separan entre los que tienen
+            // correo válido y los que no, así nadie se repite y nadie se pierde en el desglose.
+            switch (recipient.SendStatus)
             {
-                sendWithoutEmail++;
-            }
-            else
-            {
-                switch (recipient.SendStatus)
-                {
-                    case SendStatus.ENVIANDO:
-                        sendSending++;
-                        break;
-                    case SendStatus.ENVIADO:
-                        sendSent++;
-                        break;
-                    case SendStatus.FALLIDO:
-                        sendFailed++;
-                        break;
-                    case SendStatus.INCIERTO:
-                        sendUncertain++;
-                        break;
-                    default:
+                case SendStatus.ENVIANDO:
+                    sendSending++;
+                    break;
+                case SendStatus.ENVIADO:
+                    sendSent++;
+                    break;
+                case SendStatus.FALLIDO:
+                    sendFailed++;
+                    break;
+                case SendStatus.INCIERTO:
+                    sendUncertain++;
+                    break;
+                default:
+                    if (RecipientProcessingPolicy.IsDeliverableEmail(recipient.Email))
+                    {
                         sendPending++;
-                        break;
-                }
+                    }
+                    else
+                    {
+                        sendWithoutEmail++;
+                    }
+
+                    break;
             }
 
             switch (recipient.PdfStatus)

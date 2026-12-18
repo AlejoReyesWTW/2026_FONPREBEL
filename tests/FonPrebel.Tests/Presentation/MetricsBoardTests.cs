@@ -73,6 +73,8 @@ public sealed class MetricsBoardTests
         Assert.Equal("1", Card(screen.Cards, "Lotes registrados").Value);
         Assert.Equal("1", Card(screen.Cards, "Destinatarios").Value);
         Assert.Equal("1", Detail(Card(screen.Cards, "Destinatarios"), "Con correo registrado"));
+        // S126: cuando la consulta masiva sí se pudo leer, la tarjeta no lleva aviso de lotes perdidos.
+        Assert.Null(Card(screen.Cards, "Destinatarios").Note);
     }
 
     private static MetricCard Card(IReadOnlyList<MetricCard> cards, string title) =>

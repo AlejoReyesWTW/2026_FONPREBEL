@@ -2,6 +2,7 @@
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
+using FonPrebel.Infrastructure.FileStorage;
 using FonPrebel.Presentation.ViewModels;
 using FonPrebel.Presentation.ViewModels.History;
 using FonPrebel.Tests.Batches;
@@ -228,6 +229,46 @@ public sealed class HistoryCancelBatchTests
         Assert.Empty(opener.Opened);
     }
 
+    [Fact]
+    public async Task A_reload_that_fails_after_cancelling_tells_the_analyst_without_naming_the_exception()
+    {
+        using BatchTestContext context = new();
+        BatchCreated created = await CreateRunningAsync(context);
+        StubHistoryQuery query = new(() => [Entry(created.BatchId, created.Code, BatchStatus.EJECUTANDO)]);
+        RecordingConfirmationDialog confirmation = new() { Answer = true };
+
+        using HistoryViewModel viewModel = CreateViewModel(context, confirmation, query);
+        await RefreshAsync(viewModel);
+        query.PageHandler = (_, _) => throw new InvalidOperationException("La base local no respondió a tiempo.");
+
+        await Assert.Single(viewModel.Batches).CancelBatchCommand!.ExecuteAsync(null);
+
+        (string title, string message) = confirmation.Acknowledged[1];
+
+        Assert.Equal("Cancelar lote", title);
+        Assert.Contains("no se pudo actualizar", message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Exception", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_view_model_disposed_while_cancelling_does_not_reload_the_page()
+    {
+        using BatchTestContext context = new();
+        BatchCreated created = await CreateRunningAsync(context);
+        StubHistoryQuery query = new(() => [Entry(created.BatchId, created.Code, BatchStatus.EJECUTANDO)]);
+        RecordingConfirmationDialog confirmation = new() { Answer = true };
+        HistoryViewModel? viewModel = null;
+
+        confirmation.OnConfirm = () => viewModel!.Dispose();
+        viewModel = CreateViewModel(context, confirmation, query);
+        await RefreshAsync(viewModel);
+        int before = query.Requests.Count;
+
+        await Assert.Single(viewModel.Batches).CancelBatchCommand!.ExecuteAsync(null);
+
+        Assert.Equal(before, query.Requests.Count);
+    }
+
     private static async Task<BatchCreated> CreateRunningAsync(BatchTestContext context)
     {
         BatchCreated created = await context.CreateAsync(2026, 11);
@@ -274,6 +315,21 @@ internal sealed class StubLiveRunRegistry : ILiveRunRegistry
     public void MarkStopped(int executionId) => _running.Remove(executionId);
 
     public bool IsRunning(int executionId) => _running.Contains(executionId);
+}
+
+/// <summary>Abridor de carpetas de mentira: anota qué carpeta se pidió abrir y nunca abre nada.</summary>
+internal sealed class RecordingFolderOpener : IFolderOpener
+{
+    internal List<string> Opened { get; } = new();
+
+    internal bool Result { get; set; } = true;
+
+    public bool Open(string folderPath)
+    {
+        Opened.Add(folderPath);
+
+        return Result;
+    }
 }
 
 /// <summary>Destinatarios de mentira: entrega la lista armada por la prueba y no escribe nada.</summary>

@@ -164,6 +164,12 @@ public sealed class HistoryReportActionsTests
 
         Assert.Contains(ExpectedBatchFolder(), message, StringComparison.Ordinal);
         Assert.False(string.IsNullOrWhiteSpace(title));
+
+        // S126: la ruta viaja como un argumento aparte, sin comillas embebidas en una línea de comandos.
+        string quoted = Path.Combine(ExpectedBatchFolder(), "lote \"7\"");
+
+        Assert.Equal(new[] { quoted }, FolderOpener.BuildStartInfo(quoted).ArgumentList);
+        Assert.Equal(string.Empty, FolderOpener.BuildStartInfo(quoted).Arguments);
     }
 
     [Fact]
@@ -217,6 +223,44 @@ public sealed class HistoryReportActionsTests
         Assert.Empty(confirmation.Acknowledged);
     }
 
+    [Fact]
+    public async Task A_report_failure_tells_the_analyst_what_happened_without_naming_the_exception()
+    {
+        RecordingConfirmationDialog confirmation = new();
+        using HistoryViewModel viewModel = RowForReport(new StubNotificationReportService { ThrowOnGenerate = true }, confirmation);
+
+        await RefreshAsync(viewModel);
+        await Assert.Single(viewModel.Batches).DownloadReportCommand!.ExecuteAsync(null);
+
+        Assert.Contains(BatchCode, Assert.Single(confirmation.Acknowledged).Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Exception", confirmation.Acknowledged[0].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Two_quick_clicks_on_the_excel_button_generate_the_report_only_once()
+    {
+        StubNotificationReportService report = new() { HoldGeneration = true };
+        using HistoryViewModel viewModel = RowForReport(report, new RecordingConfirmationDialog());
+
+        await RefreshAsync(viewModel);
+        HistoryBatchRow row = Assert.Single(viewModel.Batches);
+
+        Task first = row.DownloadReportCommand!.ExecuteAsync(null);
+        Assert.True(report.Entered.Wait(TimeSpan.FromSeconds(5)), "El informe no empezó a generarse a tiempo.");
+        Assert.False(row.DownloadReportCommand.CanExecute(null));
+
+        Task second = row.DownloadReportCommand.ExecuteAsync(null);
+        report.Release.Set();
+        await Task.WhenAll(first, second);
+
+        Assert.Single(report.Requests);
+        Assert.True(row.DownloadReportCommand.CanExecute(null));
+    }
+
+    private static HistoryViewModel RowForReport(StubNotificationReportService report, RecordingConfirmationDialog dialog) =>
+        CreateViewModel(new StubHistoryQuery(() => [Entry(7, BatchCode)]), report, new RecordingFolderOpener(), dialog,
+            ConfiguredOutputFolder(), new StubRecipientList());
+
     private static HistoryViewModel CreateViewModel(
         StubHistoryQuery query,
         StubNotificationReportService report,
@@ -265,6 +309,14 @@ internal sealed class StubNotificationReportService : INotificationReportService
     /// <summary>Ruta del informe que ya existe en la carpeta del lote; nula si todavía no está escrito.</summary>
     internal string? ExistingPath { get; set; }
 
+    internal bool ThrowOnGenerate { get; set; }
+
+    internal bool HoldGeneration { get; set; }
+
+    internal ManualResetEventSlim Entered { get; } = new(false);
+
+    internal ManualResetEventSlim Release { get; } = new(false);
+
     public string FileName(string batchCode) => $"Informe de notificaciones {batchCode}.xlsx";
 
     public string? FindExistingPath(string batchCode, int periodYear, int periodMonth, string? outputFolder)
@@ -277,6 +329,17 @@ internal sealed class StubNotificationReportService : INotificationReportService
     public NotificationReportResult Generate(NotificationReportRequest request)
     {
         Requests.Add(request);
+
+        if (HoldGeneration)
+        {
+            Entered.Set();
+            Release.Wait(TimeSpan.FromSeconds(10));
+        }
+
+        if (ThrowOnGenerate)
+        {
+            throw new InvalidOperationException("La carpeta de salida no está disponible.");
+        }
 
         NotificationReport report = NotificationReportData.Build(request.BatchCode, request.Recipients);
         string fileName = FileName(request.BatchCode);
@@ -293,21 +356,6 @@ internal sealed class StubNotificationReportService : INotificationReportService
             request.BatchCode);
 
         return new NotificationReportResult(report, fileName, Path.Combine(folder, fileName), Written: true);
-    }
-}
-
-/// <summary>Abridor de carpetas de mentira: anota qué carpeta se pidió abrir y nunca abre nada.</summary>
-internal sealed class RecordingFolderOpener : IFolderOpener
-{
-    internal List<string> Opened { get; } = new();
-
-    internal bool Result { get; set; } = true;
-
-    public bool Open(string folderPath)
-    {
-        Opened.Add(folderPath);
-
-        return Result;
     }
 }
 
@@ -338,9 +386,12 @@ internal sealed class RecordingConfirmationDialog : IConfirmationDialog
 
     internal List<(string Title, string Message)> Acknowledged { get; } = new();
 
+    internal Action? OnConfirm { get; set; }
+
     public bool Confirm(string title, string message)
     {
         Confirmed.Add((title, message));
+        OnConfirm?.Invoke();
 
         return Answer;
     }

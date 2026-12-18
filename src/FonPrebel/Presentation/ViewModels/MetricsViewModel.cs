@@ -278,12 +278,18 @@ public sealed partial class MetricsViewModel : SectionViewModel, IDisposable
         HasNotice = true;
     }
 
+    /// <summary>
+    /// S126 (R3-004): explica el fallo de la consulta masiva nombrando cuántos lotes se perdieron, porque sin
+    /// destinatarios los contadores de envíos y PDFs quedan incompletos y no se pueden leer como el total.
+    /// </summary>
     private static string ExplainPartialRead(MetricsLoadResult result)
     {
-        string batches = result.Totals.FailedBatchReads == 1 ? "1 lote" : $"{result.Totals.FailedBatchReads} lotes";
+        bool single = result.Totals.FailedBatchReads == 1;
+        string batches = single ? "1 lote" : $"{result.Totals.FailedBatchReads} lotes";
         string detail = string.IsNullOrWhiteSpace(result.FailureDetail) ? string.Empty : $" {result.FailureDetail}";
 
-        return $"No se pudieron leer los destinatarios de {batches}: los contadores de destinatarios, envíos y PDFs no están completos.{detail}";
+        return $"No se pudieron leer los destinatarios de {batches}: los contadores de destinatarios, envíos y PDFs " +
+            $"no incluyen a {(single ? "ese lote" : "esos lotes")} y no están completos.{detail}";
     }
 
     private void CancelPendingLoad()

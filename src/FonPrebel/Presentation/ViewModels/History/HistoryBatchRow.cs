@@ -20,6 +20,9 @@ public sealed partial class HistoryBatchRow : ObservableObject
     [ObservableProperty]
     private bool _isExpanded;
 
+    [ObservableProperty]
+    private bool _isDownloadingReport;
+
     public HistoryBatchRow(
         BatchHistoryEntry entry,
         DateTime? nowUtc = null,
@@ -43,7 +46,9 @@ public sealed partial class HistoryBatchRow : ObservableObject
         PdfsText = ComposePdfs(entry.PdfGeneratedCount, entry.TotalRecipientCount);
         SummaryText = $"Lote {Code} · {PeriodText} · {StatusText} · {EmailsText} · {PdfsText}";
         Recipients = entry.Recipients.Select(recipient => HistoryRecipientRow.From(recipient, now)).ToArray();
-        DownloadReportCommand = downloadReport is null ? null : new AsyncRelayCommand(() => downloadReport(this));
+        DownloadReportCommand = downloadReport is null
+            ? null
+            : new AsyncRelayCommand(() => DownloadReportOnceAsync(downloadReport), () => !IsDownloadingReport);
         CancelBatchCommand = cancelBatch is null ? null : new AsyncRelayCommand(() => cancelBatch(this));
     }
 
@@ -138,4 +143,29 @@ public sealed partial class HistoryBatchRow : ObservableObject
 
     private static string Plural(int value, string singular, string plural) =>
         $"{value} {(value == 1 ? singular : plural)}";
+
+    /// <summary>
+    /// R3-002: corre la descarga sólo si no hay otra en curso en esta fila y deja la bandera puesta mientras corre,
+    /// así el botón queda deshabilitado hasta que termina.
+    /// </summary>
+    private async Task DownloadReportOnceAsync(Func<HistoryBatchRow, Task> downloadReport)
+    {
+        if (IsDownloadingReport)
+        {
+            return;
+        }
+
+        IsDownloadingReport = true;
+
+        try
+        {
+            await downloadReport(this).ConfigureAwait(true);
+        }
+        finally
+        {
+            IsDownloadingReport = false;
+        }
+    }
+
+    partial void OnIsDownloadingReportChanged(bool value) => DownloadReportCommand?.NotifyCanExecuteChanged();
 }

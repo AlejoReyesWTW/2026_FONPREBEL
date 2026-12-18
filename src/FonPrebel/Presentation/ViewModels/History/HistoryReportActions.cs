@@ -31,6 +31,10 @@ public sealed partial class HistoryViewModel
     /// S121 (T69): entrega el informe del lote y abre la carpeta donde quedó. Si el informe ya está escrito no se
     /// vuelve a escribir: se abre su carpeta. Lo que no se pueda hacer se avisa, nunca se calla.
     /// </summary>
+    /// <remarks>
+    /// R3-002: una pulsación en curso bloquea la siguiente en la misma fila, así dos clics rápidos no generan dos
+    /// informes en paralelo. Los mensajes no muestran nombres de excepciones (R1-StepNameExposure).
+    /// </remarks>
     private async Task DownloadReportAsync(HistoryBatchRow row)
     {
         if (_disposed || row is null || _configuration is null || _notificationReport is null)
@@ -86,7 +90,7 @@ public sealed partial class HistoryViewModel
         {
             Notify(
                 ReportTitle,
-                $"No se pudo preparar el informe del lote {row.Code} ({exception.GetType().Name}). No se modificó el lote.");
+                $"No se pudo preparar el informe del lote {row.Code}. No se modificó el lote.");
         }
     }
 
@@ -111,7 +115,7 @@ public sealed partial class HistoryViewModel
             if (snapshot is null || open is null)
             {
                 Notify(CancelTitle, $"El lote {row.Code} ya no tiene una ejecución abierta: no se modificó nada.");
-                await RefreshAfterActionAsync().ConfigureAwait(true);
+                await RefreshAfterActionAsync(row.Code).ConfigureAwait(true);
 
                 return;
             }
@@ -157,13 +161,13 @@ public sealed partial class HistoryViewModel
                 $"El lote {row.Code} quedó como CANCELADO_POR_ANALISTA: la ejecución abierta se cerró y el lote ya no " +
                 "cuenta como «En ejecución». No se borró ni se movió nada: la PLANILLA y los PDFs siguen donde estaban.");
 
-            await RefreshAfterActionAsync().ConfigureAwait(true);
+            await RefreshAfterActionAsync(row.Code).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Notify(
                 CancelTitle,
-                $"No se pudo cancelar el lote {row.Code} ({exception.GetType().Name}). No se modificó nada.");
+                $"No se pudo cancelar el lote {row.Code}. No se modificó nada.");
         }
     }
 
@@ -235,7 +239,29 @@ public sealed partial class HistoryViewModel
         return result.Succeeded ? result.Value : null;
     }
 
-    private Task RefreshAfterActionAsync() => LoadPageAsync(CurrentPage, NormalizeSearch(SearchText), showBusy: true);
+    /// <summary>
+    /// R3-001: vuelve a consultar la página después de una acción. Si la vista ya se liberó no se recarga nada y,
+    /// si la consulta falla, el analista se entera: la acción ya quedó guardada y la fila no puede quedar mintiendo.
+    /// </summary>
+    private async Task RefreshAfterActionAsync(string batchCode)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            await LoadPageAsync(CurrentPage, NormalizeSearch(SearchText), showBusy: true).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Notify(
+                CancelTitle,
+                $"El cambio del lote {batchCode} quedó guardado, pero no se pudo actualizar la lista del Historial. " +
+                "Vuelve a consultar la sección para ver el estado nuevo.");
+        }
+    }
 
     private void Notify(string title, string message) => _confirmation?.Acknowledge(title, message);
 }

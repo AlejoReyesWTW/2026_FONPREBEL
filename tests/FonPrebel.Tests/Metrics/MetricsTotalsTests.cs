@@ -9,9 +9,10 @@ using FonPrebel.Tests.Batches;
 namespace FonPrebel.Tests.Metrics;
 
 /// <summary>
-/// S120: las cuentas del tablero de Métricas cuadran. El desglose de lotes suma el total y separa
-/// cancelados, terminados por el analista y listos para reanudar; el de envíos separa los que no tienen
-/// correo y suma lo mismo que el número grande; el de PDFs separa los descartados de los pendientes; y
+/// S120 y S126: las cuentas del tablero de Métricas cuadran. El desglose de lotes suma el total y separa
+/// cancelados, terminados por el analista y listos para reanudar; el de envíos reparte por el estado real de
+/// envío más una línea propia para los que no tienen correo válido, sin repetir ni perder destinatarios, y sus
+/// líneas suman lo mismo que el número grande; el de PDFs separa los descartados de los pendientes; y
 /// «En curso» no repite «En ejecución».
 /// </summary>
 public sealed class MetricsTotalsTests
@@ -49,7 +50,7 @@ public sealed class MetricsTotalsTests
     }
 
     [Fact]
-    public void Send_breakdown_sums_the_big_number_and_separates_without_email()
+    public void Send_card_shows_the_considered_recipients_and_its_breakdown_partitions_every_one_of_them()
     {
         BatchRecipient[] recipients =
         [
@@ -63,20 +64,32 @@ public sealed class MetricsTotalsTests
             Recipient(8, string.Empty, SendStatus.PENDIENTE),
             Recipient(9, "   ", SendStatus.PENDIENTE),
             Recipient(10, "no-es-correo", SendStatus.PENDIENTE),
+            Recipient(11, "tampoco-es-correo", SendStatus.ENVIADO),
         ];
 
         MetricsTotals totals = MetricsTotals.From([Summary(1, BatchStatus.LISTO)], recipients, failedBatchReads: 0);
 
         MetricCard card = Card(MetricsCardBuilder.Build(totals, Scope), "Envíos");
 
-        Assert.Equal("1", Detail(card, "Enviados"));
+        // spec 0.44: el número grande es el total de destinatarios considerados en el envío y el desglose lo suma.
+        Assert.Equal("11", card.Value);
+        Assert.Contains("considerados en el envío", card.Caption, StringComparison.OrdinalIgnoreCase);
+
+        // Lo accionable sigue en su línea: los correos pendientes de enviar (correo válido y todavía sin salir).
+        Assert.Equal("2", Detail(card, "Pendientes de enviar"));
+
+        // El desglose reparte por el estado real de envío: un destinatario ya enviado cuenta como enviado
+        // aunque su correo no tenga formato válido (S126).
+        Assert.Equal("2", Detail(card, "Enviados"));
         Assert.Equal("1", Detail(card, "Fallidos"));
         Assert.Equal("1", Detail(card, "Inciertos"));
         Assert.Equal("1", Detail(card, "En envío"));
-        Assert.Equal("2", Detail(card, "Pendientes de enviar"));
         Assert.Equal("4", Detail(card, "Sin correo"));
-        Assert.Equal(10, DetailSum(card));
+
+        // Las líneas no repiten ni pierden destinatarios: suman el conjunto completo y el número grande.
+        Assert.Equal(11, DetailSum(card));
         Assert.Equal(int.Parse(card.Value, CultureInfo.InvariantCulture), DetailSum(card));
+        Assert.Equal(totals.RecipientCount, DetailSum(card));
     }
 
     [Fact]
@@ -162,6 +175,38 @@ public sealed class MetricsTotalsTests
         Assert.True(none.Succeeded, none.Detail);
         Assert.Empty(none.Value!);
         Assert.Equal(after, context.Counting.Count);
+    }
+
+    [Fact]
+    public async Task A_failed_bulk_read_tells_how_many_batches_were_lost_and_the_card_shows_it()
+    {
+        BatchSummary[] batches =
+        [
+            Summary(1, BatchStatus.COMPLETADO),
+            Summary(2, BatchStatus.EJECUTANDO),
+            Summary(3, BatchStatus.LISTO),
+        ];
+        MetricsViewModel screen = new(new FakeStateQuery(batches), new FakeRecipients([]) { FailBatchRange = true });
+
+        await screen.RefreshCommand.ExecuteAsync(null);
+
+        Assert.True(screen.HasReadError);
+        Assert.Contains("3 lotes", screen.ReadErrorText, StringComparison.Ordinal);
+
+        MetricCard card = Card(screen.Cards, "Destinatarios");
+
+        Assert.False(string.IsNullOrWhiteSpace(card.Note), "La tarjeta debe decir cuántos lotes se perdieron.");
+        Assert.Contains("3 lotes", card.Note!, StringComparison.Ordinal);
+        Assert.True(card.HasDetail);
+
+        MetricsViewModel single = new(
+            new FakeStateQuery([Summary(9, BatchStatus.COMPLETADO)]),
+            new FakeRecipients([]) { FailBatchRange = true });
+
+        await single.RefreshCommand.ExecuteAsync(null);
+
+        Assert.Contains("1 lote", single.ReadErrorText, StringComparison.Ordinal);
+        Assert.Contains("1 lote", Card(single.Cards, "Destinatarios").Note!, StringComparison.Ordinal);
     }
 
     private static BatchSummary Summary(int id, BatchStatus status) =>

@@ -147,6 +147,9 @@ internal class FakeRecipients(IReadOnlyList<BatchRecipient> recipients) : IBatch
 
     public int BatchRangeCalls { get; private set; }
 
+    /// <summary>Devuelve fallo en la consulta masiva, como cuando la base local no responde (S126).</summary>
+    public bool FailBatchRange { get; set; }
+
     public IReadOnlyList<int> LastBatchIds { get; private set; } = Array.Empty<int>();
 
     public Task<BatchOperationResult> RegisterAsync(
@@ -181,6 +184,13 @@ internal class FakeRecipients(IReadOnlyList<BatchRecipient> recipients) : IBatch
     {
         BatchRangeCalls++;
         LastBatchIds = batchIds;
+
+        if (FailBatchRange)
+        {
+            return Task.FromResult(BatchOperationResult<IReadOnlyList<BatchRecipient>>.Failed(
+                BatchOutcome.StorageUnavailable,
+                "La base local no respondió."));
+        }
 
         return Task.FromResult(BatchOperationResult<IReadOnlyList<BatchRecipient>>.Ok(
             recipients.Where(recipient => batchIds.Contains(recipient.BatchId)).ToArray()));

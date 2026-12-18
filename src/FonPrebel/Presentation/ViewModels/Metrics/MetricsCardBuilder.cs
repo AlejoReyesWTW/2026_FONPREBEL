@@ -79,13 +79,35 @@ internal static class MetricsCardBuilder
             {
                 new MetricDetail("Con correo registrado", Count(totals.RecipientsWithEmail)),
                 new MetricDetail("Sin correo", Count(totals.RecipientsWithoutEmail)),
-            });
+            },
+            Note: UnreadBatchesNote(totals));
 
-    // S120: el número grande es la suma de su desglose, con los pendientes de enviar (correo válido) y
-    // los destinatarios sin correo separados en su propia línea.
+    /// <summary>
+    /// S126 (R3-004): cuando la consulta masiva de destinatarios falló, la tarjeta dice cuántos lotes quedaron sin
+    /// leer, para que nadie tome estos contadores parciales por el total.
+    /// </summary>
+    private static string? UnreadBatchesNote(MetricsTotals totals)
+    {
+        if (totals.FailedBatchReads == 0)
+        {
+            return null;
+        }
+
+        string batches = totals.FailedBatchReads == 1
+            ? "1 lote"
+            : $"{Count(totals.FailedBatchReads)} lotes";
+
+        return $"No se pudieron leer los destinatarios de {batches}: los contadores de destinatarios, envíos y " +
+            "PDFs no están completos.";
+    }
+
+    // S126 (spec 0.44): el número grande es el total de destinatarios considerados en el envío —la suma de su
+    // desglose— y el desglose reparte a todos por su estado real de envío más los que no tienen correo válido: las
+    // líneas no repiten ni pierden a nadie. Lo accionable quedó en su línea: «Pendientes de enviar» son los que
+    // tienen correo válido y todavía no salieron.
     private static MetricCard SendCard(MetricsTotals totals)
     {
-        int total = totals.SendSent
+        int considered = totals.SendSent
             + totals.SendFailed
             + totals.SendUncertain
             + totals.SendSending
@@ -95,7 +117,7 @@ internal static class MetricsCardBuilder
         return new MetricCard(
             "Envíos",
             SymbolRegular.Send24,
-            Count(total),
+            Count(considered),
             "Destinatarios considerados en el envío",
             new[]
             {

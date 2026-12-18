@@ -166,9 +166,6 @@ public sealed class ExecutionReportActionTests
         await fixture.RunAsync();
         fixture.SetRecipientEmail(ExecutionPdfFixture.CompleteCedula, CompleteEmail);
 
-        using ExecutionViewModel reopened = fixture.CreateReopenedScreen();
-        await reopened.RefreshCommand.ExecuteAsync(null);
-
         int batchesBefore;
         int executionsBefore;
 
@@ -180,10 +177,24 @@ public sealed class ExecutionReportActionTests
 
         string planillaBefore = ExecutionPdfFixture.Hash(fixture.PlanillaPath);
 
-        Assert.True(reopened.HasAdvancedBatch);
-        Assert.False(reopened.StartCommand.CanExecute(null));
+        // S130: al abrir la aplicación no se carga sola un lote LISTO (terminó sus fases y espera una decisión
+        // del analista), así que una pantalla nueva arranca sin ese lote viejo.
+        using (ExecutionViewModel reopened = fixture.CreateReopenedScreen())
+        {
+            await reopened.RefreshCommand.ExecuteAsync(null);
 
-        await reopened.PrimaryActionCommand.ExecuteAsync(null);
+            Assert.False(reopened.HasAdvancedBatch);
+        }
+
+        // El lote avanzado sigue abierto en la sesión que lo procesó: su play no lo reinicia, lo termina.
+        ExecutionViewModel session = fixture.Execution;
+
+        await session.RefreshCommand.ExecuteAsync(null);
+
+        Assert.True(session.HasAdvancedBatch);
+        Assert.False(session.StartCommand.CanExecute(null));
+
+        await session.PrimaryActionCommand.ExecuteAsync(null);
 
         Assert.Equal(1, fixture.EmailBrowser.SendCalls);
 

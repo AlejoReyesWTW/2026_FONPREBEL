@@ -1,4 +1,5 @@
-﻿using FonPrebel.Application.Interfaces;
+﻿using System.IO;
+using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Presentation.Navigation;
 using FonPrebel.Presentation.ViewModels;
@@ -249,6 +250,89 @@ public sealed class HistoryViewModelTests
         await WaitUntilIdleAsync(viewModel);
 
         Assert.Equal(new[] { second.Code, first.Code }, Codes(viewModel));
+    }
+
+    /// <summary>S130: «Cancelar lote» se ofrece en toda fila no terminal y se oculta en las terminales.</summary>
+    [Theory]
+    [InlineData(BatchStatus.LISTO, true)]
+    [InlineData(BatchStatus.LISTO_PARA_REANUDAR, true)]
+    [InlineData(BatchStatus.EJECUTANDO, true)]
+    [InlineData(BatchStatus.PAUSADO_POR_INCONSISTENCIA, true)]
+    [InlineData(BatchStatus.VALIDANDO_RECUPERACION, true)]
+    [InlineData(BatchStatus.COMPLETADO, false)]
+    [InlineData(BatchStatus.CANCELADO, false)]
+    [InlineData(BatchStatus.CANCELADO_POR_ANALISTA, false)]
+    [InlineData(BatchStatus.TERMINADO_POR_ANALISTA, false)]
+    public async Task S130_the_cancel_action_is_offered_only_for_non_terminal_batches(
+        BatchStatus status,
+        bool expected)
+    {
+        StubHistoryQuery query = new(() => [Entry(7, "FP-2026-11-003", status)]);
+
+        using HistoryViewModel viewModel = new(query, confirmation: new RecordingConfirmationDialog());
+        await RefreshAsync(viewModel);
+
+        HistoryBatchRow row = Assert.Single(viewModel.Batches);
+
+        Assert.Equal(status, row.Status);
+        Assert.Equal(expected, row.CanCancel);
+        Assert.Equal("Cancelar lote", row.CancelActionText);
+    }
+
+    /// <summary>S130: cancelar un lote LISTO desde el Historial lo cierra sin mover archivos y refresca la fila.</summary>
+    [Fact]
+    public async Task S130_cancelling_a_listo_batch_from_history_closes_it_without_touching_files_and_refreshes()
+    {
+        using BatchTestContext context = new();
+        BatchCreated created = await context.CreateAsync(2026, 11);
+        string planilla = context.WriteFile("PLANILLA.xlsx", "planilla escrita");
+        string pdfFolder = Path.Combine(context.Files.Path, "2026", "11", created.Code);
+        Directory.CreateDirectory(pdfFolder);
+        string pdf = Path.Combine(pdfFolder, "8123456.pdf");
+        File.WriteAllText(pdf, "pdf cifrado");
+
+        Assert.Equal(BatchStatus.LISTO, (await context.State.GetActiveBatchAsync())!.Status);
+
+        RecordingConfirmationDialog confirmation = new() { Answer = true };
+
+        using HistoryViewModel viewModel = new(
+            context.History,
+            configuration: new StubConfigurationStore(),
+            notificationReport: new StubNotificationReportService(),
+            folderOpener: new RecordingFolderOpener(),
+            recipients: context.Recipients,
+            stateQuery: context.State,
+            batches: context.Batches,
+            liveRuns: new StubLiveRunRegistry(),
+            confirmation: confirmation);
+
+        await RefreshAsync(viewModel);
+
+        HistoryBatchRow row = Assert.Single(viewModel.Batches);
+
+        Assert.True(row.CanCancel);
+
+        await row.CancelBatchCommand!.ExecuteAsync(null);
+
+        BatchStateSnapshot snapshot = (await context.State.GetBatchAsync(created.BatchId))!;
+
+        Assert.Equal(BatchStatus.CANCELADO_POR_ANALISTA, snapshot.Status);
+        Assert.Equal(BatchStatus.CANCELADO_POR_ANALISTA, snapshot.LastExecution!.Status);
+        Assert.NotNull(snapshot.LastExecution.FinishedAtUtc);
+        Assert.Equal("planilla escrita", await File.ReadAllTextAsync(planilla));
+        Assert.Equal("pdf cifrado", await File.ReadAllTextAsync(pdf));
+        Assert.Contains(
+            "CANCELADO_POR_ANALISTA",
+            Assert.Single(confirmation.Acknowledged).Message,
+            StringComparison.Ordinal);
+
+        HistoryBatchRow refreshed = Assert.Single(viewModel.Batches);
+
+        Assert.False(refreshed.CanCancel);
+        Assert.Equal("Cancelado por el analista", refreshed.StatusText);
+
+        // S130: eliminado el lote LISTO, el arranque siguiente ya no tiene lote activo que cargar.
+        Assert.Null(await context.State.GetActiveBatchAsync());
     }
 
     private static string[] Codes(HistoryViewModel viewModel) =>

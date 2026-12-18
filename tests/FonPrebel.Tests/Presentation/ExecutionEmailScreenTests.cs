@@ -106,14 +106,18 @@ public sealed class ExecutionEmailScreenTests
         await fixture.SetActiveEmailAsync();
         fixture.SetRecipientEmail(ExecutionPdfFixture.CompleteCedula, CompleteEmail);
 
-        // La aplicación se abre de nuevo: la pantalla nueva no tiene el registro de la corrida en memoria.
+        // S130: al abrir la app un lote LISTO ya no se carga solo; el lote actual de la sesión sí se conserva.
         using ExecutionViewModel reopened = fixture.CreateReopenedScreen();
         await reopened.RefreshCommand.ExecuteAsync(null);
+        Assert.False(reopened.HasBatch);
 
-        Assert.True(reopened.CanSendEmails);
-        Assert.True(reopened.PrimaryActionCommand.CanExecute(null));
+        ExecutionViewModel screen = fixture.Execution;
+        await screen.RefreshCommand.ExecuteAsync(null);
 
-        await reopened.PrimaryActionCommand.ExecuteAsync(null);
+        Assert.True(screen.CanSendEmails);
+        Assert.True(screen.PrimaryActionCommand.CanExecute(null));
+
+        await screen.PrimaryActionCommand.ExecuteAsync(null);
 
         Assert.Equal(1, fixture.EmailBrowser.SendCalls);
         Assert.Equal(SendStatus.ENVIADO, (await fixture.ReadRecipientAsync(ExecutionPdfFixture.CompleteCedula)).SendStatus);
@@ -135,7 +139,8 @@ public sealed class ExecutionEmailScreenTests
         await fixture.AddRecipientAsync("2000003", null);
         await fixture.AddRecipientAsync("2000004", "cuatro@ejemplo.test", PdfStatus.FALLIDO);
 
-        using ExecutionViewModel screen = fixture.CreateReopenedScreen();
+        // S130: al abrir la app un lote LISTO ya no se carga solo; se usa el lote actual de la misma sesión.
+        ExecutionViewModel screen = fixture.Execution;
         await screen.RefreshCommand.ExecuteAsync(null);
 
         SendStatus persistedFirstDuring = SendStatus.PENDIENTE;

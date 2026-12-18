@@ -280,6 +280,32 @@ public sealed class ExecutionLoadedBatchProgressTests
         Assert.Equal(52, fixture.Execution.RunProgress.Percent);
     }
 
+    /// <summary>S130: al abrir, un lote LISTO no se carga solo: la aplicación arranca sin lote actual.</summary>
+    [Fact]
+    public async Task S130_a_listo_batch_is_not_loaded_at_startup()
+    {
+        using RunFixture fixture = new(stateQuery: new LoadedBatchQuery(BatchWith(BatchStatus.LISTO, Completed(1, 10))));
+        await fixture.Execution.RefreshCommand.ExecuteAsync(null);
+
+        Assert.False(fixture.Execution.HasBatch);
+        Assert.Empty(fixture.Execution.BatchCode);
+    }
+
+    /// <summary>S130: los lotes que necesitan atención sí se cargan al abrir, incluido LISTO_PARA_REANUDAR.</summary>
+    [Theory]
+    [InlineData(BatchStatus.EJECUTANDO)]
+    [InlineData(BatchStatus.PAUSADO_POR_INCONSISTENCIA)]
+    [InlineData(BatchStatus.VALIDANDO_RECUPERACION)]
+    [InlineData(BatchStatus.LISTO_PARA_REANUDAR)]
+    public async Task S130_a_batch_that_needs_attention_is_loaded_at_startup(BatchStatus status)
+    {
+        using RunFixture fixture = new(stateQuery: new LoadedBatchQuery(BatchWith(status, Completed(1, 10))));
+        await fixture.Execution.RefreshCommand.ExecuteAsync(null);
+
+        Assert.True(fixture.Execution.HasBatch);
+        Assert.Equal("2026-11-007", fixture.Execution.BatchCode);
+    }
+
     /// <summary>La tarjeta ya armada de una fase, para leer la nota que dice si su detalle se guardó o no.</summary>
     private static TextBlock NoteOf(ExecutionPhaseItem item)
     {
@@ -313,7 +339,10 @@ public sealed class ExecutionLoadedBatchProgressTests
 
     private static PhaseSnapshot Pending(int phase) => new(phase, PhaseStatus.PENDIENTE, 0, null);
 
-    private static BatchStateSnapshot BatchWith(params PhaseSnapshot[] phases)
+    private static BatchStateSnapshot BatchWith(params PhaseSnapshot[] phases) =>
+        BatchWith(BatchStatus.LISTO_PARA_REANUDAR, phases);
+
+    private static BatchStateSnapshot BatchWith(BatchStatus status, params PhaseSnapshot[] phases)
     {
         DateTime started = new(2026, 11, 1, 13, 0, 0, DateTimeKind.Utc);
 
@@ -322,10 +351,10 @@ public sealed class ExecutionLoadedBatchProgressTests
             "2026-11-007",
             2026,
             11,
-            BatchStatus.LISTO_PARA_REANUDAR,
+            status,
             started,
             "analista",
-            [new ExecutionSnapshot(11, 1, BatchStatus.LISTO_PARA_REANUDAR, started, null, null, null, phases)]);
+            [new ExecutionSnapshot(11, 1, status, started, null, null, null, phases)]);
     }
 
     /// <summary>Estado persistido con un lote activo y ninguna ejecución reanudable aparte.</summary>

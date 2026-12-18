@@ -1,4 +1,4 @@
-using FonPrebel.Application.Interfaces;
+﻿using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
@@ -184,19 +184,23 @@ public sealed class ExecutionRetryFailedTests
     {
         using ExecutionPdfFixture fixture = await SeedPassWithFailureAsync();
 
+        // S130: al abrir la app un lote LISTO ya no se carga solo; se usa el lote actual de la misma sesión.
         using ExecutionViewModel reopened = fixture.CreateReopenedScreen();
         await reopened.RefreshCommand.ExecuteAsync(null);
+        Assert.False(reopened.HasBatch);
 
-        Assert.True(reopened.IsAwaitingSend);
-        Assert.True(reopened.PrimaryActionIsEnabled);
-        Assert.True(reopened.PrimaryActionCommand.CanExecute(null));
-        Assert.Equal("Reintentar envíos fallidos", reopened.PrimaryActionLegend);
-        Assert.Equal("Reintentar envíos fallidos", reopened.PrimaryActionToolTip);
-        Assert.Equal("Reintentar envíos fallidos", reopened.PrimaryActionAutomationName);
+        ExecutionViewModel screen = fixture.Execution;
+
+        Assert.True(screen.IsAwaitingSend);
+        Assert.True(screen.PrimaryActionIsEnabled);
+        Assert.True(screen.PrimaryActionCommand.CanExecute(null));
+        Assert.Equal("Reintentar envíos fallidos", screen.PrimaryActionLegend);
+        Assert.Equal("Reintentar envíos fallidos", screen.PrimaryActionToolTip);
+        Assert.Equal("Reintentar envíos fallidos", screen.PrimaryActionAutomationName);
 
         fixture.EmailBrowser.SendHandler = _ => OutlookSendResult.Sent;
 
-        await reopened.PrimaryActionCommand.ExecuteAsync(null);
+        await screen.PrimaryActionCommand.ExecuteAsync(null);
 
         Assert.Equal(3, fixture.EmailBrowser.SendCalls);
         Assert.Equal(
@@ -211,14 +215,19 @@ public sealed class ExecutionRetryFailedTests
     public async Task Retrying_failed_emails_on_a_reopened_batch_keeps_phases_one_to_three_full_during_phase_four()
     {
         using ExecutionPdfFixture fixture = await SeedPassWithFailureAsync();
+
+        // S130: al abrir la app un lote LISTO ya no se carga solo; se usa el lote actual de la misma sesión.
         using ExecutionViewModel reopened = fixture.CreateReopenedScreen();
         await reopened.RefreshCommand.ExecuteAsync(null);
+        Assert.False(reopened.HasBatch);
+
+        ExecutionViewModel screen = fixture.Execution;
 
         // S97(1): al abrir el lote con fases completadas, sus anillos se muestran llenos (1-4 quedaron COMPLETADA).
-        Assert.Equal(5, reopened.RunProgress.For(1).ClosedCount);
-        Assert.Equal(8, reopened.RunProgress.For(2).ClosedCount);
-        Assert.Equal(5, reopened.RunProgress.For(3).ClosedCount);
-        Assert.Equal(22, reopened.RunProgress.ClosedCount);
+        Assert.Equal(5, screen.RunProgress.For(1).ClosedCount);
+        Assert.Equal(8, screen.RunProgress.For(2).ClosedCount);
+        Assert.Equal(5, screen.RunProgress.For(3).ClosedCount);
+        Assert.Equal(22, screen.RunProgress.ClosedCount);
 
         int phase1WhileSending = -1;
         int phase2WhileSending = -1;
@@ -229,19 +238,19 @@ public sealed class ExecutionRetryFailedTests
 
         fixture.EmailBrowser.SendHandler = _ =>
         {
-            RunProgress live = reopened.RunProgress;
+            RunProgress live = screen.RunProgress;
 
             phase1WhileSending = live.For(1).ClosedCount;
             phase2WhileSending = live.For(2).ClosedCount;
             phase3WhileSending = live.For(3).ClosedCount;
-            status1 = reopened.Phases[0].StatusLabel;
-            status2 = reopened.Phases[1].StatusLabel;
-            status3 = reopened.Phases[2].StatusLabel;
+            status1 = screen.Phases[0].StatusLabel;
+            status2 = screen.Phases[1].StatusLabel;
+            status3 = screen.Phases[2].StatusLabel;
 
             return OutlookSendResult.Sent;
         };
 
-        await reopened.PrimaryActionCommand.ExecuteAsync(null);
+        await screen.PrimaryActionCommand.ExecuteAsync(null);
 
         // S97(1): durante el reintento de fallidos, las fases 1-3 siguen visibles y completas.
         Assert.Equal(5, phase1WhileSending);
@@ -252,10 +261,10 @@ public sealed class ExecutionRetryFailedTests
         Assert.Equal("Completada", status3);
 
         // Y al terminar el reintento siguen llenas, con la fase 4 completada.
-        Assert.Equal(5, reopened.RunProgress.For(1).ClosedCount);
-        Assert.Equal(8, reopened.RunProgress.For(2).ClosedCount);
-        Assert.Equal(5, reopened.RunProgress.For(3).ClosedCount);
-        Assert.Equal(4, reopened.RunProgress.For(4).ClosedCount);
+        Assert.Equal(5, screen.RunProgress.For(1).ClosedCount);
+        Assert.Equal(8, screen.RunProgress.For(2).ClosedCount);
+        Assert.Equal(5, screen.RunProgress.For(3).ClosedCount);
+        Assert.Equal(4, screen.RunProgress.For(4).ClosedCount);
     }
 
     [Fact]

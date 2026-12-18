@@ -12,8 +12,9 @@ namespace FonPrebel.Presentation.ViewModels.History;
 /// se expande y se colapsa por su cuenta y arranca colapsada.
 /// </summary>
 /// <remarks>
-/// S121: la fila expone además sus dos únicas acciones —descargar el informe del lote y, cuando la corrida quedó
-/// abierta, cancelar el lote—. Los comandos llegan de quien construye la fila; sin ellos la fila es sólo lectura.
+/// S121 y S130: la fila expone además sus dos únicas acciones —descargar el informe del lote y cancelar cualquier
+/// lote que no esté completado ni cancelado—. Los comandos llegan de quien construye la fila; sin ellos la fila es
+/// sólo lectura.
 /// </remarks>
 public sealed partial class HistoryBatchRow : ObservableObject
 {
@@ -35,13 +36,14 @@ public sealed partial class HistoryBatchRow : ObservableObject
 
         BatchId = entry.BatchId;
         Code = entry.Code;
+        Status = entry.Status;
         DateText = ExecutionLabels.Date(entry.DateUtc);
         StatusText = ExecutionLabels.BatchStatusLabel(entry.Status);
         StatusColor = ExecutionLabels.BatchStatusColor(entry.Status);
         PeriodText = ExecutionLabels.Period(entry.PeriodYear, entry.PeriodMonth);
         PeriodYear = entry.PeriodYear;
         PeriodMonth = entry.PeriodMonth;
-        CanCancel = entry.Status == BatchStatus.EJECUTANDO;
+        CanCancel = !BatchStatusRules.IsTerminal(entry.Status);
         EmailsText = ComposeEmails(entry.Emails);
         PdfsText = ComposePdfs(entry.PdfGeneratedCount, entry.TotalRecipientCount);
         SummaryText = $"Lote {Code} · {PeriodText} · {StatusText} · {EmailsText} · {PdfsText}";
@@ -65,6 +67,9 @@ public sealed partial class HistoryBatchRow : ObservableObject
 
     /// <summary>Fecha visible: la última ejecución o la creación, en hora local.</summary>
     public string DateText { get; }
+
+    /// <summary>Estado persistido del lote, el que decide si la fila ofrece «Cancelar lote» (S130).</summary>
+    public BatchStatus Status { get; }
 
     /// <summary>Estado del lote con el mismo rótulo que el resto de la aplicación.</summary>
     public string StatusText { get; }
@@ -91,8 +96,8 @@ public sealed partial class HistoryBatchRow : ObservableObject
     public bool HasRecipients => Recipients.Count > 0;
 
     /// <summary>
-    /// S121 (T70): la corrida del lote quedó abierta —su estado es <c>EJECUTANDO</c>—, así que la fila ofrece
-    /// «Cancelar lote».
+    /// S130: la fila ofrece «Cancelar lote» en todo estado no terminal; en COMPLETADO, CANCELADO,
+    /// CANCELADO_POR_ANALISTA y TERMINADO_POR_ANALISTA la acción no aparece.
     /// </summary>
     public bool CanCancel { get; }
 

@@ -163,6 +163,49 @@ public sealed class HistoryViewTests
         });
     }
 
+    /// <summary>S130: el botón «Cancelar lote» se ve en las filas no terminales y se oculta en las terminales.</summary>
+    [Fact]
+    public async Task S130_the_cancel_button_is_visible_for_every_non_terminal_row_and_hidden_for_terminal_ones()
+    {
+        BatchStatus[] statuses =
+        [
+            BatchStatus.LISTO,
+            BatchStatus.LISTO_PARA_REANUDAR,
+            BatchStatus.EJECUTANDO,
+            BatchStatus.COMPLETADO,
+            BatchStatus.CANCELADO_POR_ANALISTA,
+        ];
+        StubHistoryQuery query = new(() =>
+            statuses.Select((status, index) => Entry(index + 1, $"FP-2026-11-{index + 1:000}", status)).ToArray());
+
+        using HistoryViewModel viewModel = new(query, confirmation: new RecordingConfirmationDialog());
+        await RefreshAsync(viewModel);
+
+        StaTest.Run(() =>
+        {
+            HistoryView view = new() { DataContext = viewModel };
+
+            VisualTreeSearch.Realize(view);
+
+            Button[] cancelButtons = VisualTreeSearch.Find<Button>(view)
+                .Where(button => BindingOperations.GetBinding(button, ButtonBase.CommandProperty)?.Path.Path
+                    == nameof(HistoryBatchRow.CancelBatchCommand))
+                .ToArray();
+
+            Assert.Equal(statuses.Length, cancelButtons.Length);
+
+            foreach (Button button in cancelButtons)
+            {
+                HistoryBatchRow row = Assert.IsType<HistoryBatchRow>(button.DataContext);
+                BatchStatus status = statuses[int.Parse(row.Code[^3..]) - 1];
+
+                Assert.Equal(
+                    BatchStatusRules.IsTerminal(status) ? Visibility.Collapsed : Visibility.Visible,
+                    button.Visibility);
+            }
+        });
+    }
+
     [Fact]
     public async Task Toggling_one_row_shows_only_its_detail_in_the_view()
     {

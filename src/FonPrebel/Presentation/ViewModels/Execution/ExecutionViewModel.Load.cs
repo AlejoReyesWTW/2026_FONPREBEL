@@ -25,6 +25,14 @@ public sealed partial class ExecutionViewModel
     {
         BatchStateSnapshot? batch = result.ActiveBatch;
 
+        // S130: al abrir la aplicación no se carga solo un lote LISTO, que terminó sus fases y espera una
+        // decisión del analista: el play abre el lote siguiente. Si el lote ya es el actual de esta sesión, el
+        // refresco lo conserva para poder terminar de operarlo sin volver a cargarlo desde cero.
+        if (batch?.Status == BatchStatus.LISTO && !IsCurrentBatch(batch))
+        {
+            batch = null;
+        }
+
         HasBatch = batch is not null;
 
         if (batch is null)
@@ -114,6 +122,11 @@ public sealed partial class ExecutionViewModel
             item.Update(execution);
         }
     }
+
+    /// <summary>El lote leído es el que esta pantalla ya tiene abierto en la sesión actual (S130).</summary>
+    private bool IsCurrentBatch(BatchStateSnapshot batch) =>
+        (_batch is { Code.Length: > 0 } current && string.Equals(current.Code, batch.Code, StringComparison.Ordinal))
+        || (HasBatch && string.Equals(BatchCode, batch.Code, StringComparison.Ordinal));
 
     /// <summary>Los ítems que hay pertenecen a la corrida en curso: su fase es la de este <see cref="RunProgress"/>.</summary>
     private bool PhasesBoundToCurrentRun() =>

@@ -1,4 +1,4 @@
-using System.Windows.Input;
+﻿using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using FonPrebel.Application.Execution;
 using FonPrebel.Application.Interfaces;
@@ -244,13 +244,33 @@ public sealed class ExecutionProgressResetsTests
 
         Assert.Equal(18, fixture.Execution.RunProgress.ClosedCount);
 
+        // S130: al abrir la app un lote LISTO ya no se carga solo. Se comprueba que la pantalla nueva queda vacía.
         using ExecutionViewModel reopened = fixture.CreateReopenedScreen();
         await reopened.RefreshCommand.ExecuteAsync(null);
 
-        Assert.True(reopened.HasBatch);
+        Assert.False(reopened.HasBatch);
+
+        // S130: un lote que necesita atención (LISTO_PARA_REANUDAR) sí se carga al abrir con sus fases completas.
+        int executionId;
+
+        using (AppDbContext context = fixture.Context())
+        {
+            executionId = (await context.BatchExecutions.SingleAsync()).Id;
+        }
+
+        BatchOperationResult attention = await fixture.Batches.SetStateAsync(
+            executionId,
+            BatchStatus.LISTO_PARA_REANUDAR);
+
+        Assert.True(attention.Succeeded, attention.Detail);
+
+        using ExecutionViewModel loaded = fixture.CreateReopenedScreen();
+        await loaded.RefreshCommand.ExecuteAsync(null);
+
+        Assert.True(loaded.HasBatch);
 
         // S97(1): las fases 1-3 quedaron COMPLETADA en la base: al reabrir se muestran con sus anillos llenos.
-        RunProgress general = reopened.RunProgress;
+        RunProgress general = loaded.RunProgress;
 
         Assert.Equal(5, general.For(1).ClosedCount);
         Assert.Equal(8, general.For(2).ClosedCount);
@@ -258,14 +278,14 @@ public sealed class ExecutionProgressResetsTests
         Assert.Equal(18, general.ClosedCount);
         Assert.Equal(72, general.Percent);
         Assert.Equal("72", general.PercentText);
-        Assert.Equal(5, reopened.Phases[0].ClosedCount);
-        Assert.Equal("100", reopened.Phases[0].PercentText);
-        Assert.Equal("Completada", reopened.Phases[0].StatusLabel);
-        Assert.Equal("Completada", reopened.Phases[1].StatusLabel);
-        Assert.Equal("Completada", reopened.Phases[2].StatusLabel);
+        Assert.Equal(5, loaded.Phases[0].ClosedCount);
+        Assert.Equal("100", loaded.Phases[0].PercentText);
+        Assert.Equal("Completada", loaded.Phases[0].StatusLabel);
+        Assert.Equal("Completada", loaded.Phases[1].StatusLabel);
+        Assert.Equal("Completada", loaded.Phases[2].StatusLabel);
 
         // Las fases que siguen pendientes quedan en cero.
-        Assert.All(reopened.Phases.Skip(3), phase =>
+        Assert.All(loaded.Phases.Skip(3), phase =>
         {
             Assert.Equal(0, phase.ClosedCount);
             Assert.Equal("0", phase.PercentText);

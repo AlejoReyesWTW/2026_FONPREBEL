@@ -27,7 +27,13 @@ public sealed class ExecutionStopCleansEmailListTests
     public async Task Cancelling_and_undoing_a_loaded_lot_with_the_list_visible_clears_it_and_leaves_the_rings_at_zero()
     {
         using ExecutionPdfFixture fixture = await LoadedLotWithListAsync();
-        using ExecutionViewModel screen = fixture.CreateReopenedScreen();
+
+        // S130: al abrir la app un lote LISTO ya no se carga solo; el lote actual de la sesión sí se conserva.
+        using ExecutionViewModel reopened = fixture.CreateReopenedScreen();
+        await reopened.RefreshCommand.ExecuteAsync(null);
+        Assert.False(reopened.HasBatch);
+
+        ExecutionViewModel screen = fixture.Execution;
         await screen.RefreshCommand.ExecuteAsync(null);
 
         fixture.Dialog.Response = true;
@@ -60,7 +66,13 @@ public sealed class ExecutionStopCleansEmailListTests
     public async Task Stopping_here_a_loaded_lot_with_the_list_visible_clears_it_and_leaves_the_rings_at_zero()
     {
         using ExecutionPdfFixture fixture = await LoadedLotWithListAsync();
-        using ExecutionViewModel screen = fixture.CreateReopenedScreen();
+
+        // S130: al abrir la app un lote LISTO ya no se carga solo; el lote actual de la sesión sí se conserva.
+        using ExecutionViewModel reopened = fixture.CreateReopenedScreen();
+        await reopened.RefreshCommand.ExecuteAsync(null);
+        Assert.False(reopened.HasBatch);
+
+        ExecutionViewModel screen = fixture.Execution;
         await screen.RefreshCommand.ExecuteAsync(null);
 
         fixture.Dialog.StopResponse = true;

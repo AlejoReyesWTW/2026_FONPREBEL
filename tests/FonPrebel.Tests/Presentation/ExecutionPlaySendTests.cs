@@ -1,4 +1,4 @@
-using FonPrebel.Application.Interfaces;
+﻿using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
@@ -194,16 +194,21 @@ public sealed class ExecutionPlaySendTests
         await fixture.RunAsync();
         fixture.SetRecipientEmail(ExecutionPdfFixture.CompleteCedula, CompleteEmail);
 
+        // S130: al abrir la app un lote LISTO ya no se carga solo; el lote actual de la sesión sí se conserva.
         using ExecutionViewModel reopened = fixture.CreateReopenedScreen();
         await reopened.RefreshCommand.ExecuteAsync(null);
+        Assert.False(reopened.HasBatch);
 
-        Assert.True(reopened.IsAwaitingSend);
-        Assert.True(reopened.PrimaryActionIsEnabled);
-        Assert.True(reopened.PrimaryActionCommand.CanExecute(null));
-        Assert.Equal("Enviar correos", reopened.PrimaryActionLegend);
-        Assert.Equal("Enviar correos", reopened.PrimaryActionAutomationName);
+        ExecutionViewModel screen = fixture.Execution;
+        await screen.RefreshCommand.ExecuteAsync(null);
 
-        await reopened.PrimaryActionCommand.ExecuteAsync(null);
+        Assert.True(screen.IsAwaitingSend);
+        Assert.True(screen.PrimaryActionIsEnabled);
+        Assert.True(screen.PrimaryActionCommand.CanExecute(null));
+        Assert.Equal("Enviar correos", screen.PrimaryActionLegend);
+        Assert.Equal("Enviar correos", screen.PrimaryActionAutomationName);
+
+        await screen.PrimaryActionCommand.ExecuteAsync(null);
 
         Assert.Equal(1, fixture.EmailBrowser.SendCalls);
 

@@ -8,9 +8,9 @@ using FonPrebel.Presentation.ViewModels.History;
 namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
-/// S121 (T69 y T70): las dos únicas acciones que escriben desde el Historial. Descargar el informe del lote
+/// S121 y S130 (T69 y T70): las dos únicas acciones que escriben desde el Historial. Descargar el informe del lote
 /// reutiliza el servicio de la fase 5 y abre la carpeta del lote sin volver a escribir un informe que ya está;
-/// cancelar un lote con la corrida abierta cierra su ejecución y el lote como
+/// cancelar un lote no terminal cierra su última ejecución y el lote como
 /// <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/> sin borrar ni mover la PLANILLA ni los PDFs.
 /// </summary>
 public sealed partial class HistoryViewModel
@@ -95,9 +95,9 @@ public sealed partial class HistoryViewModel
     }
 
     /// <summary>
-    /// S121 (T70): cierra el lote cuya corrida quedó abierta, con la confirmación del analista y sin tocar
-    /// archivos. El lote y su ejecución quedan como <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/> y la fila se
-    /// refresca para que el lote deje de contar como «En ejecución».
+    /// S130: cierra el lote no terminal —sea cual sea su estado—, con la confirmación del analista y sin tocar
+    /// archivos. La última ejecución y el lote quedan como <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/> y la
+    /// fila se refresca para que el lote deje de aparecer como trabajo pendiente.
     /// </summary>
     private async Task CancelBatchAsync(HistoryBatchRow row)
     {
@@ -109,20 +109,18 @@ public sealed partial class HistoryViewModel
         try
         {
             BatchStateSnapshot? snapshot = await _stateQuery.GetBatchAsync(row.BatchId).ConfigureAwait(true);
-            ExecutionSnapshot? open = snapshot?.Executions
-                .LastOrDefault(execution => execution.Status == BatchStatus.EJECUTANDO);
+            ExecutionSnapshot? target = snapshot?.LastExecution;
 
-            if (snapshot is null || open is null)
+            if (snapshot is null || target is null || BatchStatusRules.IsTerminal(snapshot.Status))
             {
-                Notify(CancelTitle, $"El lote {row.Code} ya no tiene una ejecución abierta: no se modificó nada.");
+                Notify(CancelTitle, $"El lote {row.Code} ya no está abierto: no se modificó nada.");
                 await RefreshAfterActionAsync(row.Code).ConfigureAwait(true);
 
                 return;
             }
 
-            // Anexo F.7 y F.10: la corrida interrumpida es la que no tiene proceso vivo; una corrida viva se
-            // detiene desde la pantalla Ejecución, no desde el Historial.
-            if (_liveRuns?.IsRunning(open.ExecutionId) == true)
+            // Anexo F.7 y F.10: la corrida viva se detiene desde la pantalla Ejecución, no desde el Historial.
+            if (_liveRuns?.IsRunning(target.ExecutionId) == true)
             {
                 Notify(
                     CancelTitle,
@@ -134,7 +132,7 @@ public sealed partial class HistoryViewModel
             // Sólo se pide confirmación cuando hay algo que cerrar: se dice qué va a pasar y qué se conserva.
             if (!_confirmation.Confirm(
                     CancelTitle,
-                    $"Se cerrará la ejecución abierta del lote {row.Code} y el lote quedará como " +
+                    $"Se cerrará la última ejecución del lote {row.Code} y el lote quedará como " +
                     "CANCELADO_POR_ANALISTA. No se borra ni se mueve nada: la PLANILLA y los PDFs se conservan donde están.",
                     "Cancelar lote",
                     "Dejar el lote como está"))
@@ -143,7 +141,7 @@ public sealed partial class HistoryViewModel
             }
 
             BatchOperationResult closed = await _batches
-                .CloseExecutionAsync(open.ExecutionId, BatchStatus.CANCELADO_POR_ANALISTA)
+                .CloseExecutionAsync(target.ExecutionId, BatchStatus.CANCELADO_POR_ANALISTA)
                 .ConfigureAwait(true);
 
             if (!closed.Succeeded)
@@ -158,8 +156,8 @@ public sealed partial class HistoryViewModel
 
             Notify(
                 CancelTitle,
-                $"El lote {row.Code} quedó como CANCELADO_POR_ANALISTA: la ejecución abierta se cerró y el lote ya no " +
-                "cuenta como «En ejecución». No se borró ni se movió nada: la PLANILLA y los PDFs siguen donde estaban.");
+                $"El lote {row.Code} quedó como CANCELADO_POR_ANALISTA: su ejecución se cerró y el lote ya no se carga " +
+                "ni se procesa. No se borró ni se movió nada: la PLANILLA y los PDFs siguen donde estaban.");
 
             await RefreshAfterActionAsync(row.Code).ConfigureAwait(true);
         }

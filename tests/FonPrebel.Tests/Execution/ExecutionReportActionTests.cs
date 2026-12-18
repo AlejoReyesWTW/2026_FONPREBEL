@@ -60,7 +60,10 @@ public sealed class ExecutionReportActionTests
 
         Assert.True(File.Exists(reportPath));
         Assert.Equal(RunPhaseItem.DoneState, fixture.Execution.ReportPhase.StateLabel);
-        Assert.Equal(3, fixture.Execution.RunProgress.For(5).ClosedCount);
+        // S131 (spec 0.46): el informe cierra el ciclo de la corrida y los cinco anillos vuelven a 0.
+        Assert.Equal(0, fixture.Execution.RunProgress.ClosedCount);
+        Assert.All(fixture.Execution.Phases, phase => Assert.Equal(0, phase.ClosedCount));
+        Assert.All(fixture.Execution.Phases, phase => Assert.Equal(ExecutionLabels.NoBatchStatus, phase.StatusLabel));
 
         IReadOnlyList<IReadOnlyList<string>> notified = ReadSheet(reportPath, "Notificados");
         int notifiedHeader = HeaderIndex(notified, "CÉDULA");

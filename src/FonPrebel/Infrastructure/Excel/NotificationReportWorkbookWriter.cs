@@ -95,7 +95,8 @@ public sealed class NotificationReportWorkbookWriter : INotificationReportWriter
             report,
             NotificationReportData.PhaseHeaders,
             report.Phases.Select(row => (IReadOnlyList<string>)
-                [NumberText(row.Number), row.Name, row.Status, row.Reason]));
+                [NumberText(row.Number), row.Name, row.Status, row.Reason]),
+            NotificationReportData.PhasesSheetTitle);
 
         workbookPart.Workbook.Save();
     }
@@ -107,7 +108,8 @@ public sealed class NotificationReportWorkbookWriter : INotificationReportWriter
         string name,
         NotificationReport report,
         IReadOnlyList<string> headers,
-        IEnumerable<IReadOnlyList<string>> rows)
+        IEnumerable<IReadOnlyList<string>> rows,
+        string? sheetTitle = null)
     {
         IReadOnlyList<IReadOnlyList<string>> dataRows = [.. rows];
         WorksheetPart worksheetPart = workbookPart.AddNewPart<WorksheetPart>();
@@ -118,6 +120,12 @@ public sealed class NotificationReportWorkbookWriter : INotificationReportWriter
         data.Append(BuildRow(rowIndex++, [TitlePrefix + report.BatchCode], NotificationReportStyles.TitleStyleIndex));
         data.Append(BuildRow(rowIndex++, ["Período: " + TextOrDash(report.PeriodLabel)], null));
         data.Append(BuildRow(rowIndex++, ["Generado: " + TextOrDash(report.GeneratedAt)], null));
+
+        // S132(6): la hoja que lo necesita —«Fases»— dice encima de su tabla qué contiene.
+        if (!string.IsNullOrWhiteSpace(sheetTitle))
+        {
+            data.Append(BuildRow(rowIndex++, [sheetTitle!], NotificationReportStyles.TitleStyleIndex));
+        }
 
         uint headerRow = rowIndex++;
         data.Append(BuildRow(headerRow, headers, NotificationReportStyles.HeaderStyleIndex));

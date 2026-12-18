@@ -44,7 +44,6 @@ public sealed partial class ExecutionViewModel
             StartedAtText = string.Empty;
             ExecutionText = string.Empty;
             IsBatchRunning = false;
-            BuildPhases(execution: null);
         }
         else
         {
@@ -63,8 +62,10 @@ public sealed partial class ExecutionViewModel
             IsBatchRunning = result.Interrupted is null
                 && (batch.Status == BatchStatus.EJECUTANDO
                     || last?.Status == BatchStatus.EJECUTANDO);
-            BuildPhases(last);
         }
+
+        // S131 (spec 0.46): un solo punto decide qué ejecución pintan los cinco anillos.
+        BuildPhases(ShownExecution(batch));
 
         // T14: la fase 3 COMPLETADA del lote cargado se recuerda para el botón «Enviar correos» y el registro de la
         // corrida en memoria se ata al lote abierto, para que el envío funcione al reabrir la aplicación.
@@ -92,6 +93,14 @@ public sealed partial class ExecutionViewModel
 
         OnPropertyChanged(nameof(ShowsEmptyState));
     }
+
+    /// <summary>
+    /// S131 (spec 0.46): el único punto que decide qué ejecución pintan los cinco anillos. Sin un lote que la
+    /// pantalla pueda operar no hay corrida que mostrar: las cinco fases quedan por igual en el estado neutro —0 %
+    /// y «Sin lote»—, porque los anillos se reinician siempre que una corrida termina y el avance de un ciclo ya
+    /// cerrado no se repinta. El lote que se mostró no es el actual: el play abre uno nuevo.
+    /// </summary>
+    private static ExecutionSnapshot? ShownExecution(BatchStateSnapshot? batch) => batch?.LastExecution;
 
     /// <summary>
     /// S64: los ítems de las cinco fases se crean una vez por corrida —cada uno con el avance vivo de su fase—

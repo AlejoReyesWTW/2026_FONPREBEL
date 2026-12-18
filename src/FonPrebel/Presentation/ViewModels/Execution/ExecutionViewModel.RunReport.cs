@@ -238,6 +238,11 @@ public sealed partial class ExecutionViewModel
                 "Proceso desde Ejecución: fase 5 completada para el lote {Codigo} — {Resultado:l}",
                 batchCode,
                 result.Written ? "archivo escrito" : "registrado sin archivo");
+
+            // S131 (spec 0.46) y T77: el informe cierra el ciclo del lote, así que la pantalla lo suelta como las
+            // dos paradas —el play vuelve a ofrecer «Iniciar proceso»— y los anillos vuelven a 0. El lote, su
+            // resultado y su informe siguen enteros en la base y en «Historial y reportes».
+            ReleaseClosedLot();
         }
         finally
         {
@@ -249,6 +254,21 @@ public sealed partial class ExecutionViewModel
 
     private INotificationReportService ResolveNotificationReportService() =>
         _notificationReport ?? new NotificationReportService(new NotificationReportWorkbookWriter());
+
+    /// <summary>
+    /// S131 (spec 0.46): deja el lote del informe fuera de la pantalla igual que las dos paradas del analista:
+    /// deja de ser el lote actual —el play ofrece «Iniciar proceso»—, sus acciones se apagan y los anillos vuelven
+    /// a 0. Nada se borra: el resultado y el informe quedan en la base y en «Historial y reportes».
+    /// </summary>
+    private void ReleaseClosedLot()
+    {
+        _batch = null;
+        _batchCompleted = false;
+        _phaseThreeCompleted = false;
+        NotifySendEmailsChanged();
+        NotifyReportStateChanged();
+        ResetRunProgressAfterRun();
+    }
 
     /// <summary>
     /// S128: las cinco fases del informe. El estado sale de la base y, cuando la fase se omitió en esta corrida, el

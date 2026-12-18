@@ -178,8 +178,9 @@ public sealed partial class ExecutionViewModel
 
             // T3: la corrida dejó de estar viva. Si la base todavía dice EJECUTANDO, la próxima lectura la
             // detecta como corrida interrumpida en lugar de dejar el play muerto para siempre.
-            // S91: al completar las fases 1-3 el avance logrado se conserva; sólo las paradas del analista lo
-            // reinician (HonourCancelAsync y StopLoadedLotAsync).
+            // S131 (spec 0.46): al completar las fases 1-3 el lote queda esperando el envío, así que su avance se
+            // conserva; los anillos se reinician cuando la corrida cierra su ciclo —el informe de la Fase 5, o
+            // cualquiera de las dos paradas del analista—.
             MarkRunStopped();
             IsRunning = false;
         }

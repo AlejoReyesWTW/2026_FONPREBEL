@@ -68,6 +68,12 @@ public static class NotificationReportData
     /// <summary>Nombre de la hoja con el estado de las cinco fases del lote (S128).</summary>
     public const string PhasesSheet = "Fases";
 
+    /// <summary>
+    /// S132(6): título que explica qué contiene la hoja «Fases» —el estado de cada una y el motivo de las que se
+    /// omitieron—, escrito como fila de título encima de su tabla.
+    /// </summary>
+    public const string PhasesSheetTitle = "Estado de cada fase del lote y motivo de las omitidas";
+
     /// <summary>Encabezados de la hoja «Notificados».</summary>
     public static IReadOnlyList<string> NotifiedHeaders { get; } =
         ["CÉDULA", "NOMBRE", "CORREO", "FECHA DE ENVÍO"];
@@ -154,7 +160,8 @@ public static class NotificationReportData
 
     /// <summary>
     /// Las cinco fases del informe: el estado de cada una sale de la base y, cuando la fase se omitió en la
-    /// corrida, su motivo sale de la pantalla, que es lo último que la aplicación supo de ella (S128).
+    /// corrida, su motivo sale de la pantalla, que es lo último que la aplicación supo de ella (S128). Una fase
+    /// fallida o cancelada que no trae motivo de pantalla lo toma del detalle que quedó en la base (S132).
     /// </summary>
     public static IReadOnlyList<NotificationReportPhaseSource> PhaseSources(
         IReadOnlyList<PhaseSnapshot>? persisted,
@@ -164,15 +171,43 @@ public static class NotificationReportData
 
         for (int number = 1; number <= PhaseNames.Length; number++)
         {
-            PhaseStatus status = persisted?.FirstOrDefault(row => row.Phase == number)?.Status
-                ?? PhaseStatus.PENDIENTE;
+            PhaseSnapshot? row = persisted?.FirstOrDefault(item => item.Phase == number);
+            PhaseStatus status = row?.Status ?? PhaseStatus.PENDIENTE;
             string? reason = null;
             bool omitted = omittedReasons is not null && omittedReasons.TryGetValue(number, out reason);
+
+            if (!omitted)
+            {
+                reason = PersistedReason(row);
+            }
 
             sources.Add(new NotificationReportPhaseSource(number, status, omitted, reason));
         }
 
         return sources;
+    }
+
+    /// <summary>
+    /// S132: el motivo con el que la base cerró una fase que no terminó bien —el mensaje de su último error y, si
+    /// no quedó, su código—. Una fase completada o que no corrió no tiene motivo: nadie lo registró.
+    /// </summary>
+    private static string? PersistedReason(PhaseSnapshot? phase)
+    {
+        if (phase is null || phase.Status is not (PhaseStatus.FALLIDA or PhaseStatus.CANCELADA))
+        {
+            return null;
+        }
+
+        string message = phase.LastErrorMessage?.Trim() ?? string.Empty;
+
+        if (message.Length > 0)
+        {
+            return message;
+        }
+
+        string code = phase.LastErrorCode?.Trim() ?? string.Empty;
+
+        return code.Length > 0 ? code : null;
     }
 
     /// <summary>
@@ -235,18 +270,20 @@ public static class NotificationReportData
 
     private static string PhaseReasonLabel(NotificationReportPhaseSource source)
     {
-        if (!source.Omitted)
+        // S132: la fase que no llegó a completar —omitida, fallida o cancelada— dice su motivo y, cuando no dejó
+        // ninguno, el guion del informe; una fase completada o pendiente no tiene motivo que mostrar.
+        if (!source.Omitted && source.Status is not (PhaseStatus.FALLIDA or PhaseStatus.CANCELADA))
         {
             return string.Empty;
         }
 
-        string reason = OmittedReason(source.Reason);
+        string reason = ReasonText(source.Reason);
 
         return reason.Length == 0 ? NoReason : reason;
     }
 
-    /// <summary>El motivo de la omisión sin el rótulo de la pantalla, con la frase en mayúscula inicial.</summary>
-    private static string OmittedReason(string? detail)
+    /// <summary>El motivo sin el rótulo de la pantalla, con la frase en mayúscula inicial.</summary>
+    private static string ReasonText(string? detail)
     {
         string text = detail?.Trim() ?? string.Empty;
 

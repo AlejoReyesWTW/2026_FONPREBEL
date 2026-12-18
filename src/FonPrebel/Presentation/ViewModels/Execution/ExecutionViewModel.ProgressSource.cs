@@ -9,8 +9,10 @@ namespace FonPrebel.Presentation.ViewModels;
 /// muestran su anillo y contador completos y la fase en curso conserva el aviso de detalle no guardado.
 /// </summary>
 /// <remarks>
-/// S97: sólo «Cancelar y deshacer» y «Detener aquí» reemplazan el avance completo por uno en cero. La foto del
-/// lote muestra lo que la base dice que se terminó, sin repintar avance inventado (S97).
+/// S131 (spec 0.46): los anillos, porcentajes y contadores vuelven a 0 cada vez que una corrida termina —el
+/// cierre de la Fase 5 con el informe, «Cancelar y deshacer» y «Detener aquí»—, y ese reinicio vive en un solo
+/// punto: <see cref="ResetRunProgressAfterRun"/>. La foto del lote muestra lo que la base dice que se terminó, sin
+/// repintar avance inventado (S97).
 /// </remarks>
 public sealed partial class ExecutionViewModel
 {
@@ -30,9 +32,10 @@ public sealed partial class ExecutionViewModel
     }
 
     /// <summary>
-    /// S91: sólo las paradas del analista —«Cancelar y deshacer» y «Detener aquí», con éxito o fallo al cerrar el
-    /// lote— dejan los anillos, porcentajes y contadores de las fases en 0 para la próxima corrida. La base conserva
-    /// el resultado real del lote.
+    /// S131 (spec 0.46): único punto de reinicio de los anillos. Lo llaman los cuatro finales de corrida —el
+    /// cierre de la Fase 5 con el informe generado, «Cancelar y deshacer» y «Detener aquí»— y deja los anillos,
+    /// porcentajes y contadores de las fases en 0 para la corrida siguiente. La base conserva el resultado real del
+    /// lote.
     /// </summary>
     private void ResetRunProgressAfterRun()
     {

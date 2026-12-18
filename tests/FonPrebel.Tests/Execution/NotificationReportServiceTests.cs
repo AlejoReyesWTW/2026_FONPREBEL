@@ -170,10 +170,11 @@ public sealed class NotificationReportServiceTests
         Assert.Equal("Omitida", pdfs.Status);
         Assert.Equal("No hay carpeta de salida configurada en Configuración.", pdfs.Reason);
 
+        // S132: la fase fallida dice su motivo aunque no se haya omitido.
         NotificationReportPhaseRow emails = report.Phases[3];
         Assert.Equal("Correos", emails.Name);
         Assert.Equal("Fallida", emails.Status);
-        Assert.Equal(string.Empty, emails.Reason);
+        Assert.Equal("Outlook rechazó al destinatario", emails.Reason);
 
         NotificationReportPhaseRow last = report.Phases[4];
         Assert.Equal("Informe", last.Name);
@@ -191,6 +192,50 @@ public sealed class NotificationReportServiceTests
 
         Assert.Equal("Omitida", pdfs.Status);
         Assert.Equal(NotificationReportData.NoReason, pdfs.Reason);
+    }
+
+    /// <summary>
+    /// S132(5): la fase que falló toma su motivo del detalle persistido —el mensaje del último error y, si no
+    /// quedó, su código— y una fase que no dejó ninguno se lee con el guion del informe.
+    /// </summary>
+    [Fact]
+    public void S132_a_failed_phase_takes_its_motive_from_the_persisted_detail_or_a_dash()
+    {
+        NotificationReport report = NotificationReportData.Build(
+            "2026-08-001",
+            [],
+            2026,
+            8,
+            Generated,
+            NotificationReportData.PhaseSources(
+            [
+                new PhaseSnapshot(1, PhaseStatus.COMPLETADA, 5, 5),
+                new PhaseSnapshot(
+                    2,
+                    PhaseStatus.FALLIDA,
+                    0,
+                    127,
+                    LastErrorCode: "COLUMNAS",
+                    LastErrorMessage: "Faltan columnas obligatorias en la PLANILLA."),
+                new PhaseSnapshot(3, PhaseStatus.FALLIDA, 0, 5, LastErrorCode: "CARPETA"),
+                new PhaseSnapshot(4, PhaseStatus.CANCELADA, 0, 61),
+                new PhaseSnapshot(5, PhaseStatus.PENDIENTE, 0, null),
+            ]));
+
+        NotificationReportPhaseRow completing = report.Phases[1];
+        Assert.Equal("Fallida", completing.Status);
+        Assert.Equal("Faltan columnas obligatorias en la PLANILLA.", completing.Reason);
+
+        NotificationReportPhaseRow pdfs = report.Phases[2];
+        Assert.Equal("Fallida", pdfs.Status);
+        Assert.Equal("CARPETA", pdfs.Reason);
+
+        NotificationReportPhaseRow emails = report.Phases[3];
+        Assert.Equal("Cancelada", emails.Status);
+        Assert.Equal(NotificationReportData.NoReason, emails.Reason);
+
+        Assert.Equal(string.Empty, report.Phases[0].Reason);
+        Assert.Equal(string.Empty, report.Phases[4].Reason);
     }
 
     [Fact]

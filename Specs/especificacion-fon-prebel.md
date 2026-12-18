@@ -1397,24 +1397,23 @@ ejecutaron y las que se omitieron, con su motivo.
 
 #### El avance vuelve a 0 al cancelar o detener
 
-Al completar las fases 1 a 3 (PLANILLA y PDFs) y al cerrar la fase 4 en
-`COMPLETADO`, los anillos, porcentajes y contadores **conservan el avance logrado**: la
-pantalla sigue mostrando lo que se hizo. Sólo **«Cancelar y deshacer»** y
-**«Detener aquí»** —corrida en curso o lote cargado, con éxito o fallo al cerrar el
-lote— dejan los anillos y contadores en **0** para la próxima corrida. Una corrida
-nueva parte de cero por sí sola. Al **abrir o reintentar un lote cargado**, las fases ya
-`COMPLETADA` muestran su anillo y contadores **llenos** (no en 0) y las fases pendientes
-quedan en 0; una fase en ejecución o esperando confirmación conserva el aviso de detalle
-no guardado. (Reemplaza la regla de la 0.39 que dejaba los anillos en 0 al reabrir.)
+Mientras la corrida está en marcha, los anillos, porcentajes y contadores muestran su
+avance. **Cuando la corrida termina —se completa con el informe de notificaciones
+generado, se cancela, se detiene con «Detener aquí» o se cancela y deshace—, los cinco
+anillos vuelven a 0** y la pantalla queda limpia para la siguiente corrida. Lo que se
+conserva en disco y en la base (PLANILLA, PDFs, correos ya enviados, informe) depende de
+la salida elegida, pero **el ciclo de esa corrida en los anillos se limpia siempre**.
+Una corrida nueva parte de cero por sí sola. Al **abrir o reintentar un lote cargado**,
+las fases ya `COMPLETADA` muestran su anillo y contadores **llenos** (no en 0) y las
+fases pendientes quedan en 0; una fase en ejecución o esperando confirmación conserva el
+aviso de detalle no guardado. Al abrir la aplicación **sin ninguna corrida en marcha**,
+los cinco anillos quedan en cero de forma uniforme: nunca unos llenos y otros en cero.
+(Reemplaza la regla de la 0.44, que conservaba el avance al terminar la corrida.)
 
-**Al abrir la aplicación se ve la última corrida.** Cuando no hay ningún lote
-activo —porque el último terminó o porque el analista lo dejó atrás—, la
-pantalla de Ejecución **muestra la última corrida guardada** con el avance real
-de sus cinco fases, incluida la **Fase 5** cuando el informe de notificaciones
-se generó. Esa corrida es **informativa**: el botón de juego **arranca un lote
-nuevo** con la PLANILLA del momento, no se le reenvía correo ni se le
-reinician fases. La Fase 5 nunca se dibuja como «Sin lote» si su ejecución
-quedó completa.
+**El lote mostrado no es el lote actual.** Cuando la pantalla muestra un lote
+cargado, ese lote es sólo el que se está operando: el botón de juego **arranca
+un lote nuevo** con la PLANILLA del momento cuando corresponde y nunca reinicia
+por su cuenta las fases de un lote ya avanzado, ni le reenvía correos.
 
 **Una fase cuya fase siguiente ya corrió se muestra llena.** Las fases corren en orden, así
 que si la fase siguiente llegó a ejecutarse, la anterior hizo su trabajo: al reabrir un
@@ -2740,7 +2739,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.43 | **Anillos reales, play de la Fase 5 e informe de notificaciones** (apartados 2.25 y Fase 5): al reabrir un lote, una fase persistida como fallida **cuya fase siguiente ya corrió** se muestra **llena** (no en 0); cada anillo muestra el porcentaje con su símbolo «%»; la comprobación previa de celdas llenas de la PLANILLA **no bloquea** a un lote ya avanzado (esas celdas las llena la Fase 2); y se construye la **Fase 5**, que escribe en la carpeta de salida `Informe de notificaciones <código del lote>.xlsx` con dos tablas (Notificados: cédula, nombre, correo y fecha de envío; No notificados: cédula, nombre, correo, estado y motivo), cerrando el proceso. La 0.42 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.42.md`. | Congelada |
 | 0.44 | **Métricas parejas y con las cuentas cuadradas, e Historial y reportes** (apartados 2.22 y 2.31): todas las tarjetas de Métricas se dibujan con el mismo ancho y el mismo alto, con el detalle que no cabe debajo y desplegable; los lotes se cuentan por su estado real (los terminados por el analista y los listos para reanudar en su propia línea, de modo que las líneas suman el total); la tarjeta de envíos separa «sin correo» de «pendientes de enviar» y la de PDFs separa «descartados» de «pendientes»; y al refrescar no se consulta lote por lote. La sección **Historial** pasa a llamarse **«Historial y reportes»**: en la fila de cada lote hay un botón con ícono de Excel y flecha («Descargar reporte del lote <código>») que genera el informe de la Fase 5 en la carpeta del lote y abre esa carpeta, y un «Cancelar lote» para los lotes con la corrida abierta, que los cierra como `CANCELADO_POR_ANALISTA` sin borrar nada. La 0.43 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.43.md`. | Congelada |
 | 0.45 | **Métricas con indicadores que dicen algo** (apartado 2.22): cada lote se clasifica en **éxito total**, **éxito parcial**, **fracaso** y **detenido o descartado por el analista**, y el indicador «Éxito de los procesos» muestra el porcentaje con numerador y denominador; «Fallos por causa» agrupa los fallos por motivo (falta de correo, falta de PDF, adjunto, destinatario, asunto, Enviar, sesión caída y otros); «Tiempo medio por fase» muestra el promedio de cada fase y cuántas corridas la ejecutaron; los indicadores se pueden filtrar **por periodo** además de por lote; y el detalle desplegable pertenece a su tarjeta, lleva su título y cada línea está redactada en palabras. La 0.44 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.44.md`. | Congelada |
-| 0.46 | **La última corrida a la vista, el informe con sus fases y un tablero de Métricas legible** (apartados 2.24, 2.22 y Fase 5): al abrir la aplicación, los anillos muestran la última corrida guardada con su avance real, incluida la **Fase 5** cuando el informe se generó (esa corrida es informativa: el play arranca un lote nuevo); el informe de notificaciones lista **siempre las cinco fases** con su estado y el motivo de las omitidas, venga de Ejecución o del Historial; y el tablero de Métricas se queda **sin botones «Ver detalle»**, con el detalle desplegable **dentro de la tarjeta mediante una flecha** que cambia al abrirse y hace crecer la tarjeta, con **títulos autoexplicativos** y a la vista los éxitos totales, éxitos parciales, fracasos, cancelados y detenidos o descartados por el analista, el total de correos enviados y los PDFs generados; la tarjeta «Comparación entre periodos» **se elimina**. La 0.45 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.45.md`. | Vigente |
+| 0.46 | **La última corrida a la vista, el informe con sus fases y un tablero de Métricas legible** (apartados 2.24, 2.22 y Fase 5): los anillos **se reinician al terminar cualquier corrida** (completa con informe, cancelada, detenida o cancelada y deshecha) y al abrir la aplicación sin corrida en marcha quedan los cinco en cero de forma uniforme, nunca unos llenos y otros en cero; el lote que se muestra nunca es el lote actual (el play arranca uno nuevo); el informe de notificaciones lista **siempre las cinco fases** con su estado y el motivo de las omitidas, venga de Ejecución o del Historial; y el tablero de Métricas se queda **sin botones «Ver detalle»**, con el detalle desplegable **dentro de la tarjeta mediante una flecha** que cambia al abrirse y hace crecer la tarjeta, con **títulos autoexplicativos** y a la vista los éxitos totales, éxitos parciales, fracasos, cancelados y detenidos o descartados por el analista, el total de correos enviados y los PDFs generados; la tarjeta «Comparación entre periodos» **se elimina**. La 0.45 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.45.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

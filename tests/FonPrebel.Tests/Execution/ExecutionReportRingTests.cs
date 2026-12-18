@@ -1,15 +1,11 @@
 using System.IO;
-using DocumentFormat.OpenXml.Packaging;
-using DocumentFormat.OpenXml.Spreadsheet;
+using FonPrebel.Application.Execution;
 using FonPrebel.Application.Interfaces;
-using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Database;
-using FonPrebel.Infrastructure.Excel;
 using FonPrebel.Presentation.ViewModels;
 using FonPrebel.Presentation.ViewModels.Execution;
-using FonPrebel.Presentation.ViewModels.History;
 using FonPrebel.Tests.History;
 using FonPrebel.Tests.Logging;
 using FonPrebel.Tests.Presentation;
@@ -18,69 +14,15 @@ using Microsoft.EntityFrameworkCore;
 namespace FonPrebel.Tests.Execution;
 
 /// <summary>
-/// S131 (spec 0.46) y S132 (T76 y T77): los anillos vuelven a 0 en cuanto una corrida termina su ciclo y no se
-/// repinta la última corrida guardada al abrir sin lote activo; el lote que se mostró no es el actual, así que el
-/// play abre uno nuevo. El informe generado desde el Historial lleva sus cinco fases con su estado y su motivo.
+/// S131 (spec 0.46), T76, T79 y T80: los anillos vuelven a 0 en cuanto una corrida termina su ciclo —informe
+/// generado, «Cancelar y deshacer» y «Detener aquí»— y no se repinta la última corrida guardada al abrir sin lote
+/// activo; el lote que se mostró no es el actual, así que el play abre uno nuevo. La fase 5 se ve llenarse mientras
+/// se genera el informe y llega al 100 % antes de que el ciclo se reinicie. El informe tiene dos hojas y ninguna
+/// «Fases» (T79).
 /// </summary>
 [Collection(LogCollection.Name)]
 public sealed class ExecutionReportRingTests
 {
-    private const string HistoryBatchCode = "FP-2026-11-009";
-
-    /// <summary>
-    /// S132(5) y S132(6): el informe que se genera desde «Historial y reportes» lee las fases del lote en la base
-    /// y las escribe con su estado y el motivo de la que falló, en lugar de dejar la hoja «Fases» vacía.
-    /// </summary>
-    [Fact]
-    public async Task S132_the_report_generated_from_the_history_lists_the_five_phases_with_their_motive()
-    {
-        using TempDirectory folder = new();
-        StubHistoryQuery query = new(() => [HistoryTestData.Entry(7, HistoryBatchCode)]);
-        StubConfigurationStore configuration = new();
-        configuration.Text[AppConfigurationKeys.OutputFolder] = folder.Path;
-        RecordingFolderOpener opener = new();
-        RecordingConfirmationDialog confirmation = new();
-        StubRecipientList recipients = new();
-        NotificationReportService service = new(new NotificationReportWorkbookWriter());
-
-        using HistoryViewModel viewModel = new(
-            query,
-            configuration: configuration,
-            notificationReport: service,
-            folderOpener: opener,
-            recipients: recipients,
-            stateQuery: new FixedBatchQuery(HistoryBatch()),
-            confirmation: confirmation);
-
-        await HistoryTestData.RefreshAsync(viewModel);
-
-        HistoryBatchRow row = Assert.Single(viewModel.Batches);
-
-        await row.DownloadReportCommand!.ExecuteAsync(null);
-
-        Assert.Empty(confirmation.Acknowledged);
-        Assert.Equal(new[] { 7 }, recipients.Batches);
-
-        string reportPath = Path.Combine(Assert.Single(opener.Opened), service.FileName(HistoryBatchCode));
-
-        Assert.True(File.Exists(reportPath), $"El informe del Historial debía quedar escrito en {reportPath}.");
-
-        IReadOnlyList<IReadOnlyList<string>> phases = ReadSheet(reportPath, NotificationReportData.PhasesSheet);
-        int header = HeaderIndex(phases, "FASE");
-
-        // S132(6): la hoja dice, encima de su tabla, qué contiene.
-        Assert.Contains(phases.Take(header), row => row[0] == NotificationReportData.PhasesSheetTitle);
-        Assert.Equal("Estado de cada fase del lote y motivo de las omitidas", NotificationReportData.PhasesSheetTitle);
-
-        Assert.Equal(["FASE", "NOMBRE", "ESTADO", "MOTIVO"], phases[header]);
-        Assert.Equal(["1", "Lectura", "Completada", ""], phases[header + 1]);
-        Assert.Equal(["2", "Completado", "Completada", ""], phases[header + 2]);
-        Assert.Equal(["3", "PDFs", "Fallida", "No hay carpeta de salida configurada."], phases[header + 3]);
-        Assert.Equal(["4", "Correos", "Completada", ""], phases[header + 4]);
-        Assert.Equal(["5", "Informe", "Pendiente", ""], phases[header + 5]);
-        Assert.Equal(header + 6, phases.Count);
-    }
-
     /// <summary>
     /// S131(2) y T76: sin lote activo —el último quedó COMPLETADO en la base— las cinco fases quedan en el estado
     /// neutro de forma uniforme, ninguna acción se activa por ese lote y el play abre un lote nuevo sin tocar el
@@ -203,8 +145,10 @@ public sealed class ExecutionReportRingTests
         Assert.False(fixture.Execution.HasAdvancedBatch);
         Assert.False(fixture.Execution.IsAwaitingSend);
         Assert.False(fixture.Execution.OffersRetryFailed);
-        Assert.Equal(ExecutionNotices.StartActionLegend, fixture.Execution.PlayLegend);
-        Assert.Equal("Iniciar el proceso", fixture.Execution.PrimaryActionAutomationName);
+        // S134 (spec 0.47): con la corrida terminada el play queda azul y ofrece «Nueva ejecución».
+        Assert.True(fixture.Execution.IsNewRunOffered);
+        Assert.Equal(ExecutionNotices.NewRunActionLegend, fixture.Execution.PlayLegend);
+        Assert.Equal(ExecutionNotices.NewRunActionLegend, fixture.Execution.PrimaryActionAutomationName);
         Assert.True(fixture.Execution.PrimaryActionCommand.CanExecute(null));
 
         // Los anillos vuelven a 0 y el resultado queda dicho en pantalla, en la base y en el archivo.
@@ -228,83 +172,229 @@ public sealed class ExecutionReportRingTests
         Assert.Equal(BatchStatus.COMPLETADO, (await context.Batches.SingleAsync()).Status);
     }
 
-    private static BatchStateSnapshot HistoryBatch()
+    /// <summary>
+    /// S131 y T80: con la fase 4 terminada el play ofrece el informe y la fase 5 se ve llenarse —sus tres
+    /// subprocesos: armar las tablas, escribir el Excel y cerrar el lote—, llega al 100 % y la vista tiene su turno
+    /// para pintar el anillo lleno antes de que el ciclo se reinicie. Al terminar los cinco anillos quedan en 0.
+    /// </summary>
+    [Fact]
+    public async Task T80_the_phase_five_ring_fills_while_the_report_is_generated_and_is_complete_before_the_reset()
     {
-        DateTime started = new(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
-        PhaseSnapshot[] phases =
-        [
-            new PhaseSnapshot(1, PhaseStatus.COMPLETADA, 10, 10),
-            new PhaseSnapshot(2, PhaseStatus.COMPLETADA, 120, 127),
-            new PhaseSnapshot(
-                3,
-                PhaseStatus.FALLIDA,
-                0,
-                5,
-                LastErrorCode: "CARPETA",
-                LastErrorMessage: "No hay carpeta de salida configurada."),
-            new PhaseSnapshot(4, PhaseStatus.COMPLETADA, 4, 4),
-            new PhaseSnapshot(5, PhaseStatus.PENDIENTE, 0, null),
-        ];
+        using ExecutionPdfFixture fixture = await CompletedEmailFixtureAsync();
+        StubNotificationReportService report = new() { HoldGeneration = true };
+        using ExecutionViewModel screen = await ReopenWithReportAsync(fixture, report);
 
-        return new BatchStateSnapshot(
-            7,
-            HistoryBatchCode,
-            2026,
-            11,
-            BatchStatus.COMPLETADO,
-            started,
-            "analista",
-            [new ExecutionSnapshot(11, 1, BatchStatus.COMPLETADO, started, started, null, null, phases)]);
-    }
+        await screen.RefreshCommand.ExecuteAsync(null);
 
-    private static IReadOnlyList<IReadOnlyList<string>> ReadSheet(string path, string sheetName)
-    {
-        using SpreadsheetDocument document = SpreadsheetDocument.Open(path, false);
-        WorkbookPart workbook = document.WorkbookPart!;
-        Sheet sheet = workbook.Workbook.Sheets!.Elements<Sheet>().Single(item => item.Name!.Value == sheetName);
-        WorksheetPart part = (WorksheetPart)workbook.GetPartById(sheet.Id!.Value!);
+        Assert.True(screen.IsReportAvailable);
+        Assert.Equal(ExecutionViewModel.ReportActionLegend, screen.PlayLegend);
+        Assert.Equal(22, screen.RunProgress.ClosedCount);
 
-        return [.. part.Worksheet.Descendants<Row>()
-            .OrderBy(row => row.RowIndex?.Value ?? 0)
-            .Select(row => (IReadOnlyList<string>)[.. row.Elements<Cell>()
-                .OrderBy(cell => cell.CellReference?.Value, StringComparer.Ordinal)
-                .Select(TextOf)])];
-    }
-
-    private static int HeaderIndex(IReadOnlyList<IReadOnlyList<string>> rows, string firstHeader)
-    {
-        for (int index = 0; index < rows.Count; index++)
+        RenderTurnProbe probe = new(screen);
+        Task running = Task.Run(async () =>
         {
-            if (rows[index].Count > 0 && rows[index][0] == firstHeader)
-            {
-                return index;
-            }
+            SynchronizationContext.SetSynchronizationContext(probe);
+
+            await screen.PrimaryActionCommand.ExecuteAsync(null).ConfigureAwait(false);
+        });
+
+        Assert.True(report.Entered.Wait(TimeSpan.FromSeconds(15)), "El informe no empezó a generarse a tiempo.");
+
+        // Mientras se genera el informe la fase 5 ya cerró su primera parte: «arma las dos tablas» (1 de 3).
+        PhaseProgress writing = screen.RunProgress.For(5);
+
+        Assert.Equal(1, writing.ClosedCount);
+        Assert.Equal(PhaseSubprocess.Phase5BuildsReportTables, writing.LastClosed);
+        Assert.Equal("33,3", screen.Phases[4].PercentText);
+        Assert.Equal(23, screen.RunProgress.ClosedCount);
+
+        report.Release.Set();
+        await running;
+
+        // La fase 5 llegó al 100 % (3 de 3, terminada, 25 de 25 de la corrida) y hubo un turno de vista con los
+        // anillos todavía cargados, antes de que el ciclo los reiniciara.
+        Assert.Contains(probe.Turns, turn => turn is { PhaseFiveClosed: 3, PhaseFiveFinished: true, RunClosed: 25 });
+        AssertBoardAtRest(screen);
+    }
+
+    /// <summary>S131 y T80: «Cancelar y deshacer» en una corrida viva deja los cinco anillos en 0.</summary>
+    [Fact]
+    public async Task T80_cancelling_and_undoing_a_running_run_leaves_the_five_rings_at_zero()
+    {
+        using CancelRunFixture fixture = new();
+        fixture.Dialog.CancelResponse = true;
+        fixture.Dialog.WhileConfirmingWrite = () => fixture.Execution.CancelCommand.Execute(null);
+
+        await fixture.RunAsync();
+
+        AssertBoardAtRest(fixture.Execution);
+    }
+
+    /// <summary>S131 y T80: «Detener aquí» en una corrida viva deja los cinco anillos en 0.</summary>
+    [Fact]
+    public async Task T80_stopping_here_a_running_run_leaves_the_five_rings_at_zero()
+    {
+        CancelAfterPdfReports reports = new();
+        using ExecutionPdfFixture fixture = new(reports: reports);
+        fixture.Dialog.StopResponse = true;
+        reports.AfterFirstBuild = () => fixture.Execution.StopHereCommand.Execute(null);
+
+        await fixture.RunAsync();
+
+        AssertBoardAtRest(fixture.Execution);
+    }
+
+    /// <summary>S131 y T80: «Cancelar y deshacer» y «Detener aquí» sobre el lote cargado dejan los anillos en 0.</summary>
+    [Fact]
+    public async Task T80_the_two_stops_on_a_loaded_lot_leave_the_five_rings_at_zero()
+    {
+        using ExecutionPdfFixture cancelled = new();
+        await cancelled.RunAsync();
+        cancelled.Dialog.Response = true;
+        await cancelled.Execution.CancelCommand.ExecuteAsync(null);
+
+        AssertBoardAtRest(cancelled.Execution);
+
+        using ExecutionPdfFixture stopped = new();
+        await stopped.RunAsync();
+        stopped.Dialog.StopResponse = true;
+        await stopped.Execution.StopHereCommand.ExecuteAsync(null);
+
+        AssertBoardAtRest(stopped.Execution);
+    }
+
+    /// <summary>Corrida con el envío terminado: el lote queda COMPLETADO y la fase 5 es lo que sigue.</summary>
+    private static async Task<ExecutionPdfFixture> CompletedEmailFixtureAsync()
+    {
+        ExecutionPdfFixture fixture = new();
+        await fixture.SetActiveEmailAsync();
+        await fixture.RunAsync();
+        fixture.SetRecipientEmail(ExecutionPdfFixture.CompleteCedula, "completo@ejemplo.test");
+        await fixture.Execution.RefreshCommand.ExecuteAsync(null);
+        await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, fixture.EmailBrowser.SendCalls);
+
+        return fixture;
+    }
+
+    /// <summary>Pantalla nueva sobre la base del fixture, con el informe que la prueba necesite y el lote cargado.</summary>
+    private static async Task<ExecutionViewModel> ReopenWithReportAsync(
+        ExecutionPdfFixture fixture,
+        INotificationReportService report)
+    {
+        int batchId;
+
+        using (AppDbContext context = fixture.Context())
+        {
+            batchId = await context.Batches.OrderBy(batch => batch.Id).Select(batch => batch.Id).LastAsync();
         }
 
-        return -1;
+        return new ExecutionViewModel(
+            fixture.Gate,
+            stateQuery: new CompletedBatchQuery(fixture.State, batchId),
+            configurationStore: fixture.Store,
+            workbookReader: fixture.Reader,
+            fillCalculator: fixture.Calculator,
+            workbookWriter: fixture.Writer,
+            confirmationDialog: fixture.Dialog,
+            batchService: fixture.Batches,
+            fingerprintService: new UnusedFingerprints(),
+            phaseExecutionService: new UnusedPhases(),
+            pdfReportBuilder: fixture.Reports,
+            recipientService: fixture.Recipients,
+            paths: fixture.Paths,
+            emailSender: fixture.EmailSender,
+            emailSettings: fixture.EmailStore,
+            outlookSession: fixture.EmailSession,
+            notificationReportService: report);
     }
 
-    private static string TextOf(Cell cell) =>
-        cell.InlineString is { } inline ? inline.InnerText : cell.CellValue?.Text ?? string.Empty;
+    /// <summary>S131: los cinco anillos en 0, los subprocesos pendientes y el play sin ofrecer el lote cerrado.</summary>
+    private static void AssertBoardAtRest(ExecutionViewModel screen)
+    {
+        RunProgress general = screen.RunProgress;
+
+        Assert.Equal(0, general.ClosedCount);
+        Assert.Equal("0", general.PercentText);
+        Assert.All(general.Phases, phase => Assert.Equal(0, phase.ClosedCount));
+        Assert.Equal(5, screen.Phases.Count);
+        Assert.All(screen.Phases, phase =>
+        {
+            Assert.Equal(0, phase.ClosedCount);
+            Assert.Equal("0", phase.PercentText);
+            Assert.Equal(ExecutionLabels.NoBatchStatus, phase.StatusLabel);
+            Assert.All(phase.Steps, row => Assert.Equal(PhaseStepState.Pending, row.State));
+        });
+        Assert.False(screen.IsReportAvailable);
+        Assert.False(screen.IsAwaitingSend);
+        Assert.False(screen.HasAdvancedBatch);
+    }
 }
 
-/// <summary>Consulta de estado que sólo responde por el lote que la prueba le da: no hay lote activo.</summary>
-internal sealed class FixedBatchQuery(BatchStateSnapshot batch) : IBatchStateQuery
+/// <summary>Ofrece como lote activo el lote del fixture aunque ya esté COMPLETADO, para volver a abrir su fase 5.</summary>
+internal sealed class CompletedBatchQuery(IBatchStateQuery inner, int batchId) : IBatchStateQuery
 {
-    public Task<BatchStateSnapshot?> GetBatchAsync(int batchId, CancellationToken cancellationToken = default) =>
-        Task.FromResult<BatchStateSnapshot?>(batch.BatchId == batchId ? batch : null);
+    public Task<BatchStateSnapshot?> GetBatchAsync(int id, CancellationToken cancellationToken = default) =>
+        inner.GetBatchAsync(id, cancellationToken);
 
     public Task<BatchStateSnapshot?> GetActiveBatchAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<BatchStateSnapshot?>(null);
+        inner.GetBatchAsync(batchId, cancellationToken);
 
     public Task<IReadOnlyList<BatchSummary>> ListBatchesAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<BatchSummary>>([]);
+        inner.ListBatchesAsync(cancellationToken);
 
     public Task<RecoverableExecution?> FindResumableAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<RecoverableExecution?>(null);
+        inner.FindResumableAsync(cancellationToken);
 
     public Task<PlanillaRestorePoint?> FindPlanillaRestoreAsync(
         int executionId,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult<PlanillaRestorePoint?>(null);
+        inner.FindPlanillaRestoreAsync(executionId, cancellationToken);
 }
+
+/// <summary>
+/// T80: contexto de turno de mentira. Cada vez que la pantalla cede el turno —lo que la vista necesita para
+/// repintar el anillo— anota cómo estaban la fase 5 y la corrida en ese instante y sigue en el pool.
+/// </summary>
+internal sealed class RenderTurnProbe(ExecutionViewModel screen) : SynchronizationContext
+{
+    private readonly List<(int PhaseFiveClosed, bool PhaseFiveFinished, int RunClosed)> _turns = [];
+
+    internal IReadOnlyList<(int PhaseFiveClosed, bool PhaseFiveFinished, int RunClosed)> Turns
+    {
+        get
+        {
+            lock (_turns)
+            {
+                return [.. _turns];
+            }
+        }
+    }
+
+    public override void Post(SendOrPostCallback d, object? state)
+    {
+        PhaseProgress phaseFive = screen.RunProgress.For(5);
+
+        lock (_turns)
+        {
+            _turns.Add((phaseFive.ClosedCount, phaseFive.IsFinished, screen.RunProgress.ClosedCount));
+        }
+
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            SynchronizationContext? previous = Current;
+            SynchronizationContext.SetSynchronizationContext(this);
+
+            try
+            {
+                d(state);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(previous);
+            }
+        });
+    }
+}
+

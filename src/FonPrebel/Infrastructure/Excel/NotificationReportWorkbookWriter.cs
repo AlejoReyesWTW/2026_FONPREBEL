@@ -9,8 +9,8 @@ using FonPrebel.Application.Services;
 namespace FonPrebel.Infrastructure.Excel;
 
 /// <summary>
-/// Escritor OpenXml del Excel del informe de notificaciones (T67, S119; T73, S128): tres hojas —«Notificados»,
-/// «No notificados» y «Fases»—, cada una con la identificación del lote, la cabecera fija y su estilo, y
+/// Escritor OpenXml del Excel del informe de notificaciones (T67, S119; T73, S128; T79): exactamente dos hojas
+/// —«Notificados» y «No notificados»—, cada una con la identificación del lote, la cabecera fija y su estilo, y
 /// escritura en un solo paso con temporal en la misma carpeta y reemplazo atómico.
 /// </summary>
 public sealed class NotificationReportWorkbookWriter : INotificationReportWriter
@@ -87,17 +87,6 @@ public sealed class NotificationReportWorkbookWriter : INotificationReportWriter
             report.NotNotified.Select(row =>
                 (IReadOnlyList<string>)[row.Cedula, row.FullName, row.Email, row.Estado, row.Motivo]));
 
-        AddSheet(
-            workbookPart,
-            sheets,
-            3,
-            NotificationReportData.PhasesSheet,
-            report,
-            NotificationReportData.PhaseHeaders,
-            report.Phases.Select(row => (IReadOnlyList<string>)
-                [NumberText(row.Number), row.Name, row.Status, row.Reason]),
-            NotificationReportData.PhasesSheetTitle);
-
         workbookPart.Workbook.Save();
     }
 
@@ -108,8 +97,7 @@ public sealed class NotificationReportWorkbookWriter : INotificationReportWriter
         string name,
         NotificationReport report,
         IReadOnlyList<string> headers,
-        IEnumerable<IReadOnlyList<string>> rows,
-        string? sheetTitle = null)
+        IEnumerable<IReadOnlyList<string>> rows)
     {
         IReadOnlyList<IReadOnlyList<string>> dataRows = [.. rows];
         WorksheetPart worksheetPart = workbookPart.AddNewPart<WorksheetPart>();
@@ -120,12 +108,6 @@ public sealed class NotificationReportWorkbookWriter : INotificationReportWriter
         data.Append(BuildRow(rowIndex++, [TitlePrefix + report.BatchCode], NotificationReportStyles.TitleStyleIndex));
         data.Append(BuildRow(rowIndex++, ["Período: " + TextOrDash(report.PeriodLabel)], null));
         data.Append(BuildRow(rowIndex++, ["Generado: " + TextOrDash(report.GeneratedAt)], null));
-
-        // S132(6): la hoja que lo necesita —«Fases»— dice encima de su tabla qué contiene.
-        if (!string.IsNullOrWhiteSpace(sheetTitle))
-        {
-            data.Append(BuildRow(rowIndex++, [sheetTitle!], NotificationReportStyles.TitleStyleIndex));
-        }
 
         uint headerRow = rowIndex++;
         data.Append(BuildRow(headerRow, headers, NotificationReportStyles.HeaderStyleIndex));

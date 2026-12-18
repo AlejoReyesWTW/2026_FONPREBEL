@@ -4,8 +4,9 @@ using FonPrebel.Application.Interfaces;
 namespace FonPrebel.Application.Services;
 
 /// <summary>
-/// Servicio del informe de notificaciones de la fase 5 (T67, S119): arma las dos tablas y, con carpeta de salida
-/// configurada, escribe el Excel en la subcarpeta del lote —la misma de sus PDFs— con el nombre acordado.
+/// Servicio del informe de notificaciones de la fase 5 (T67, S119; T79): arma las dos tablas —notificados y no
+/// notificados— y, con carpeta de salida configurada, escribe el Excel en la subcarpeta del lote —la misma de sus
+/// PDFs— con el nombre acordado.
 /// </summary>
 public sealed class NotificationReportService : INotificationReportService
 {
@@ -56,8 +57,7 @@ public sealed class NotificationReportService : INotificationReportService
             request.Recipients,
             request.PeriodYear,
             request.PeriodMonth,
-            request.GeneratedAt,
-            request.Phases);
+            request.GeneratedAt);
         string fileName = FileName(request.BatchCode);
 
         // S119(5): sin carpeta de salida configurada el informe queda en el historial y no se escribe archivo.

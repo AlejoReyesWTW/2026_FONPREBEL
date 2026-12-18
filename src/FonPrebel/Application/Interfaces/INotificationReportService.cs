@@ -4,8 +4,9 @@ using FonPrebel.Domain.Entities;
 namespace FonPrebel.Application.Interfaces;
 
 /// <summary>
-/// Pedido del informe de notificaciones de un lote. Las fases y el momento de generación son opcionales: el
-/// pedido que no los trae produce el informe sin bloque de fases y con la hora en que se arma (S128).
+/// Pedido del informe de notificaciones de un lote (T67, S119; T79). El momento de generación es opcional: el
+/// pedido que no lo trae produce el informe con la hora en que se arma (S128). El informe son las dos tablas del
+/// lote y nada más: no lleva bloque de fases.
 /// </summary>
 public sealed record NotificationReportRequest(
     string BatchCode,
@@ -13,7 +14,6 @@ public sealed record NotificationReportRequest(
     int PeriodMonth,
     string? OutputFolder,
     IReadOnlyList<BatchRecipient> Recipients,
-    IReadOnlyList<NotificationReportPhaseSource>? Phases = null,
     DateTime? GeneratedAt = null);
 
 /// <summary>Resultado de generar el informe: datos, nombre y ruta cuando se escribió.</summary>

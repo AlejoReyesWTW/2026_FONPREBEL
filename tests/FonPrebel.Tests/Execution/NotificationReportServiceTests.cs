@@ -7,8 +7,9 @@ using FonPrebel.Domain.Enums;
 namespace FonPrebel.Tests.Execution;
 
 /// <summary>
-/// T67/S119: datos del informe de notificaciones y nombre/ruta del archivo. Un enviado confirmado va a
-/// «Notificados»; fallidos, inciertos, pendientes y omitidos van a «No notificados» con estado y motivo.
+/// T67/S119 y T79: datos del informe de notificaciones y nombre/ruta del archivo. Un enviado confirmado va a
+/// «Notificados»; fallidos, inciertos, pendientes y omitidos van a «No notificados» con estado y motivo. El
+/// informe son esas dos tablas y nada más: el bloque de fases que alimentaba la hoja «Fases» ya no existe.
 /// </summary>
 public sealed class NotificationReportServiceTests
 {
@@ -134,135 +135,10 @@ public sealed class NotificationReportServiceTests
         Assert.Equal("2026-08-001", report.BatchCode);
         Assert.Equal("agosto de 2026", report.PeriodLabel);
         Assert.Equal("17/08/2026 10:45", report.GeneratedAt);
-        Assert.Empty(report.Phases);
     }
 
     [Fact]
-    public void The_report_builds_the_five_phases_with_their_status_and_the_reason_of_the_omitted_one()
-    {
-        NotificationReport report = NotificationReportData.Build(
-            "2026-08-001",
-            [],
-            2026,
-            8,
-            Generated,
-            [
-                new NotificationReportPhaseSource(1, PhaseStatus.COMPLETADA),
-                new NotificationReportPhaseSource(2, PhaseStatus.COMPLETADA),
-                new NotificationReportPhaseSource(
-                    3,
-                    PhaseStatus.CANCELADA,
-                    Omitted: true,
-                    Reason: "Omitida: no hay carpeta de salida configurada en Configuración."),
-                new NotificationReportPhaseSource(4, PhaseStatus.FALLIDA, Reason: "Outlook rechazó al destinatario"),
-            ]);
-
-        Assert.Equal(5, report.Phases.Count);
-
-        NotificationReportPhaseRow reading = report.Phases[0];
-        Assert.Equal(1, reading.Number);
-        Assert.Equal("Lectura", reading.Name);
-        Assert.Equal("Completada", reading.Status);
-        Assert.Equal(string.Empty, reading.Reason);
-
-        NotificationReportPhaseRow pdfs = report.Phases[2];
-        Assert.Equal("PDFs", pdfs.Name);
-        Assert.Equal("Omitida", pdfs.Status);
-        Assert.Equal("No hay carpeta de salida configurada en Configuración.", pdfs.Reason);
-
-        // S132: la fase fallida dice su motivo aunque no se haya omitido.
-        NotificationReportPhaseRow emails = report.Phases[3];
-        Assert.Equal("Correos", emails.Name);
-        Assert.Equal("Fallida", emails.Status);
-        Assert.Equal("Outlook rechazó al destinatario", emails.Reason);
-
-        NotificationReportPhaseRow last = report.Phases[4];
-        Assert.Equal("Informe", last.Name);
-        Assert.Equal("Pendiente", last.Status);
-        Assert.Equal(string.Empty, last.Reason);
-    }
-
-    [Fact]
-    public void An_omitted_phase_without_a_known_reason_is_reported_as_omitted_with_a_dash()
-    {
-        IReadOnlyList<NotificationReportPhaseRow> phases = NotificationReportData.BuildPhases(
-            [new NotificationReportPhaseSource(3, PhaseStatus.CANCELADA, Omitted: true)]);
-
-        NotificationReportPhaseRow pdfs = phases.Single(row => row.Number == 3);
-
-        Assert.Equal("Omitida", pdfs.Status);
-        Assert.Equal(NotificationReportData.NoReason, pdfs.Reason);
-    }
-
-    /// <summary>
-    /// S132(5): la fase que falló toma su motivo del detalle persistido —el mensaje del último error y, si no
-    /// quedó, su código— y una fase que no dejó ninguno se lee con el guion del informe.
-    /// </summary>
-    [Fact]
-    public void S132_a_failed_phase_takes_its_motive_from_the_persisted_detail_or_a_dash()
-    {
-        NotificationReport report = NotificationReportData.Build(
-            "2026-08-001",
-            [],
-            2026,
-            8,
-            Generated,
-            NotificationReportData.PhaseSources(
-            [
-                new PhaseSnapshot(1, PhaseStatus.COMPLETADA, 5, 5),
-                new PhaseSnapshot(
-                    2,
-                    PhaseStatus.FALLIDA,
-                    0,
-                    127,
-                    LastErrorCode: "COLUMNAS",
-                    LastErrorMessage: "Faltan columnas obligatorias en la PLANILLA."),
-                new PhaseSnapshot(3, PhaseStatus.FALLIDA, 0, 5, LastErrorCode: "CARPETA"),
-                new PhaseSnapshot(4, PhaseStatus.CANCELADA, 0, 61),
-                new PhaseSnapshot(5, PhaseStatus.PENDIENTE, 0, null),
-            ]));
-
-        NotificationReportPhaseRow completing = report.Phases[1];
-        Assert.Equal("Fallida", completing.Status);
-        Assert.Equal("Faltan columnas obligatorias en la PLANILLA.", completing.Reason);
-
-        NotificationReportPhaseRow pdfs = report.Phases[2];
-        Assert.Equal("Fallida", pdfs.Status);
-        Assert.Equal("CARPETA", pdfs.Reason);
-
-        NotificationReportPhaseRow emails = report.Phases[3];
-        Assert.Equal("Cancelada", emails.Status);
-        Assert.Equal(NotificationReportData.NoReason, emails.Reason);
-
-        Assert.Equal(string.Empty, report.Phases[0].Reason);
-        Assert.Equal(string.Empty, report.Phases[4].Reason);
-    }
-
-    [Fact]
-    public void The_phase_sources_take_the_persisted_status_and_mark_the_omitted_ones_with_their_reason()
-    {
-        IReadOnlyList<NotificationReportPhaseSource> sources = NotificationReportData.PhaseSources(
-            [
-                new PhaseSnapshot(1, PhaseStatus.COMPLETADA, 5, 5),
-                new PhaseSnapshot(2, PhaseStatus.COMPLETADA, 8, 8),
-                new PhaseSnapshot(3, PhaseStatus.CANCELADA, 0, null),
-                new PhaseSnapshot(4, PhaseStatus.COMPLETADA, 1, 1),
-            ],
-            new Dictionary<int, string> { [3] = "Omitida: la PLANILLA no trae jubilados." });
-
-        Assert.Equal(5, sources.Count);
-        Assert.False(sources[0].Omitted);
-        Assert.Equal(PhaseStatus.COMPLETADA, sources[0].Status);
-
-        Assert.True(sources[2].Omitted);
-        Assert.Equal("Omitida: la PLANILLA no trae jubilados.", sources[2].Reason);
-
-        Assert.Equal(PhaseStatus.PENDIENTE, sources[4].Status);
-        Assert.False(sources[4].Omitted);
-    }
-
-    [Fact]
-    public void The_service_passes_the_phases_and_the_generation_time_to_the_report()
+    public void The_service_passes_the_period_and_the_generation_time_to_the_report()
     {
         using TempDirectory folder = new();
         RecordingWriter writer = new();
@@ -273,27 +149,16 @@ public sealed class NotificationReportServiceTests
             2026,
             8,
             folder.Path,
-            [],
-            [
-                new NotificationReportPhaseSource(1, PhaseStatus.COMPLETADA),
-                new NotificationReportPhaseSource(2, PhaseStatus.COMPLETADA),
-                new NotificationReportPhaseSource(
-                    3,
-                    PhaseStatus.CANCELADA,
-                    Omitted: true,
-                    Reason: "Omitida: no hay carpeta de salida configurada en Configuración."),
-                new NotificationReportPhaseSource(4, PhaseStatus.COMPLETADA),
-                new NotificationReportPhaseSource(5, PhaseStatus.COMPLETADA),
-            ],
-            Generated));
+            [Recipient("1", "ANA PEREZ", "ana@ejemplo.test", SendStatus.ENVIADO, confirmedAt: Confirmed)],
+            GeneratedAt: Generated));
 
         Assert.Equal("agosto de 2026", result.Report.PeriodLabel);
         Assert.Equal("17/08/2026 10:45", result.Report.GeneratedAt);
 
-        NotificationReportPhaseRow pdfs = result.Report.Phases.Single(row => row.Number == 3);
-        Assert.Equal("Omitida", pdfs.Status);
-        Assert.Equal("No hay carpeta de salida configurada en Configuración.", pdfs.Reason);
-        Assert.Equal(5, writer.Report!.Phases.Count);
+        // T79: el informe son las dos tablas y nada más; el servicio no arma ningún bloque de fases.
+        Assert.Single(result.Report.Notified);
+        Assert.Empty(result.Report.NotNotified);
+        Assert.Equal("17/08/2026 10:45", writer.Report!.GeneratedAt);
     }
 
     private static BatchRecipient Recipient(

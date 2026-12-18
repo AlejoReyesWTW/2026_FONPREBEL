@@ -181,7 +181,11 @@ public sealed partial class ExecutionViewModel
             string? planillaSheet = await ReadSettingAsync(AppConfigurationKeys.PlanillaSheet).ConfigureAwait(true);
             EmailSendPeriod period = EmailSendText.PeriodFromSheet(planillaSheet, DateTime.Now);
             INotificationReportService service = ResolveNotificationReportService();
-            IReadOnlyList<NotificationReportPhaseSource> phases = await ReadReportPhasesAsync(batchId).ConfigureAwait(true);
+
+            // T80: las dos tablas se arman con lo que la pantalla ya leyó —destinatarios, período y carpeta—, así
+            // que el anillo cierra su primera parte antes de escribir el Excel: mientras se escribe, la fase ya
+            // muestra avance.
+            writing.MarkClosed(PhaseSubprocess.Phase5BuildsReportTables);
 
             NotificationReportResult result;
 
@@ -193,7 +197,6 @@ public sealed partial class ExecutionViewModel
                     period.MonthNumber,
                     outputFolder,
                     recipients,
-                    phases,
                     DateTime.Now);
 
                 result = await Task
@@ -210,7 +213,7 @@ public sealed partial class ExecutionViewModel
                 return;
             }
 
-            writing.MarkClosed(PhaseSubprocess.Phase5BuildsReportTables);
+            // T80: con el Excel escrito, la segunda parte de la fase 5 queda cerrada y sigue el cierre del lote.
             writing.MarkClosed(PhaseSubprocess.Phase5WritesReport);
 
             string? closeFailure = await CompleteBatchForReportAsync().ConfigureAwait(true);
@@ -242,6 +245,10 @@ public sealed partial class ExecutionViewModel
             // S131 (spec 0.46) y T77: el informe cierra el ciclo del lote, así que la pantalla lo suelta como las
             // dos paradas —el play vuelve a ofrecer «Iniciar proceso»— y los anillos vuelven a 0. El lote, su
             // resultado y su informe siguen enteros en la base y en «Historial y reportes».
+            //
+            // T80: la fase 5 ya está completa (100 %), pero la vista necesita su turno para pintar el anillo lleno
+            // antes de que el ciclo se reinicie.
+            await LetViewShowCompletedReportPhaseAsync().ConfigureAwait(true);
             ReleaseClosedLot();
         }
         finally
@@ -254,6 +261,23 @@ public sealed partial class ExecutionViewModel
 
     private INotificationReportService ResolveNotificationReportService() =>
         _notificationReport ?? new NotificationReportService(new NotificationReportWorkbookWriter());
+
+    /// <summary>
+    /// S131 y T80: cede el turno para que la vista represente la fase 5 completa antes de reiniciar el ciclo. En la
+    /// aplicación cede el turno al despachador de la interfaz, detrás de lo que se está pintando; sin interfaz
+    /// —las pruebas— cede el turno al contexto actual, que es la misma frontera.
+    /// </summary>
+    private static async Task LetViewShowCompletedReportPhaseAsync()
+    {
+        if (SynchronizationContext.Current is System.Windows.Threading.DispatcherSynchronizationContext)
+        {
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+
+            return;
+        }
+
+        await Task.Yield();
+    }
 
     /// <summary>
     /// S131 (spec 0.46): deja el lote del informe fuera de la pantalla igual que las dos paradas del analista:
@@ -269,48 +293,6 @@ public sealed partial class ExecutionViewModel
         NotifyReportStateChanged();
         ResetRunProgressAfterRun();
     }
-
-    /// <summary>
-    /// S128: las cinco fases del informe. El estado sale de la base y, cuando la fase se omitió en esta corrida, el
-    /// motivo es el que la pantalla mostró. La fase 5 se anota completada porque el informe es su último paso y con
-    /// él se cierra el lote.
-    /// </summary>
-    private async Task<IReadOnlyList<NotificationReportPhaseSource>> ReadReportPhasesAsync(int batchId)
-    {
-        IReadOnlyList<PhaseSnapshot> persisted = [];
-
-        if (_stateQuery is not null)
-        {
-            BatchStateSnapshot? snapshot = await _stateQuery.GetBatchAsync(batchId).ConfigureAwait(true);
-            persisted = snapshot?.LastExecution?.Phases ?? [];
-        }
-
-        Dictionary<int, string> omitted = [];
-
-        foreach (int number in RunProgress.OmittedPhases)
-        {
-            omitted[number] = PhaseDetailOf(number);
-        }
-
-        List<NotificationReportPhaseSource> phases = [.. NotificationReportData.PhaseSources(persisted, omitted)];
-        int last = phases.FindIndex(phase => phase.Number == 5);
-
-        if (last >= 0 && !phases[last].Omitted)
-        {
-            phases[last] = phases[last] with { Status = PhaseStatus.COMPLETADA };
-        }
-
-        return phases;
-    }
-
-    /// <summary>El detalle con el que la pantalla despidió la fase omitida: ahí quedó escrito su motivo.</summary>
-    private string PhaseDetailOf(int number) => number switch
-    {
-        1 => ReadPhase.Detail,
-        2 => CompletePhase.Detail,
-        3 => PdfPhase.Detail,
-        _ => EmailPhase.Detail,
-    };
 
     private async Task<bool> HasSendWorkRemainingAsync(int batchId)
     {

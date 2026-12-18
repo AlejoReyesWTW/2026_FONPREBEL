@@ -265,6 +265,10 @@ S118 y S119 (spec 0.43, §3 Fase 5): terminada la Fase 4 y sin correos pendiente
 ofrece «Generar informe de notificaciones» y ejecuta la Fase 5. La fase se registra en `PhaseExecution` como
 `EN_EJECUCION` y luego `COMPLETADA` con sus contadores, y el lote queda `COMPLETADO`.
 
+El informe tiene **dos tablas y nada más**: la hoja «Notificados» y la hoja «No notificados» (T79). El libro no
+tiene una tercera hoja —la antigua hoja «Fases» se retiró porque el analista la consideró sin valor— y el modelo
+de datos del informe (`NotificationReport`) sólo lleva esas dos tablas y la identificación del lote.
+
 - **Archivo:** `Informe de notificaciones <código del lote>.xlsx` en
 `<carpeta de salida>\<AAAA>\<MM>\<código del lote>\`, la misma subcarpeta de los PDFs del lote
 (`PdfReportFiles.BatchFolder`). Se escribe en un solo paso con temporal en la carpeta y reemplazo atómico
@@ -275,6 +279,9 @@ fase queda registrada en el historial sin fallar.
 - **Hoja «No notificados»:** columnas `CÉDULA`, `NOMBRE`, `CORREO`, `ESTADO` y `MOTIVO`. Incluye `FALLIDO`,
 `INCIERTO`, `PENDIENTE` y los omitidos (sin PDF, sin correo o con correo no válido), con su estado y su motivo;
 cuando no hay motivo se escribe «—».
+- **Dos hojas, dos tablas:** el libro escrito por `NotificationReportWorkbookWriter` tiene exactamente las hojas
+«Notificados» y «No notificados», cada una con la identificación del lote (código, período y fecha de generación)
+encima de su tabla; ninguna otra hoja.
 - **Datos:** salen de los destinatarios del lote (`BatchRecipient`) leídos con `IBatchRecipientService.ListAsync`,
 sólo lectura.
 

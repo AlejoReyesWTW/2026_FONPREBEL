@@ -9,16 +9,15 @@ using FonPrebel.Tests.Excel;
 namespace FonPrebel.Tests.Execution;
 
 /// <summary>
-/// T67/S119 y T73/S128: el Excel del informe tiene las dos hojas con sus encabezados y filas, se escribe en un
-/// solo paso —un fallo del reemplazo no deja un Excel a medias ni temporales en la carpeta— y se presenta como
-/// pide la spec: cabeceras en negrita con verde suave, columnas ajustadas, cabecera fija, identificación del
-/// lote en cada hoja y las fases con el motivo de las omitidas.
+/// T67/S119, T73/S128 y T79: el Excel del informe tiene exactamente dos hojas —«Notificados» y «No notificados»,
+/// ninguna «Fases»— con sus encabezados y filas, se escribe en un solo paso —un fallo del reemplazo no deja un
+/// Excel a medias ni temporales en la carpeta— y se presenta como pide la spec: cabeceras en negrita con verde
+/// suave, columnas ajustadas, cabecera fija e identificación del lote en cada hoja.
 /// </summary>
 public sealed class NotificationReportWorkbookWriterTests
 {
     private const string NotifiedSheet = NotificationReportData.NotifiedSheet;
     private const string NotNotifiedSheet = NotificationReportData.NotNotifiedSheet;
-    private const string PhasesSheet = NotificationReportData.PhasesSheet;
 
     [Fact]
     public void The_workbook_has_the_two_sheets_with_their_headers_and_rows()
@@ -27,6 +26,10 @@ public sealed class NotificationReportWorkbookWriterTests
         string path = WriteReport(folder, SampleReport());
 
         Assert.True(File.Exists(path));
+
+        // T79: el informe tiene dos hojas y nada más: la hoja «Fases» ya no existe.
+        Assert.Equal(["Notificados", "No notificados"], SheetNames(path));
+        Assert.DoesNotContain("Fases", SheetNames(path));
 
         IReadOnlyList<IReadOnlyList<string>> notified = ReadSheet(path, NotifiedSheet);
         int notifiedHeader = HeaderIndex(notified, "CÉDULA");
@@ -109,7 +112,6 @@ public sealed class NotificationReportWorkbookWriterTests
                      {
                          (NotifiedSheet, "CÉDULA"),
                          (NotNotifiedSheet, "CÉDULA"),
-                         (PhasesSheet, "FASE"),
                      })
         {
             WorksheetPart part = WorksheetPartOf(document, sheet);
@@ -200,7 +202,6 @@ public sealed class NotificationReportWorkbookWriterTests
                  {
                      (NotifiedSheet, "CÉDULA"),
                      (NotNotifiedSheet, "CÉDULA"),
-                     (PhasesSheet, "FASE"),
                  })
         {
             IReadOnlyList<IReadOnlyList<string>> rows = ReadSheet(path, sheet);
@@ -223,22 +224,15 @@ public sealed class NotificationReportWorkbookWriterTests
         Assert.Empty(PackageErrors.All(path));
     }
 
-    [Fact]
-    public void The_phases_sheet_lists_each_phase_with_its_status_and_the_reason_of_the_omitted_one()
+    private static IReadOnlyList<string> SheetNames(string path)
     {
-        using TempDirectory folder = new();
-        string path = WriteReport(folder, SampleReport());
+        using SpreadsheetDocument document = SpreadsheetDocument.Open(path, false);
 
-        IReadOnlyList<IReadOnlyList<string>> phases = ReadSheet(path, PhasesSheet);
-        int header = HeaderIndex(phases, "FASE");
-
-        Assert.Equal(["FASE", "NOMBRE", "ESTADO", "MOTIVO"], phases[header]);
-        Assert.Equal(["1", "Lectura", "Completada", ""], phases[header + 1]);
-        Assert.Equal(["2", "Completado", "Completada", ""], phases[header + 2]);
-        Assert.Equal(["3", "PDFs", "Omitida", "No hay carpeta de salida configurada."], phases[header + 3]);
-        Assert.Equal(["4", "Correos", "Completada", ""], phases[header + 4]);
-        Assert.Equal(["5", "Informe", "Pendiente", ""], phases[header + 5]);
-        Assert.Equal(header + 6, phases.Count);
+        return
+        [
+            .. document.WorkbookPart!.Workbook.Sheets!.Elements<Sheet>()
+                .Select(sheet => sheet.Name!.Value ?? string.Empty),
+        ];
     }
 
     private static string WriteReport(TempDirectory folder, NotificationReport report)
@@ -259,18 +253,6 @@ public sealed class NotificationReportWorkbookWriterTests
     {
         PeriodLabel = "agosto de 2026",
         GeneratedAt = "17/12/2026 10:45",
-        Phases =
-        [
-            new NotificationReportPhaseRow(1, "Lectura", NotificationReportData.PhaseCompletedStatus, string.Empty),
-            new NotificationReportPhaseRow(2, "Completado", NotificationReportData.PhaseCompletedStatus, string.Empty),
-            new NotificationReportPhaseRow(
-                3,
-                "PDFs",
-                NotificationReportData.PhaseOmittedStatus,
-                "No hay carpeta de salida configurada."),
-            new NotificationReportPhaseRow(4, "Correos", NotificationReportData.PhaseCompletedStatus, string.Empty),
-            new NotificationReportPhaseRow(5, "Informe", NotificationReportData.PhasePendingStatus, string.Empty),
-        ],
     };
 
     private static WorksheetPart WorksheetPartOf(SpreadsheetDocument document, string sheetName)

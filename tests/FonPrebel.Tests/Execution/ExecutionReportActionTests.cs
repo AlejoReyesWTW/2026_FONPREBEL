@@ -75,11 +75,11 @@ public sealed class ExecutionReportActionTests
         Assert.Equal(["CÉDULA", "NOMBRE", "CORREO", "ESTADO", "MOTIVO"], notNotified[notNotifiedHeader]);
         Assert.Contains(notNotified.Skip(notNotifiedHeader + 1), row => row[0] == ExecutionPdfFixture.IncompleteCedula);
 
-        // S128: el informe identifica el lote en cada hoja y nombra sus cinco fases con su estado.
+        // T79: el informe identifica el lote en cada una de sus dos hojas y no tiene ninguna hoja «Fases».
         using (SpreadsheetDocument report = SpreadsheetDocument.Open(reportPath, false))
         {
             Assert.Equal(
-                ["Notificados", "No notificados", "Fases"],
+                ["Notificados", "No notificados"],
                 report.WorkbookPart!.Workbook.Sheets!.Elements<Sheet>().Select(sheet => sheet.Name!.Value));
         }
 
@@ -87,7 +87,6 @@ public sealed class ExecutionReportActionTests
                  {
                      ("Notificados", "CÉDULA"),
                      ("No notificados", "CÉDULA"),
-                     ("Fases", "FASE"),
                  })
         {
             IReadOnlyList<IReadOnlyList<string>> rows = ReadSheet(reportPath, sheet);
@@ -98,15 +97,6 @@ public sealed class ExecutionReportActionTests
             Assert.Contains(fixture.BatchCode, identification, StringComparison.Ordinal);
             Assert.Contains("agosto de 2026", identification, StringComparison.OrdinalIgnoreCase);
         }
-
-        IReadOnlyList<IReadOnlyList<string>> phases = ReadSheet(reportPath, "Fases");
-        int phasesHeader = HeaderIndex(phases, "FASE");
-
-        Assert.Equal(["FASE", "NOMBRE", "ESTADO", "MOTIVO"], phases[phasesHeader]);
-        Assert.Equal(5, phases.Count - (phasesHeader + 1));
-        Assert.Equal(
-            ["Completada", "Completada", "Completada", "Completada", "Completada"],
-            phases.Skip(phasesHeader + 1).Select(row => row[2]));
 
         using AppDbContext context = fixture.Context();
         Batch batch = await context.Batches.SingleAsync();

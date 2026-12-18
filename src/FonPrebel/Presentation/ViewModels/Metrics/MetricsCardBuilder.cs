@@ -9,15 +9,12 @@ namespace FonPrebel.Presentation.ViewModels.Metrics;
 /// decide qué tarjeta se muestra, con qué numerador y denominador, y cuál queda marcada como pendiente.
 /// </summary>
 /// <remarks>
-/// Regla del §2.22 y de la ficha V5: no se inventan indicadores. Las familias que la especificación deja
-/// pendientes de definir se muestran igual, sin número, con la leyenda <see cref="PendingCaption"/> y el
-/// motivo; es preferible a omitirlas en silencio. Un cero es un valor válido y se muestra como cero.
+/// Regla del §2.22 y de la ficha V5: no se inventan indicadores y ninguna cifra va sin su rótulo. Un cero es
+/// un valor válido y se muestra como cero. S133 (spec 0.46): la tarjeta «Comparación entre periodos» salió de
+/// la lista de pendientes y ya no se arma.
 /// </remarks>
 internal static class MetricsCardBuilder
 {
-    /// <summary>Leyenda de las familias que el §2.22 deja pendientes de definir.</summary>
-    public const string PendingCaption = "Pendiente de definir";
-
     /// <summary>Valor visible cuando no corresponde calcular un número.</summary>
     public const string NoValue = "—";
 
@@ -38,7 +35,6 @@ internal static class MetricsCardBuilder
             ProcessSuccessCard(totals),
             FailureCauseCard(totals),
             AveragePhaseTimeCard(totals),
-            PeriodComparisonCard(),
         };
     }
 
@@ -62,13 +58,15 @@ internal static class MetricsCardBuilder
             });
 
     // S120: «En curso» repetía «En ejecución» sin consultar las ejecuciones; no se muestra un número copiado.
+    // S133: la tarjeta explica en su detalle qué cuenta, así lleva su chevron como todas las demás.
     private static MetricCard ExecutionCard(MetricsTotals totals) =>
         new(
             "Ejecuciones",
             SymbolRegular.ArrowRepeatAll24,
             Count(totals.ExecutionCount),
             "Incluye las reanudaciones de cada lote",
-            Array.Empty<MetricDetail>());
+            Array.Empty<MetricDetail>(),
+            Note: "Cuenta cada ejecución de los lotes del alcance, incluidas las reanudaciones de un mismo lote.");
 
     private static MetricCard RecipientCard(MetricsTotals totals, string scopeText) =>
         new(
@@ -102,10 +100,9 @@ internal static class MetricsCardBuilder
             "PDFs no están completos.";
     }
 
-    // S126 (spec 0.44): el número grande es el total de destinatarios considerados en el envío —la suma de su
-    // desglose— y el desglose reparte a todos por su estado real de envío más los que no tienen correo válido: las
-    // líneas no repiten ni pierden a nadie. Lo accionable quedó en su línea: «Pendientes de enviar» son los que
-    // tienen correo válido y todavía no salieron.
+    // S133: a la vista queda el total de correos confirmados como enviados; el desglose reparte a todos los
+    // destinatarios considerados por su estado real de envío, separa a los que no tienen correo y cierra con el
+    // total de destinatarios considerados: las líneas no repiten ni pierden a nadie.
     private static MetricCard SendCard(MetricsTotals totals)
     {
         int considered = totals.SendSent
@@ -116,18 +113,19 @@ internal static class MetricsCardBuilder
             + totals.SendWithoutEmail;
 
         return new MetricCard(
-            "Envíos",
+            "Correos",
             SymbolRegular.Send24,
-            Count(considered),
-            "Destinatarios considerados en el envío",
+            Count(totals.SendSent),
+            "Correos confirmados como enviados",
             new[]
             {
-                new MetricDetail("Correos enviados", Count(totals.SendSent)),
+                new MetricDetail("Correos confirmados como enviados", Count(totals.SendSent)),
                 new MetricDetail("Correos fallidos", Count(totals.SendFailed)),
                 new MetricDetail("Correos inciertos", Count(totals.SendUncertain)),
                 new MetricDetail("Correos en envío", Count(totals.SendSending)),
                 new MetricDetail("Correos pendientes de enviar", Count(totals.SendPending)),
                 new MetricDetail("Destinatarios sin correo", Count(totals.SendWithoutEmail)),
+                new MetricDetail("Destinatarios considerados en el envío", Count(considered)),
             });
     }
 
@@ -141,8 +139,8 @@ internal static class MetricsCardBuilder
         int resolved = totals.SendSent + totals.SendFailed + totals.SendUncertain;
         IReadOnlyList<MetricDetail> details = new[]
         {
-            new MetricDetail("Envíos confirmados", Count(totals.SendSent)),
-            new MetricDetail("Envíos con resultado", Count(resolved)),
+            new MetricDetail("Correos confirmados como enviados", Count(totals.SendSent)),
+            new MetricDetail("Correos con resultado de envío", Count(resolved)),
         };
 
         if (resolved == 0)
@@ -161,21 +159,21 @@ internal static class MetricsCardBuilder
             "Éxito de los envíos",
             SymbolRegular.CheckmarkCircle24,
             value,
-            "Envíos confirmados sobre envíos con resultado",
+            "Correos confirmados como enviados sobre correos con resultado",
             details);
     }
 
     private static MetricCard PdfCard(MetricsTotals totals) =>
         new(
-            "PDFs",
+            "PDFs generados",
             SymbolRegular.DocumentPdf24,
             Count(totals.PdfGenerated),
-            "PDFs generados",
+            "Documentos PDF generados para los jubilados",
             new[]
             {
-                new MetricDetail("PDFs pendientes", Count(totals.PdfPending)),
                 new MetricDetail("PDFs fallidos", Count(totals.PdfFailed)),
                 new MetricDetail("PDFs descartados", Count(totals.PdfDiscarded)),
+                new MetricDetail("PDFs pendientes", Count(totals.PdfPending)),
             });
 
     // S129 (spec 0.45): cada lote cerrado cae en uno de los cuatro grupos y el porcentaje muestra su numerador
@@ -312,16 +310,6 @@ internal static class MetricsCardBuilder
 
         return rest == 0 ? $"{hours} h" : $"{hours} h {rest} min";
     }
-
-    private static MetricCard PeriodComparisonCard() =>
-        new(
-            "Comparación entre periodos",
-            SymbolRegular.ChartMultiple24,
-            NoValue,
-            PendingCaption,
-            Array.Empty<MetricDetail>(),
-            IsPending: true,
-            Note: "Los periodos de comparación y los gráficos están pendientes de definir en el §2.22.");
 
     private static string Percent(int numerator, int denominator)
     {

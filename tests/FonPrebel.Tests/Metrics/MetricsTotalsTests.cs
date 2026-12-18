@@ -50,7 +50,7 @@ public sealed class MetricsTotalsTests
     }
 
     [Fact]
-    public void Send_card_shows_the_considered_recipients_and_its_breakdown_partitions_every_one_of_them()
+    public void Send_card_shows_the_confirmed_sent_emails_and_its_breakdown_partitions_every_recipient()
     {
         BatchRecipient[] recipients =
         [
@@ -69,27 +69,30 @@ public sealed class MetricsTotalsTests
 
         MetricsTotals totals = MetricsTotals.From([Summary(1, BatchStatus.LISTO)], recipients, failedBatchReads: 0);
 
-        MetricCard card = Card(MetricsCardBuilder.Build(totals, Scope), "Envíos");
+        MetricCard card = Card(MetricsCardBuilder.Build(totals, Scope), "Correos");
 
-        // spec 0.44: el número grande es el total de destinatarios considerados en el envío y el desglose lo suma.
-        Assert.Equal("11", card.Value);
-        Assert.Contains("considerados en el envío", card.Caption, StringComparison.OrdinalIgnoreCase);
+        // S133: a la vista queda el total de correos confirmados como enviados; el desglose reparte a todos
+        // los destinatarios considerados y los suma en su última línea.
+        Assert.Equal("2", card.Value);
+        Assert.Contains("confirmados como enviados", card.Caption, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("2", Detail(card, "Correos confirmados como enviados"));
 
         // Lo accionable sigue en su línea: los correos pendientes de enviar (correo válido y todavía sin salir).
         Assert.Equal("2", Detail(card, "Correos pendientes de enviar"));
 
         // El desglose reparte por el estado real de envío: un destinatario ya enviado cuenta como enviado
         // aunque su correo no tenga formato válido (S126).
-        Assert.Equal("2", Detail(card, "Correos enviados"));
         Assert.Equal("1", Detail(card, "Correos fallidos"));
         Assert.Equal("1", Detail(card, "Correos inciertos"));
         Assert.Equal("1", Detail(card, "Correos en envío"));
         Assert.Equal("4", Detail(card, "Destinatarios sin correo"));
+        Assert.Equal("11", Detail(card, "Destinatarios considerados en el envío"));
 
-        // Las líneas no repiten ni pierden destinatarios: suman el conjunto completo y el número grande.
-        Assert.Equal(11, DetailSum(card));
-        Assert.Equal(int.Parse(card.Value, CultureInfo.InvariantCulture), DetailSum(card));
-        Assert.Equal(totals.RecipientCount, DetailSum(card));
+        // Las líneas reparten a todos los destinatarios sin repetir ni perder a nadie: suman el total.
+        const string ConsideredLine = "Destinatarios considerados en el envío";
+
+        Assert.Equal(11, DetailSum(card, exclude: ConsideredLine));
+        Assert.Equal(totals.RecipientCount, DetailSum(card, exclude: ConsideredLine));
     }
 
     [Fact]
@@ -111,7 +114,7 @@ public sealed class MetricsTotalsTests
 
         MetricsTotals totals = MetricsTotals.From([Summary(1, BatchStatus.LISTO)], recipients, failedBatchReads: 0);
 
-        MetricCard card = Card(MetricsCardBuilder.Build(totals, Scope), "PDFs");
+        MetricCard card = Card(MetricsCardBuilder.Build(totals, Scope), "PDFs generados");
 
         Assert.Equal("2", card.Value);
         Assert.Equal("3", Detail(card, "PDFs pendientes"));
@@ -232,6 +235,8 @@ public sealed class MetricsTotalsTests
     private static string Detail(MetricCard card, string label) =>
         card.Details.Single(detail => detail.Label == label).Value;
 
-    private static int DetailSum(MetricCard card) =>
-        card.Details.Sum(detail => int.Parse(detail.Value, CultureInfo.InvariantCulture));
+    private static int DetailSum(MetricCard card, string? exclude = null) =>
+        card.Details
+            .Where(detail => detail.Label != exclude)
+            .Sum(detail => int.Parse(detail.Value, CultureInfo.InvariantCulture));
 }

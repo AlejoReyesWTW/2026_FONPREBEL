@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using FonPrebel.Presentation.ViewModels;
 
 namespace FonPrebel.Presentation.Views;
@@ -37,4 +39,27 @@ public partial class MetricsView : UserControl
             viewModel.Deactivate();
         }
     }
+}
+
+/// <summary>
+/// S133: nombre accesible del chevron de una tarjeta de Métricas. Dice si abre o cierra el detalle y de qué
+/// tarjeta es, para que el control se entienda con lector de pantalla sin mostrar texto de botón.
+/// </summary>
+public sealed class DetailChevronNameConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        string title = values.Length > 0 ? values[0] as string ?? string.Empty : string.Empty;
+        bool isChecked = values.Length > 1 && values[1] is true;
+
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return isChecked ? "Ocultar detalle de la tarjeta" : "Ver detalle de la tarjeta";
+        }
+
+        return isChecked ? $"Ocultar detalle de {title}" : $"Ver detalle de {title}";
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
 }

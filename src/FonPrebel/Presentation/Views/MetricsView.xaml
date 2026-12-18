@@ -2,9 +2,11 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:views="clr-namespace:FonPrebel.Presentation.Views"
              xmlns:metrics="clr-namespace:FonPrebel.Presentation.ViewModels.Metrics">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
+        <views:DetailChevronNameConverter x:Key="DetailChevronName" />
 
         <!-- Una línea de detalle de una tarjeta: etiqueta a la izquierda y su contador a la derecha. -->
         <DataTemplate x:Key="MetricDetailTemplate" DataType="{x:Type metrics:MetricDetail}">
@@ -30,119 +32,166 @@
         </DataTemplate>
 
         <!--
-            Tarjeta del tablero: ícono y etiqueta arriba, número grande y su leyenda. Todas las tarjetas se
-            dibujan con el mismo ancho y el mismo alto fijos (S120), así se ven iguales aunque su contenido
-            sea distinto. El desglose y la nota van debajo, en un bloque desplegable que se abre y se cierra
-            sin ensanchar ni alargar la tarjeta.
+            Tarjeta del tablero (S120 y S133): ícono y título arriba, número grande con su rótulo y, dentro de la
+            propia tarjeta, un chevron que despliega el detalle. Cerrada, todas las tarjetas miden lo mismo
+            (244 de ancho por 200 de alto); al abrirse el detalle la tarjeta crece hacia abajo y no se ensancha.
+            No hay botones «Ver detalle» debajo de la tarjeta: la flecha cambia entre abajo y arriba según el
+            estado y anuncia si abre o cierra el detalle.
         -->
         <DataTemplate x:Key="MetricCardTemplate" DataType="{x:Type metrics:MetricCard}">
             <StackPanel Width="244" Margin="0,0,12,12" VerticalAlignment="Top">
                 <ui:Card Width="244"
-                         Height="200"
+                         MinHeight="200"
                          Padding="16"
                          VerticalAlignment="Top"
                          ClipToBounds="True">
                     <StackPanel>
-                        <DockPanel LastChildFill="True">
-                            <ui:SymbolIcon DockPanel.Dock="Left"
-                                           Symbol="{Binding Icon}"
-                                           FontSize="18"
-                                           VerticalAlignment="Center"
-                                           Opacity="0.8" />
-                            <TextBlock Text="{Binding Title}"
-                                       Margin="10,0,0,0"
-                                       FontSize="12"
+                        <!-- Bloque base: cerrada siempre ocupa lo mismo. -->
+                        <Grid Height="168">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ui:SymbolIcon Grid.Column="0"
+                                               Symbol="{Binding Icon}"
+                                               FontSize="18"
+                                               VerticalAlignment="Center"
+                                               Opacity="0.8" />
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding Title}"
+                                           Margin="10,0,0,0"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           TextWrapping="Wrap"
+                                           Opacity="0.75"
+                                           VerticalAlignment="Center" />
+                                <ToggleButton x:Name="DetailChevron"
+                                              Grid.Column="2"
+                                              Width="24"
+                                              Height="24"
+                                              Margin="4,0,0,0"
+                                              Padding="0"
+                                              HorizontalAlignment="Right"
+                                              VerticalAlignment="Top"
+                                              Background="Transparent"
+                                              BorderBrush="Transparent"
+                                              BorderThickness="0"
+                                              Cursor="Hand"
+                                              Visibility="{Binding HasDetail, Converter={StaticResource BooleanToVisibility}}">
+                                    <AutomationProperties.Name>
+                                        <MultiBinding Converter="{StaticResource DetailChevronName}">
+                                            <Binding Path="Title" />
+                                            <Binding Path="IsChecked" RelativeSource="{RelativeSource Self}" />
+                                        </MultiBinding>
+                                    </AutomationProperties.Name>
+                                    <ToggleButton.Style>
+                                        <Style TargetType="ToggleButton">
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ToggleButton">
+                                                        <Border Background="Transparent">
+                                                            <ContentPresenter HorizontalAlignment="Center"
+                                                                              VerticalAlignment="Center" />
+                                                        </Border>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ToggleButton.Style>
+                                    <ui:SymbolIcon FontSize="14" Focusable="False">
+                                        <ui:SymbolIcon.Style>
+                                            <Style TargetType="ui:SymbolIcon">
+                                                <Setter Property="Symbol" Value="ChevronDown24" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                                                 Value="True">
+                                                        <Setter Property="Symbol" Value="ChevronUp24" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ui:SymbolIcon.Style>
+                                    </ui:SymbolIcon>
+                                </ToggleButton>
+                            </Grid>
+
+                            <TextBlock Grid.Row="1"
+                                       Text="{Binding Value}"
+                                       Margin="0,12,0,0"
+                                       FontSize="26"
                                        FontWeight="SemiBold"
                                        TextWrapping="Wrap"
-                                       Opacity="0.75"
-                                       VerticalAlignment="Center" />
-                        </DockPanel>
+                                       VerticalAlignment="Top" />
 
-                        <TextBlock Text="{Binding Value}"
-                                   Margin="0,12,0,0"
-                                   FontSize="26"
-                                   FontWeight="SemiBold"
-                                   TextWrapping="Wrap" />
+                            <TextBlock Grid.Row="2"
+                                       Text="{Binding Caption}"
+                                       Margin="0,2,0,0"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       Opacity="0.75">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPending}" Value="True">
+                                                <Setter Property="Foreground" Value="#9D5D00" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                                <Setter Property="Opacity" Value="1" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
 
-                        <TextBlock Text="{Binding Caption}"
-                                   Margin="0,2,0,0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap"
-                                   Opacity="0.75">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsPending}" Value="True">
-                                            <Setter Property="Foreground" Value="#9D5D00" />
-                                            <Setter Property="FontWeight" Value="SemiBold" />
-                                            <Setter Property="Opacity" Value="1" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                        <!--
+                            S129/S133: el detalle vive dentro de la tarjeta y lo dice con su título, así se entiende de
+                            quién es sin mirar la tarjeta de arriba; cada línea está redactada en palabras.
+                        -->
+                        <Border x:Name="DetailPanel"
+                                Margin="0,10,0,0"
+                                Padding="10"
+                                CornerRadius="4"
+                                Background="#0F000000"
+                                Visibility="{Binding IsChecked, ElementName=DetailChevron, Converter={StaticResource BooleanToVisibility}}">
+                            <StackPanel>
+                                <TextBlock x:Name="DetailTitle"
+                                           Text="{Binding DetailTitle}"
+                                           Margin="0,0,0,4"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           TextWrapping="Wrap"
+                                           Opacity="0.85" />
+
+                                <ItemsControl ItemsSource="{Binding Details}"
+                                              ItemTemplate="{StaticResource MetricDetailTemplate}" />
+
+                                <TextBlock Text="{Binding Note}"
+                                           Margin="0,8,0,0"
+                                           FontSize="12"
+                                           TextWrapping="Wrap"
+                                           Opacity="0.7">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Note}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ui:Card>
-
-                <ToggleButton x:Name="DetailToggle"
-                              Margin="0,6,0,0"
-                              Padding="8,3"
-                              HorizontalAlignment="Left"
-                              FontSize="12"
-                              Visibility="{Binding HasDetail, Converter={StaticResource BooleanToVisibility}}"
-                              AutomationProperties.Name="Ver detalle de la tarjeta">
-                    <ToggleButton.Style>
-                        <Style TargetType="ToggleButton">
-                            <Setter Property="Content" Value="Ver detalle" />
-                            <Style.Triggers>
-                                <Trigger Property="IsChecked" Value="True">
-                                    <Setter Property="Content" Value="Ocultar detalle" />
-                                </Trigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ToggleButton.Style>
-                </ToggleButton>
-
-                <!--
-                    S129: el detalle pertenece a su tarjeta y lo dice con su título, así se entiende de quién es
-                    sin mirar la tarjeta de arriba; cada línea está redactada en palabras.
-                -->
-                <Border x:Name="DetailPanel"
-                        Margin="0,6,0,0"
-                        Padding="10"
-                        CornerRadius="4"
-                        Background="#0F000000"
-                        Visibility="{Binding IsChecked, ElementName=DetailToggle, Converter={StaticResource BooleanToVisibility}}">
-                    <StackPanel>
-                        <TextBlock x:Name="DetailTitle"
-                                   Text="{Binding DetailTitle}"
-                                   Margin="0,0,0,4"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"
-                                   TextWrapping="Wrap"
-                                   Opacity="0.85" />
-
-                        <ItemsControl ItemsSource="{Binding Details}"
-                                      ItemTemplate="{StaticResource MetricDetailTemplate}" />
-
-                        <TextBlock Text="{Binding Note}"
-                                   Margin="0,8,0,0"
-                                   FontSize="12"
-                                   TextWrapping="Wrap"
-                                   Opacity="0.7">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Note}" Value="{x:Null}">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </StackPanel>
-                </Border>
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>

@@ -18,18 +18,65 @@ public sealed class MetricsBoardTests
     private const string Scope = "todos los lotes";
 
     [Fact]
-    public void Families_the_spec_leaves_undefined_are_shown_as_pending_with_a_reason_instead_of_a_number()
+    public void The_period_comparison_card_is_gone_and_no_card_is_left_pending()
     {
         IReadOnlyList<MetricCard> cards = MetricsCardBuilder.Build(MetricsTotals.Empty, Scope);
 
-        MetricCard pending = Assert.Single(cards, card => card.IsPending);
+        // S133: la tarjeta «Comparación entre periodos» salió de la lista de pendientes y no existe más.
+        Assert.DoesNotContain(cards, card => card.Title == "Comparación entre periodos");
+        Assert.DoesNotContain(cards, card => card.IsPending);
+    }
 
-        // S129: éxito de los procesos, fallos por causa y tiempo medio por fase ya se calculan; sólo la
-        // comparación entre periodos sigue pendiente de definir en la especificación.
-        Assert.Equal("Comparación entre periodos", pending.Title);
-        Assert.Equal(MetricsCardBuilder.NoValue, pending.Value);
-        Assert.Equal(MetricsCardBuilder.PendingCaption, pending.Caption);
-        Assert.False(string.IsNullOrWhiteSpace(pending.Note), $"La tarjeta '{pending.Title}' no explica por qué está pendiente.");
+    [Fact]
+    public void The_requested_cards_show_the_analysts_numbers_with_clear_labels()
+    {
+        MetricsTotals totals = MetricsTotals.Empty with
+        {
+            BatchCount = 4,
+            CompletedBatchCount = 2,
+            SuccessTotalBatchCount = 1,
+            SuccessPartialBatchCount = 1,
+            SendSent = 7,
+            SendFailed = 2,
+            SendUncertain = 1,
+            SendSending = 1,
+            SendPending = 3,
+            SendWithoutEmail = 4,
+            PdfGenerated = 5,
+            PdfFailed = 1,
+            PdfDiscarded = 2,
+            PdfPending = 3,
+        };
+
+        IReadOnlyList<MetricCard> cards = MetricsCardBuilder.Build(totals, Scope);
+
+        Assert.Equal("4", Card(cards, "Lotes registrados").Value);
+
+        MetricCard processSuccess = Card(cards, "Éxito de los procesos");
+
+        Assert.Equal("1", Detail(processSuccess, "Lotes con éxito total"));
+        Assert.Equal("1", Detail(processSuccess, "Lotes con éxito parcial"));
+        Assert.Equal("0", Detail(processSuccess, "Lotes con fracaso"));
+        Assert.Equal("0", Detail(processSuccess, "Lotes detenidos o descartados por el analista"));
+        Assert.Equal("2", Detail(processSuccess, "Lotes cerrados"));
+
+        MetricCard mail = Card(cards, "Correos");
+
+        Assert.Equal("7", mail.Value);
+        Assert.Contains("confirmados como enviados", mail.Caption, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("7", Detail(mail, "Correos confirmados como enviados"));
+        Assert.Equal("2", Detail(mail, "Correos fallidos"));
+        Assert.Equal("1", Detail(mail, "Correos inciertos"));
+        Assert.Equal("3", Detail(mail, "Correos pendientes de enviar"));
+        Assert.Equal("4", Detail(mail, "Destinatarios sin correo"));
+        Assert.Equal("18", Detail(mail, "Destinatarios considerados en el envío"));
+
+        MetricCard pdfs = Card(cards, "PDFs generados");
+
+        Assert.Equal("5", pdfs.Value);
+        Assert.Equal("1", Detail(pdfs, "PDFs fallidos"));
+        Assert.Equal("2", Detail(pdfs, "PDFs descartados"));
+        Assert.Equal("3", Detail(pdfs, "PDFs pendientes"));
     }
 
     [Fact]
@@ -38,7 +85,8 @@ public sealed class MetricsBoardTests
         IReadOnlyList<MetricCard> cards = MetricsCardBuilder.Build(MetricsTotals.Empty, Scope);
 
         Assert.Equal("0", Card(cards, "Lotes registrados").Value);
-        Assert.Equal("0", Card(cards, "Envíos").Value);
+        Assert.Equal("0", Card(cards, "Correos").Value);
+        Assert.Equal("0", Card(cards, "PDFs generados").Value);
 
         MetricCard success = Card(cards, "Éxito de los envíos");
 
@@ -54,8 +102,8 @@ public sealed class MetricsBoardTests
         MetricCard success = Card(MetricsCardBuilder.Build(totals, Scope), "Éxito de los envíos");
 
         Assert.StartsWith("2 de 3", success.Value, StringComparison.Ordinal);
-        Assert.Equal("2", Detail(success, "Envíos confirmados"));
-        Assert.Equal("3", Detail(success, "Envíos con resultado"));
+        Assert.Equal("2", Detail(success, "Correos confirmados como enviados"));
+        Assert.Equal("3", Detail(success, "Correos con resultado de envío"));
     }
 
     [Fact]
@@ -112,11 +160,11 @@ public sealed class MetricsBoardTests
 
         IReadOnlyList<MetricCard> cards = MetricsCardBuilder.Build(totals, Scope);
 
-        Assert.All(Card(cards, "Envíos").Details, detail => Assert.True(
+        Assert.All(Card(cards, "Correos").Details, detail => Assert.True(
             detail.Label.Contains("Correo", StringComparison.OrdinalIgnoreCase)
                 || detail.Label.Contains("Destinatario", StringComparison.OrdinalIgnoreCase),
             $"La línea '{detail.Label}' no dice por sí sola de qué habla."));
-        Assert.All(Card(cards, "PDFs").Details, detail =>
+        Assert.All(Card(cards, "PDFs generados").Details, detail =>
             Assert.StartsWith("PDFs ", detail.Label, StringComparison.Ordinal));
         Assert.All(Card(cards, "Lotes registrados").Details, detail =>
             Assert.StartsWith("Lotes ", detail.Label, StringComparison.Ordinal));

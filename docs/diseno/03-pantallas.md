@@ -157,9 +157,9 @@ las únicas que escriben; no hay acción de borrar (§2.8 regla 9).
 
 **Propósito.** Indicadores históricos y acumulados, siempre calculados desde SQLite (§2.22).
 
-**Layout.** Fila de tarjetas filtrables por periodo y por lote: lotes procesados, jubilados notificados, % de éxito con numerador y denominador explícitos, fallos por causa, tiempo medio por fase.
+**Layout.** Tablero de tarjetas de 244 de ancho por 200 de alto base, filtrables por periodo y por lote: lotes registrados, ejecuciones, destinatarios, **correos** (total de correos confirmados como enviados y demás estados), **PDFs generados** (con fallidos, descartados y pendientes), éxito de los envíos, **éxito de los procesos** (éxitos totales, éxitos parciales, fracasos y detenidos o descartados por el analista, con su porcentaje, numerador y denominador), **fallos por causa** y **tiempo medio por fase**.
 
-**Estado.** Implementada con los indicadores definidos en la versión 0.45 de la spec (§2.22): lotes registrados y ejecuciones, jubilados registrados, PDFs generados/con error/descartados, correos por estado, **éxito de los procesos** (éxito total, éxito parcial, fracaso y detenido o descartado por el analista, con su porcentaje, numerador y denominador), **fallos por causa** y **tiempo medio por fase** (con cuántas corridas lo ejecutaron). Los indicadores se filtran **por periodo y por lote** y el detalle de cada tarjeta es desplegable, con su título y sus líneas redactadas en palabras. Pendientes: los gráficos y la comparación entre periodos (§5.6).
+**Estado.** Implementada con los indicadores definidos en la versión 0.46 de la spec (§2.22). Cada tarjeta lleva dentro un chevron que se ve abajo al estar cerrada y arriba al abrirse; el detalle se dibuja **dentro** de la tarjeta y, al abrirse, la tarjeta crece hacia abajo sin ensancharse ni mover a las demás. No hay botones «Ver detalle» debajo de las tarjetas: el chevron anuncia con su nombre accesible si abre o cierra el detalle de su tarjeta. Los indicadores se filtran **por periodo y por lote** y cada línea del detalle está redactada en palabras. La tarjeta «Comparación entre periodos» se eliminó (§2.22). Pendiente: los gráficos (§5.6).
 
 ### V6 — Conexiones
 

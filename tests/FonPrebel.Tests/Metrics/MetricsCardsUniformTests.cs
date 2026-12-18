@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using FonPrebel.Application.Interfaces;
@@ -8,19 +9,21 @@ using FonPrebel.Presentation.ViewModels;
 using FonPrebel.Presentation.ViewModels.Metrics;
 using FonPrebel.Presentation.Views;
 using FonPrebel.Tests.Presentation;
+using Wpf.Ui.Controls;
 using Card = Wpf.Ui.Controls.Card;
+using TextBlock = System.Windows.Controls.TextBlock;
 
 namespace FonPrebel.Tests.Metrics;
 
 /// <summary>
-/// S120: las tarjetas de Métricas se dibujan todas con la misma medida fija (ancho y alto) sin importar
-/// su contenido, y el detalle que no cabe va debajo en un bloque desplegable que no cambia la medida de
-/// la tarjeta.
+/// S120 y S133: las tarjetas de Métricas se dibujan todas con la misma medida base (244 de ancho por 200 de
+/// alto) mientras están cerradas; el detalle vive dentro de la tarjeta, se abre con un chevron que cambia
+/// entre abajo y arriba y, al abrirse, hace crecer la tarjeta hacia abajo sin ensancharla ni mover las demás.
 /// </summary>
 public sealed class MetricsCardsUniformTests
 {
     [Fact]
-    public async Task All_cards_are_drawn_with_the_same_fixed_size_whatever_their_content()
+    public async Task All_cards_are_drawn_with_the_same_base_size_while_closed()
     {
         MetricsViewModel viewModel = await BuildViewModelAsync();
 
@@ -34,17 +37,15 @@ public sealed class MetricsCardsUniformTests
 
             Assert.Equal(viewModel.Cards.Count, cards.Length);
             Assert.NotEmpty(cards);
-            Assert.All(cards, card => Assert.False(double.IsNaN(card.Width), "La tarjeta no tiene ancho fijo."));
-            Assert.All(cards, card => Assert.False(double.IsNaN(card.Height), "La tarjeta no tiene alto fijo."));
-            Assert.Single(cards.Select(card => card.Width).Distinct());
-            Assert.Single(cards.Select(card => card.Height).Distinct());
-            Assert.All(cards, card => Assert.Equal(card.Width, card.ActualWidth, 1));
-            Assert.All(cards, card => Assert.Equal(card.Height, card.ActualHeight, 1));
+            Assert.All(cards, card => Assert.Equal(244, card.Width, 1));
+            Assert.Single(cards.Select(card => card.ActualWidth).Distinct());
+            Assert.Single(cards.Select(card => card.ActualHeight).Distinct());
+            Assert.All(cards, card => Assert.Equal(200, card.ActualHeight, 1));
         });
     }
 
     [Fact]
-    public async Task The_detail_is_collapsed_below_the_card_and_opens_without_changing_the_card_size()
+    public async Task The_detail_is_inside_the_card_and_opening_it_grows_the_card_downwards()
     {
         MetricsViewModel viewModel = await BuildViewModelAsync();
 
@@ -54,33 +55,45 @@ public sealed class MetricsCardsUniformTests
 
             VisualTreeSearch.Realize(view, 1180, 1800);
 
-            ToggleButton[] toggles = VisualTreeSearch.Find<ToggleButton>(view)
-                .Where(toggle => toggle.Name == "DetailToggle")
+            ToggleButton[] chevrons = VisualTreeSearch.Find<ToggleButton>(view)
+                .Where(toggle => toggle.Name == "DetailChevron")
                 .ToArray();
             Border[] panels = VisualTreeSearch.Find<Border>(view)
                 .Where(border => border.Name == "DetailPanel")
                 .ToArray();
             Card[] cards = VisualTreeSearch.Find<Card>(view).ToArray();
 
-            Assert.NotEmpty(toggles);
-            Assert.Equal(toggles.Length, panels.Length);
+            Assert.NotEmpty(chevrons);
+            Assert.Equal(chevrons.Length, panels.Length);
             Assert.All(panels, panel => Assert.Equal(Visibility.Collapsed, panel.Visibility));
+            Assert.All(panels, panel => Assert.Contains(cards, card => VisualTreeSearch.IsInside(panel, card)));
+            Assert.All(chevrons, toggle => Assert.Contains(cards, card => VisualTreeSearch.IsInside(toggle, card)));
 
             Card first = cards[0];
             double width = first.ActualWidth;
             double height = first.ActualHeight;
 
-            toggles[0].IsChecked = true;
+            ToggleButton firstChevron = Assert.Single(chevrons, toggle => VisualTreeSearch.IsInside(toggle, first));
+            Border firstPanel = Assert.Single(panels, panel => VisualTreeSearch.IsInside(panel, first));
+
+            firstChevron.IsChecked = true;
             view.UpdateLayout();
 
-            Assert.Equal(Visibility.Visible, panels[0].Visibility);
+            Assert.Equal(Visibility.Visible, firstPanel.Visibility);
             Assert.Equal(width, first.ActualWidth, 1);
-            Assert.Equal(height, first.ActualHeight, 1);
+            Assert.True(
+                first.ActualHeight > height,
+                $"La tarjeta debe crecer al abrir el detalle: {first.ActualHeight} no supera {height}.");
 
-            toggles[0].IsChecked = false;
+            // La alineación de la grilla no se rompe: las demás tarjetas conservan su medida base.
+            Assert.All(cards.Skip(1), card => Assert.Equal(height, card.ActualHeight, 1));
+            Assert.All(cards.Skip(1), card => Assert.Equal(width, card.ActualWidth, 1));
+
+            firstChevron.IsChecked = false;
             view.UpdateLayout();
 
-            Assert.Equal(Visibility.Collapsed, panels[0].Visibility);
+            Assert.Equal(Visibility.Collapsed, firstPanel.Visibility);
+            Assert.Equal(height, first.ActualHeight, 1);
         });
     }
 
@@ -109,6 +122,96 @@ public sealed class MetricsCardsUniformTests
             Assert.Equal(
                 viewModel.Cards.Select(card => $"Detalle de: {card.Title}").ToArray(),
                 titles.Select(block => block.Text).ToArray());
+        });
+    }
+
+    [Fact]
+    public async Task The_view_has_no_detail_buttons_with_text()
+    {
+        MetricsViewModel viewModel = await BuildViewModelAsync();
+
+        StaTest.Run(() =>
+        {
+            MetricsView view = new() { DataContext = viewModel };
+
+            VisualTreeSearch.Realize(view, 1180, 1800);
+
+            string[] texts = VisualTreeSearch.Find<TextBlock>(view).Select(block => block.Text).ToArray();
+            string[] contents = VisualTreeSearch.Find<ContentControl>(view)
+                .Select(control => control.Content as string)
+                .Where(text => text is not null)
+                .Select(text => text!)
+                .ToArray();
+            string[] visible = texts.Concat(contents).ToArray();
+
+            Assert.DoesNotContain(visible, text => text.Contains("Ver detalle", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(visible, text => text.Contains("Ocultar detalle", StringComparison.OrdinalIgnoreCase));
+        });
+    }
+
+    [Fact]
+    public async Task Every_card_has_a_chevron_that_changes_between_down_and_up_and_announces_its_action()
+    {
+        MetricsViewModel viewModel = await BuildViewModelAsync();
+
+        StaTest.Run(() =>
+        {
+            MetricsView view = new() { DataContext = viewModel };
+
+            VisualTreeSearch.Realize(view, 1180, 1800);
+
+            ToggleButton[] chevrons = VisualTreeSearch.Find<ToggleButton>(view)
+                .Where(toggle => toggle.Name == "DetailChevron")
+                .ToArray();
+            Card[] cards = VisualTreeSearch.Find<Card>(view).ToArray();
+
+            Assert.Equal(cards.Length, chevrons.Length);
+
+            foreach (ToggleButton chevron in chevrons)
+            {
+                Card owner = Assert.Single(cards, card => VisualTreeSearch.IsInside(chevron, card));
+                string title = ((MetricCard)owner.DataContext).Title;
+                SymbolIcon icon = Assert.Single(VisualTreeSearch.Find<SymbolIcon>(chevron));
+
+                Assert.Equal(Visibility.Visible, chevron.Visibility);
+                Assert.Equal(SymbolRegular.ChevronDown24, icon.Symbol);
+                Assert.Equal($"Ver detalle de {title}", AutomationProperties.GetName(chevron));
+
+                chevron.IsChecked = true;
+                view.UpdateLayout();
+
+                Assert.Equal(SymbolRegular.ChevronUp24, icon.Symbol);
+                Assert.Equal($"Ocultar detalle de {title}", AutomationProperties.GetName(chevron));
+
+                chevron.IsChecked = false;
+                view.UpdateLayout();
+
+                Assert.Equal(SymbolRegular.ChevronDown24, icon.Symbol);
+                Assert.Equal($"Ver detalle de {title}", AutomationProperties.GetName(chevron));
+            }
+        });
+    }
+
+    [Fact]
+    public async Task The_view_shows_the_requested_titles_and_no_period_comparison_card()
+    {
+        MetricsViewModel viewModel = await BuildViewModelAsync();
+
+        StaTest.Run(() =>
+        {
+            MetricsView view = new() { DataContext = viewModel };
+
+            VisualTreeSearch.Realize(view, 1180, 1800);
+
+            string[] titles = VisualTreeSearch.Find<TextBlock>(view).Select(block => block.Text).ToArray();
+
+            Assert.Contains("Lotes registrados", titles);
+            Assert.Contains("Éxito de los procesos", titles);
+            Assert.Contains("Correos", titles);
+            Assert.Contains("PDFs generados", titles);
+            Assert.Contains("Fallos por causa", titles);
+            Assert.Contains("Tiempo medio por fase", titles);
+            Assert.DoesNotContain("Comparación entre periodos", titles);
         });
     }
 

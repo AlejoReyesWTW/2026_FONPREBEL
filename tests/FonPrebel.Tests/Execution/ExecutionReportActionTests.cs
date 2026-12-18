@@ -63,12 +63,47 @@ public sealed class ExecutionReportActionTests
         Assert.Equal(3, fixture.Execution.RunProgress.For(5).ClosedCount);
 
         IReadOnlyList<IReadOnlyList<string>> notified = ReadSheet(reportPath, "Notificados");
-        Assert.Equal(["CÉDULA", "NOMBRE", "CORREO", "FECHA DE ENVÍO"], notified[0]);
-        Assert.Contains(notified.Skip(1), row => row[0] == ExecutionPdfFixture.CompleteCedula);
+        int notifiedHeader = HeaderIndex(notified, "CÉDULA");
+        Assert.Equal(["CÉDULA", "NOMBRE", "CORREO", "FECHA DE ENVÍO"], notified[notifiedHeader]);
+        Assert.Contains(notified.Skip(notifiedHeader + 1), row => row[0] == ExecutionPdfFixture.CompleteCedula);
 
         IReadOnlyList<IReadOnlyList<string>> notNotified = ReadSheet(reportPath, "No notificados");
-        Assert.Equal(["CÉDULA", "NOMBRE", "CORREO", "ESTADO", "MOTIVO"], notNotified[0]);
-        Assert.Contains(notNotified.Skip(1), row => row[0] == ExecutionPdfFixture.IncompleteCedula);
+        int notNotifiedHeader = HeaderIndex(notNotified, "CÉDULA");
+        Assert.Equal(["CÉDULA", "NOMBRE", "CORREO", "ESTADO", "MOTIVO"], notNotified[notNotifiedHeader]);
+        Assert.Contains(notNotified.Skip(notNotifiedHeader + 1), row => row[0] == ExecutionPdfFixture.IncompleteCedula);
+
+        // S128: el informe identifica el lote en cada hoja y nombra sus cinco fases con su estado.
+        using (SpreadsheetDocument report = SpreadsheetDocument.Open(reportPath, false))
+        {
+            Assert.Equal(
+                ["Notificados", "No notificados", "Fases"],
+                report.WorkbookPart!.Workbook.Sheets!.Elements<Sheet>().Select(sheet => sheet.Name!.Value));
+        }
+
+        foreach ((string sheet, string firstHeader) in new[]
+                 {
+                     ("Notificados", "CÉDULA"),
+                     ("No notificados", "CÉDULA"),
+                     ("Fases", "FASE"),
+                 })
+        {
+            IReadOnlyList<IReadOnlyList<string>> rows = ReadSheet(reportPath, sheet);
+            int header = HeaderIndex(rows, firstHeader);
+            string identification = string.Join(" | ", rows.Take(header).Select(row => string.Join(" ", row)));
+
+            Assert.True(header > 0, $"La hoja «{sheet}» debe identificar el lote antes de la tabla.");
+            Assert.Contains(fixture.BatchCode, identification, StringComparison.Ordinal);
+            Assert.Contains("agosto de 2026", identification, StringComparison.OrdinalIgnoreCase);
+        }
+
+        IReadOnlyList<IReadOnlyList<string>> phases = ReadSheet(reportPath, "Fases");
+        int phasesHeader = HeaderIndex(phases, "FASE");
+
+        Assert.Equal(["FASE", "NOMBRE", "ESTADO", "MOTIVO"], phases[phasesHeader]);
+        Assert.Equal(5, phases.Count - (phasesHeader + 1));
+        Assert.Equal(
+            ["Completada", "Completada", "Completada", "Completada", "Completada"],
+            phases.Skip(phasesHeader + 1).Select(row => row[2]));
 
         using AppDbContext context = fixture.Context();
         Batch batch = await context.Batches.SingleAsync();
@@ -200,6 +235,19 @@ public sealed class ExecutionReportActionTests
             .Select(row => (IReadOnlyList<string>)[.. row.Elements<Cell>()
                 .OrderBy(cell => cell.CellReference?.Value, StringComparer.Ordinal)
                 .Select(TextOf)])];
+    }
+
+    private static int HeaderIndex(IReadOnlyList<IReadOnlyList<string>> rows, string firstHeader)
+    {
+        for (int index = 0; index < rows.Count; index++)
+        {
+            if (rows[index].Count > 0 && rows[index][0] == firstHeader)
+            {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     private static string TextOf(Cell cell) =>

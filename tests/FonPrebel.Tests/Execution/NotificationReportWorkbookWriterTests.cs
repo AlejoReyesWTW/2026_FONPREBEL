@@ -4,34 +4,40 @@ using DocumentFormat.OpenXml.Spreadsheet;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Infrastructure.Excel;
+using FonPrebel.Tests.Excel;
 
 namespace FonPrebel.Tests.Execution;
 
 /// <summary>
-/// T67/S119: el Excel del informe tiene las dos hojas con sus encabezados y filas, y se escribe en un solo
-/// paso: un fallo del reemplazo no deja un Excel a medias ni temporales en la carpeta.
+/// T67/S119 y T73/S128: el Excel del informe tiene las dos hojas con sus encabezados y filas, se escribe en un
+/// solo paso —un fallo del reemplazo no deja un Excel a medias ni temporales en la carpeta— y se presenta como
+/// pide la spec: cabeceras en negrita con verde suave, columnas ajustadas, cabecera fija, identificación del
+/// lote en cada hoja y las fases con el motivo de las omitidas.
 /// </summary>
 public sealed class NotificationReportWorkbookWriterTests
 {
+    private const string NotifiedSheet = NotificationReportData.NotifiedSheet;
+    private const string NotNotifiedSheet = NotificationReportData.NotNotifiedSheet;
+    private const string PhasesSheet = NotificationReportData.PhasesSheet;
+
     [Fact]
     public void The_workbook_has_the_two_sheets_with_their_headers_and_rows()
     {
         using TempDirectory folder = new();
-        string path = Path.Combine(folder.Path, "Informe de notificaciones 2026-08-001.xlsx");
-        NotificationReport report = SampleReport();
-
-        new NotificationReportWorkbookWriter().Write(path, report);
+        string path = WriteReport(folder, SampleReport());
 
         Assert.True(File.Exists(path));
 
-        IReadOnlyList<IReadOnlyList<string>> notified = ReadSheet(path, "Notificados");
-        Assert.Equal(["CÉDULA", "NOMBRE", "CORREO", "FECHA DE ENVÍO"], notified[0]);
-        Assert.Equal(["1", "ANA PEREZ", "ana@ejemplo.test", "15/08/2026 12:00"], notified[1]);
+        IReadOnlyList<IReadOnlyList<string>> notified = ReadSheet(path, NotifiedSheet);
+        int notifiedHeader = HeaderIndex(notified, "CÉDULA");
+        Assert.Equal(["CÉDULA", "NOMBRE", "CORREO", "FECHA DE ENVÍO"], notified[notifiedHeader]);
+        Assert.Equal(["1", "ANA PEREZ", "ana@ejemplo.test", "15/08/2026 12:00"], notified[notifiedHeader + 1]);
 
-        IReadOnlyList<IReadOnlyList<string>> notNotified = ReadSheet(path, "No notificados");
-        Assert.Equal(["CÉDULA", "NOMBRE", "CORREO", "ESTADO", "MOTIVO"], notNotified[0]);
-        Assert.Equal(["2", "LUIS GOMEZ", "luis@ejemplo.test", "Fallido", "Outlook rechazó"], notNotified[1]);
-        Assert.Equal(["3", "PEDRO RUIZ", "pedro@ejemplo.test", "Pendiente", "—"], notNotified[2]);
+        IReadOnlyList<IReadOnlyList<string>> notNotified = ReadSheet(path, NotNotifiedSheet);
+        int notNotifiedHeader = HeaderIndex(notNotified, "CÉDULA");
+        Assert.Equal(["CÉDULA", "NOMBRE", "CORREO", "ESTADO", "MOTIVO"], notNotified[notNotifiedHeader]);
+        Assert.Equal(["2", "LUIS GOMEZ", "luis@ejemplo.test", "Fallido", "Outlook rechazó"], notNotified[notNotifiedHeader + 1]);
+        Assert.Equal(["3", "PEDRO RUIZ", "pedro@ejemplo.test", "Pendiente", "—"], notNotified[notNotifiedHeader + 2]);
 
         Assert.Empty(Directory.GetFiles(folder.Path, "*.escribiendo-*"));
     }
@@ -56,26 +62,251 @@ public sealed class NotificationReportWorkbookWriterTests
         Assert.Empty(Directory.GetFiles(folder.Path, "*.escribiendo-*"));
     }
 
+    [Fact]
+    public void The_header_row_is_bold_with_the_soft_green_fill_and_dark_green_text()
+    {
+        using TempDirectory folder = new();
+        string path = WriteReport(folder, SampleReport());
+
+        using SpreadsheetDocument document = SpreadsheetDocument.Open(path, false);
+        Stylesheet stylesheet = document.WorkbookPart!.WorkbookStylesPart!.Stylesheet;
+        IReadOnlyList<CellFormat> formats = [.. stylesheet.GetFirstChild<CellFormats>()!.Elements<CellFormat>()];
+        IReadOnlyList<Font> fonts = [.. stylesheet.GetFirstChild<Fonts>()!.Elements<Font>()];
+        IReadOnlyList<Fill> fills = [.. stylesheet.GetFirstChild<Fills>()!.Elements<Fill>()];
+
+        Row header = HeaderRow(document, NotifiedSheet, "CÉDULA");
+        Cell headerCell = header.Elements<Cell>().First();
+        uint headerStyle = headerCell.StyleIndex!.Value;
+
+        Assert.NotEqual(0u, headerStyle);
+        Assert.All(header.Elements<Cell>(), cell => Assert.Equal(headerStyle, cell.StyleIndex!.Value));
+
+        CellFormat format = formats[(int)headerStyle];
+        Font font = fonts[(int)format.FontId!.Value];
+        Assert.NotNull(font.Bold);
+        Assert.Equal("FF2E6B33", font.Color!.Rgb!.Value);
+
+        Fill fill = fills[(int)format.FillId!.Value];
+        Assert.Equal(PatternValues.Solid, fill.PatternFill!.PatternType!.Value);
+        Assert.Equal("FFE4F2E0", fill.PatternFill.ForegroundColor!.Rgb!.Value);
+
+        Row title = RowsOf(document, NotifiedSheet).First();
+        uint titleStyle = title.Elements<Cell>().First().StyleIndex!.Value;
+        Assert.NotEqual(0u, titleStyle);
+        Assert.NotEqual(headerStyle, titleStyle);
+        Assert.NotNull(fonts[(int)formats[(int)titleStyle].FontId!.Value].Bold);
+    }
+
+    [Fact]
+    public void The_header_row_stays_frozen_on_every_sheet()
+    {
+        using TempDirectory folder = new();
+        string path = WriteReport(folder, SampleReport());
+
+        using SpreadsheetDocument document = SpreadsheetDocument.Open(path, false);
+
+        foreach ((string sheet, string firstHeader) in new[]
+                     {
+                         (NotifiedSheet, "CÉDULA"),
+                         (NotNotifiedSheet, "CÉDULA"),
+                         (PhasesSheet, "FASE"),
+                     })
+        {
+            WorksheetPart part = WorksheetPartOf(document, sheet);
+            Row header = HeaderRow(document, sheet, firstHeader);
+            Pane pane = part.Worksheet.GetFirstChild<SheetViews>()!.Elements<SheetView>().First().GetFirstChild<Pane>()!;
+
+            Assert.Equal(PaneStateValues.Frozen, pane.State!.Value);
+            Assert.Equal(header.RowIndex!.Value, (uint)pane.VerticalSplit!.Value);
+            Assert.Equal("A" + (header.RowIndex.Value + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), pane.TopLeftCell!.Value);
+        }
+    }
+
+    [Fact]
+    public void The_columns_are_sized_from_the_header_and_the_content_within_limits()
+    {
+        using TempDirectory folder = new();
+        string path = WriteReport(folder, SampleReport());
+
+        using SpreadsheetDocument document = SpreadsheetDocument.Open(path, false);
+        IReadOnlyList<Column> columns = [.. WorksheetPartOf(document, NotNotifiedSheet)
+            .Worksheet.GetFirstChild<Columns>()!.Elements<Column>()];
+
+        Assert.Equal(5, columns.Count);
+        Assert.All(columns, column => Assert.True(column.CustomWidth!.Value));
+
+        for (int index = 0; index < columns.Count; index++)
+        {
+            Assert.Equal((uint)(index + 1), columns[index].Min!.Value);
+            Assert.Equal((uint)(index + 1), columns[index].Max!.Value);
+            Assert.InRange(columns[index].Width!.Value, 10d, 60d);
+        }
+
+        // CÉDULA: el encabezado manda y el mínimo lo deja legible.
+        Assert.Equal(10d, columns[0].Width!.Value);
+
+        // NOMBRE: manda el contenido («PEDRO RUIZ», diez caracteres), no el encabezado.
+        Assert.Equal(12d, columns[1].Width!.Value);
+
+        // CORREO y MOTIVO: el texto largo ensancha la columna en vez de cortarse.
+        Assert.Equal(20d, columns[2].Width!.Value);
+        Assert.Equal(17d, columns[4].Width!.Value);
+    }
+
+    [Fact]
+    public void A_very_long_text_caps_the_column_at_the_maximum_and_wraps_inside_it()
+    {
+        using TempDirectory folder = new();
+        string longReason = new('x', 240);
+        NotificationReport report = SampleReport() with
+        {
+            NotNotified =
+            [
+                new NotificationReportNotNotifiedRow(
+                    "2",
+                    "LUIS GOMEZ",
+                    new string('a', 70) + "@ejemplo.test",
+                    "Fallido",
+                    longReason),
+            ],
+        };
+
+        string path = WriteReport(folder, report);
+
+        using SpreadsheetDocument document = SpreadsheetDocument.Open(path, false);
+        WorksheetPart part = WorksheetPartOf(document, NotNotifiedSheet);
+        IReadOnlyList<Column> columns = [.. part.Worksheet.GetFirstChild<Columns>()!.Elements<Column>()];
+
+        Assert.Equal(60d, columns[2].Width!.Value);
+        Assert.Equal(60d, columns[4].Width!.Value);
+
+        Stylesheet stylesheet = document.WorkbookPart!.WorkbookStylesPart!.Stylesheet;
+        IReadOnlyList<CellFormat> formats = [.. stylesheet.GetFirstChild<CellFormats>()!.Elements<CellFormat>()];
+        Row dataRow = RowsOf(document, NotNotifiedSheet)
+            .Single(row => row.Elements<Cell>().First().InlineString?.InnerText == "2");
+        uint dataStyle = dataRow.Elements<Cell>().Last().StyleIndex!.Value;
+
+        Assert.NotEqual(0u, dataStyle);
+        Assert.True(formats[(int)dataStyle].Alignment!.WrapText!.Value);
+    }
+
+    [Fact]
+    public void Every_sheet_identifies_the_batch_with_its_period_and_generation_time()
+    {
+        using TempDirectory folder = new();
+        string path = WriteReport(folder, SampleReport());
+
+        foreach ((string sheet, string firstHeader) in new[]
+                 {
+                     (NotifiedSheet, "CÉDULA"),
+                     (NotNotifiedSheet, "CÉDULA"),
+                     (PhasesSheet, "FASE"),
+                 })
+        {
+            IReadOnlyList<IReadOnlyList<string>> rows = ReadSheet(path, sheet);
+            int header = HeaderIndex(rows, firstHeader);
+            string identification = string.Join(" | ", rows.Take(header).Select(row => string.Join(" ", row)));
+
+            Assert.True(header > 0, $"La hoja «{sheet}» debe identificar el lote antes de la tabla.");
+            Assert.Contains("2026-08-001", identification, StringComparison.Ordinal);
+            Assert.Contains("agosto de 2026", identification, StringComparison.Ordinal);
+            Assert.Contains("17/12/2026 10:45", identification, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void The_written_workbook_has_no_schema_errors()
+    {
+        using TempDirectory folder = new();
+        string path = WriteReport(folder, SampleReport());
+
+        Assert.Empty(PackageErrors.All(path));
+    }
+
+    [Fact]
+    public void The_phases_sheet_lists_each_phase_with_its_status_and_the_reason_of_the_omitted_one()
+    {
+        using TempDirectory folder = new();
+        string path = WriteReport(folder, SampleReport());
+
+        IReadOnlyList<IReadOnlyList<string>> phases = ReadSheet(path, PhasesSheet);
+        int header = HeaderIndex(phases, "FASE");
+
+        Assert.Equal(["FASE", "NOMBRE", "ESTADO", "MOTIVO"], phases[header]);
+        Assert.Equal(["1", "Lectura", "Completada", ""], phases[header + 1]);
+        Assert.Equal(["2", "Completado", "Completada", ""], phases[header + 2]);
+        Assert.Equal(["3", "PDFs", "Omitida", "No hay carpeta de salida configurada."], phases[header + 3]);
+        Assert.Equal(["4", "Correos", "Completada", ""], phases[header + 4]);
+        Assert.Equal(["5", "Informe", "Pendiente", ""], phases[header + 5]);
+        Assert.Equal(header + 6, phases.Count);
+    }
+
+    private static string WriteReport(TempDirectory folder, NotificationReport report)
+    {
+        string path = Path.Combine(folder.Path, "Informe de notificaciones 2026-08-001.xlsx");
+        new NotificationReportWorkbookWriter().Write(path, report);
+
+        return path;
+    }
+
     private static NotificationReport SampleReport() => new(
         "2026-08-001",
         [new NotificationReportNotifiedRow("1", "ANA PEREZ", "ana@ejemplo.test", "15/08/2026 12:00")],
         [
             new NotificationReportNotNotifiedRow("2", "LUIS GOMEZ", "luis@ejemplo.test", "Fallido", "Outlook rechazó"),
             new NotificationReportNotNotifiedRow("3", "PEDRO RUIZ", "pedro@ejemplo.test", "Pendiente", "—"),
-        ]);
+        ])
+    {
+        PeriodLabel = "agosto de 2026",
+        GeneratedAt = "17/12/2026 10:45",
+        Phases =
+        [
+            new NotificationReportPhaseRow(1, "Lectura", NotificationReportData.PhaseCompletedStatus, string.Empty),
+            new NotificationReportPhaseRow(2, "Completado", NotificationReportData.PhaseCompletedStatus, string.Empty),
+            new NotificationReportPhaseRow(
+                3,
+                "PDFs",
+                NotificationReportData.PhaseOmittedStatus,
+                "No hay carpeta de salida configurada."),
+            new NotificationReportPhaseRow(4, "Correos", NotificationReportData.PhaseCompletedStatus, string.Empty),
+            new NotificationReportPhaseRow(5, "Informe", NotificationReportData.PhasePendingStatus, string.Empty),
+        ],
+    };
+
+    private static WorksheetPart WorksheetPartOf(SpreadsheetDocument document, string sheetName)
+    {
+        WorkbookPart workbook = document.WorkbookPart!;
+        Sheet sheet = workbook.Workbook.Sheets!.Elements<Sheet>().Single(item => item.Name!.Value == sheetName);
+
+        return (WorksheetPart)workbook.GetPartById(sheet.Id!.Value!);
+    }
+
+    private static IReadOnlyList<Row> RowsOf(SpreadsheetDocument document, string sheetName) =>
+        [.. WorksheetPartOf(document, sheetName).Worksheet.Descendants<Row>().OrderBy(row => row.RowIndex?.Value ?? 0)];
+
+    private static Row HeaderRow(SpreadsheetDocument document, string sheetName, string firstHeader) =>
+        RowsOf(document, sheetName).Single(row => TextOf(row.Elements<Cell>().First()) == firstHeader);
 
     private static IReadOnlyList<IReadOnlyList<string>> ReadSheet(string path, string sheetName)
     {
         using SpreadsheetDocument document = SpreadsheetDocument.Open(path, false);
-        WorkbookPart workbook = document.WorkbookPart!;
-        Sheet sheet = workbook.Workbook.Sheets!.Elements<Sheet>().Single(item => item.Name!.Value == sheetName);
-        WorksheetPart part = (WorksheetPart)workbook.GetPartById(sheet.Id!.Value!);
 
-        return [.. part.Worksheet.Descendants<Row>()
-            .OrderBy(row => row.RowIndex?.Value ?? 0)
-            .Select(row => (IReadOnlyList<string>)[.. row.Elements<Cell>()
-                .OrderBy(cell => cell.CellReference?.Value, StringComparer.Ordinal)
-                .Select(TextOf)])];
+        return [.. RowsOf(document, sheetName).Select(row => (IReadOnlyList<string>)[.. row.Elements<Cell>()
+            .OrderBy(cell => cell.CellReference?.Value, StringComparer.Ordinal)
+            .Select(TextOf)])];
+    }
+
+    private static int HeaderIndex(IReadOnlyList<IReadOnlyList<string>> rows, string firstHeader)
+    {
+        for (int index = 0; index < rows.Count; index++)
+        {
+            if (rows[index].Count > 0 && rows[index][0] == firstHeader)
+            {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     private static string TextOf(Cell cell)

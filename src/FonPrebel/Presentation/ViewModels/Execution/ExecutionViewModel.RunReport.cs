@@ -181,6 +181,7 @@ public sealed partial class ExecutionViewModel
             string? planillaSheet = await ReadSettingAsync(AppConfigurationKeys.PlanillaSheet).ConfigureAwait(true);
             EmailSendPeriod period = EmailSendText.PeriodFromSheet(planillaSheet, DateTime.Now);
             INotificationReportService service = ResolveNotificationReportService();
+            IReadOnlyList<NotificationReportPhaseSource> phases = await ReadReportPhasesAsync(batchId).ConfigureAwait(true);
 
             NotificationReportResult result;
 
@@ -191,7 +192,9 @@ public sealed partial class ExecutionViewModel
                     period.Year,
                     period.MonthNumber,
                     outputFolder,
-                    recipients);
+                    recipients,
+                    phases,
+                    DateTime.Now);
 
                 result = await Task
                     .Run(() => service.Generate(request))
@@ -246,6 +249,48 @@ public sealed partial class ExecutionViewModel
 
     private INotificationReportService ResolveNotificationReportService() =>
         _notificationReport ?? new NotificationReportService(new NotificationReportWorkbookWriter());
+
+    /// <summary>
+    /// S128: las cinco fases del informe. El estado sale de la base y, cuando la fase se omitió en esta corrida, el
+    /// motivo es el que la pantalla mostró. La fase 5 se anota completada porque el informe es su último paso y con
+    /// él se cierra el lote.
+    /// </summary>
+    private async Task<IReadOnlyList<NotificationReportPhaseSource>> ReadReportPhasesAsync(int batchId)
+    {
+        IReadOnlyList<PhaseSnapshot> persisted = [];
+
+        if (_stateQuery is not null)
+        {
+            BatchStateSnapshot? snapshot = await _stateQuery.GetBatchAsync(batchId).ConfigureAwait(true);
+            persisted = snapshot?.LastExecution?.Phases ?? [];
+        }
+
+        Dictionary<int, string> omitted = [];
+
+        foreach (int number in RunProgress.OmittedPhases)
+        {
+            omitted[number] = PhaseDetailOf(number);
+        }
+
+        List<NotificationReportPhaseSource> phases = [.. NotificationReportData.PhaseSources(persisted, omitted)];
+        int last = phases.FindIndex(phase => phase.Number == 5);
+
+        if (last >= 0 && !phases[last].Omitted)
+        {
+            phases[last] = phases[last] with { Status = PhaseStatus.COMPLETADA };
+        }
+
+        return phases;
+    }
+
+    /// <summary>El detalle con el que la pantalla despidió la fase omitida: ahí quedó escrito su motivo.</summary>
+    private string PhaseDetailOf(int number) => number switch
+    {
+        1 => ReadPhase.Detail,
+        2 => CompletePhase.Detail,
+        3 => PdfPhase.Detail,
+        _ => EmailPhase.Detail,
+    };
 
     private async Task<bool> HasSendWorkRemainingAsync(int batchId)
     {

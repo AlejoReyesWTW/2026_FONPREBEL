@@ -51,7 +51,13 @@ public sealed class NotificationReportService : INotificationReportService
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        NotificationReport report = NotificationReportData.Build(request.BatchCode, request.Recipients);
+        NotificationReport report = NotificationReportData.Build(
+            request.BatchCode,
+            request.Recipients,
+            request.PeriodYear,
+            request.PeriodMonth,
+            request.GeneratedAt,
+            request.Phases);
         string fileName = FileName(request.BatchCode);
 
         // S119(5): sin carpeta de salida configurada el informe queda en el historial y no se escribe archivo.

@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.44 -- Métricas con tarjetas iguales y cuentas certain, e Historial y reportes: las tarjetas de Métricas se ven todas con el mismo ancho y alto (con el detalle debajo, desplegable si hace falta) y sus conteos cuadran; y la sección Historial pasa a llamarse «Historial y reportes», con un botón de Excel por lote para generar su informe y con la opción de cancelar un lote que quedó con la corrida abierta**\
+**Versión 0.45 -- Métricas con indicadores que dicen algo: clasificación de éxito por lote (total, parcial, fracaso y detenidos o descartados), fallos por causa, tiempo medio por fase, filtro por periodo y detalle de cada tarjeta bien rotulado**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.43.\
+**Documento base:** Versión 0.44.\
 **Fecha de actualización:** 17 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1133,6 +1133,38 @@ contadores independientes que puedan desincronizarse del historial.
 La lista anterior es una propuesta inicial. Los indicadores definitivos,
 filtros, gráficos y periodos de comparación quedan pendientes de
 confirmación.
+
+#### Los indicadores, ya definidos
+
+-   **Cada lote se clasifica por cómo terminó.** El indicador «Éxito de los
+    procesos» cuenta los lotes en cuatro grupos y muestra el porcentaje con su
+    numerador y su denominador:
+    -   **Éxito total**: se generaron todos los PDFs posibles y se enviaron
+        todos los correos que corresponded.
+    -   **Éxito parcial**: el lote terminó, pero faltó algo: un PDF que no se
+        pudo generar o un correo que no salió.
+    -   **Fracaso**: la corrida falló o el lote no llegó a procesarse.
+    -   **Detenido o descartado por el analista**: el proceso terminó por
+        decisión del analista («Detener aquí» o «Cancelar y deshacer»); no es
+        un éxito ni un fracaso.
+-   **Los fallos se agrupan por causa.** El indicador «Fallos por causa» cuenta
+    los fallos de envío y de fase agrupados por su motivo: falta de correo,
+    falta de PDF, adjunto del PDF, confirmación del destinatario, escritura
+    del asunto, pulsación de «Enviar», sesión de correo caída y otros motivos.
+    Los que no entren en esas categorías se cuentan como «otros», nunca se
+    pierden.
+-   **El tiempo medio por fase se calcula de lo registrado.** El indicador
+    «Tiempo medio por fase» muestra, para cada fase, el tiempo promedio que
+    tardó en las corridas en que se ejecutó, y cuántas corridas.lo hicieron.
+-   **Los indicadores se pueden filtrar por periodo.** Además del filtro por
+    lote, hay un filtro por periodo (año y mes) que acota los indicadores a
+    ese mes; sin filtros, los indicadores son acumulados de todo el histórico.
+-   **El detalle de cada tarjeta se lee solo.** El detalle desplegable
+    pertenece a su tarjeta, lleva su título («Detalle de: …») y cada línea
+    está redactada en palabras, de modo que se entienda a qué tarjeta
+    pertenece y qué cuenta sin depender de la tarjeta de arriba.
+-   Pendientes de confirmación: los **gráficos** y la **comparación entre
+    periodos**.
 
 #### Las tarjetas se ven iguales y las cuentas cuadran
 
@@ -2681,7 +2713,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.41 | **PDFs con el nombre del cliente y carpeta por lote** (apartados 2.11, 2.12.2, 2.28 r9 y fase 3): cada PDF se llama con el nombre completo del jubilado de la planilla, con el nombre saneado para Windows y un contador (` (2)`, ` (3)`…) si dos personas comparten nombre; la contraseña del PDF sigue siendo la cédula; los PDFs generados se guardan en `carpeta de salida\<AÑO>\<MM>\<código del lote>\` y los descartados en `Descartados\<AÑO>\<MM>\<código del lote>\`; y el documento deja un margen vertical de unos siete milímetros entre el logo y la tabla de identificación. La 0.40 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.40.md`. | Congelada |
 | 0.42 | **Reintento de inciertos, validación del correo y aviso del segundo intento** (apartados 2.30 r24-r26 y fase 4): el play «Reintentar envíos fallidos» reenvía también los `INCIERTO`, con la leyenda bajo el play que avisa que esos correos pudieron salir y podrían llegar duplicados; un correo del destinatario vacío o mal formado queda **omitido con su motivo**, sin intentar el envío y sin contar como fallo; y tras el segundo intento fallido aparece bajo el play la leyenda que pregunta si se termina conservando los cambios o se cancela, con las salidas que ya existen («Detener aquí» y «Cancelar y deshacer»). La 0.41 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.41.md`. | Congelada |
 | 0.43 | **Anillos reales, play de la Fase 5 e informe de notificaciones** (apartados 2.25 y Fase 5): al reabrir un lote, una fase persistida como fallida **cuya fase siguiente ya corrió** se muestra **llena** (no en 0); cada anillo muestra el porcentaje con su símbolo «%»; la comprobación previa de celdas llenas de la PLANILLA **no bloquea** a un lote ya avanzado (esas celdas las llena la Fase 2); y se construye la **Fase 5**, que escribe en la carpeta de salida `Informe de notificaciones <código del lote>.xlsx` con dos tablas (Notificados: cédula, nombre, correo y fecha de envío; No notificados: cédula, nombre, correo, estado y motivo), cerrando el proceso. La 0.42 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.42.md`. | Congelada |
-| 0.44 | **Métricas parejas y con las cuentas cuadradas, e Historial y reportes** (apartados 2.22 y 2.31): todas las tarjetas de Métricas se dibujan con el mismo ancho y el mismo alto, con el detalle que no cabe debajo y desplegable; los lotes se cuentan por su estado real (los terminados por el analista y los listos para reanudar en su propia línea, de modo que las líneas suman el total); la tarjeta de envíos separa «sin correo» de «pendientes de enviar» y la de PDFs separa «descartados» de «pendientes»; y al refrescar no se consulta lote por lote. La sección **Historial** pasa a llamarse **«Historial y reportes»**: en la fila de cada lote hay un botón con ícono de Excel y flecha («Descargar reporte del lote <código>») que genera el informe de la Fase 5 en la carpeta del lote y abre esa carpeta, y un «Cancelar lote» para los lotes con la corrida abierta, que los cierra como `CANCELADO_POR_ANALISTA` sin borrar nada. La 0.43 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.43.md`. | Vigente |
+| 0.44 | **Métricas parejas y con las cuentas cuadradas, e Historial y reportes** (apartados 2.22 y 2.31): todas las tarjetas de Métricas se dibujan con el mismo ancho y el mismo alto, con el detalle que no cabe debajo y desplegable; los lotes se cuentan por su estado real (los terminados por el analista y los listos para reanudar en su propia línea, de modo que las líneas suman el total); la tarjeta de envíos separa «sin correo» de «pendientes de enviar» y la de PDFs separa «descartados» de «pendientes»; y al refrescar no se consulta lote por lote. La sección **Historial** pasa a llamarse **«Historial y reportes»**: en la fila de cada lote hay un botón con ícono de Excel y flecha («Descargar reporte del lote <código>») que genera el informe de la Fase 5 en la carpeta del lote y abre esa carpeta, y un «Cancelar lote» para los lotes con la corrida abierta, que los cierra como `CANCELADO_POR_ANALISTA` sin borrar nada. La 0.43 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.43.md`. | Congelada |
+| 0.45 | **Métricas con indicadores que dicen algo** (apartado 2.22): cada lote se clasifica en **éxito total**, **éxito parcial**, **fracaso** y **detenido o descartado por el analista**, y el indicador «Éxito de los procesos» muestra el porcentaje con numerador y denominador; «Fallos por causa» agrupa los fallos por motivo (falta de correo, falta de PDF, adjunto, destinatario, asunto, Enviar, sesión caída y otros); «Tiempo medio por fase» muestra el promedio de cada fase y cuántas corridas la ejecutaron; los indicadores se pueden filtrar **por periodo** además de por lote; y el detalle desplegable pertenece a su tarjeta, lleva su título y cada línea está redactada en palabras. La 0.44 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.44.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

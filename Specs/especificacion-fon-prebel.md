@@ -1142,7 +1142,10 @@ confirmación.
     -   **Éxito total**: se generaron todos los PDFs posibles y se enviaron
         todos los correos que corresponded.
     -   **Éxito parcial**: el lote terminó, pero faltó algo: un PDF que no se
-        pudo generar o un correo que no salió.
+        pudo generar o un correo que no salió. **Un lote completado nunca es
+        un fracaso**, aunque alguna de sus fases haya quedado registrada como
+        fallida: si el ciclo terminó, el lote se cuenta como éxito total o
+        parcial según lo que haya quedado pendiente.
     -   **Fracaso**: la corrida falló o el lote no llegó a procesarse.
     -   **Detenido o descartado por el analista**: el proceso terminó por
         decisión del analista («Detener aquí» o «Cancelar y deshacer»); no es

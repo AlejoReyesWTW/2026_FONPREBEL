@@ -1155,6 +1155,10 @@ confirmación.
         tiene correo**: los «correos pendientes de enviar» son los que tienen
         correo y todavía no salieron; los que **no tienen correo** van en su
         propia línea, porque nunca van a enviarse y no son pendientes de envío.
+        El **número grande** de la tarjeta es el **total de destinatarios
+        considerados en el envío** y el desglose lo **particiona** (enviados,
+        fallidos, inciertos, en envío, pendientes de enviar y sin correo): las
+        líneas suman el número grande, sin repetir ni perder a nadie.
     -   La tarjeta de PDFs separa los **pendientes** de los **descartados**:
         un PDF descartado no está pendiente de nada.
     -   Cuando un indicador depende de una cifra que la aplicación todavía no

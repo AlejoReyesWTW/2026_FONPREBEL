@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.46 -- La última corrida a la vista, el informe con sus fases y un tablero de Métricas legible: al abrir la aplicación los anillos muestran la última corrida real (con la Fase 5 llena cuando el informe se generó); el informe de notificaciones lista siempre las cinco fases con su estado y el motivo de las omitidas; y el tablero de Métricas se queda sin botones sueltos, con el detalle desplegable dentro de cada tarjeta mediante una flecha, con títulos autoexplicativos y sin la tarjeta «Comparación entre periodos»**\
+**Versión 0.47 -- Informe de notificaciones con dos hojas, el anillo de la Fase 5 visible y el botón «Nueva ejecución»: la hoja de fases desaparece del Excel; el anillo de la Fase 5 se ve llenarse antes de reiniciarse; y terminada la corrida, el botón de juego queda azul con «Nueva ejecución», que al pulsarse vuelve a validar la PLANILLA y pasa a verde (archivo limpio) o queda inactivo con el mensaje de que el archivo está lleno**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.45.\
+**Documento base:** Versión 0.46.\
 **Fecha de actualización:** 17 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1410,6 +1410,11 @@ aviso de detalle no guardado. Al abrir la aplicación **sin ninguna corrida en m
 los cinco anillos quedan en cero de forma uniforme: nunca unos llenos y otros en cero.
 (Reemplaza la regla de la 0.44, que conservaba el avance al terminar la corrida.)
 
+**El anillo de la Fase 5 se ve llenarse.** Al generar el informe de
+notificaciones, el anillo de la Fase 5 llega al 100 % (sus tres partes: armar
+las tablas, escribir el Excel y cerrar el lote) **antes** de que el ciclo
+termine y los anillos se reinicien.
+
 **El lote mostrado no es el lote actual.** Cuando la pantalla muestra un lote
 cargado, ese lote es sólo el que se está operando: el botón de juego **arranca
 un lote nuevo** con la PLANILLA del momento cuando corresponde y nunca reinicia
@@ -2127,6 +2132,20 @@ reemplaza al servidor SMTP.
     **«Detener aquí»** (conserva la PLANILLA, los PDFs y los correos ya enviados) y
     **«Cancelar y deshacer»** (restaura la PLANILLA y mueve los PDFs a descartados).
 
+#### El botón «Nueva ejecución» después de una corrida
+
+-   **Terminada la corrida, el botón de juego ofrece empezar de nuevo.** Queda
+    **azul** y su rótulo dice «Nueva ejecución» (o «Empezar otra ejecución»):
+    es una invitación a comenzar otro lote, no una acción sobre el lote anterior.
+-   **Al pulsarlo se vuelve a validar la PLANILLA** igual que al inicio de una
+    corrida: si el archivo está bien y **sin** valores en `CUOTA MENSUAL` ni en
+    `TOTAL MENSUAL POLIZA`, el botón pasa a **verde** con su rótulo normal
+    («Iniciar proceso») para arrancar el lote siguiente; si el archivo **tiene**
+    esos valores, el botón queda **inactivo** con el mensaje de que el archivo
+    está lleno y que por favor lo limpie.
+-   La validación **no borra ni modifica nada** por su cuenta: sólo dice qué hay
+    que hacer. El lote anterior queda intacto en la base y en el Historial.
+
 ### 2.31 Historial
 
 La sección **Historial y reportes** (antes «Historial») consulta los lotes guardados en la
@@ -2378,12 +2397,10 @@ confirmados.
     por ejemplo por no tener correo o por un error de envío.
 3.  El Excel se genera en la carpeta de salida configurada. Si no hay
     carpeta configurada, el informe se muestra en pantalla y se registra
-    en el historial, pero no se escribe ningún archivo. El informe nombra
-    las fases que se omitieron y por qué, **venga el informe de la pantalla de
-    Ejecución o del Historial**: la hoja de fases lista **las cinco fases**
-    con su estado (completada, fallida, pendiente u omitida) y, cuando la
-    fase se omitió o falló, **el motivo** que quedó registrado; si no hay
-    motivo, se escribe «—».
+    en el historial, pero no se escribe ningún archivo. El informe tiene
+    **exactamente dos hojas**, «Notificados» y «No notificados»; no lleva
+    una hoja de fases: el estado de cada fase se consulta en la pantalla de
+    Ejecución y en el Historial.
 4.  Con este informe se cierra el proceso.
 5.  El informe debe corresponder al lote procesado e identificarlo para
     mantener trazabilidad.
@@ -2739,7 +2756,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.43 | **Anillos reales, play de la Fase 5 e informe de notificaciones** (apartados 2.25 y Fase 5): al reabrir un lote, una fase persistida como fallida **cuya fase siguiente ya corrió** se muestra **llena** (no en 0); cada anillo muestra el porcentaje con su símbolo «%»; la comprobación previa de celdas llenas de la PLANILLA **no bloquea** a un lote ya avanzado (esas celdas las llena la Fase 2); y se construye la **Fase 5**, que escribe en la carpeta de salida `Informe de notificaciones <código del lote>.xlsx` con dos tablas (Notificados: cédula, nombre, correo y fecha de envío; No notificados: cédula, nombre, correo, estado y motivo), cerrando el proceso. La 0.42 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.42.md`. | Congelada |
 | 0.44 | **Métricas parejas y con las cuentas cuadradas, e Historial y reportes** (apartados 2.22 y 2.31): todas las tarjetas de Métricas se dibujan con el mismo ancho y el mismo alto, con el detalle que no cabe debajo y desplegable; los lotes se cuentan por su estado real (los terminados por el analista y los listos para reanudar en su propia línea, de modo que las líneas suman el total); la tarjeta de envíos separa «sin correo» de «pendientes de enviar» y la de PDFs separa «descartados» de «pendientes»; y al refrescar no se consulta lote por lote. La sección **Historial** pasa a llamarse **«Historial y reportes»**: en la fila de cada lote hay un botón con ícono de Excel y flecha («Descargar reporte del lote <código>») que genera el informe de la Fase 5 en la carpeta del lote y abre esa carpeta, y un «Cancelar lote» para los lotes con la corrida abierta, que los cierra como `CANCELADO_POR_ANALISTA` sin borrar nada. La 0.43 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.43.md`. | Congelada |
 | 0.45 | **Métricas con indicadores que dicen algo** (apartado 2.22): cada lote se clasifica en **éxito total**, **éxito parcial**, **fracaso** y **detenido o descartado por el analista**, y el indicador «Éxito de los procesos» muestra el porcentaje con numerador y denominador; «Fallos por causa» agrupa los fallos por motivo (falta de correo, falta de PDF, adjunto, destinatario, asunto, Enviar, sesión caída y otros); «Tiempo medio por fase» muestra el promedio de cada fase y cuántas corridas la ejecutaron; los indicadores se pueden filtrar **por periodo** además de por lote; y el detalle desplegable pertenece a su tarjeta, lleva su título y cada línea está redactada en palabras. La 0.44 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.44.md`. | Congelada |
-| 0.46 | **La última corrida a la vista, el informe con sus fases y un tablero de Métricas legible** (apartados 2.24, 2.22 y Fase 5): los anillos **se reinician al terminar cualquier corrida** (completa con informe, cancelada, detenida o cancelada y deshecha) y al abrir la aplicación sin corrida en marcha quedan los cinco en cero de forma uniforme, nunca unos llenos y otros en cero; el lote que se muestra nunca es el lote actual (el play arranca uno nuevo); el informe de notificaciones lista **siempre las cinco fases** con su estado y el motivo de las omitidas, venga de Ejecución o del Historial; y el tablero de Métricas se queda **sin botones «Ver detalle»**, con el detalle desplegable **dentro de la tarjeta mediante una flecha** que cambia al abrirse y hace crecer la tarjeta, con **títulos autoexplicativos** y a la vista los éxitos totales, éxitos parciales, fracasos, cancelados y detenidos o descartados por el analista, el total de correos enviados y los PDFs generados; la tarjeta «Comparación entre periodos» **se elimina**. La 0.45 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.45.md`. | Vigente |
+| 0.46 | **La última corrida a la vista, el informe con sus fases y un tablero de Métricas legible** (apartados 2.24, 2.22 y Fase 5): los anillos **se reinician al terminar cualquier corrida** (completa con informe, cancelada, detenida o cancelada y deshecha) y al abrir la aplicación sin corrida en marcha quedan los cinco en cero de forma uniforme, nunca unos llenos y otros en cero; el lote que se muestra nunca es el lote actual (el play arranca uno nuevo); el informe de notificaciones lista **siempre las cinco fases** con su estado y el motivo de las omitidas, venga de Ejecución o del Historial; y el tablero de Métricas se queda **sin botones «Ver detalle»**, con el detalle desplegable **dentro de la tarjeta mediante una flecha** que cambia al abrirse y hace crecer la tarjeta, con **títulos autoexplicativos** y a la vista los éxitos totales, éxitos parciales, fracasos, cancelados y detenidos o descartados por el analista, el total de correos enviados y los PDFs generados; la tarjeta «Comparación entre periodos» **se elimina**. La 0.45 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.45.md`. | Congelada |
+| 0.47 | **Informe con dos hojas, anillo de la Fase 5 visible y botón «Nueva ejecución»** (apartados 2.24, 2.30 y Fase 5): el informe de notificaciones tiene **exactamente dos hojas** («Notificados» y «No notificados») y **la hoja de fases se elimina**; el anillo de la Fase 5 **llega al 100 % antes** de que el ciclo termine y los anillos se reinicien; y terminada la corrida el botón de juego queda **azul** con el rótulo «Nueva ejecución», que al pulsarse **vuelve a validar la PLANILLA** y pasa a **verde** si el archivo está limpio, o queda **inactivo** con el mensaje de que el archivo está lleno y que por favor lo limpie, sin borrar ni modificar nada. La 0.46 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.46.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

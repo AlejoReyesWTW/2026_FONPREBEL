@@ -286,9 +286,13 @@ public sealed partial class PlaywrightOutlookBrowser
         try
         {
             IPage page = RequirePage();
-            string[] lines = await page
+            string[] scriptLines = await page
                 .EvaluateAsync<string[]>(ComposerDiagnosticScript, message.Subject ?? string.Empty)
                 .ConfigureAwait(false) ?? [];
+
+            // S127/T72: suma cómo terminó el adjunto (menú visible sin selector nativo, o sin menú). Es estado del
+            // DOM y conteos: no lleva asunto, cuerpo ni destinatario.
+            string[] lines = [.. scriptLines, _attachmentDiagnostic];
 
             IEnumerable<string> safe = lines
                 .Where(line => !string.IsNullOrWhiteSpace(line))

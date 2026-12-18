@@ -1,7 +1,0 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!--
-        S103: la pantalla de Ejecución ya no muestra el listado «Envío de correos»; el seguimiento de cada
-        envío queda en Historial. Este archivo se conserva vacío porque el control y sus recursos se retiraron.
-    -->
-</ResourceDictionary>

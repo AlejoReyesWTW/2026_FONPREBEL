@@ -10,7 +10,18 @@ namespace FonPrebel.Infrastructure.Outlook;
 /// </summary>
 public sealed partial class PlaywrightOutlookBrowser
 {
-    /// <summary>Tope de coincidencias que se miran por selector para que el barrido no se dispare.</summary>
+    /// <summary>
+    /// S127/T72: tope de coincidencias que se miran por selector en <see cref="TryEachVisibleMatchAsync"/>. Acota
+    /// el barrido: cada coincidencia cuesta una lectura de visibilidad (y a veces un clic) del DOM, así que se
+    /// mira como mucho este número por selector para que el paso no se dispare cuando Outlook deja muchos nodos
+    /// ocultos o viejos con el mismo selector.
+    ///
+    /// Es seguro porque el control real de Outlook (el Asunto visible, el Enviar visible) aparece entre las
+    /// primeras coincidencias: las que estorban son nodos ocultos de compositores anteriores. Si un cambio del DOM
+    /// deja el control real más allá de este tope, el síntoma es justo «no se encontró» con el control a la vista:
+    /// revisar cuántas coincidencias hay entonces antes de subir el número (y confirmar que no es un selector que
+    /// ahora coincide con toda la pantalla).
+    /// </summary>
     private const int MaxMatchesToScan = 40;
 
     /// <summary>Dice si algún candidato tiene al menos una coincidencia visible.</summary>

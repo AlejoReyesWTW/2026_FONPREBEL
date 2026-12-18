@@ -30,6 +30,9 @@ public sealed partial class FakeOutlookPageState
     /// <summary>S108/T56: rutas que entraron por el FileChooser nativo que dispara el menú del clip.</summary>
     public List<string> FileChooserPaths { get; } = [];
 
+    /// <summary>S127/T72: el menú del clip se abre y se pulsa, pero el selector nativo nunca llega.</summary>
+    public bool FileChooserTimesOut { get; set; }
+
     /// <summary>S108/T56: el PDF llega por el FileChooser nativo que dispara la opción del menú del clip.</summary>
     public void SetFilesFromChooser(string path)
     {
@@ -213,14 +216,16 @@ public class FakeFileChooserProxy : DispatchProxy
 
 internal static class FakeFileChooser
 {
-    public static object Create(FakeOutlookPageState state, Func<Task> action)
-    {
-        return AwaitChooser(state, action);
-    }
-
-    private static async Task<IFileChooser> AwaitChooser(FakeOutlookPageState state, Func<Task> action)
+    /// <summary>S127/T72: un solo nombre público para la operación de esperar el selector nativo.</summary>
+    public static async Task<IFileChooser> AwaitChooser(FakeOutlookPageState state, Func<Task> action)
     {
         await action().ConfigureAwait(false);
+
+        if (state.FileChooserTimesOut)
+        {
+            throw new TimeoutException("selector nativo simulado ausente");
+        }
+
         IFileChooser chooser = DispatchProxy.Create<IFileChooser, FakeFileChooserProxy>();
         ((FakeFileChooserProxy)(object)chooser).State = state;
 

@@ -22,6 +22,10 @@ internal enum SendButtonClickResult
 /// </summary>
 public sealed partial class PlaywrightOutlookBrowser
 {
+    /// <summary>
+    /// S93/T41: escribe el cuerpo en párrafos reales: el primero con <c>FillAsync</c> y cada uno de los
+    /// siguientes con Enter sobre el propio editor y <c>InsertText</c>, con el foco puesto por el locator.
+    /// </summary>
     private async Task<bool> InsertBodyAsync(string body)
     {
         string[] paragraphs = OutlookEmailBody.SplitParagraphs(body);

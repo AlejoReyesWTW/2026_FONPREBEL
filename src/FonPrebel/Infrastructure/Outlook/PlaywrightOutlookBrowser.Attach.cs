@@ -10,6 +10,32 @@ namespace FonPrebel.Infrastructure.Outlook;
 /// </summary>
 public sealed partial class PlaywrightOutlookBrowser
 {
+    /// <summary>
+    /// S127/T72: tope de pulsaciones de la opción del menú del clip: la primera y un solo reintento tras una
+    /// espera. Sin tope, un menú que nunca entrega el selector nativo se vuelve a pulsar en cada sondeo y consume
+    /// el plazo del paso a ciegas.
+    /// </summary>
+    private const int MaxClipMenuClicks = 2;
+
+    private const string AttachmentDiagnosticNotTried = "Adjunto: sin intento";
+
+    private const string AttachmentDiagnosticDirectInput = "Adjunto: inputDirecto=si | clics=0";
+
+    /// <summary>S127/T72: resultado de pulsar la opción del menú del clip.</summary>
+    private enum ClipMenuOutcome
+    {
+        NoMenu = 0,         // la opción de explorar el equipo no está visible: no hubo menú que pulsar
+        ChooserMissing = 1, // el menú estaba visible y se pulsó, pero el selector nativo no llegó
+        AttachFailed = 2,   // el selector nativo llegó, pero el PDF no se le pudo entregar
+        Attached = 3,       // el PDF se entregó al selector nativo
+    }
+
+    /// <summary>
+    /// S127/T72: cómo terminó el último adjunto. Lo lee el diagnóstico del envío (errores.log) para no dejar a
+    /// ciegas un menú que no entrega el selector nativo.
+    /// </summary>
+    private string _attachmentDiagnostic = AttachmentDiagnosticNotTried;
+
     // S95/T43: sólo cuenta un adjunto REALMENTE visible: display/visibility, getClientRects y ningún ancestro
     // que lo oculte. Sólo atributos y textos cortos: nunca el cuerpo ni secretos.
     private const string AttachmentVisibleScript = """
@@ -136,6 +162,7 @@ public sealed partial class PlaywrightOutlookBrowser
     private async Task<bool> AttachPdfAsync(string attachmentPath, CancellationToken cancellationToken)
     {
         string fileName = Path.GetFileName(attachmentPath);
+        _attachmentDiagnostic = AttachmentDiagnosticNotTried;
 
         if (!await TryAttachToSuitableInputAsync(attachmentPath, cancellationToken).ConfigureAwait(false))
         {
@@ -146,17 +173,26 @@ public sealed partial class PlaywrightOutlookBrowser
                 return false;
             }
         }
+        else
+        {
+            _attachmentDiagnostic = AttachmentDiagnosticDirectInput;
+        }
 
         return await WaitForAttachmentReadyAsync(fileName, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// S108/T56: tras pulsar el clip espera, dentro del plazo, un input de archivo directo o la opción visible
-    /// del menú que abre el selector nativo.
+    /// S108/T56 y S127/T72: tras pulsar el clip espera, dentro del plazo, un input de archivo directo o la opción
+    /// visible del menú que abre el selector nativo. La opción del menú se pulsa como mucho
+    /// <see cref="MaxClipMenuClicks"/> veces, con una espera entre la primera pulsación y el único reintento, y el
+    /// resultado queda en el diagnóstico del envío.
     /// </summary>
     private async Task<bool> WaitAndAttachAsync(string attachmentPath, CancellationToken cancellationToken)
     {
         DateTime deadline = DateTime.UtcNow.Add(_sendStepTimeout);
+        int clipClicks = 0;
+        bool menuSeen = false;
+        ClipMenuOutcome lastClipOutcome = ClipMenuOutcome.NoMenu;
 
         while (DateTime.UtcNow < deadline)
         {
@@ -164,26 +200,57 @@ public sealed partial class PlaywrightOutlookBrowser
 
             if (await TryAttachToSuitableInputAsync(attachmentPath, cancellationToken).ConfigureAwait(false))
             {
+                _attachmentDiagnostic = AttachmentDiagnostic(
+                    clipClicks == 0 ? ClipMenuOutcome.Attached : lastClipOutcome,
+                    menuSeen,
+                    clipClicks,
+                    directInput: true);
+
                 return true;
             }
 
-            if (await TryAttachThroughClipMenuAsync(attachmentPath).ConfigureAwait(false))
+            if (clipClicks < MaxClipMenuClicks)
             {
-                return true;
+                if (clipClicks > 0)
+                {
+                    // S127/T72: una espera entre la primera pulsación y su único reintento.
+                    await Task.Delay(_sendPollInterval, cancellationToken).ConfigureAwait(false);
+                }
+
+                lastClipOutcome = await TryAttachThroughClipMenuAsync(attachmentPath).ConfigureAwait(false);
+
+                if (lastClipOutcome != ClipMenuOutcome.NoMenu)
+                {
+                    menuSeen = true;
+                    clipClicks++;
+                }
+
+                if (lastClipOutcome == ClipMenuOutcome.Attached)
+                {
+                    _attachmentDiagnostic = AttachmentDiagnostic(
+                        lastClipOutcome,
+                        menuSeen: true,
+                        clipClicks,
+                        directInput: false);
+
+                    return true;
+                }
             }
 
             await Task.Delay(_sendPollInterval, cancellationToken).ConfigureAwait(false);
         }
 
+        _attachmentDiagnostic = AttachmentDiagnostic(lastClipOutcome, menuSeen, clipClicks, directInput: false);
+
         return false;
     }
 
     /// <summary>
-    /// S108/T56: pulsa la opción visible del menú del clip («Browse this computer» / «Examinar este equipo»)
-    /// mientras espera el <c>FileChooser</c> de Playwright y le entrega el PDF. Si el menú no está visible o no
-    /// hay selector nativo, devuelve falso sin romper el flujo.
+    /// S108/T56 y S127/T72: pulsa la opción visible del menú del clip («Browse this computer» / «Examinar este
+    /// equipo») mientras espera el <c>FileChooser</c> de Playwright y le entrega el PDF. Devuelve qué pasó para
+    /// que el diagnóstico distinga «no hay menú» de «el menú está visible pero no llegó el selector nativo».
     /// </summary>
-    private async Task<bool> TryAttachThroughClipMenuAsync(string attachmentPath)
+    private async Task<ClipMenuOutcome> TryAttachThroughClipMenuAsync(string attachmentPath)
     {
         IPage page = RequirePage();
         ILocator? browse = await FindFirstVisibleAsync(OutlookComposerSelectors.AttachMenuBrowseOptions)
@@ -191,26 +258,71 @@ public sealed partial class PlaywrightOutlookBrowser
 
         if (browse is null)
         {
-            return false;
+            return ClipMenuOutcome.NoMenu;
+        }
+
+        IFileChooser chooser;
+
+        try
+        {
+            chooser = await page.RunAndWaitForFileChooserAsync(
+                () => browse.ClickAsync(
+                    new LocatorClickOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }),
+                new PageRunAndWaitForFileChooserOptions { Timeout = (float)ClipChooserTimeout.TotalMilliseconds })
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
+        {
+            // S127/T72: el menú estaba visible y se pulsó, pero el selector nativo no llegó dentro del tope.
+            return ClipMenuOutcome.ChooserMissing;
         }
 
         try
         {
-            IFileChooser chooser = await page.RunAndWaitForFileChooserAsync(
-                () => browse.ClickAsync(
-                    new LocatorClickOptions { Timeout = OutlookPlaywrightWait.ActionTimeoutMilliseconds }),
-                new PageRunAndWaitForFileChooserOptions { Timeout = (float)_sendStepTimeout.TotalMilliseconds })
-                .ConfigureAwait(false);
-
             await chooser.SetFilesAsync(attachmentPath).ConfigureAwait(false);
 
-            return true;
+            return ClipMenuOutcome.Attached;
         }
         catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
         {
-            // Sin selector nativo o con el menú repintándose: se reintenta en el siguiente sondeo.
-            return false;
+            // El selector nativo llegó, pero el PDF no se le pudo entregar.
+            return ClipMenuOutcome.AttachFailed;
         }
+    }
+
+    /// <summary>
+    /// S127/T72: lo que se espera al selector nativo tras pulsar la opción del menú. Es menor que el plazo del
+    /// paso para que el único reintento quepa cuando el selector no llega.
+    /// </summary>
+    private TimeSpan ClipChooserTimeout =>
+        _sendStepTimeout < TimeSpan.FromMilliseconds(OutlookPlaywrightWait.ActionTimeoutMilliseconds)
+            ? _sendStepTimeout
+            : TimeSpan.FromMilliseconds(OutlookPlaywrightWait.ActionTimeoutMilliseconds);
+
+    /// <summary>
+    /// S127/T72: línea del diagnóstico del envío que dice cómo terminó el adjunto. Sólo lleva estado del menú y
+    /// conteos: nunca asunto, cuerpo, destinatario ni rutas.
+    /// </summary>
+    private static string AttachmentDiagnostic(ClipMenuOutcome outcome, bool menuSeen, int clipClicks, bool directInput)
+    {
+        if (directInput)
+        {
+            return $"Adjunto: inputDirecto=si | clics={clipClicks}";
+        }
+
+        if (!menuSeen)
+        {
+            return "Adjunto: menu=ninguno | clics=0";
+        }
+
+        if (outcome == ClipMenuOutcome.AttachFailed)
+        {
+            return $"Adjunto: menu=visible | selectorNativo=si | entrega=fallida | clics={clipClicks}";
+        }
+
+        string chooser = outcome == ClipMenuOutcome.Attached ? "si" : "no";
+
+        return $"Adjunto: menu=visible | selectorNativo={chooser} | clics={clipClicks}";
     }
 
     private async Task<bool> TryAttachToSuitableInputAsync(string attachmentPath, CancellationToken cancellationToken)
@@ -263,8 +375,4 @@ public sealed partial class PlaywrightOutlookBrowser
 
         return false;
     }
-
-    /// <summary>
-    /// S93/T41: escribe el cuerpo en párrafos reales: el primero con <c>FillAsync</c> y cada uno de los
-    /// siguientes con Enter sobre el propio editor y <c>InsertText</c>, con el foco puesto por el locator.
 }

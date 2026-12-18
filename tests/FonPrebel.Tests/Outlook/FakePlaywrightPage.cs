@@ -239,7 +239,7 @@ public class FakePageProxy : DispatchProxy
             "get_Keyboard" => FakeLocatorFactory.Keyboard(State),
             "TitleAsync" => Task.FromResult(State.Title),
             "GotoAsync" => Goto((string)args![0]!),
-            "RunAndWaitForFileChooserAsync" => FakeFileChooser.Create(State, (Func<Task>)args![0]!),
+            "RunAndWaitForFileChooserAsync" => FakeFileChooser.AwaitChooser(State, (Func<Task>)args![0]!),
             "Locator" => FakeLocatorFactory.Locator(State, (string)args![0]!),
             "EvaluateAsync" => FakeLocatorFactory.Evaluate(targetMethod, State, args, selector: null),
             _ => throw new NotSupportedException($"IPage.{name}"),

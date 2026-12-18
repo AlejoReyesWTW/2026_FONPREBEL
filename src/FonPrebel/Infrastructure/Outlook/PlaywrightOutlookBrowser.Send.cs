@@ -51,6 +51,8 @@ public sealed partial class PlaywrightOutlookBrowser
         }
 
         bool composerOpened = false;
+        // S127/T72: el diagnóstico del adjunto es de este destinatario; nunca arrastra el del anterior.
+        _attachmentDiagnostic = AttachmentDiagnosticNotTried;
 
         try
         {

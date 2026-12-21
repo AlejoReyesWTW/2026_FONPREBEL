@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.49 -- Copiar de verdad en el Historial y reportes y carga perezosa de la tabla de personas: clic derecho para copiar la celda o la fila completa, doble clic para la palabra y triple clic para todo el texto de la celda, el portapapeles deja de quedar vacío y las personas del lote se cargan sólo cuando se abre el lote**\
+**Versión 0.50 -- Sin inicio de sesión en esta versión y con la versión a la vista: el menú lateral deja de mostrar «Inicio de sesión» y en ese mismo lugar, al pie a la izquierda, aparece la versión de la aplicación (0.1.0)**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.48.\
+**Documento base:** Versión 0.49.\
 **Fecha de actualización:** 21 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1076,6 +1076,14 @@ estas secciones:
     2.14).
 -   **Inicio de sesión:** pantalla de acceso a la aplicación. Se
     desarrolla al final (ver apartado 2.23).
+-   En esta versión la aplicación **no pide inicio de sesión**: la
+    entrada «Inicio de sesión» **no aparece** en el menú lateral. En el
+    **pie del menú lateral, abajo a la izquierda, donde estaba esa frase**,
+    se muestra la **versión de la aplicación** (hoy **0.1.0**), que se
+    lee del ensamblado y no se escribe a mano, de modo que cambia sola
+    cuando cambia la versión del proyecto. La pantalla de inicio de
+    sesión **se conserva en el código** por si en otra versión se decide
+    activarla.
 
 Se implementan como secciones de la misma aplicación; si más adelante
 crecen, pueden separarse en módulos.
@@ -2778,7 +2786,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.46 | **La última corrida a la vista, el informe con sus fases y un tablero de Métricas legible** (apartados 2.24, 2.22 y Fase 5): los anillos **se reinician al terminar cualquier corrida** (completa con informe, cancelada, detenida o cancelada y deshecha) y al abrir la aplicación sin corrida en marcha quedan los cinco en cero de forma uniforme, nunca unos llenos y otros en cero; el lote que se muestra nunca es el lote actual (el play arranca uno nuevo); el informe de notificaciones lista **siempre las cinco fases** con su estado y el motivo de las omitidas, venga de Ejecución o del Historial; y el tablero de Métricas se queda **sin botones «Ver detalle»**, con el detalle desplegable **dentro de la tarjeta mediante una flecha** que cambia al abrirse y hace crecer la tarjeta, con **títulos autoexplicativos** y a la vista los éxitos totales, éxitos parciales, fracasos, cancelados y detenidos o descartados por el analista, el total de correos enviados y los PDFs generados; la tarjeta «Comparación entre periodos» **se elimina**. La 0.45 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.45.md`. | Congelada |
 | 0.47 | **Informe con dos hojas, anillo de la Fase 5 visible y botón «Nueva ejecución»** (apartados 2.24, 2.30 y Fase 5): el informe de notificaciones tiene **exactamente dos hojas** («Notificados» y «No notificados») y **la hoja de fases se elimina**; el anillo de la Fase 5 **llega al 100 % antes** de que el ciclo termine y los anillos se reinicien; y terminada la corrida el botón de juego queda **azul** con el rótulo «Nueva ejecución», que al pulsarse **vuelve a validar la PLANILLA** y pasa a **verde** si el archivo está limpio, o queda **inactivo** con el mensaje de que el archivo está lleno y que por favor lo limpie, sin borrar ni modificar nada. La 0.46 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.46.md`. | Congelada |
 | 0.48 | **Los datos de las tablas del Historial y reportes se pueden copiar** (apartado 2.31): el texto de las celdas de datos del lote y de cada persona es **seleccionable** y se copia con `Ctrl+C`, para que el analista lo pegue en Excel y lo busque; los encabezados no se copian y la sección sigue siendo de sólo lectura. La 0.47 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.47.md`. | Congelada |
-| 0.49 | **Copiar de verdad en el Historial y carga perezosa** (apartado 2.31): el menú contextual con **«Copiar»** y **«Copiar fila»** (tabuladores) sobre cualquier celda de datos, el **doble clic** para la palabra, el **triple clic** para todo el texto de la celda y `Ctrl+C` que **sí deja el dato en el portapapeles**, con aviso honesto si otra aplicación lo tiene tomado; el refresco de dos segundos **reutiliza las filas** y conserva la selección y el foco; y la **tabla de personas se carga sólo del lote abierto**, con los contadores de la página calculados en la base de datos. La 0.48 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.48.md`. | Vigente |
+| 0.49 | **Copiar de verdad en el Historial y carga perezosa** (apartado 2.31): el menú contextual con **«Copiar»** y **«Copiar fila»** (tabuladores) sobre cualquier celda de datos, el **doble clic** para la palabra, el **triple clic** para todo el texto de la celda y `Ctrl+C` que **sí deja el dato en el portapapeles**, con aviso honesto si otra aplicación lo tiene tomado; el refresco de dos segundos **reutiliza las filas** y conserva la selección y el foco; y la **tabla de personas se carga sólo del lote abierto**, con los contadores de la página calculados en la base de datos. La 0.48 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.48.md`. | Congelada |
+| 0.50 | **Sin inicio de sesión en esta versión y con la versión a la vista** (apartado del menú lateral): la entrada «Inicio de sesión» se retira del menú lateral (la vista y su lógica se conservan en el código por si más adelante se activan) y en ese mismo lugar, al pie del menú a la izquierda, se muestra el nombre de la aplicación con su **versión** (0.1.0), leída del ensamblado. La 0.49 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.49.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

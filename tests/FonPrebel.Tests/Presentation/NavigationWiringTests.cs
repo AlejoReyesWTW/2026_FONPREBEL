@@ -3,16 +3,16 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using FonPrebel.Presentation.Navigation;
-using FonPrebel.Presentation.Views;
+using FonPrebel.Presentation.ViewModels;
 using Wpf.Ui.Controls;
 
 namespace FonPrebel.Tests.Presentation;
 
 /// <summary>
 /// S16, cableado del clic: la barra lateral no navegaba porque el ítem se buscaba recorriendo el árbol
-/// visual desde el origen del evento. Estas pruebas construyen los ítems reales y comprueban que cada uno
-/// lleva su clave en <c>Tag</c>, que están las siete secciones en el orden del spec, que Inicio de sesión
-/// va al pie y deshabilitado, y que activar un ítem navega a esa sección.
+/// visual desde el origen del evento. Estas pruebas construyen los ítems reales y comprueban que cada
+/// sección lleva su clave en <c>Tag</c>, que están las seis secciones en el orden del spec, que el pie ya
+/// no tiene la entrada de Inicio de sesión (S141) y que activar un ítem navega a esa sección.
 /// </summary>
 public sealed class NavigationWiringTests
 {
@@ -24,7 +24,6 @@ public sealed class NavigationWiringTests
         "settings",
         "metrics",
         "connections",
-        "login",
     };
 
     [Fact]
@@ -35,10 +34,9 @@ public sealed class NavigationWiringTests
             (ArrayList menu, ArrayList footer, _) = BuildItems();
 
             string[] menuKeys = Tags(menu);
-            string[] footerKeys = Tags(footer);
 
-            Assert.Equal(ExpectedKeys.Take(6).ToArray(), menuKeys);
-            Assert.Equal(new[] { "login" }, footerKeys);
+            Assert.Equal(ExpectedKeys, menuKeys);
+            Assert.DoesNotContain(footer.Cast<NavigationViewItem>(), item => item.Tag is string);
         });
     }
 
@@ -47,11 +45,11 @@ public sealed class NavigationWiringTests
     {
         StaTest.Run(() =>
         {
-            (ArrayList menu, ArrayList footer, _) = BuildItems();
+            (ArrayList menu, _, _) = BuildItems();
 
-            NavigationViewItem[] items = menu.Cast<NavigationViewItem>().Concat(footer.Cast<NavigationViewItem>()).ToArray();
+            NavigationViewItem[] items = menu.Cast<NavigationViewItem>().ToArray();
 
-            Assert.Equal(7, items.Length);
+            Assert.Equal(6, items.Length);
             Assert.All(items, item => Assert.IsType<SymbolIcon>(item.Icon));
 
             foreach (SectionDefinition section in SectionCatalog.Sections)
@@ -65,17 +63,85 @@ public sealed class NavigationWiringTests
     }
 
     [Fact]
-    public void The_footer_section_is_disabled_so_it_cannot_be_opened()
+    public void The_sidebar_has_no_login_entry()
+    {
+        StaTest.Run(() =>
+        {
+            (ArrayList menu, ArrayList footer, _) = BuildItems();
+
+            NavigationViewItem[] items = menu.Cast<NavigationViewItem>()
+                .Concat(footer.Cast<NavigationViewItem>())
+                .ToArray();
+
+            Assert.DoesNotContain(items, item => (string?)item.Tag == "login");
+            Assert.DoesNotContain(
+                items,
+                item => string.Equals(item.Content as string, "Inicio de sesión", StringComparison.OrdinalIgnoreCase));
+        });
+    }
+
+    [Fact]
+    public void The_footer_shows_the_app_name_and_the_version_read_from_the_assembly()
     {
         StaTest.Run(() =>
         {
             (_, ArrayList footer, _) = BuildItems();
 
-            NavigationViewItem login = Assert.IsType<NavigationViewItem>(Assert.Single(footer));
+            NavigationViewItem version = Assert.IsType<NavigationViewItem>(Assert.Single(footer));
 
-            Assert.Equal("login", login.Tag);
-            Assert.False(login.IsEnabled);
+            Assert.Equal(ExpectedFooterVersionText(), version.Content);
         });
+    }
+
+    [Fact]
+    public void The_footer_version_element_is_not_navigable()
+    {
+        StaTest.Run(() =>
+        {
+            (_, ArrayList footer, List<string> navigated) = BuildItems();
+
+            NavigationViewItem version = Assert.IsType<NavigationViewItem>(Assert.Single(footer));
+
+            Assert.False(version.IsEnabled);
+            Assert.Null(version.Tag);
+            Assert.Null(version.Icon);
+
+            using HwndSource source = new(new HwndSourceParameters("FonPrebel.Tests.Version")
+            {
+                Width = 1,
+                Height = 1,
+            });
+
+            version.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            {
+                RoutedEvent = UIElement.MouseLeftButtonUpEvent,
+            });
+            version.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Enter)
+            {
+                RoutedEvent = Keyboard.PreviewKeyDownEvent,
+            });
+
+            Assert.Empty(navigated);
+        });
+    }
+
+    [Fact]
+    public void The_window_starts_in_the_default_section_and_never_in_login()
+    {
+        MainWindowViewModel viewModel = new(new SectionViewModel[]
+        {
+            new StubSection("execution", "Ejecución"),
+            new StubSection("history", "Historial y reportes"),
+            new StubSection("logs", "Logs"),
+            new StubSection("settings", "Configuración"),
+            new StubSection("metrics", "Métricas"),
+            new StubSection("connections", "Conexiones"),
+            new LoginViewModel(),
+        });
+
+        Assert.Equal("execution", viewModel.CurrentSection.SectionKey);
+        Assert.NotEqual("login", viewModel.CurrentSection.SectionKey);
+        Assert.DoesNotContain(viewModel.Sections, section => section.Key == "login");
     }
 
     [Fact]
@@ -103,9 +169,10 @@ public sealed class NavigationWiringTests
         {
             List<string> navigated = new();
             SectionNavigationBinder binder = new(navigated.Add);
-            NavigationViewItem login = binder.CreateItem(Section("login"));
+            NavigationViewItem disabled = binder.CreateItem(
+                new SectionDefinition("login", "Inicio de sesión", SymbolRegular.ContactCard24, IsEnabled: false));
 
-            login.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            disabled.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
             {
                 RoutedEvent = UIElement.MouseLeftButtonUpEvent,
             });
@@ -131,12 +198,10 @@ public sealed class NavigationWiringTests
                 Height = 1,
             });
 
-            KeyEventArgs args = new(Keyboard.PrimaryDevice, source, 0, key)
+            connections.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key)
             {
                 RoutedEvent = Keyboard.PreviewKeyDownEvent,
-            };
-
-            connections.RaiseEvent(args);
+            });
 
             Assert.Equal(new[] { "connections" }, navigated);
         });
@@ -178,4 +243,22 @@ public sealed class NavigationWiringTests
 
     private static SectionDefinition Section(string key) =>
         SectionCatalog.Sections.Single(section => section.Key == key);
+
+    /// <summary>Sección mínima para probar cómo se resuelve la sección inicial del ViewModel.</summary>
+    private sealed class StubSection(string key, string title) : SectionViewModel(key, title, string.Empty);
+
+    /// <summary>
+    /// Nombre y versión esperados, calculados desde el ensamblado real: la prueba no repite una constante
+    /// escrita a mano, así que si el proyecto cambia de versión esto sigue coincidiendo con lo que se ve.
+    /// </summary>
+    private static string ExpectedFooterVersionText()
+    {
+        Version? version = typeof(SectionCatalog).Assembly.GetName().Version;
+
+        Assert.NotNull(version);
+
+        string suffix = version!.Revision > 0 ? $".{version.Revision}" : string.Empty;
+
+        return $"Fon Prebel {version.Major}.{version.Minor}.{version.Build}{suffix}";
+    }
 }

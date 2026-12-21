@@ -1,10 +1,13 @@
 using FonPrebel.Presentation.Navigation;
+using FonPrebel.Presentation.ViewModels;
+using FonPrebel.Presentation.Views;
 
 namespace FonPrebel.Tests;
 
 /// <summary>
-/// Fija el requisito S16: la barra lateral tiene siete secciones, en el orden y con los títulos
-/// del negocio, con Inicio de sesión al final y deshabilitado.
+/// Fija S16 con el ajuste de S141: la barra lateral tiene seis secciones, en el orden y con los títulos del
+/// negocio. «Inicio de sesión» sale del menú —en esta versión no va— pero su vista y su ViewModel siguen en
+/// el código, listos para activarlos más adelante sin volver a escribirlos.
 /// </summary>
 public sealed class SectionCatalogTests
 {
@@ -16,7 +19,6 @@ public sealed class SectionCatalogTests
         "settings",
         "metrics",
         "connections",
-        "login",
     };
 
     private static readonly string[] ExpectedTitles =
@@ -27,13 +29,12 @@ public sealed class SectionCatalogTests
         "Configuración",
         "Métricas",
         "Conexiones",
-        "Inicio de sesión",
     };
 
     [Fact]
-    public void Sections_contains_exactly_seven_sections()
+    public void Sections_contains_exactly_six_sections()
     {
-        Assert.Equal(7, SectionCatalog.Sections.Count);
+        Assert.Equal(6, SectionCatalog.Sections.Count);
     }
 
     [Fact]
@@ -53,18 +54,11 @@ public sealed class SectionCatalogTests
     }
 
     [Fact]
-    public void Only_the_last_section_is_disabled()
+    public void Every_section_in_the_menu_is_enabled()
     {
-        SectionDefinition last = SectionCatalog.Sections[^1];
-
-        Assert.Equal("login", last.Key);
-        Assert.False(last.IsEnabled);
-
-        SectionDefinition[] enabled = SectionCatalog.Sections
-            .Take(SectionCatalog.Sections.Count - 1)
-            .ToArray();
-
-        Assert.All(enabled, section => Assert.True(section.IsEnabled, $"La sección '{section.Key}' debe estar habilitada."));
+        Assert.All(
+            SectionCatalog.Sections,
+            section => Assert.True(section.IsEnabled, $"La sección '{section.Key}' debe estar habilitada."));
     }
 
     [Fact]
@@ -77,8 +71,34 @@ public sealed class SectionCatalogTests
     }
 
     [Fact]
-    public void Footer_contains_only_the_login_section()
+    public void The_footer_has_no_sections_after_removing_the_login_entry()
     {
-        Assert.Equal(new[] { "login" }, SectionCatalog.FooterSectionKeys.ToArray());
+        Assert.Empty(SectionCatalog.FooterSectionKeys);
+    }
+
+    [Fact]
+    public void The_login_section_is_not_in_the_menu_and_its_view_and_view_model_remain_in_the_code()
+    {
+        Assert.DoesNotContain(SectionCatalog.Sections, section => section.Key == "login");
+        Assert.DoesNotContain(
+            SectionCatalog.Sections,
+            section => string.Equals(section.Title, "Inicio de sesión", StringComparison.OrdinalIgnoreCase));
+
+        Assert.NotNull(typeof(LoginView));
+        Assert.NotNull(typeof(LoginViewModel));
+
+        LoginViewModel login = new();
+        Assert.Equal("login", login.SectionKey);
+        Assert.Equal("Inicio de sesión", login.Title);
+    }
+
+    [Fact]
+    public void The_startup_section_is_a_menu_section_and_never_login()
+    {
+        string startup = SectionCatalog.DefaultSectionKey;
+
+        Assert.Equal("execution", startup);
+        Assert.NotEqual("login", startup);
+        Assert.Contains(SectionCatalog.Sections, section => section.Key == startup);
     }
 }

@@ -16,17 +16,19 @@ public sealed partial class MainWindowViewModel : ObservableObject
         MetricsViewModel metrics,
         ConnectionsViewModel connections,
         LoginViewModel login)
+        : this(new SectionViewModel[] { execution, history, logs, settings, metrics, connections, login })
     {
-        _sections = new Dictionary<string, SectionViewModel>(StringComparer.Ordinal)
-        {
-            [execution.SectionKey] = execution,
-            [history.SectionKey] = history,
-            [logs.SectionKey] = logs,
-            [settings.SectionKey] = settings,
-            [metrics.SectionKey] = metrics,
-            [connections.SectionKey] = connections,
-            [login.SectionKey] = login,
-        };
+    }
+
+    /// <summary>
+    /// Arma el ViewModel con las secciones indicadas. La sección inicial sale siempre del catálogo, nunca de
+    /// la última registrada: S141 quitó Inicio de sesión del menú y la aplicación arranca en Ejecución.
+    /// </summary>
+    internal MainWindowViewModel(IEnumerable<SectionViewModel> sections)
+    {
+        ArgumentNullException.ThrowIfNull(sections);
+
+        _sections = sections.ToDictionary(section => section.SectionKey, StringComparer.Ordinal);
 
         CurrentSection = _sections[SectionCatalog.DefaultSectionKey];
     }

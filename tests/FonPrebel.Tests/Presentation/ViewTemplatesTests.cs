@@ -56,7 +56,7 @@ public sealed class ViewTemplatesTests
     }
 
     [Fact]
-    public void The_templates_cover_exactly_the_seven_sections_of_the_catalog()
+    public void The_templates_cover_every_section_of_the_catalog_and_keep_the_login_view()
     {
         StaTest.Run(() =>
         {
@@ -68,6 +68,9 @@ public sealed class ViewTemplatesTests
                 .ToArray();
 
             Assert.Empty(withoutTemplate);
+
+            // S141: el login salió del menú, pero su vista y su plantilla siguen en el código.
+            Assert.Contains(ExpectedViewsByViewModel.Keys, type => type == typeof(LoginViewModel));
             Assert.Equal(7, ExpectedViewsByViewModel.Count);
         });
     }

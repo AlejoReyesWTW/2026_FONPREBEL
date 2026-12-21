@@ -12,6 +12,17 @@
 
             <BooleanToVisibilityConverter x:Key="HistoryVisibility" />
 
+            <!--
+                S139 (§2.31): menú contextual de las celdas de datos —las del lote y las de cada persona—.
+                «Copiar» copia el valor de esa celda y «Copiar fila» copia la fila completa separada por
+                tabuladores, en el orden visible de las columnas, para pegarla en Excel con una columna por
+                campo. Los encabezados no tienen menú: siguen siendo TextBlock de sólo lectura.
+            -->
+            <ContextMenu x:Key="HistoryCellMenu">
+                <MenuItem Header="Copiar" Click="OnCopyCellClick" />
+                <MenuItem Header="Copiar fila" Click="OnCopyRowClick" />
+            </ContextMenu>
+
             <!-- Encabezado de columna de la tabla de lotes y de la lista de personas. -->
             <Style x:Key="HistoryHeaderCell" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="12" />
@@ -42,6 +53,10 @@
                 <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                 <Setter Property="SelectionBrush" Value="#7EB3E8" />
                 <Setter Property="SelectionOpacity" Value="0.5" />
+                <!-- S139 (§2.31): el menú de copiar y los gestos de la celda, sin cambiar su aspecto. -->
+                <Setter Property="ContextMenu" Value="{StaticResource HistoryCellMenu}" />
+                <EventSetter Event="PreviewKeyDown" Handler="OnCellPreviewKeyDown" />
+                <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnCellPreviewMouseLeftButtonDown" />
             </Style>
 
             <!-- Una persona del lote en el detalle expandible: nombre, cédula, correo, estado y motivo. -->
@@ -270,11 +285,18 @@
                            Opacity="0.65" />
             </StackPanel>
 
-            <!-- S138 (§2.31): pista discreta de que los datos de las tablas se pueden copiar. -->
+            <!-- S138 y S139 (§2.31): pista discreta de que los datos de las tablas se pueden copiar. -->
             <TextBlock x:Name="CopyHint"
                        Style="{StaticResource PageFormHint}"
                        Margin="0,0,0,12"
-                       Text="Los datos de las tablas se pueden seleccionar y copiar con Ctrl+C para buscarlos en Excel" />
+                       Text="Los datos de las tablas se pueden seleccionar y copiar con Ctrl+C o con el botón derecho, para buscarlos en Excel" />
+
+            <!-- S139: aviso breve cuando no se pudo copiar, por ejemplo con el portapapeles tomado. -->
+            <TextBlock x:Name="CopyNotice"
+                       Style="{StaticResource PageFormHint}"
+                       Margin="0,0,0,12"
+                       TextWrapping="Wrap"
+                       Visibility="Collapsed" />
 
             <!-- §2.31: sin lotes guardados se muestra el estado vacío de la sección. -->
             <StackPanel x:Name="EmptyState"

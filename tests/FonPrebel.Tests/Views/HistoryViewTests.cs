@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -10,6 +11,7 @@ using FonPrebel.Domain.Enums;
 using FonPrebel.Presentation.ViewModels;
 using FonPrebel.Presentation.ViewModels.History;
 using FonPrebel.Presentation.Views;
+using FonPrebel.Presentation.Views.History;
 using FonPrebel.Presentation.Views.Layout;
 using FonPrebel.Tests.History;
 using FonPrebel.Tests.Presentation;
@@ -485,6 +487,275 @@ public sealed class HistoryViewTests
                 "TextFillColorPrimaryBrush",
                 Assert.IsType<DynamicResourceExtension>(foreground.Value).ResourceKey);
         });
+    }
+
+    /// <summary>
+    /// S139 (§2.31): las celdas de datos tienen menú contextual —las del lote y las de cada persona— con
+    /// «Copiar», que copia el valor de esa celda, y «Copiar fila», que copia la fila completa separada por
+    /// tabuladores en el orden visible de las columnas, para pegarla en Excel con una columna por campo. La
+    /// prueba mira el texto que el comando entrega al punto de escritura del portapapeles, no el portapapeles
+    /// real de la máquina, que puede estar tomado por otro programa.
+    /// </summary>
+    [Fact]
+    public async Task S139_the_cell_context_menu_copies_the_cell_value_and_the_full_row_with_tabs()
+    {
+        StubHistoryQuery query = new(() =>
+        [
+            Entry(
+                1,
+                "FP-2026-11-001",
+                recipients:
+                [
+                    new BatchHistoryRecipient(
+                        "8123456",
+                        "Ana María",
+                        "ana@ejemplo.test",
+                        PdfStatus.GENERADO,
+                        SendStatus.ENVIADO,
+                        null,
+                        SendStartedAtUtc: null,
+                        SendDurationMs: 12_400),
+                ]),
+        ]);
+
+        using HistoryViewModel viewModel = new(query);
+        await RefreshAsync(viewModel);
+
+        StaTest.Run(() =>
+        {
+            HistoryView view = new() { DataContext = viewModel };
+
+            VisualTreeSearch.Realize(view);
+
+            ToggleButton toggle = Assert.Single(VisualTreeSearch.Find<ToggleButton>(view));
+            toggle.IsChecked = true;
+            view.UpdateLayout();
+
+            List<string> copied = [];
+            view.ClipboardWriter = text =>
+            {
+                copied.Add(text);
+
+                return true;
+            };
+
+            // La celda de la cédula y la del correo: el menú ofrece «Copiar» y «Copiar fila».
+            TextBox cedula = SingleCell(view, nameof(HistoryRecipientRow.Cedula));
+            ContextMenu menu = Assert.IsType<ContextMenu>(cedula.ContextMenu);
+
+            Assert.Equal(
+                new[] { "Copiar", "Copiar fila" },
+                menu.Items.OfType<MenuItem>().Select(item => Assert.IsType<string>(item.Header)));
+
+            ClickCopyMenuItem(cedula, "Copiar");
+            Assert.Equal(new[] { "8123456" }, copied);
+
+            TextBox email = SingleCell(view, nameof(HistoryRecipientRow.Email));
+            ClickCopyMenuItem(email, "Copiar");
+            Assert.Equal(new[] { "8123456", "ana@ejemplo.test" }, copied);
+
+            // «Copiar fila» en una persona: una celda por columna, en el orden visible y con tabuladores.
+            ClickCopyMenuItem(email, "Copiar fila");
+            Assert.Equal("Ana María\t8123456\tana@ejemplo.test\tEnviado\t12.4 s\t", copied[^1]);
+            Assert.Equal(6, copied[^1].Split('\t').Length);
+
+            // «Copiar fila» en un lote: código, fecha, estado, correos y PDFs.
+            TextBox code = SingleCell(view, nameof(HistoryBatchRow.Code));
+            HistoryBatchRow batch = Assert.IsType<HistoryBatchRow>(code.DataContext);
+
+            ClickCopyMenuItem(code, "Copiar");
+            Assert.Equal("FP-2026-11-001", copied[^1]);
+
+            ClickCopyMenuItem(code, "Copiar fila");
+
+            string[] batchCells = copied[^1].Split('\t');
+
+            Assert.Equal(5, batchCells.Length);
+            Assert.Equal(batch.Code, batchCells[0]);
+            Assert.Equal(batch.DateText, batchCells[1]);
+            Assert.Equal(batch.StatusText, batchCells[2]);
+            Assert.Equal(batch.EmailsText, batchCells[3]);
+            Assert.Equal(batch.PdfsText, batchCells[4]);
+            Assert.Equal("Completado", batchCells[2]);
+            Assert.Equal("0 enviados · 0 pendientes", batchCells[3]);
+            Assert.Equal("0 de 0 PDFs", batchCells[4]);
+        });
+    }
+
+    /// <summary>
+    /// S139 (§2.31): si otra aplicación tiene tomado el portapapeles, copiar no falla en silencio ni tumba la
+    /// pantalla: avisa con un texto breve y en español; y los encabezados de columna siguen sin menú de copia.
+    /// </summary>
+    [Fact]
+    public async Task S139_a_busy_clipboard_shows_a_brief_notice_and_the_headers_have_no_copy_menu()
+    {
+        StubHistoryQuery query = new(() =>
+        [
+            Entry(
+                1,
+                "FP-2026-11-001",
+                recipients:
+                [
+                    new BatchHistoryRecipient(
+                        "8123456",
+                        "Ana María",
+                        "ana@ejemplo.test",
+                        PdfStatus.GENERADO,
+                        SendStatus.ENVIADO,
+                        null,
+                        SendStartedAtUtc: null,
+                        SendDurationMs: 12_400),
+                ]),
+        ]);
+
+        using HistoryViewModel viewModel = new(query);
+        await RefreshAsync(viewModel);
+
+        StaTest.Run(() =>
+        {
+            HistoryView view = new() { DataContext = viewModel };
+
+            VisualTreeSearch.Realize(view);
+
+            ToggleButton toggle = Assert.Single(VisualTreeSearch.Find<ToggleButton>(view));
+            toggle.IsChecked = true;
+            view.UpdateLayout();
+
+            // Los encabezados siguen siendo TextBlock de sólo lectura y sin menú de copia.
+            string[] headers = ["Código", "Fecha", "Estado", "Correos", "PDFs", "Nombre", "Cédula", "Correo", "Tiempo", "Motivo"];
+
+            foreach (string header in headers)
+            {
+                Assert.Null(
+                    VisualTreeSearch.Find<TextBlock>(view).First(text => text.Text == header).ContextMenu);
+            }
+
+            // Todas las celdas de datos tienen el menú contextual de copia.
+            TextBox[] cells = VisualTreeSearch.Find<TextBox>(view)
+                .Where(box => box.Name != "SearchBox")
+                .ToArray();
+
+            Assert.Equal(11, cells.Length);
+            Assert.All(cells, cell => Assert.IsType<ContextMenu>(cell.ContextMenu));
+
+            TextBlock notice = Assert.IsType<TextBlock>(view.FindName("CopyNotice"));
+
+            Assert.Equal(Visibility.Collapsed, notice.Visibility);
+
+            // Portapapeles tomado por otra aplicación: aviso breve y ninguna excepción.
+            view.ClipboardWriter = _ => throw new COMException("El portapapeles está tomado por otro programa.");
+
+            TextBox code = SingleCell(view, nameof(HistoryBatchRow.Code));
+            ClickCopyMenuItem(code, "Copiar");
+
+            Assert.Equal(Visibility.Visible, notice.Visibility);
+            Assert.Equal(
+                "No se pudo copiar: otra aplicación tiene tomado el portapapeles. Inténtalo de nuevo.",
+                notice.Text);
+
+            // Copiar bien después quita el aviso.
+            view.ClipboardWriter = _ => true;
+            ClickCopyMenuItem(code, "Copiar");
+
+            Assert.Equal(Visibility.Collapsed, notice.Visibility);
+
+            // Una celda vacía —el motivo de una persona sin motivo— no inventa texto: avisa que no hay nada.
+            TextBox reason = SingleCell(view, nameof(HistoryRecipientRow.Reason));
+            ClickCopyMenuItem(reason, "Copiar");
+
+            Assert.Equal(Visibility.Visible, notice.Visibility);
+            Assert.Equal("No hay nada que copiar en esa celda.", notice.Text);
+        });
+    }
+
+    /// <summary>
+    /// S139 (§2.31): el doble clic sigue siendo la selección nativa de la palabra del TextBox y el triple clic
+    /// selecciona todo el texto de la celda —la fila de la celda entera—; Ctrl+C escribe lo seleccionado, o el
+    /// valor completo cuando no hay selección, por el mismo camino que el menú.
+    /// </summary>
+    [Fact]
+    public async Task S139_double_click_keeps_the_word_and_triple_click_selects_the_whole_cell()
+    {
+        StubHistoryQuery query = new(() =>
+        [
+            Entry(
+                1,
+                "FP-2026-11-001",
+                recipients:
+                [
+                    new BatchHistoryRecipient(
+                        "8123456",
+                        "Ana María",
+                        "ana@ejemplo.test",
+                        PdfStatus.GENERADO,
+                        SendStatus.ENVIADO,
+                        null,
+                        SendStartedAtUtc: null,
+                        SendDurationMs: 12_400),
+                ]),
+        ]);
+
+        using HistoryViewModel viewModel = new(query);
+        await RefreshAsync(viewModel);
+
+        StaTest.Run(() =>
+        {
+            HistoryView view = new() { DataContext = viewModel };
+
+            VisualTreeSearch.Realize(view);
+
+            ToggleButton toggle = Assert.Single(VisualTreeSearch.Find<ToggleButton>(view));
+            toggle.IsChecked = true;
+            view.UpdateLayout();
+
+            TextBox cedula = SingleCell(view, nameof(HistoryRecipientRow.Cedula));
+
+            // Doble clic: lo atiende el TextBox y selecciona la palabra; la regla no lo toca.
+            cedula.Select(0, 3);
+            Assert.False(HistoryClipboard.AppliesTripleClick(cedula, 2));
+            Assert.Equal("812", cedula.SelectedText);
+
+            // Triple clic: selecciona todo el texto de la celda.
+            Assert.True(HistoryClipboard.AppliesTripleClick(cedula, 3));
+            Assert.Equal("8123456", cedula.SelectedText);
+
+            // Ctrl+C escribe en el portapapeles lo seleccionado; sin selección, el valor completo de la celda.
+            List<string> written = [];
+            view.ClipboardWriter = text =>
+            {
+                written.Add(text);
+
+                return true;
+            };
+
+            cedula.Select(0, 3);
+            Assert.True(view.TryHandleCellKey(cedula, Key.C, ModifierKeys.Control));
+            Assert.Equal(new[] { "812" }, written);
+
+            Assert.False(view.TryHandleCellKey(cedula, Key.V, ModifierKeys.Control));
+            Assert.Equal(new[] { "812" }, written);
+
+            cedula.Select(0, 0);
+            Assert.True(view.TryHandleCellKey(cedula, Key.C, ModifierKeys.Control));
+            Assert.Equal(new[] { "812", "8123456" }, written);
+        });
+    }
+
+    /// <summary>
+    /// Abre el menú de la celda —el botón derecho deja el menú apuntando a la celda pulsada— y elige la opción
+    /// pedida, como hace el analista con el ratón.
+    /// </summary>
+    private static void ClickCopyMenuItem(TextBox cell, string option)
+    {
+        ContextMenu menu = Assert.IsType<ContextMenu>(cell.ContextMenu);
+
+        menu.PlacementTarget = cell;
+
+        MenuItem item = Assert.Single(
+            menu.Items.OfType<MenuItem>(),
+            candidate => candidate.Header as string == option);
+
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
     }
 
     /// <summary>La única caja de datos de la vista cuyo texto está enlazado a la propiedad pedida de la fila.</summary>

@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Enums;
@@ -348,10 +349,10 @@ public sealed class HistoryViewTests
 
             Assert.Contains(VisualTreeSearch.Find<TextBlock>(view), text => text.Text == "Tiempo");
             Assert.Contains(
-                VisualTreeSearch.Find<TextBlock>(view),
-                text => BindingOperations.GetBinding(text, TextBlock.TextProperty)?.Path.Path
+                VisualTreeSearch.Find<TextBox>(view),
+                box => BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path
                     == nameof(HistoryRecipientRow.DurationText));
-            Assert.Contains(VisualTreeSearch.Find<TextBlock>(view), text => text.Text == "12.4 s");
+            Assert.Contains(VisualTreeSearch.Find<TextBox>(view), box => box.Text == "12.4 s");
         });
     }
 
@@ -385,4 +386,110 @@ public sealed class HistoryViewTests
             Assert.Contains("Ningún lote coincide", message.Text, StringComparison.Ordinal);
         });
     }
+
+    /// <summary>
+    /// S138 (§2.31, spec 0.48): los datos de las tablas se seleccionan y copian con Ctrl+C para pegarlos en
+    /// Excel y buscarlos. En WPF el TextBlock no permite selección, así que la celda es un TextBox de sólo
+    /// lectura, sin bordes ni fondo y con el mismo aspecto que la celda de antes; los encabezados siguen
+    /// siendo TextBlock y no se copian.
+    /// </summary>
+    [Fact]
+    public async Task S138_the_data_cells_are_selectable_and_copyable_while_the_headers_are_not()
+    {
+        StubHistoryQuery query = new(() =>
+        [
+            Entry(
+                1,
+                "FP-2026-11-001",
+                recipients:
+                [
+                    new BatchHistoryRecipient(
+                        "8123456",
+                        "Ana María",
+                        "ana@ejemplo.test",
+                        PdfStatus.GENERADO,
+                        SendStatus.ENVIADO,
+                        null,
+                        SendStartedAtUtc: null,
+                        SendDurationMs: 12_400),
+                ]),
+        ]);
+
+        using HistoryViewModel viewModel = new(query);
+        await RefreshAsync(viewModel);
+
+        StaTest.Run(() =>
+        {
+            HistoryView view = new() { DataContext = viewModel };
+
+            VisualTreeSearch.Realize(view);
+
+            ToggleButton toggle = Assert.Single(VisualTreeSearch.Find<ToggleButton>(view));
+            toggle.IsChecked = true;
+            view.UpdateLayout();
+
+            // La cédula de la persona es una caja de sólo lectura que el clic enfoca para copiar, sin bordes,
+            // sin fondo y sin recorrerse con Tab: los controles de la fila —Excel, «Cancelar lote» y el
+            // indicador de expandir— siguen a mano.
+            TextBox cedula = SingleCell(view, nameof(HistoryRecipientRow.Cedula));
+
+            Assert.True(cedula.IsReadOnly, "la celda se lee, no se edita.");
+            Assert.False(cedula.IsTabStop, "la celda no se recorre con Tab.");
+            Assert.False(cedula.IsReadOnlyCaretVisible);
+            Assert.Equal(new Thickness(0), cedula.BorderThickness);
+            Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(cedula.Background).Color);
+            Assert.Equal(new Thickness(0), cedula.Padding);
+            Assert.Equal(13d, cedula.FontSize);
+            Assert.Equal(TextWrapping.Wrap, cedula.TextWrapping);
+            Assert.Equal(VerticalAlignment.Center, cedula.VerticalAlignment);
+
+            // Lo seleccionado es exactamente el valor de la fila: es lo que se pega en Excel. WPF exige estar
+            // en una ventana viva para dar el foco del teclado, y esta vista de prueba no cuelga de ninguna;
+            // el foco del clic se comprueba por Focusable, y la copia por el comando que atiende Ctrl+C.
+            Assert.True(cedula.Focusable, "el clic tiene que poder enfocar la celda para copiar.");
+            Assert.Equal("8123456", cedula.Text);
+            cedula.SelectAll();
+            Assert.Equal("8123456", cedula.SelectedText);
+            cedula.Select(0, 3);
+            Assert.Equal("812", cedula.SelectedText);
+            Assert.True(
+                ApplicationCommands.Copy.CanExecute(null, cedula),
+                "Ctrl+C tiene que poder copiar lo seleccionado en la celda.");
+
+            TextBox email = SingleCell(view, nameof(HistoryRecipientRow.Email));
+            email.SelectAll();
+            Assert.Equal("ana@ejemplo.test", email.SelectedText);
+
+            TextBox code = SingleCell(view, nameof(HistoryBatchRow.Code));
+            code.SelectAll();
+            Assert.Equal("FP-2026-11-001", code.SelectedText);
+
+            // Los encabezados no se copian: siguen siendo TextBlock, sin caja que los seleccione.
+            Assert.Contains(VisualTreeSearch.Find<TextBlock>(view), text => text.Text == "Cédula");
+            Assert.Contains(VisualTreeSearch.Find<TextBlock>(view), text => text.Text == "Correo");
+            Assert.DoesNotContain(VisualTreeSearch.Find<TextBox>(view), box => box.Text == "Cédula");
+
+            // Mismo color que las celdas de antes —los encabezados son TextBlock y conservan el suyo— y el
+            // brush lo pone el tema: en tema oscuro la celda no queda negra sobre fondo oscuro.
+            TextBlock header = VisualTreeSearch.Find<TextBlock>(view).First(text => text.Text == "Cédula");
+
+            Assert.Equal(
+                Assert.IsType<SolidColorBrush>(header.Foreground).Color,
+                Assert.IsType<SolidColorBrush>(cedula.Foreground).Color);
+
+            Setter foreground = Assert.Single(
+                cedula.Style.Setters.OfType<Setter>(),
+                setter => setter.Property == TextBox.ForegroundProperty);
+
+            Assert.Equal(
+                "TextFillColorPrimaryBrush",
+                Assert.IsType<DynamicResourceExtension>(foreground.Value).ResourceKey);
+        });
+    }
+
+    /// <summary>La única caja de datos de la vista cuyo texto está enlazado a la propiedad pedida de la fila.</summary>
+    private static TextBox SingleCell(HistoryView view, string property) =>
+        Assert.Single(
+            VisualTreeSearch.Find<TextBox>(view),
+            box => BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path == property);
 }

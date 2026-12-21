@@ -21,10 +21,27 @@
                 <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
 
-            <Style x:Key="HistoryCell" TargetType="TextBlock">
+            <!--
+                S138 (§2.31, spec 0.48): los datos de las tablas se seleccionan y se copian con Ctrl+C. El
+                TextBlock de WPF no permite selección, así que la celda es un TextBox de sólo lectura sin
+                bordes ni fondo —la misma vía del texto copiable de la casa (A62, CopyableTextView)—: mismo
+                tamaño, peso, márgenes y color que la celda de antes. No se recorre con Tab para no estorbar
+                los controles de la fila, y el color lo pone el tema para que en tema oscuro no quede negro.
+            -->
+            <Style x:Key="HistoryCell" TargetType="TextBox">
                 <Setter Property="FontSize" Value="13" />
                 <Setter Property="TextWrapping" Value="Wrap" />
                 <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="IsReadOnly" Value="True" />
+                <Setter Property="IsReadOnlyCaretVisible" Value="False" />
+                <Setter Property="IsTabStop" Value="False" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="SelectionBrush" Value="#7EB3E8" />
+                <Setter Property="SelectionOpacity" Value="0.5" />
             </Style>
 
             <!-- Una persona del lote en el detalle expandible: nombre, cédula, correo, estado y motivo. -->
@@ -39,33 +56,33 @@
                         <ColumnDefinition Width="1.4*" />
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Grid.Column="0"
-                               Style="{StaticResource HistoryCell}"
-                               FontWeight="SemiBold"
-                               Text="{Binding DisplayName}" />
-                    <TextBlock Grid.Column="1"
-                               Style="{StaticResource HistoryCell}"
-                               Margin="0,0,8,0"
-                               Text="{Binding Cedula}" />
-                    <TextBlock Grid.Column="2"
-                               Style="{StaticResource HistoryCell}"
-                               Margin="0,0,8,0"
-                               Opacity="0.8"
-                               Text="{Binding Email}" />
-                    <TextBlock Grid.Column="3"
-                               Style="{StaticResource HistoryCell}"
-                               FontWeight="SemiBold"
-                               Foreground="{Binding StatusColor}"
-                               Text="{Binding StatusLabel}" />
-                    <TextBlock Grid.Column="4"
-                               Style="{StaticResource HistoryCell}"
-                               Margin="0,0,8,0"
-                               Text="{Binding DurationText}" />
-                    <TextBlock Grid.Column="5"
-                               Style="{StaticResource HistoryCell}"
-                               Margin="8,0,0,0"
-                               Opacity="0.8"
-                               Text="{Binding Reason}" />
+                    <TextBox Grid.Column="0"
+                             Style="{StaticResource HistoryCell}"
+                             FontWeight="SemiBold"
+                             Text="{Binding DisplayName, Mode=OneWay}" />
+                    <TextBox Grid.Column="1"
+                             Style="{StaticResource HistoryCell}"
+                             Margin="0,0,8,0"
+                             Text="{Binding Cedula, Mode=OneWay}" />
+                    <TextBox Grid.Column="2"
+                             Style="{StaticResource HistoryCell}"
+                             Margin="0,0,8,0"
+                             Opacity="0.8"
+                             Text="{Binding Email, Mode=OneWay}" />
+                    <TextBox Grid.Column="3"
+                             Style="{StaticResource HistoryCell}"
+                             FontWeight="SemiBold"
+                             Foreground="{Binding StatusColor}"
+                             Text="{Binding StatusLabel, Mode=OneWay}" />
+                    <TextBox Grid.Column="4"
+                             Style="{StaticResource HistoryCell}"
+                             Margin="0,0,8,0"
+                             Text="{Binding DurationText, Mode=OneWay}" />
+                    <TextBox Grid.Column="5"
+                             Style="{StaticResource HistoryCell}"
+                             Margin="8,0,0,0"
+                             Opacity="0.8"
+                             Text="{Binding Reason, Mode=OneWay}" />
                 </Grid>
             </DataTemplate>
 
@@ -90,13 +107,13 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <TextBlock Grid.Column="0"
-                                       Style="{StaticResource HistoryCell}"
-                                       FontWeight="SemiBold"
-                                       Text="{Binding Code}" />
-                            <TextBlock Grid.Column="1"
-                                       Style="{StaticResource HistoryCell}"
-                                       Text="{Binding DateText}" />
+                            <TextBox Grid.Column="0"
+                                     Style="{StaticResource HistoryCell}"
+                                     FontWeight="SemiBold"
+                                     Text="{Binding Code, Mode=OneWay}" />
+                            <TextBox Grid.Column="1"
+                                     Style="{StaticResource HistoryCell}"
+                                     Text="{Binding DateText, Mode=OneWay}" />
                             <StackPanel Grid.Column="2"
                                         Orientation="Horizontal"
                                         VerticalAlignment="Center">
@@ -104,17 +121,17 @@
                                          Height="10"
                                          VerticalAlignment="Center"
                                          Fill="{Binding StatusColor}" />
-                                <TextBlock Margin="6,0,0,0"
-                                           Style="{StaticResource HistoryCell}"
-                                           Foreground="{Binding StatusColor}"
-                                           Text="{Binding StatusText}" />
+                                <TextBox Margin="6,0,0,0"
+                                         Style="{StaticResource HistoryCell}"
+                                         Foreground="{Binding StatusColor}"
+                                         Text="{Binding StatusText, Mode=OneWay}" />
                             </StackPanel>
-                            <TextBlock Grid.Column="3"
-                                       Style="{StaticResource HistoryCell}"
-                                       Text="{Binding EmailsText}" />
-                            <TextBlock Grid.Column="4"
-                                       Style="{StaticResource HistoryCell}"
-                                       Text="{Binding PdfsText}" />
+                            <TextBox Grid.Column="3"
+                                     Style="{StaticResource HistoryCell}"
+                                     Text="{Binding EmailsText, Mode=OneWay}" />
+                            <TextBox Grid.Column="4"
+                                     Style="{StaticResource HistoryCell}"
+                                     Text="{Binding PdfsText, Mode=OneWay}" />
 
                             <!-- S121: botón de Excel con flecha; su texto emergente nombra el lote. -->
                             <ui:Button Grid.Column="5"
@@ -252,6 +269,12 @@
                            TextWrapping="Wrap"
                            Opacity="0.65" />
             </StackPanel>
+
+            <!-- S138 (§2.31): pista discreta de que los datos de las tablas se pueden copiar. -->
+            <TextBlock x:Name="CopyHint"
+                       Style="{StaticResource PageFormHint}"
+                       Margin="0,0,0,12"
+                       Text="Los datos de las tablas se pueden seleccionar y copiar con Ctrl+C para buscarlos en Excel" />
 
             <!-- §2.31: sin lotes guardados se muestra el estado vacío de la sección. -->
             <StackPanel x:Name="EmptyState"

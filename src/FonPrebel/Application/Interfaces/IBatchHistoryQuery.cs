@@ -14,12 +14,22 @@ public interface IBatchHistoryQuery
 
     /// <summary>
     /// Una página del Historial consultada en la base: 10 lotes por página, del más reciente al más antiguo,
-    /// filtrada por código de lote o por el correo de alguna persona. Sólo se cargan las personas de los lotes
-    /// de esa página. <paramref name="page"/> es 1-based; una página fuera de rango se ajusta a la última.
+    /// filtrada por código de lote o por el correo de alguna persona. Los agregados de cada lote se calculan
+    /// en la base y las entradas llegan sin sus personas: la lista de personas se pide aparte con
+    /// <see cref="QueryRecipientsAsync"/> cuando el analista abre ese lote (S140).
+    /// <paramref name="page"/> es 1-based; una página fuera de rango se ajusta a la última.
     /// </summary>
     Task<BatchHistoryPage> QueryPageAsync(
         int page,
         string? searchText = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Personas de un solo lote del Historial, en el orden guardado (por cédula), con su estado de correo, su
+    /// motivo y los tiempos del último intento (S140). Es la consulta que se hace al expandir la fila del lote.
+    /// </summary>
+    Task<IReadOnlyList<BatchHistoryRecipient>> QueryRecipientsAsync(
+        int batchId,
         CancellationToken cancellationToken = default);
 }
 
@@ -39,7 +49,8 @@ public sealed record BatchHistoryPage(
 
 /// <summary>
 /// Un lote del Historial: su fecha visible (la última ejecución, o la creación si no hay ejecuciones), su
-/// estado, sus conteos y sus personas.
+/// estado, sus conteos y sus personas. En una página del Historial los conteos vienen calculados de la base y
+/// la lista de personas llega vacía hasta que se pide con <see cref="IBatchHistoryQuery.QueryRecipientsAsync"/>.
 /// </summary>
 public sealed record BatchHistoryEntry(
     int BatchId,

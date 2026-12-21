@@ -226,27 +226,42 @@ public sealed partial class HistoryViewModel : SectionViewModel, IDisposable
         NextPageCommand.NotifyCanExecuteChanged();
     }
 
-    private void ApplyPage(BatchHistoryPage page)
+    /// <summary>
+    /// S139: publica la página que llegó de la base reutilizando las filas que ya estaban en pantalla. La fila de
+    /// un lote que sigue en la página conserva su instancia —y su expansión— y se actualiza en el sitio; sólo se
+    /// agrega la fila nueva y se quita la que ya no está. Así el refresco automático de 2 s no rehace el árbol
+    /// visual y la selección de texto y el foco del analista sobreviven. S140: después de los agregados de la
+    /// página se refrescan sólo las personas de los lotes que están expandidos.
+    /// </summary>
+    private async Task ApplyPageAsync(BatchHistoryPage page, CancellationToken cancellationToken)
     {
-        HashSet<int> expanded = Batches
-            .Where(row => row.IsExpanded)
-            .Select(row => row.BatchId)
-            .ToHashSet();
-
         DateTime now = DateTime.UtcNow;
-        HistoryBatchRow[] rows = page.Entries
-            .Select(entry =>
-            {
-                HistoryBatchRow row = new(entry, now, DownloadReportAsync, CancelBatchAsync);
-                row.IsExpanded = expanded.Contains(entry.BatchId);
-                return row;
-            })
-            .ToArray();
+        Dictionary<int, HistoryBatchRow> reusable = new();
 
-        Batches.Clear();
-        foreach (HistoryBatchRow row in rows)
+        foreach (HistoryBatchRow row in Batches)
         {
-            Batches.Add(row);
+            reusable[row.BatchId] = row;
+        }
+
+        for (int index = 0; index < page.Entries.Count; index++)
+        {
+            BatchHistoryEntry entry = page.Entries[index];
+
+            if (reusable.Remove(entry.BatchId, out HistoryBatchRow? row))
+            {
+                row.UpdateFrom(entry, now);
+                MoveTo(row, index);
+                continue;
+            }
+
+            Batches.Insert(
+                Math.Min(index, Batches.Count),
+                new HistoryBatchRow(entry, now, DownloadReportAsync, CancelBatchAsync, LoadRecipientsOnExpandAsync));
+        }
+
+        foreach (HistoryBatchRow stale in reusable.Values)
+        {
+            Batches.Remove(stale);
         }
 
         _hasLoaded = true;
@@ -260,5 +275,18 @@ public sealed partial class HistoryViewModel : SectionViewModel, IDisposable
         OnPropertyChanged(nameof(NoResultsText));
         NotifyPaginationChanged();
         LastRefreshText = $"Actualizado a las {DateTime.Now:HH:mm:ss}.";
+
+        await RefreshOpenRecipientsAsync(cancellationToken).ConfigureAwait(true);
+    }
+
+    /// <summary>Coloca la fila en su posición sin sacarla de la lista cuando ya está donde debe.</summary>
+    private void MoveTo(HistoryBatchRow row, int index)
+    {
+        int current = Batches.IndexOf(row);
+
+        if (current >= 0 && current != index)
+        {
+            Batches.Move(current, index);
+        }
     }
 }

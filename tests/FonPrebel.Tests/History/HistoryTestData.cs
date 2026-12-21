@@ -88,6 +88,7 @@ internal sealed class StubHistoryQuery : IBatchHistoryQuery
     private readonly Func<IReadOnlyList<BatchHistoryEntry>> _load;
     private readonly object _sync = new();
     private readonly List<HistoryQueryCall> _requests = new();
+    private readonly List<int> _recipientRequests = new();
     private int _calls;
 
     internal StubHistoryQuery(Func<IReadOnlyList<BatchHistoryEntry>> load)
@@ -111,6 +112,21 @@ internal sealed class StubHistoryQuery : IBatchHistoryQuery
     /// <summary>Permite reemplazar la respuesta paginada para probar que el ViewModel confía en la consulta.</summary>
     internal Func<int, string?, BatchHistoryPage>? PageHandler { get; set; }
 
+    /// <summary>Lotes cuyas personas pidió el ViewModel con <see cref="QueryRecipientsAsync"/> (S140).</summary>
+    internal IReadOnlyList<int> RecipientRequests
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _recipientRequests.ToArray();
+            }
+        }
+    }
+
+    /// <summary>Permite retener la respuesta de las personas para observar el estado «Cargando personas…».</summary>
+    internal Func<int, CancellationToken, Task<IReadOnlyList<BatchHistoryRecipient>>>? RecipientHandler { get; set; }
+
     internal void ResetRequests()
     {
         lock (_sync)
@@ -119,6 +135,14 @@ internal sealed class StubHistoryQuery : IBatchHistoryQuery
         }
 
         Interlocked.Exchange(ref _calls, 0);
+    }
+
+    internal void ResetRecipientRequests()
+    {
+        lock (_sync)
+        {
+            _recipientRequests.Clear();
+        }
     }
 
     public Task<IReadOnlyList<BatchHistoryEntry>> ListBatchesAsync(CancellationToken cancellationToken = default)
@@ -166,5 +190,26 @@ internal sealed class StubHistoryQuery : IBatchHistoryQuery
             .ToArray();
 
         return Task.FromResult(new BatchHistoryPage(entries, effectivePage, filtered.Count, size));
+    }
+
+    public Task<IReadOnlyList<BatchHistoryRecipient>> QueryRecipientsAsync(
+        int batchId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        lock (_sync)
+        {
+            _recipientRequests.Add(batchId);
+        }
+
+        if (RecipientHandler is not null)
+        {
+            return RecipientHandler(batchId, cancellationToken);
+        }
+
+        BatchHistoryEntry? entry = _load().FirstOrDefault(item => item.BatchId == batchId);
+
+        return Task.FromResult<IReadOnlyList<BatchHistoryRecipient>>(entry?.Recipients ?? []);
     }
 }

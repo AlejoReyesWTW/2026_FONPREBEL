@@ -171,6 +171,11 @@ internal sealed class FirstThenBlockingHistoryQuery : IBatchHistoryQuery
     public Task<IReadOnlyList<BatchHistoryEntry>> ListBatchesAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<BatchHistoryEntry>>([]);
 
+    public Task<IReadOnlyList<BatchHistoryRecipient>> QueryRecipientsAsync(
+        int batchId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<BatchHistoryRecipient>>([]);
+
     public async Task<BatchHistoryPage> QueryPageAsync(
         int page,
         string? searchText = null,
@@ -215,6 +220,11 @@ internal sealed class DelayedHistoryQuery : IBatchHistoryQuery
 
     public Task<IReadOnlyList<BatchHistoryEntry>> ListBatchesAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<BatchHistoryEntry>>([]);
+
+    public Task<IReadOnlyList<BatchHistoryRecipient>> QueryRecipientsAsync(
+        int batchId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<BatchHistoryRecipient>>([]);
 
     public async Task<BatchHistoryPage> QueryPageAsync(
         int page,

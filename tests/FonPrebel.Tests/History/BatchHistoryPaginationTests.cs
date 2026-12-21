@@ -46,7 +46,7 @@ public sealed class BatchHistoryPaginationTests
     }
 
     [Fact]
-    public async Task Only_the_people_of_the_batches_on_the_page_are_loaded()
+    public async Task The_page_carries_no_people_and_each_batch_loads_only_its_own()
     {
         using BatchTestContext context = new();
         List<BatchCreated> created = await CreateOrderedBatchesAsync(context, 12);
@@ -61,9 +61,15 @@ public sealed class BatchHistoryPaginationTests
 
         Assert.Equal(2, page.Entries.Count);
         Assert.Equal(new[] { created[1].BatchId, created[0].BatchId }, page.Entries.Select(entry => entry.BatchId));
-        Assert.All(page.Entries, entry => Assert.Single(entry.Recipients));
-        Assert.Contains(page.Entries, entry => entry.Recipients[0].Cedula == "10001");
-        Assert.Contains(page.Entries, entry => entry.Recipients[0].Cedula == "10000");
+        Assert.All(page.Entries, entry => Assert.Empty(entry.Recipients));
+
+        foreach (BatchHistoryEntry entry in page.Entries)
+        {
+            BatchHistoryRecipient person = Assert.Single(await context.History.QueryRecipientsAsync(entry.BatchId));
+            string expectedCedula = entry.BatchId == created[1].BatchId ? "10001" : "10000";
+
+            Assert.Equal(expectedCedula, person.Cedula);
+        }
     }
 
     [Fact]
@@ -163,7 +169,9 @@ public sealed class BatchHistoryPaginationTests
         }
 
         BatchHistoryPage page = await context.History.QueryPageAsync(1);
-        BatchHistoryRecipient row = Assert.Single(Assert.Single(page.Entries).Recipients);
+        Assert.Empty(Assert.Single(page.Entries).Recipients);
+
+        BatchHistoryRecipient row = Assert.Single(await context.History.QueryRecipientsAsync(created.BatchId));
 
         Assert.Equal(started, row.SendStartedAtUtc);
         Assert.Null(row.SendDurationMs);

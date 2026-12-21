@@ -1,4 +1,5 @@
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Presentation.ViewModels.History;
 
 namespace FonPrebel.Presentation.ViewModels;
 
@@ -71,7 +72,7 @@ public sealed partial class HistoryViewModel
                     return;
                 }
 
-                ApplyPage(result);
+                await ApplyPageAsync(result, cancellationToken).ConfigureAwait(true);
             }
             finally
             {
@@ -228,6 +229,63 @@ public sealed partial class HistoryViewModel
         finally
         {
             Interlocked.Exchange(ref _refreshTickPending, 0);
+        }
+    }
+
+    /// <summary>
+    /// S140: al expandir una fila se piden las personas de ese lote. La consulta se hace directa —sin pasar por
+    /// la consulta de la página— y el resultado se publica en la misma fila.
+    /// </summary>
+    private Task LoadRecipientsOnExpandAsync(HistoryBatchRow row) =>
+        LoadRecipientsAsync(row, CancellationToken.None);
+
+    /// <summary>
+    /// S140: en cada refresco se vuelven a pedir las personas sólo de los lotes que siguen expandidos; los
+    /// lotes cerrados no gastan ninguna consulta de personas.
+    /// </summary>
+    private async Task RefreshOpenRecipientsAsync(CancellationToken cancellationToken)
+    {
+        HistoryBatchRow[] open = Batches.Where(row => row.IsExpanded).ToArray();
+
+        foreach (HistoryBatchRow row in open)
+        {
+            await LoadRecipientsAsync(row, cancellationToken).ConfigureAwait(true);
+        }
+    }
+
+    private async Task LoadRecipientsAsync(HistoryBatchRow row, CancellationToken cancellationToken)
+    {
+        if (_disposed || row.IsLoadingRecipients)
+        {
+            return;
+        }
+
+        row.BeginRecipientsLoad();
+
+        try
+        {
+            IReadOnlyList<BatchHistoryRecipient> recipients = await _query
+                .QueryRecipientsAsync(row.BatchId, cancellationToken)
+                .ConfigureAwait(true);
+
+            if (_disposed || !Batches.Contains(row))
+            {
+                return;
+            }
+
+            row.ApplyRecipients(recipients, DateTime.UtcNow);
+        }
+        catch (OperationCanceledException)
+        {
+            // La consulta se canceló al iniciar otra carga o al cerrar la vista: no se pisa nada.
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _ = exception;
+        }
+        finally
+        {
+            row.EndRecipientsLoad();
         }
     }
 

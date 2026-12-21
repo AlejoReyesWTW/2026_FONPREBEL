@@ -88,17 +88,56 @@ public sealed class BatchHistoryQuery : IBatchHistoryQuery
             int totalPages = totalCount == 0 ? 0 : (totalCount + pageSize - 1) / pageSize;
             int effectivePage = totalPages == 0 ? 1 : Math.Min(requestedPage, totalPages);
 
-            List<Batch> batches = await OrderNewestFirst(query)
+            // S140: la página se arma en la base con los agregados calculados en SQL y sin traer las personas
+            // de cada lote; las personas se piden aparte cuando el analista abre la fila.
+            var rows = await OrderNewestFirst(query)
                 .Skip((effectivePage - 1) * pageSize)
                 .Take(pageSize)
-                .AsSplitQuery()
-                .Include(batch => batch.Executions)
-                .Include(batch => batch.Recipients)
+                .Select(batch => new
+                {
+                    BatchId = batch.Id,
+                    batch.Code,
+                    DateUtc = batch.Executions
+                        .OrderByDescending(execution => execution.Number)
+                        .ThenByDescending(execution => execution.Id)
+                        .Select(execution => (DateTime?)execution.StartedAtUtc)
+                        .FirstOrDefault() ?? batch.CreatedAtUtc,
+                    batch.Status,
+                    batch.PeriodYear,
+                    batch.PeriodMonth,
+                    PdfGeneratedCount = batch.Recipients
+                        .Count(recipient => recipient.PdfStatus == PdfStatus.GENERADO),
+                    TotalRecipientCount = batch.Recipients.Count(),
+                    Sent = batch.Recipients.Count(recipient => recipient.SendStatus == SendStatus.ENVIADO),
+                    Pending = batch.Recipients.Count(recipient =>
+                        recipient.SendStatus != SendStatus.ENVIANDO
+                        && recipient.SendStatus != SendStatus.ENVIADO
+                        && recipient.SendStatus != SendStatus.FALLIDO
+                        && recipient.SendStatus != SendStatus.INCIERTO),
+                    Sending = batch.Recipients.Count(recipient => recipient.SendStatus == SendStatus.ENVIANDO),
+                    Failed = batch.Recipients.Count(recipient => recipient.SendStatus == SendStatus.FALLIDO),
+                    Uncertain = batch.Recipients.Count(recipient => recipient.SendStatus == SendStatus.INCIERTO),
+                })
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
 
-            BatchHistoryEntry[] entries = batches
-                .Select(ToEntry)
+            BatchHistoryEntry[] entries = rows
+                .Select(row => new BatchHistoryEntry(
+                    row.BatchId,
+                    row.Code,
+                    row.DateUtc,
+                    row.Status,
+                    row.PeriodYear,
+                    row.PeriodMonth,
+                    row.PdfGeneratedCount,
+                    row.TotalRecipientCount,
+                    new BatchEmailCounts(
+                        row.Sent,
+                        row.Pending,
+                        row.Sending,
+                        row.Failed,
+                        row.Uncertain),
+                    Array.Empty<BatchHistoryRecipient>()))
                 .OrderByDescending(entry => entry.DateUtc)
                 .ThenByDescending(entry => entry.BatchId)
                 .ToArray();
@@ -110,6 +149,36 @@ public sealed class BatchHistoryQuery : IBatchHistoryQuery
             LogStorageFailure(exception, "consultar la página del historial de lotes");
 
             return new BatchHistoryPage(Array.Empty<BatchHistoryEntry>(), requestedPage, 0, pageSize);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<BatchHistoryRecipient>> QueryRecipientsAsync(
+        int batchId,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using AppDbContext context = await _contextFactory
+                .CreateDbContextAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            List<BatchRecipient> recipients = await context.BatchRecipients
+                .AsNoTracking()
+                .Where(recipient => recipient.BatchId == batchId)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            return recipients
+                .OrderBy(recipient => recipient.Cedula, StringComparer.Ordinal)
+                .Select(ToRecipient)
+                .ToArray();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogStorageFailure(exception, "leer las personas de un lote del historial");
+
+            return Array.Empty<BatchHistoryRecipient>();
         }
     }
 
@@ -174,15 +243,7 @@ public sealed class BatchHistoryQuery : IBatchHistoryQuery
 
         BatchHistoryRecipient[] recipients = batch.Recipients
             .OrderBy(recipient => recipient.Cedula, StringComparer.Ordinal)
-            .Select(recipient => new BatchHistoryRecipient(
-                recipient.Cedula,
-                recipient.FullName,
-                recipient.Email,
-                recipient.PdfStatus,
-                recipient.SendStatus,
-                recipient.LastErrorMessage,
-                recipient.LastSendStartedAtUtc,
-                recipient.LastSendDurationMs))
+            .Select(ToRecipient)
             .ToArray();
 
         return new BatchHistoryEntry(
@@ -197,6 +258,17 @@ public sealed class BatchHistoryQuery : IBatchHistoryQuery
             new BatchEmailCounts(sent, pending, sending, failed, uncertain),
             recipients);
     }
+
+    private static BatchHistoryRecipient ToRecipient(BatchRecipient recipient) =>
+        new(
+            recipient.Cedula,
+            recipient.FullName,
+            recipient.Email,
+            recipient.PdfStatus,
+            recipient.SendStatus,
+            recipient.LastErrorMessage,
+            recipient.LastSendStartedAtUtc,
+            recipient.LastSendDurationMs);
 
     private void LogStorageFailure(Exception exception, string action) =>
         _logger.LogError(

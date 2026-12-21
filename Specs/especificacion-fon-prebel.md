@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.48 -- Los datos de las tablas del Historial y reportes se pueden copiar: el analista selecciona la cédula, el nombre o el correo y los pega en Excel para buscarlos**\
+**Versión 0.49 -- Copiar de verdad en el Historial y reportes y carga perezosa de la tabla de personas: clic derecho para copiar la celda o la fila completa, doble clic para la palabra y triple clic para todo el texto de la celda, el portapapeles deja de quedar vacío y las personas del lote se cargan sólo cuando se abre el lote**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.47.\
+**Documento base:** Versión 0.48.\
 **Fecha de actualización:** 21 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -2189,6 +2189,20 @@ abierta.
     correo, estado del correo, tiempo y motivo). Es para pegar el dato en Excel y buscarlo
     con comodidad. Los encabezados de columna no se copian y el resto de la sección sigue
     siendo de sólo lectura.
+-   El **portapapeles** recibe el dato: con el **botón derecho** sobre una celda aparece el
+    menú con **«Copiar»** (el valor de esa celda) y **«Copiar fila»** (la fila completa
+    separada por tabuladores, para que al pegarla en Excel caiga una columna por campo).
+    Con **doble clic** se selecciona la **palabra** y con **triple clic** todo el texto de la
+    celda, y `Ctrl+C` copia la selección. Si otra aplicación tiene tomado el portapapeles,
+    la aplicación lo avisa con un mensaje breve en lugar de fallar en silencio.
+-   El **refresco** de la lista (cada dos segundos) **no rehace la vista**: reutiliza las
+    filas y actualiza sólo los valores que cambiaron, de modo que la selección de texto y
+    el foco se conservan y el copiado no se pierde.
+-   **Carga perezosa**: la página de lotes carga lo mínimo para mostrarse —los contadores
+    de correos y PDFs se calculan en la base de datos— y las **personas de un lote se
+    cargan sólo cuando ese lote se abre**; mientras llegan, la fila avisa «Cargando
+    personas…». El refresco automático vuelve a consultar los contadores de la página y
+    sólo las personas del lote abierto.
 -   La sección no tiene botones de acción: no reanuda, no envía, no descarta y no borra
     lotes.
 -   Si no hay lotes guardados, se muestra el estado vacío de la sección.
@@ -2763,7 +2777,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.45 | **Métricas con indicadores que dicen algo** (apartado 2.22): cada lote se clasifica en **éxito total**, **éxito parcial**, **fracaso** y **detenido o descartado por el analista**, y el indicador «Éxito de los procesos» muestra el porcentaje con numerador y denominador; «Fallos por causa» agrupa los fallos por motivo (falta de correo, falta de PDF, adjunto, destinatario, asunto, Enviar, sesión caída y otros); «Tiempo medio por fase» muestra el promedio de cada fase y cuántas corridas la ejecutaron; los indicadores se pueden filtrar **por periodo** además de por lote; y el detalle desplegable pertenece a su tarjeta, lleva su título y cada línea está redactada en palabras. La 0.44 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.44.md`. | Congelada |
 | 0.46 | **La última corrida a la vista, el informe con sus fases y un tablero de Métricas legible** (apartados 2.24, 2.22 y Fase 5): los anillos **se reinician al terminar cualquier corrida** (completa con informe, cancelada, detenida o cancelada y deshecha) y al abrir la aplicación sin corrida en marcha quedan los cinco en cero de forma uniforme, nunca unos llenos y otros en cero; el lote que se muestra nunca es el lote actual (el play arranca uno nuevo); el informe de notificaciones lista **siempre las cinco fases** con su estado y el motivo de las omitidas, venga de Ejecución o del Historial; y el tablero de Métricas se queda **sin botones «Ver detalle»**, con el detalle desplegable **dentro de la tarjeta mediante una flecha** que cambia al abrirse y hace crecer la tarjeta, con **títulos autoexplicativos** y a la vista los éxitos totales, éxitos parciales, fracasos, cancelados y detenidos o descartados por el analista, el total de correos enviados y los PDFs generados; la tarjeta «Comparación entre periodos» **se elimina**. La 0.45 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.45.md`. | Congelada |
 | 0.47 | **Informe con dos hojas, anillo de la Fase 5 visible y botón «Nueva ejecución»** (apartados 2.24, 2.30 y Fase 5): el informe de notificaciones tiene **exactamente dos hojas** («Notificados» y «No notificados») y **la hoja de fases se elimina**; el anillo de la Fase 5 **llega al 100 % antes** de que el ciclo termine y los anillos se reinicien; y terminada la corrida el botón de juego queda **azul** con el rótulo «Nueva ejecución», que al pulsarse **vuelve a validar la PLANILLA** y pasa a **verde** si el archivo está limpio, o queda **inactivo** con el mensaje de que el archivo está lleno y que por favor lo limpie, sin borrar ni modificar nada. La 0.46 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.46.md`. | Congelada |
-| 0.48 | **Los datos de las tablas del Historial y reportes se pueden copiar** (apartado 2.31): el texto de las celdas de datos del lote y de cada persona es **seleccionable** y se copia con `Ctrl+C`, para que el analista lo pegue en Excel y lo busque; los encabezados no se copian y la sección sigue siendo de sólo lectura. La 0.47 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.47.md`. | Vigente |
+| 0.48 | **Los datos de las tablas del Historial y reportes se pueden copiar** (apartado 2.31): el texto de las celdas de datos del lote y de cada persona es **seleccionable** y se copia con `Ctrl+C`, para que el analista lo pegue en Excel y lo busque; los encabezados no se copian y la sección sigue siendo de sólo lectura. La 0.47 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.47.md`. | Congelada |
+| 0.49 | **Copiar de verdad en el Historial y carga perezosa** (apartado 2.31): el menú contextual con **«Copiar»** y **«Copiar fila»** (tabuladores) sobre cualquier celda de datos, el **doble clic** para la palabra, el **triple clic** para todo el texto de la celda y `Ctrl+C` que **sí deja el dato en el portapapeles**, con aviso honesto si otra aplicación lo tiene tomado; el refresco de dos segundos **reutiliza las filas** y conserva la selección y el foco; y la **tabla de personas se carga sólo del lote abierto**, con los contadores de la página calculados en la base de datos. La 0.48 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.48.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

@@ -186,6 +186,7 @@ public sealed partial class FillSettingsViewModel
         UpdateSheetPrompt();
         OnPropertyChanged(nameof(HasSelectionChanges));
         OnPropertyChanged(nameof(IsComplete));
+        ScheduleContentCheck();
     }
 
     partial void OnPlanillaSheetChanged(string? value)
@@ -193,6 +194,7 @@ public sealed partial class FillSettingsViewModel
         UpdateSheetPrompt();
         OnPropertyChanged(nameof(HasSelectionChanges));
         OnPropertyChanged(nameof(IsComplete));
+        ScheduleContentCheck();
     }
 
     private void UpdateSheetPrompt()

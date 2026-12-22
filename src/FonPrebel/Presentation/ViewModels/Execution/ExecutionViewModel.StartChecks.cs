@@ -1,9 +1,8 @@
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FonPrebel.Application.Interfaces;
-using FonPrebel.Application.Services;
-using FonPrebel.Application.Validation;
 using FonPrebel.Infrastructure.Logging;
+using FonPrebel.Presentation.ViewModels.Config;
 using FonPrebel.Presentation.ViewModels.Execution;
 using Serilog;
 
@@ -76,9 +75,6 @@ public sealed partial class ExecutionViewModel
 
     /// <summary>S88: serializa las comprobaciones previas; nunca corren dos a la vez.</summary>
     private readonly SemaphoreSlim _startChecksLock = new(1, 1);
-
-    /// <summary>La columna de la BASE de la que sale la cuota de cada póliza (Anexo A).</summary>
-    private const string QuotaHeader = "CUOTA MENSUAL";
 
     /// <summary>
     /// S88: vuelve a evaluar los chequeos previos y publica el resultado en pantalla. Es el camino del aviso de la
@@ -263,9 +259,9 @@ public sealed partial class ExecutionViewModel
         return new StartReadinessRequest(basePath, planillaPath, planillaSheet);
     }
 
-    /// <summary>S152: el chequeo de rutas de los insumos, que corre después de la sonda. Las rutas cruzadas —mismo
-    /// archivo y misma hoja en la BASE y en la PLANILLA— o una hoja de la BASE sin importes en <c>CUOTA MENSUAL</c>
-    /// dejan el play inactivo con su leyenda; lo que no se puede leer no bloquea: se avisa.</summary>
+    /// <summary>S152 y S154: el chequeo de rutas de los insumos, que corre después de la sonda. Las rutas cruzadas,
+    /// los papeles invertidos o una hoja de la BASE sin importes en <c>CUOTA MENSUAL</c> dejan el play inactivo con
+    /// su leyenda; lo que no se puede leer no bloquea: se avisa.</summary>
     private async Task ApplyInputRoutesAsync(StartReadiness readiness, CancellationToken token)
     {
         // El archivo tomado por otro programa ya tiene su aviso propio: mientras esté, no se lee la hoja de la BASE.
@@ -287,7 +283,11 @@ public sealed partial class ExecutionViewModel
         }
     }
 
-    /// <summary>S152: primero las rutas cruzadas y después la hoja de la BASE sin importes en CUOTA MENSUAL.</summary>
+    /// <summary>
+    /// S152 y S154: primero las rutas cruzadas —mismo archivo y misma hoja— y después el CONTENIDO: qué libro es
+    /// cada uno, con los papeles al derecho (<c>Consolidado 1</c> = el Excel anual con los importes;
+    /// <c>Consolidado 2</c> = la planilla que se rellena).
+    /// </summary>
     private async Task<InputRoutesFinding> InspectInputRoutesAsync(string? basePath, string? baseSheet, string? planillaPath, string? planillaSheet, CancellationToken token)
     {
         // Sin alguna de las cuatro claves no hay nada que comparar: el aviso del Anexo D ya dice que falta configurar.
@@ -297,52 +297,52 @@ public sealed partial class ExecutionViewModel
             return InputRoutesFinding.None;
         }
 
-        bool sameFile = string.Equals(
-            NormalizePath(basePath.Trim()), NormalizePath(planillaPath.Trim()), StringComparison.OrdinalIgnoreCase);
+        string baseName = basePath.Trim();
         string sheetName = baseSheet.Trim();
+        string planillaName = planillaPath.Trim();
+        string planillaSheetName = planillaSheet.Trim();
 
-        if (sameFile && string.Equals(sheetName, planillaSheet.Trim(), StringComparison.OrdinalIgnoreCase))
+        bool sameFile = string.Equals(NormalizePath(baseName), NormalizePath(planillaName), StringComparison.OrdinalIgnoreCase);
+
+        if (sameFile && string.Equals(sheetName, planillaSheetName, StringComparison.OrdinalIgnoreCase))
         {
             return new(true, ExecutionNotices.CrossedInputRoutes);
         }
 
-        string fileName = Path.GetFileName(basePath.Trim());
-
         if (_workbooks is not { } workbooks)
         {
-            return UnverifiedBaseQuota(fileName, sheetName);
+            return UnverifiedBaseQuota(Path.GetFileName(baseName), sheetName);
         }
 
-        try
-        {
-            WorkbookSheet sheet = await Task
-                .Run(() => workbooks.ReadSheet(basePath.Trim(), sheetName), token)
-                .ConfigureAwait(true);
+        InputRolesCheck check = await Task
+            .Run(() => InputSheetRoles.Inspect(workbooks, baseName, sheetName, planillaName, planillaSheetName), token)
+            .ConfigureAwait(true);
 
-            bool? quota = HasQuotaAmount(sheet);
-
-            return quota is false
-                ? new(true, ExecutionNotices.BaseWithoutAmounts(fileName, sheetName))
-                : quota is true ? InputRoutesFinding.None : UnverifiedBaseQuota(fileName, sheetName);
-        }
-        catch (WorkbookReadException)
-        {
-            return UnverifiedBaseQuota(fileName, sheetName);
-        }
+        return FindingFor(check, Path.GetFileName(baseName), sheetName, Path.GetFileName(planillaName), planillaSheetName);
     }
+
+    /// <summary>S152 y S154: el veredicto del contenido en la leyenda de Ejecución; lo no comprobable no bloquea (T99).</summary>
+    private static InputRoutesFinding FindingFor(
+        InputRolesCheck check,
+        string baseFile,
+        string baseSheet,
+        string planillaFile,
+        string planillaSheet) =>
+        check.Verdict switch
+        {
+            InputRolesVerdict.Swapped => new(true, InputRolesNotices.SwappedRoutesLegend(baseFile, baseSheet, planillaFile, planillaSheet)),
+            InputRolesVerdict.PlanillaAsConsolidated1 => new(true, InputRolesNotices.PlanillaInBaseSlotLegend(baseFile, baseSheet)),
+            InputRolesVerdict.BaseAsConsolidated2 => new(true, InputRolesNotices.BaseInPlanillaSlotLegend(planillaFile, planillaSheet)),
+            InputRolesVerdict.BaseWithoutAmounts => new(true, ExecutionNotices.BaseWithoutAmounts(baseFile, baseSheet)),
+            InputRolesVerdict.Unverified when check.Consolidated1 is null || !check.Consolidated1.HasBaseColumns
+                => UnverifiedBaseQuota(baseFile, baseSheet),
+            InputRolesVerdict.Unverified => new(false, InputRolesNotices.PlanillaUnverifiedLegend(planillaFile, planillaSheet)),
+            _ => InputRoutesFinding.None,
+        };
 
     /// <summary>La hoja de la BASE no se pudo leer: no se inventa un problema, pero la pantalla no calla (S152).</summary>
     private static InputRoutesFinding UnverifiedBaseQuota(string fileName, string sheetName) =>
         new(false, ExecutionNotices.BaseQuotaUnverified(fileName, sheetName));
-
-    /// <summary>S152: alguna celda de CUOTA MENSUAL es un importe (el cero cuenta como vacío, S56); nulo sin la columna.</summary>
-    private static bool? HasQuotaAmount(WorkbookSheet sheet)
-    {
-        ExcelColumnResolution columns = ExcelColumnMap.Resolve(sheet.Headers, [QuotaHeader]);
-
-        return !columns.IsComplete ? null : sheet.Rows.Any(row =>
-            AmountText.TryParse(row.Value(columns.Resolved[QuotaHeader]), out decimal amount) && amount != 0m);
-    }
 
     /// <summary>Publica el hallazgo en un solo paso: la leyenda y, si bloquea, el play inactivo (S152).</summary>
     private void ShowInputRoutes(InputRoutesFinding finding)

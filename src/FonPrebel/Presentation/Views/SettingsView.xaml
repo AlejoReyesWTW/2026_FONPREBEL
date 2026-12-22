@@ -251,6 +251,11 @@
                         </TextBlock.Style>
                     </TextBlock>
 
+                    <!-- S154: lo que no se pudo comprobar por contenido se avisa sin bloquear el guardado. -->
+                    <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap" Foreground="#9D5D00"
+                               Text="{Binding Fill.ContentCheckMessage}"
+                               Visibility="{Binding Fill.HasContentCheckMessage, Converter={StaticResource FieldStateToVisibility}}" />
+
                     <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap" Text="{Binding Fill.StatusMessage}" />
                 </StackPanel>
             </shared:SettingsCard>

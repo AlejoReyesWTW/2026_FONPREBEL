@@ -73,16 +73,52 @@ public sealed partial class FillSettingsViewModel : SettingsSectionViewModel
         // indicador y su marca de comprobado.
         ConsolidadoFile = AddField(
             FileRouteValidation.ConsolidadoInputParameter,
-            FileRouteValidation.ValidateConsolidadoInput,
+            value => ValidateRoute(value, isBase: true),
             hint: "Pega la ruta completa, con el nombre del archivo y su extensión (.xlsx): por ejemplo C:\\datos\\BASE ASEGURADOS 2026.xlsx");
 
         PlanillaFile = AddField(
             FileRouteValidation.PlanillaInputParameter,
-            FileRouteValidation.ValidatePlanillaInput,
+            value => ValidateRoute(value, isBase: false),
             hint: "Pega la ruta completa, con el nombre del archivo y su extensión (.xlsx); por ejemplo C:\\datos\\PLANILLA DE COBROS 2026.xlsx. Este libro se sobrescribe.");
 
-        ConsolidadoFile.ValidationCompleted += (_, _) => _pendingSheetReload = ReloadConsolidatedSheetsAsync();
-        PlanillaFile.ValidationCompleted += (_, _) => _pendingSheetReload = ReloadPlanillaSheetsAsync();
+        // S154: al terminar la validación se publica el veredicto del contenido y se recargan las hojas sólo si la
+        // ruta cambió. Antes se recargaban siempre, y con la comprobación de contenido una vuelta a validar sin
+        // tocar la ruta habría devuelto la hoja elegida a la guardada.
+        ConsolidadoFile.ValidationCompleted += (_, _) => OnRouteValidated(isBase: true);
+        PlanillaFile.ValidationCompleted += (_, _) => OnRouteValidated(isBase: false);
+    }
+
+    /// <summary>Ruta con la que se cargó por última vez la lista de hojas de cada libro.</summary>
+    private string? _reloadedConsolidadoPath;
+
+    private string? _reloadedPlanillaPath;
+
+    /// <summary>
+    /// S154: publica el veredicto de contenido que dejó la validación y recarga las hojas del libro sólo cuando la
+    /// ruta cambió de verdad.
+    /// </summary>
+    private void OnRouteValidated(bool isBase)
+    {
+        ApplyRoles(isBase ? _rolesFromConsolidado : _rolesFromPlanilla);
+
+        string path = isBase ? ConsolidadoFile.Value : PlanillaFile.Value;
+        string? reloaded = isBase ? _reloadedConsolidadoPath : _reloadedPlanillaPath;
+
+        if (string.Equals(path, reloaded, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (isBase)
+        {
+            _reloadedConsolidadoPath = path;
+            _pendingSheetReload = ReloadConsolidatedSheetsAsync();
+        }
+        else
+        {
+            _reloadedPlanillaPath = path;
+            _pendingSheetReload = ReloadPlanillaSheetsAsync();
+        }
     }
 
     /// <summary>Campo de la ruta del Consolidado 1.</summary>

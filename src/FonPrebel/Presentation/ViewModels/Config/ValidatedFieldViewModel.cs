@@ -57,7 +57,7 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
     private bool _isValidating;
 
     [ObservableProperty]
-    private bool _isValid;
+    private bool _valueIsValid;
 
     [ObservableProperty]
     private bool _hasIndicator;
@@ -183,8 +183,10 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
     /// le falta. Antes el rojo estaba atado a <see cref="IsBlocking"/>, así que un obligatorio vacío no
     /// se señalaba y un campo opcional vacío llegaba a mostrarse en verde.
     /// S34 (A41): sólo los campos obligatorios se pintan en rojo.
+    /// S154: un hallazgo de la comprobación por contenido se pinta en rojo aunque el indicador esté limpio.
     /// </summary>
-    public bool ShowsError => HasIndicator && !IsValidating && IsRequired && !(IsValid && IsFilled);
+    public bool ShowsError =>
+        IsRequired && !IsValidating && (HasContentError || (HasIndicator && !(IsValid && IsFilled)));
 
     /// <summary>
     /// S34 (A41): el campo opcional se muestra en amarillo mientras no esté completo y comprobado. Nunca
@@ -192,28 +194,16 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
     /// </summary>
     public bool ShowsWarning => HasIndicator && !IsRequired && !(IsValid && IsFilled);
 
-    /// <summary>
-    /// S34 (A41): lo que se muestra bajo el campo. Un opcional vacío no repite el "es obligatorio" de su
-    /// regla: queda como pendiente amarillo, que es lo que la pantalla informa.
-    /// </summary>
-    public string ShownMessage => !IsRequired && !IsFilled ? OptionalPendingMessage : Message;
-
     /// <summary>§2.9.2 r16: indica si el campo muestra el motivo en tono neutro por estar sin completar.</summary>
     public bool ShowsPending => HasIndicator && IsMissing;
 
     /// <summary>Anexo E: verde sólo cuando el campo está completo y su comprobación pasó.</summary>
     public bool ShowsSuccess => HasIndicator && IsValid && IsFilled;
 
-    /// <summary>
-    /// §2.9.2 r17: motivo de la comprobación sin repetir el nombre del campo, que la pantalla compone con
-    /// la etiqueta para nombrar cada campo que impide guardar.
-    /// </summary>
-    public string Motive => StripLabel(Message);
-
     /// <summary>Valida el valor actual y actualiza el estado visible.</summary>
     public async Task RevalidateAsync()
     {
-        IsValid = false;
+        ValueIsValid = false;
         IsValidating = true;
 
         string current = Value;
@@ -277,7 +267,7 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
 
     partial void OnValueChanged(string value)
     {
-        IsValid = false;
+        ValueIsValid = false;
         OnPropertyChanged(nameof(HasValueChanged));
         OnPropertyChanged(nameof(IsFilled));
         OnPropertyChanged(nameof(IsBlocking));
@@ -296,16 +286,6 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
     }
 
     partial void OnIsEnabledChanged(bool value) => OnPropertyChanged(nameof(CanBeginEdit));
-
-    partial void OnIsValidChanged(bool value)
-    {
-        OnPropertyChanged(nameof(ShowsError));
-        OnPropertyChanged(nameof(ShowsWarning));
-        OnPropertyChanged(nameof(ShowsSuccess));
-        OnPropertyChanged(nameof(ShowsPending));
-        OnPropertyChanged(nameof(IsBlocking));
-        OnPropertyChanged(nameof(IsMissing));
-    }
 
     partial void OnIsValidatingChanged(bool value)
     {
@@ -353,7 +333,7 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
     private void Apply(ValidationResult result, int generation)
     {
         LastResult = result;
-        IsValid = result.IsValid;
+        ValueIsValid = result.IsValid;
 
         // S149: si la pantalla limpió los indicadores con esta comprobación en vuelo, el resultado no los
         // vuelve a pintar. La validez del valor sí se asienta: la comprobación ocurrió y la compuerta de

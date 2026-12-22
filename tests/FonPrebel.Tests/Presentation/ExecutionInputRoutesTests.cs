@@ -4,6 +4,7 @@ using FonPrebel.Application.Services;
 using FonPrebel.Infrastructure.Excel;
 using FonPrebel.Presentation.ViewModels;
 using FonPrebel.Presentation.ViewModels.Execution;
+using FonPrebel.Tests.Configuration;
 using FonPrebel.Tests.Excel;
 
 namespace FonPrebel.Tests.Presentation;
@@ -191,6 +192,100 @@ public sealed class ExecutionInputRoutesTests : IDisposable
         Assert.True(screen.HasInputRoutesAlert);
         Assert.False(screen.PrimaryActionIsEnabled);
         Assert.Contains("cruzadas", screen.InputRoutesAlertText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Swapped_input_roles_block_the_play_and_the_legend_asks_to_swap_them_in_configuration()
+    {
+        // El caso real que T99 no cubría: archivos distintos con los papeles cambiados.
+        InputWorkbooks.Planilla(_planillaPath, SheetName);
+        InputWorkbooks.Base(_basePath, SheetName);
+        using ExecutionViewModel screen = Screen(Store(basePath: _planillaPath, planillaPath: _basePath));
+
+        await screen.RefreshStartChecksAsync();
+
+        Assert.True(screen.HasInputRoutesAlert);
+        Assert.True(screen.HasBlockingInputRoutes);
+        Assert.False(screen.PrimaryActionIsEnabled, "con los papeles invertidos el play queda inactivo.");
+        Assert.False(screen.PrimaryActionCommand.CanExecute(null));
+
+        string legend = screen.InputRoutesAlertText;
+
+        Assert.Contains(
+            "Has puesto la planilla como Consolidado 1 y el consolidado como Consolidado 2: intercámbialos.",
+            legend,
+            StringComparison.Ordinal);
+        Assert.Contains("Configuración → Insumos", legend, StringComparison.Ordinal);
+        Assert.Equal(legend, screen.StartToolTip);
+
+        // Sin datos del negocio: sólo nombres de archivo, de hoja y de columna.
+        Assert.DoesNotContain(Cedula, legend, StringComparison.Ordinal);
+        Assert.DoesNotContain(Poliza, legend, StringComparison.Ordinal);
+        Assert.DoesNotContain("JUBILADO", legend, StringComparison.Ordinal);
+        Assert.DoesNotContain("48.699", legend, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_base_sheet_in_the_planilla_slot_blocks_the_play_and_names_the_slot()
+    {
+        // El Excel anual en el Consolidado 2, con otra hoja: el cruce de S152 no aplica y el contenido sí.
+        InputWorkbooks.Base(_basePath, SheetName, "OCTUBRE 2026");
+        FakeRunConfigurationStore store = Store(basePath: _basePath, planillaPath: _basePath);
+        store[AppConfigurationKeys.PlanillaSheet] = "OCTUBRE 2026";
+        using ExecutionViewModel screen = Screen(store);
+
+        await screen.RefreshStartChecksAsync();
+
+        Assert.True(screen.HasInputRoutesAlert);
+        Assert.True(screen.HasBlockingInputRoutes);
+        Assert.False(screen.PrimaryActionIsEnabled);
+
+        string legend = screen.InputRoutesAlertText;
+
+        Assert.Contains("Consolidado 2", legend, StringComparison.Ordinal);
+        Assert.Contains("Excel anual con los importes", legend, StringComparison.Ordinal);
+        Assert.Contains("Configuración → Insumos", legend, StringComparison.Ordinal);
+        Assert.DoesNotContain("intercámbialos", legend, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_planilla_sheet_in_the_base_slot_blocks_the_play_and_names_the_slot()
+    {
+        InputWorkbooks.Planilla(_planillaPath, SheetName, "OCTUBRE 2026");
+        FakeRunConfigurationStore store = Store(basePath: _planillaPath, planillaPath: _planillaPath);
+        store[AppConfigurationKeys.PlanillaSheet] = "OCTUBRE 2026";
+        using ExecutionViewModel screen = Screen(store);
+
+        await screen.RefreshStartChecksAsync();
+
+        Assert.True(screen.HasInputRoutesAlert);
+        Assert.True(screen.HasBlockingInputRoutes);
+        Assert.False(screen.PrimaryActionIsEnabled);
+
+        string legend = screen.InputRoutesAlertText;
+
+        Assert.Contains("Consolidado 1", legend, StringComparison.Ordinal);
+        Assert.Contains("está la planilla que se rellena", legend, StringComparison.Ordinal);
+        Assert.Contains("Configuración → Insumos", legend, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_unreadable_planilla_warns_that_it_could_not_be_checked_without_blocking_the_play()
+    {
+        // La BASE está bien y la PLANILLA es un archivo que no se puede leer: no se inventa que esté invertida.
+        BaseWithAmounts();
+        File.WriteAllBytes(_planillaPath, [0x50, 0x4B, 0x03, 0x04, 0x14, 0x00]);
+        using ExecutionViewModel screen = Screen(Store());
+
+        await screen.RefreshStartChecksAsync();
+
+        Assert.True(screen.HasInputRoutesAlert);
+        Assert.False(screen.HasBlockingInputRoutes);
+        Assert.Contains("No se pudo comprobar", screen.InputRoutesAlertText, StringComparison.Ordinal);
+        Assert.Contains(PlanillaFileName, screen.InputRoutesAlertText, StringComparison.Ordinal);
+        Assert.Contains("Configuración → Insumos", screen.InputRoutesAlertText, StringComparison.Ordinal);
+        Assert.True(screen.PrimaryActionIsEnabled, "una hoja que no se deja leer no bloquea el play.");
+        Assert.True(screen.PrimaryActionCommand.CanExecute(null));
     }
 
     [Fact]

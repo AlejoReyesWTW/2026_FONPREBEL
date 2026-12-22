@@ -16,6 +16,8 @@ namespace FonPrebel.Application.Services;
 /// <item>Si la planilla trae una sola fila para una póliza que en el origen tiene varias, va la suma
 /// (Anexo C.6).</item>
 /// <item>Una fila sin dato en el origen se salta y se registra; no detiene el proceso (Anexo H.5.6).</item>
+/// <item>Un grupo cuya BASE no trae el importe de <c>CUOTA MENSUAL</c> —celda vacía o texto que no es un
+/// número— se deja intacto y el motivo dice cuál de las dos cosas pasó y en qué hoja se buscó (S151).</item>
 /// <item>Una celda con un valor distinto no se sobrescribe: ese grupo se deja intacto y se informa (Anexo H.5.5).</item>
 /// <item>En una fila de póliza el cero cuenta como vacío y se completa con la BASE (S56); en una fila de
 /// concepto el cero no se toca.</item>
@@ -34,13 +36,6 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
     private const string PolizaHeader = "# PÓLIZA";
     private const string CuotaHeader = "CUOTA MENSUAL";
     private const string TotalHeader = "TOTAL MENSUAL POLIZA";
-
-    /// <summary>
-    /// Motivo de una fila que no se completa porque su celda trae una fórmula guardada como texto. Es el caso
-    /// real de la fila 212 de AGOSTO 2026, donde Excel muestra el texto <c>'=27711*2'</c> y no un número.
-    /// </summary>
-    internal const string TextFormulaReason =
-        "La celda tiene una fórmula guardada como texto; hay que convertirla en número antes de continuar";
 
     /// <inheritdoc />
     public PlanillaFillPlan Build(WorkbookSheet source, WorkbookSheet target)
@@ -227,15 +222,15 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
                 LeaveUntouched(
                     group,
                     textFormula
-                        ? TextFormulaReason
-                        : $"No se encontró esta fila en la hoja «{sourceSheetName}» de la BASE (cédula {group[0].Cedula}, póliza {group[0].Poliza})");
+                        ? PlanillaFillReasons.TextFormulaReason
+                        : PlanillaFillReasons.NotFoundInBase(sourceSheetName, group[0].Cedula, group[0].Poliza));
 
                 return;
             }
 
             if (textFormula || quotas.Exists(AmountText.IsTextFormula))
             {
-                LeaveUntouched(group, TextFormulaReason);
+                LeaveUntouched(group, PlanillaFillReasons.TextFormulaReason);
 
                 return;
             }
@@ -246,7 +241,7 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
             {
                 LeaveUntouched(
                     group,
-                    $"La póliza {group[0].Poliza} de la cédula {group[0].Cedula} tiene {group.Count} fila(s) en la PLANILLA y {quotas.Count} en la BASE: no hay forma de saber qué valor corresponde a cada fila");
+                    PlanillaFillReasons.CountMismatch(group[0].Cedula, group[0].Poliza, group.Count, quotas.Count));
 
                 return;
             }
@@ -280,9 +275,13 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
 
             if (total is null)
             {
+                // S151: la BASE puede no traer el número —celda vacía— o traer un texto que no es un importe.
+                // Son dos cosas distintas y el motivo tiene que decir cuál pasó.
                 LeaveUntouched(
                     group,
-                    $"Los valores de la póliza {group[0].Poliza} de la cédula {group[0].Cedula} no son números: no se puede calcular el total");
+                    quotas.Exists(value => value.Length == 0)
+                        ? PlanillaFillReasons.BaseHasNoQuota(sourceSheetName, group[0].Cedula, group[0].Poliza)
+                        : PlanillaFillReasons.BaseValuesAreNotNumbers(group[0].Cedula, group[0].Poliza));
 
                 return;
             }
@@ -300,13 +299,13 @@ public sealed class PlanillaFillCalculator : IPlanillaFillCalculator
 
             if (groupConflicts.Count > 0)
             {
-                string reason = groupConflicts.Count == 1
-                    ? "La PLANILLA ya trae escrito otro valor en este grupo"
-                    : $"La PLANILLA ya trae escrito otro valor en {groupConflicts.Count} celdas de este grupo";
-
                 _conflicts.AddRange(groupConflicts);
                 _untouched.Add(new PlanillaFillUntouchedGroup(
-                    group[0].RowNumber, group[0].Cedula, group[0].Poliza, group.Count, reason));
+                    group[0].RowNumber,
+                    group[0].Cedula,
+                    group[0].Poliza,
+                    group.Count,
+                    PlanillaFillReasons.ConflictInPlanilla(groupConflicts.Count)));
 
                 return;
             }

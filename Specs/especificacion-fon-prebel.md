@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.56 -- Cada archivo en su carpeta: la copia de respaldo junto a los PDF del lote, el informe de notificaciones en la carpeta que el analista indique y el botón de descargar informe sólo cuando esté listo**\
+**Versión 0.57 -- La bitácora con la misma estructura de carpetas, su ruta a la vista y los logs de cualquier día: se elige el día y se cargan sus logs, con un botón para volver a los de hoy**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.55.\
+**Documento base:** Versión 0.56.\
 **Fecha de actualización:** 21 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -289,10 +289,12 @@ Ubicación propuesta para los datos locales:
     ├── Database/
     │   └── FonPrebel.db
     ├── Logs/
-    │   └── YYYY-MM-DD/
-    │       ├── execution.log
-    │       ├── errors.log
-    │       └── inconsistencias.log
+    │   └── AAAA/
+    │       └── MES EN LETRAS/
+    │           └── DÍA/
+    │               ├── execution.log
+    │               ├── errors.log
+    │               └── inconsistencias.log
     └── Salida/
 ```
 
@@ -494,6 +496,7 @@ definen al diseñar el modelo de datos.
 | Salida | Carpeta de PDFs de salida (sección «Carpetas de PDFs y Reportes de salida») | `AppConfiguration` | Opcional; sin ella el proceso termina en la fase 2 (apartado 2.24) |
 | Salida | Ruta de informes (sección «Carpetas de PDFs y Reportes de salida») | `AppConfiguration` | Opcional para las fases 1 a 4; se valida como las demás rutas (la carpeta debe existir y ser escribible); si no está configurada, el informe de la Fase 5 no se genera y la app lo dice (§2.12.2) |
 | Salida | Carpeta de PDFs descartados (§2.28 r10) | `AppConfiguration` | Opcional; por omisión `Descartados` dentro de la carpeta de salida |
+| Bitácora | Ruta de la bitácora | — | Dato de **solo lectura**: la app la crea y la mantiene; se muestra en Configuración para poder copiarla, no se escribe ni se cambia (§2.29) |
 | Servidor de archivos | — | — | **Descartado en la versión 0.15** |
 | SharePoint | — | — | **Retirado en la versión 0.32:** TI no entregó Tenant ID ni Client ID y la 1.0.0 trabaja con rutas locales (apartado 2.12) |
 | Conexiones | Intervalo de verificación automática | `AppConfiguration` | 2 minutos (requisito actual) |
@@ -1017,8 +1020,8 @@ Se mantienen los logs en archivos. **No se almacenarán logs en SQLite.**
         `execution.log` para no perder el orden del flujo.
 
 -   Los tres visibles en la interfaz.
--   Se guardan en archivos `.log`, con una carpeta por día (la carpeta
-    de hoy, la de ayer, etc.).
+-   Se guardan en archivos `.log`, en la estructura de carpetas de la bitácora
+    (apartado 2.29): `<AAAA>\<MES EN LETRAS>\<DÍA>`.
 -   Los registros que no pudieron procesarse o enviarse (por ejemplo,
     jubilados sin correo) deben quedar registrados.
 -   Los logs deben incluir información útil para diagnosticar el
@@ -1044,6 +1047,10 @@ Se mantienen los logs en archivos. **No se almacenarán logs en SQLite.**
 -   El historial consultable de lotes y estados operativos se guarda en
     SQLite; los logs técnicos y de ejecución permanecen en archivos
     separados.
+
+#### La pantalla de Logs deja elegir el día
+
+-   La pantalla de **Logs** permite **elegir el día**: con un **selector de fecha** se cargan los logs **de ese día**; si ese día **no tiene** logs, la pantalla dice **que no hay logs para cargar**; si los tiene, se cargan y se ven. Arriba, un **botón azul «Volver a los logs de hoy»** devuelve la pantalla a los logs del día de hoy. Así el analista puede consultar **cualquier día**, no sólo el de la ejecución en curso.
 
 ### 2.18 Interfaz y experiencia de usuario
 
@@ -1958,6 +1965,12 @@ y Reportes de salida** de la pantalla Configuración, como un campo de texto má
 6.  Si una fila o un grupo **no se procesa**, el motivo queda en la bitácora que
     corresponde. Nada se descarta en silencio.
 
+#### La carpeta de la bitácora y su ruta a la vista
+
+1.  Los archivos de la **bitácora** (ejecución, errores e inconsistencias) se guardan con la **misma estructura de carpetas** que el resto de salidas, pero **sin la carpeta del lote** —los logs son **por día**, no por lote—: `%LOCALAPPDATA%\FonPrebel\Logs\<AAAA>\<MES EN LETRAS>\<DÍA>\`. La carpeta del día **la crea el sistema** y los archivos del día **siempre están allí**; los que se ven en pantalla son **exactamente** los de esa carpeta.
+2.  En **Configuración** la **ruta de la bitácora** aparece como un dato **de solo lectura**: el analista puede **copiarla** (por si algo falla y quiere archivarla) pero **no** escribirla ni cambiarla; la app la crea y la mantiene.
+
+3. La **bitácora tiene respaldo**, para que no se pierda nada, y funciona **igual que el respaldo del Excel de insumos**: antes de **vaciar** un log desde la pantalla de Logs, la app **copia** el archivo a «%LOCALAPPDATA%\FonPrebel\Respaldos de Logs\<AAAA>\<MES EN LETRAS>\<DÍA>\» con **la hora en el nombre** (por ejemplo «ejecucion 2026-12-22 11-36.log») y **después** vacía el archivo actual. En esa carpeta se acumulan **tantas copias como veces se borre o se ejecute** en ese día. Además, el propio log deja **constancia de a qué hora se pidió el borrado**, para que quede rastro de la operación. Esa carpeta de respaldos también es un dato **de solo lectura** en Configuración, para que el analista pueda copiarla si quiere archivarla.
 #### La tarjeta del detalle va sincronizada con el anillo
 
 1.  **La tarjeta y el anillo muestran el mismo avance en el mismo instante.** Si el
@@ -2892,7 +2905,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.53 | **La sesión de Outlook es la del correo configurado** (apartado de conexión y envío): la app lee con qué cuenta está iniciada la sesión de su propio perfil y, si no es la cuenta configurada, la descarta y vuelve a entrar con la configurada (contraseña y verificación en dos pasos si hace falta); además, antes de enviar comprueba el «De» del mensaje compuesto y no envía si no es la cuenta configurada; y «Comprobar conexión» nombra la cuenta con la que la sesión responde, de modo que ya no puede engañar. La 0.52 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.52.md`. | Congelada |
 | 0.54 | **Insumos cruzados: no se deja empezar** (apartado de chequeos previos al iniciar): si el Consolidado 1 y el Consolidado 2 apuntan al mismo archivo y a la misma hoja, o si la hoja del Consolidado 1 no trae ningún importe en `CUOTA MENSUAL`, el botón de juego **queda deshabilitado** y una **leyenda amarilla** explica con claridad qué se puso mal (archivo, hoja y columna) y que se corrige en **Configuración → Insumos**; con las rutas correctas no hay leyenda. La 0.53 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.53.md`. | Congelada |
 | 0.55 | **El estado de Ejecución se recarga y la corrida interrumpida no crea lotes nuevos** (apartados de estado de la corrida y de chequeos previos): al terminar una corrida la pantalla vuelve a leer el lote, su estado y la hora, y los anillos vuelven a 0 si el lote ya no está activo; una ejecución que quedó «en ejecución» sin proceso vivo muestra el aviso de corrida interrumpida y **deshabilita el botón de juego** en vez de crear un lote nuevo por pulsación; y el cruce de rutas se avisa **aunque el archivo esté abierto en Excel**, porque comparar archivo y hoja no requiere leerlo. La 0.54 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.54.md`. | Congelada |
-| 0.56 | **Cada archivo en su carpeta** (apartado de carpetas y archivos): la copia de respaldo del Excel de insumos va en la **carpeta del lote** con los PDF (`Respaldos.xlsx`) y cada lote restaura el suyo; los descartados usan la misma estructura año/mes/día/lote; el **informe de notificaciones deja de ir en la carpeta del lote** y se guarda en una **carpeta que el analista indica en Configuración** (con la misma estructura), ruta que **se valida** y que, si falta, impide generar el informe con un aviso claro; y el botón «descargar reporte» del Historial queda **inactivo hasta que el informe exista**, sin generarlo bajo demanda. La 0.55 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.55.md`. | Vigente |
+| 0.56 | **Cada archivo en su carpeta** (apartado de carpetas y archivos): la copia de respaldo del Excel de insumos va en la **carpeta del lote** con los PDF (`Respaldos.xlsx`) y cada lote restaura el suyo; los descartados usan la misma estructura año/mes/día/lote; el **informe de notificaciones deja de ir en la carpeta del lote** y se guarda en una **carpeta que el analista indica en Configuración** (con la misma estructura), ruta que **se valida** y que, si falta, impide generar el informe con un aviso claro; y el botón «descargar reporte» del Historial queda **inactivo hasta que el informe exista**, sin generarlo bajo demanda. La 0.55 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.55.md`. | Congelada |
+| 0.57 | **La bitácora con la misma estructura de carpetas, su ruta a la vista y los logs de cualquier día** (apartados de bitácora y de la pantalla de Logs): los logs se guardan en `Logs\<AAAA>\<MES EN LETRAS>\<DÍA>\` (por día, **sin** carpeta de lote) y la carpeta la crea el sistema; su ruta aparece en Configuración como **dato de solo lectura** para poder copiarla; y la pantalla de Logs deja **elegir el día** (cargando los logs de ese día, o diciendo que no hay logs para cargar) con un **botón azul «Volver a los logs de hoy»**; y la bitácora **tiene respaldo** (copia antes de vaciar, con la hora en el nombre y constancia en el log de a qué hora se pidió el borrado). La 0.56 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.56.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

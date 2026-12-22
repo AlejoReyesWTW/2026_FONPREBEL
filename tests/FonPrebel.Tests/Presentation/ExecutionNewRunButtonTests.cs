@@ -54,7 +54,9 @@ public sealed class ExecutionNewRunButtonTests
 
         await fixture.Screen.PrimaryActionCommand.ExecuteAsync(null);
 
-        Assert.Equal(readsAfterCancel, fixture.Reader.ReadCalls);
+        // S152: pulsar «Nueva ejecución» vuelve a pasar el chequeo previo —que lee la hoja de la BASE para ver si
+        // trae importes en CUOTA MENSUAL— pero no inicia la corrida, que leería los dos libros.
+        Assert.Equal(readsAfterCancel + 1, fixture.Reader.ReadCalls);
         Assert.False(fixture.Screen.IsNewRunOffered);
         Assert.True(fixture.Screen.CanStart);
 

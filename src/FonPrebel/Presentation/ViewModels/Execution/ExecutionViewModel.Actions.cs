@@ -31,17 +31,19 @@ public sealed partial class ExecutionViewModel
     /// <summary>Por qué está deshabilitado INICIAR, para el tooltip que se muestra también deshabilitado.</summary>
     public string StartToolTip => HasLockedInput
         ? LockedInputText
-        : HasFilledPolicyCells
-            ? FilledPolicyCellsText
-            : !_gate.IsConfigurationComplete
-            ? IncompleteConfigurationWarning
-            : HasInterruptedExecution
-                ? InterruptedNotices.StartBlockedByInterrupted(BatchCode)
-                : IsBatchRunning
-                    ? ExecutionNotices.StartBlockedByRunning
-                    : IsRunning
-                        ? ExecutionNotices.StartRunning
-                        : ExecutionNotices.StartReady;
+        : HasBlockingInputRoutes
+            ? InputRoutesAlertText
+            : HasFilledPolicyCells
+                ? FilledPolicyCellsText
+                : !_gate.IsConfigurationComplete
+                    ? IncompleteConfigurationWarning
+                    : HasInterruptedExecution
+                        ? InterruptedNotices.StartBlockedByInterrupted(BatchCode)
+                        : IsBatchRunning
+                            ? ExecutionNotices.StartBlockedByRunning
+                            : IsRunning
+                                ? ExecutionNotices.StartRunning
+                                : ExecutionNotices.StartReady;
 
     /// <summary>
     /// S145: el botón de reintento trabaja sobre el lote que la corrida acaba de terminar. Se adopta como lote

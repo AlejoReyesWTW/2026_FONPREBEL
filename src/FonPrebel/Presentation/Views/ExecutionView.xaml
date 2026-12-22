@@ -141,63 +141,49 @@
                     <!-- T3 y Anexo F.10: la corrida que quedó en ejecución sin proceso vivo, con sus dos salidas. -->
                     <shared:InterruptedRunPanel />
 
-                    <!-- S48: barra amarilla permanente mientras falte la configuración mínima. -->
-                    <Border x:Name="MinimumConfigurationAlertBar"
-                            Margin="0,16,0,0"
+                    <!-- S48: barra amarilla permanente mientras falte la configuración mínima. Grid y no StackPanel
+                         horizontal: un panel horizontal da ancho infinito y corta el texto. -->
+                    <Border x:Name="MinimumConfigurationAlertBar" Margin="0,16,0,0"
                             Style="{StaticResource MinimumConfigurationAlert}"
                             AutomationProperties.Name="Alerta de configuración mínima pendiente">
-                        <!-- Grid y no StackPanel horizontal: un panel horizontal da ancho infinito y corta el texto. -->
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-
-                            <ui:SymbolIcon Grid.Column="0"
-                                           Symbol="Warning24"
-                                           FontSize="20"
-                                           Margin="0,0,12,0"
-                                           VerticalAlignment="Top"
-                                           Foreground="#9D5D00"
-                                           Focusable="False" />
-
-                            <TextBlock Grid.Column="1"
-                                       Text="{Binding MinimumConfigurationAlertText, Mode=OneWay}"
-                                       FontSize="13"
-                                       TextWrapping="Wrap"
-                                       VerticalAlignment="Center" />
+                            <ui:SymbolIcon Grid.Column="0" Symbol="Warning24" FontSize="20" Margin="0,0,12,0"
+                                           VerticalAlignment="Top" Foreground="#9D5D00" Focusable="False" />
+                            <TextBlock Grid.Column="1" Text="{Binding MinimumConfigurationAlertText, Mode=OneWay}"
+                                       FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" />
                         </Grid>
                     </Border>
 
+                    <!-- S152: leyenda amarilla del chequeo de rutas de los insumos —rutas cruzadas o una BASE sin
+                         importes en CUOTA MENSUAL—, con la misma paleta ámbar de las otras alertas de la pantalla. -->
+                    <Border x:Name="InputRoutesAlertBar" Margin="0,16,0,0" Padding="14,12" CornerRadius="8"
+                            Background="#FFF3CD" BorderThickness="1" BorderBrush="#9D5D00"
+                            Visibility="{Binding HasInputRoutesAlert, Converter={StaticResource BooleanToVisibility}}"
+                            AutomationProperties.Name="Alerta de rutas de los insumos">
+                        <TextBlock x:Name="InputRoutesAlertText" Text="{Binding InputRoutesAlertText, Mode=OneWay}"
+                                   FontSize="13" Foreground="#6B3F00" TextWrapping="Wrap" />
+                    </Border>
+
                     <!-- S59: alerta amarilla de celdas sin completar; se apaga al empezar otra corrida. -->
-                    <Border x:Name="IncompleteCellsAlertBar"
-                            Margin="0,16,0,0"
+                    <Border x:Name="IncompleteCellsAlertBar" Margin="0,16,0,0"
                             Style="{StaticResource IncompleteCellsAlert}"
                             AutomationProperties.Name="Alerta de celdas sin completar">
-                        <!-- Grid y no StackPanel horizontal: un panel horizontal da ancho infinito y corta el texto. -->
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-
-                            <ui:SymbolIcon Grid.Column="0"
-                                           Symbol="Warning24"
-                                           FontSize="20"
-                                           Margin="0,0,12,0"
-                                           VerticalAlignment="Top"
-                                           Foreground="#9D5D00"
-                                           Focusable="False" />
-
+                            <ui:SymbolIcon Grid.Column="0" Symbol="Warning24" FontSize="20" Margin="0,0,12,0"
+                                           VerticalAlignment="Top" Foreground="#9D5D00" Focusable="False" />
                             <StackPanel Grid.Column="1">
                                 <TextBlock Text="{Binding IncompleteCellsAlertText, Mode=OneWay}"
-                                           FontSize="13"
-                                           TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding IncompleteCellsCountText, Mode=OneWay}"
-                                           Margin="0,8,0,0"
-                                           FontSize="13"
-                                           FontWeight="SemiBold"
-                                           TextWrapping="Wrap" />
+                                           FontSize="13" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding IncompleteCellsCountText, Mode=OneWay}" Margin="0,8,0,0"
+                                           FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
                             </StackPanel>
                         </Grid>
                     </Border>

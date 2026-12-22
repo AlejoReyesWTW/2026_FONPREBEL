@@ -174,7 +174,7 @@ public sealed partial class ExecutionViewModel
         ? CanRequestStop
         : IsNewRunOffered || (IsAwaitingSend
             ? CanSendEmails
-            : CanStart);
+            : CanStart && !HasBlockingInputRoutes);
 
     /// <summary>
     /// A95, S84 y S145: la única acción: envío, corrida o pausa según el estado del lote. El informe lo corre la
@@ -245,7 +245,15 @@ public sealed partial class ExecutionViewModel
     /// vuelve amarillo ni lo deja pulsando un reanudar que no hace nada.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanStart))]
-    private async Task PrimaryIdleAsync() => await StartAsync().ConfigureAwait(true);
+    private async Task PrimaryIdleAsync()
+    {
+        if (!CanStart || HasBlockingInputRoutes)
+        {
+            return;
+        }
+
+        await StartAsync().ConfigureAwait(true);
+    }
 
     /// <summary>
     /// A95: pedir la pausa sólo deja la marca para el próximo punto de control. No cancela la lectura ni

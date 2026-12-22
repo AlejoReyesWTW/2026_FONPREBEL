@@ -383,4 +383,14 @@ internal static class ExecutionNotices
 
         return ($"No se pudo dejar el lote listo para reanudar: {detail}.", InfoBarSeverity.Error);
     }
+
+    /// <summary>S152: leyenda amarilla cuando la BASE y la PLANILLA apuntan al mismo archivo y la misma hoja.</summary>
+    internal const string CrossedInputRoutes =
+        "Las rutas de los insumos están cruzadas: el Consolidado 1 (la BASE) y el Consolidado 2 (la PLANILLA) apuntan al mismo archivo y a la misma hoja. En Configuración → Insumos, el Consolidado 1 debe ser el Excel anual con los importes y el Consolidado 2 la planilla que se rellena.";
+
+    /// <summary>S152: leyenda cuando la hoja de la BASE no trae ningún importe numérico en CUOTA MENSUAL.</summary>
+    internal static string BaseWithoutAmounts(string fileName, string sheetName) => $"La BASE (archivo «{fileName}», hoja «{sheetName}») no trae ningún importe en la columna CUOTA MENSUAL: la Fase 2 no podría completar ningún grupo. Revise la ruta y la hoja en Configuración → Insumos.";
+
+    /// <summary>S152: leyenda cuando la BASE no se pudo leer para comprobar la columna CUOTA MENSUAL.</summary>
+    internal static string BaseQuotaUnverified(string fileName, string sheetName) => $"No se pudo comprobar que la BASE (archivo «{fileName}», hoja «{sheetName}») traiga importes en la columna CUOTA MENSUAL. Revise la ruta y la hoja en Configuración → Insumos.";
 }

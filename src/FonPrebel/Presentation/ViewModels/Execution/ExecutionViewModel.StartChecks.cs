@@ -1,6 +1,8 @@
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
+using FonPrebel.Application.Validation;
 using FonPrebel.Infrastructure.Logging;
 using FonPrebel.Presentation.ViewModels.Execution;
 using Serilog;
@@ -8,9 +10,10 @@ using Serilog;
 namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
-/// §2.24 (spec 0.25): los dos avisos que la pantalla Ejecución da **antes de habilitar el play**. Primero, que la
+/// §2.24 (spec 0.25) y S152: los avisos que la pantalla Ejecución da **antes de habilitar el play**. Primero, que la
 /// BASE y la PLANILLA se puedan escribir: si alguna está abierta en otro programa, el play queda inactivo y la
-/// alerta nombra cuál cerrar. Después, que la PLANILLA llegue vacía en las dos columnas que el proceso llena.
+/// alerta nombra cuál cerrar. Después, que la PLANILLA llegue vacía en las dos columnas que el proceso llena. Y
+/// encima, el chequeo de rutas: cruzadas o con una BASE sin importes, el play queda inactivo con su leyenda.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -19,7 +22,7 @@ namespace FonPrebel.Presentation.ViewModels;
 /// interfaz que construyen este ViewModel sin archivos siguen funcionando como antes.
 /// </para>
 /// <para>
-/// La única fuente de estos dos avisos es una: <see cref="BeginStartChecksAsync"/>. Ni la vista ni el play
+/// La única fuente de estos avisos es una: <see cref="BeginStartChecksAsync"/>. Ni la vista ni el play
 /// vuelven a preguntar por su cuenta si un archivo está tomado.
 /// </para>
 /// </remarks>
@@ -53,6 +56,18 @@ public sealed partial class ExecutionViewModel
     [ObservableProperty]
     private string _filledPolicyCellsText = string.Empty;
 
+    /// <summary>S152: hay algo que decir de las rutas de los insumos: enciende la leyenda amarilla.</summary>
+    [ObservableProperty]
+    private bool _hasInputRoutesAlert;
+
+    /// <summary>S152: la leyenda amarilla del chequeo de rutas: qué está mal y dónde se corrige.</summary>
+    [ObservableProperty]
+    private string _inputRoutesAlertText = string.Empty;
+
+    /// <summary>S152: el hallazgo de rutas deja el play inactivo con esta leyenda como explicación.</summary>
+    [ObservableProperty]
+    private bool _hasBlockingInputRoutes;
+
     /// <summary>Título de la alerta del insumo tomado.</summary>
     public string LockedInputTitle => StartNotices.LockedTitle;
 
@@ -61,6 +76,9 @@ public sealed partial class ExecutionViewModel
 
     /// <summary>S88: serializa las comprobaciones previas; nunca corren dos a la vez.</summary>
     private readonly SemaphoreSlim _startChecksLock = new(1, 1);
+
+    /// <summary>La columna de la BASE de la que sale la cuota de cada póliza (Anexo A).</summary>
+    private const string QuotaHeader = "CUOTA MENSUAL";
 
     /// <summary>
     /// S88: vuelve a evaluar los chequeos previos y publica el resultado en pantalla. Es el camino del aviso de la
@@ -128,6 +146,7 @@ public sealed partial class ExecutionViewModel
         {
             WatchInputs(null);
             ApplyReadiness(StartReadiness.Clear);
+            ShowInputRoutes(InputRoutesFinding.None);
 
             return;
         }
@@ -144,6 +163,7 @@ public sealed partial class ExecutionViewModel
             {
                 ApplyReadiness(readiness);
                 LogFilledPolicyCells(request, readiness);
+                await ApplyInputRoutesAsync(readiness, token).ConfigureAwait(true);
             }
         }
         catch (OperationCanceledException)
@@ -164,6 +184,7 @@ public sealed partial class ExecutionViewModel
             LockedInputText = StartNotices.Unverifiable;
             HasFilledPolicyCells = false;
             FilledPolicyCellsText = string.Empty;
+            ShowInputRoutes(InputRoutesFinding.None);
         }
     }
 
@@ -242,6 +263,101 @@ public sealed partial class ExecutionViewModel
         return new StartReadinessRequest(basePath, planillaPath, planillaSheet);
     }
 
+    /// <summary>S152: el chequeo de rutas de los insumos, que corre después de la sonda. Las rutas cruzadas —mismo
+    /// archivo y misma hoja en la BASE y en la PLANILLA— o una hoja de la BASE sin importes en <c>CUOTA MENSUAL</c>
+    /// dejan el play inactivo con su leyenda; lo que no se puede leer no bloquea: se avisa.</summary>
+    private async Task ApplyInputRoutesAsync(StartReadiness readiness, CancellationToken token)
+    {
+        // El archivo tomado por otro programa ya tiene su aviso propio: mientras esté, no se lee la hoja de la BASE.
+        if (readiness.LockedInputs.Count > 0)
+        {
+            ShowInputRoutes(InputRoutesFinding.None);
+            return;
+        }
+
+        string? basePath = await ReadSettingAsync(AppConfigurationKeys.ConsolidadoPath).ConfigureAwait(true);
+        string? baseSheet = await ReadSettingAsync(AppConfigurationKeys.ConsolidatedSheet).ConfigureAwait(true);
+        string? planillaPath = await ReadSettingAsync(AppConfigurationKeys.PlanillaPath).ConfigureAwait(true);
+        string? planillaSheet = await ReadSettingAsync(AppConfigurationKeys.PlanillaSheet).ConfigureAwait(true);
+        InputRoutesFinding finding = await InspectInputRoutesAsync(basePath, baseSheet, planillaPath, planillaSheet, token).ConfigureAwait(true);
+
+        if (!token.IsCancellationRequested)
+        {
+            ShowInputRoutes(finding);
+        }
+    }
+
+    /// <summary>S152: primero las rutas cruzadas y después la hoja de la BASE sin importes en CUOTA MENSUAL.</summary>
+    private async Task<InputRoutesFinding> InspectInputRoutesAsync(string? basePath, string? baseSheet, string? planillaPath, string? planillaSheet, CancellationToken token)
+    {
+        // Sin alguna de las cuatro claves no hay nada que comparar: el aviso del Anexo D ya dice que falta configurar.
+        if (string.IsNullOrWhiteSpace(basePath) || string.IsNullOrWhiteSpace(baseSheet)
+            || string.IsNullOrWhiteSpace(planillaPath) || string.IsNullOrWhiteSpace(planillaSheet))
+        {
+            return InputRoutesFinding.None;
+        }
+
+        bool sameFile = string.Equals(
+            NormalizePath(basePath.Trim()), NormalizePath(planillaPath.Trim()), StringComparison.OrdinalIgnoreCase);
+        string sheetName = baseSheet.Trim();
+
+        if (sameFile && string.Equals(sheetName, planillaSheet.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return new(true, ExecutionNotices.CrossedInputRoutes);
+        }
+
+        string fileName = Path.GetFileName(basePath.Trim());
+
+        if (_workbooks is not { } workbooks)
+        {
+            return UnverifiedBaseQuota(fileName, sheetName);
+        }
+
+        try
+        {
+            WorkbookSheet sheet = await Task
+                .Run(() => workbooks.ReadSheet(basePath.Trim(), sheetName), token)
+                .ConfigureAwait(true);
+
+            bool? quota = HasQuotaAmount(sheet);
+
+            return quota is false
+                ? new(true, ExecutionNotices.BaseWithoutAmounts(fileName, sheetName))
+                : quota is true ? InputRoutesFinding.None : UnverifiedBaseQuota(fileName, sheetName);
+        }
+        catch (WorkbookReadException)
+        {
+            return UnverifiedBaseQuota(fileName, sheetName);
+        }
+    }
+
+    /// <summary>La hoja de la BASE no se pudo leer: no se inventa un problema, pero la pantalla no calla (S152).</summary>
+    private static InputRoutesFinding UnverifiedBaseQuota(string fileName, string sheetName) =>
+        new(false, ExecutionNotices.BaseQuotaUnverified(fileName, sheetName));
+
+    /// <summary>S152: alguna celda de CUOTA MENSUAL es un importe (el cero cuenta como vacío, S56); nulo sin la columna.</summary>
+    private static bool? HasQuotaAmount(WorkbookSheet sheet)
+    {
+        ExcelColumnResolution columns = ExcelColumnMap.Resolve(sheet.Headers, [QuotaHeader]);
+
+        return !columns.IsComplete ? null : sheet.Rows.Any(row =>
+            AmountText.TryParse(row.Value(columns.Resolved[QuotaHeader]), out decimal amount) && amount != 0m);
+    }
+
+    /// <summary>Publica el hallazgo en un solo paso: la leyenda y, si bloquea, el play inactivo (S152).</summary>
+    private void ShowInputRoutes(InputRoutesFinding finding)
+    {
+        HasInputRoutesAlert = finding.Text.Length > 0;
+        InputRoutesAlertText = finding.Text;
+        HasBlockingInputRoutes = finding.BlocksStart;
+    }
+
+    /// <summary>S152: lo que encontró el chequeo de rutas —si bloquea el play— y la leyenda que lo explica.</summary>
+    private sealed record InputRoutesFinding(bool BlocksStart, string Text)
+    {
+        internal static InputRoutesFinding None { get; } = new(false, string.Empty);
+    }
+
     /// <summary>
     /// §2.24: con un insumo tomado el play queda inactivo. Avisar de eso cambia el habilitado, el color y el
     /// tooltip de la única acción principal, así que se anuncian las cuatro cosas juntas.
@@ -263,6 +379,16 @@ public sealed partial class ExecutionViewModel
     {
         OnPropertyChanged(nameof(CanStart));
         OnPropertyChanged(nameof(StartToolTip));
+        StartCommand.NotifyCanExecuteChanged();
+        PrimaryIdleCommand.NotifyCanExecuteChanged();
+        NotifyPrimaryActionChanged();
+    }
+
+    /// <summary>S152: el hallazgo de rutas cambia el habilitado, el tooltip y las acciones que lo leen, como el insumo tomado.</summary>
+    partial void OnHasBlockingInputRoutesChanged(bool value)
+    {
+        OnPropertyChanged(nameof(StartToolTip));
+        OnPropertyChanged(nameof(PrimaryIdleToolTip));
         StartCommand.NotifyCanExecuteChanged();
         PrimaryIdleCommand.NotifyCanExecuteChanged();
         NotifyPrimaryActionChanged();

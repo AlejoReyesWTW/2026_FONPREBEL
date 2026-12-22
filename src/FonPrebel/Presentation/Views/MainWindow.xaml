@@ -3,7 +3,7 @@
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  Title="Fon Prebel"
-                 Icon="/FonPrebel;component/Assets/logoFonprebel.ico"
+                 Icon="/FonPrebel;component/Assets/iconoapp.ico"
                  Width="1180"
                  Height="760"
                  MinWidth="980"
@@ -35,12 +35,12 @@
                      ShowMaximize="True"
                      ShowClose="True"
                      CanMaximize="True">
-            <!-- S146: el logo de FONPREBEL, pequeño, justo al lado del rótulo «Fon Prebel» que ya está
-                 arriba del panel lateral. Es el mismo logo del icono de la aplicación, en PNG con fondo
-                 transparente para que se vea igual en tema claro y oscuro. -->
+            <!-- S146: la marca pequeña de la aplicación (el cuadrado redondeado con la figura verde/azul, el
+                 escudo y el documento), justo al lado del rótulo «Fon Prebel» que ya está arriba del panel
+                 lateral. Es el mismo icono del ejecutable y de la ventana. -->
             <ui:TitleBar.Icon>
                 <ui:ImageIcon x:Name="BrandIcon"
-                              Source="/FonPrebel;component/Assets/LogoFonprebel.png"
+                              Source="/FonPrebel;component/Assets/iconoapp.png"
                               Height="22"
                               VerticalAlignment="Center" />
             </ui:TitleBar.Icon>

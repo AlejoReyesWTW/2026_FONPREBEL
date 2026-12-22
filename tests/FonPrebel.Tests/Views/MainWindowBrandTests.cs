@@ -16,23 +16,23 @@ using TextBlock = System.Windows.Controls.TextBlock;
 namespace FonPrebel.Tests.Views;
 
 /// <summary>
-/// S146: el logo de FONPREBEL (la figura verde/azul con el lema «Te acerca a tus metas») es el icono de la
-/// aplicación —ventana, título, ejecutable y barra de tareas— y la marca pequeña que va junto al rótulo
-/// «Fon Prebel», arriba, sobre el panel lateral. La marca de agua del contenido no cambia: sigue siendo
-/// <c>LogoFonprebelSinFondo.png</c> al 6 % detrás del contenido.
+/// S146: el icono de la aplicación es el cuadrado redondeado con la figura verde/azul, el escudo, el documento
+/// y el sello (<c>iconoapp.png</c>): va en el ejecutable, en la ventana y en la barra de tareas, y como marca
+/// pequeña junto al rótulo «Fon Prebel», arriba, sobre el panel lateral. El logo con texto
+/// (<c>LogoFonprebel.png</c>) se queda en <c>Assets</c> como logo de la marca, pero ya no se usa en ninguna
+/// parte. La marca de agua del contenido no cambia: sigue siendo <c>LogoFonprebelSinFondo.png</c> al 6 %.
 /// </summary>
 public sealed class MainWindowBrandTests
 {
     /// <summary>Alto pedido para la marca pequeña: cabe en el aire del rótulo y se reconoce.</summary>
     private const double BrandIconHeight = 22;
 
-    private const double LogoWidth = 166;
-    private const double LogoHeight = 136;
+    private const double AppIconSide = 1024;
 
     private static readonly int[] ExpectedIconSizes = { 16, 24, 32, 48, 64, 256 };
 
     [Fact]
-    public void The_main_window_carries_the_logo_as_its_icon()
+    public void The_main_window_carries_the_app_icon_as_its_icon()
     {
         StaTest.Run(() =>
         {
@@ -48,15 +48,22 @@ public sealed class MainWindowBrandTests
             Assert.True(
                 icon.PixelWidth == 256,
                 $"El icono de la ventana salió del cuadro de {icon.PixelWidth} px; se esperaba el de 256 px.");
+
+            // Y es el icono de la aplicación (fondo opaco), no el logo con texto (fondo transparente).
+            byte[] pixels = ReadPixels(icon);
+
+            Assert.True(
+                pixels[3] == 255,
+                $"El icono de la ventana salió del logo con texto: el píxel (0,0) tiene alfa {pixels[3]}.");
         });
     }
 
     [Fact]
-    public void The_icon_resource_in_the_assembly_is_a_multi_size_ico()
+    public void The_icon_resource_in_the_assembly_is_the_app_icon_in_six_sizes()
     {
         StaTest.Run(() =>
         {
-            using Stream ico = ResourceStream("/FonPrebel;component/Assets/logoFonprebel.ico");
+            using Stream ico = ResourceStream("/FonPrebel;component/Assets/iconoapp.ico");
 
             IconBitmapDecoder decoder = new(ico, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
 
@@ -68,32 +75,53 @@ public sealed class MainWindowBrandTests
             Assert.Equal(ExpectedIconSizes, sizes);
             Assert.All(decoder.Frames, frame => Assert.Equal(frame.PixelWidth, frame.PixelHeight));
 
-            // El PNG del logo está en el ensamblado con su tamaño original: es el que se pinta de marca
-            // pequeña y el que sirvió de origen al .ico.
-            using Stream png = ResourceStream("/FonPrebel;component/Assets/LogoFonprebel.png");
-            BitmapFrame logo = BitmapFrame.Create(png, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            // El PNG del icono está en el ensamblado en su tamaño original y sin deformar.
+            using Stream png = ResourceStream("/FonPrebel;component/Assets/iconoapp.png");
+            BitmapFrame appIcon = BitmapFrame.Create(png, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
 
-            Assert.Equal(LogoWidth, logo.PixelWidth);
-            Assert.Equal(LogoHeight, logo.PixelHeight);
+            Assert.Equal(AppIconSide, appIcon.PixelWidth);
+            Assert.Equal(AppIconSide, appIcon.PixelHeight);
 
-            // El fondo del logo es transparente: no hay rectángulo blanco en tema oscuro.
-            byte[] pixels = ReadPixels(logo);
-            Assert.Equal(0, pixels[3]);
+            // El original viene con el fondo blanco opaco (no trae las esquinas transparentes): se conserva
+            // tal cual, sin recortes ni fondos inventados.
+            byte[] pixels = ReadPixels(appIcon);
+            Assert.True(
+                pixels[3] == 255,
+                $"El icono original cambió de fondo: el píxel (0,0) tiene alfa {pixels[3]} y el original es opaco.");
         });
     }
 
     [Fact]
-    public void The_project_declares_the_application_icon_and_keeps_the_assets_as_resources()
+    public void The_project_declares_the_app_icon_and_stops_using_the_text_logo_as_icon()
     {
         string project = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "FonPrebel", "Fonprebel.csproj"));
 
-        Assert.Contains(@"<ApplicationIcon>Assets\logoFonprebel.ico</ApplicationIcon>", project, StringComparison.Ordinal);
-        Assert.Contains(@"<Resource Include=""Assets\logoFonprebel.ico"" />", project, StringComparison.Ordinal);
-        Assert.Contains(@"<Resource Include=""Assets\LogoFonprebel.png"" />", project, StringComparison.Ordinal);
+        Assert.Contains(@"<ApplicationIcon>Assets\iconoapp.ico</ApplicationIcon>", project, StringComparison.Ordinal);
+        Assert.Contains(@"<Resource Include=""Assets\iconoapp.ico"" />", project, StringComparison.Ordinal);
+        Assert.Contains(@"<Resource Include=""Assets\iconoapp.png"" />", project, StringComparison.Ordinal);
+
+        // El logo con texto deja de ser icono y deja de estar incrustado: sólo se queda el archivo en Assets.
+        Assert.DoesNotContain("logoFonprebel.ico", project, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"Include=""Assets\LogoFonprebel.png""", project, StringComparison.Ordinal);
 
         // La marca de agua del contenido sigue siendo su propio recurso.
         Assert.Contains(@"<Resource Include=""Assets\LogoFonprebelSinFondo.png"" />", project, StringComparison.Ordinal);
         Assert.Contains(@"<EmbeddedResource Include=""Assets\LogoFonprebelSinFondo.png"" />", project, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_assets_folder_keeps_the_full_logo_but_drops_its_ico()
+    {
+        string assets = Path.Combine(RepositoryRoot(), "src", "FonPrebel", "Assets");
+
+        Assert.True(File.Exists(Path.Combine(assets, "iconoapp.png")), "Falta src/FonPrebel/Assets/iconoapp.png.");
+        Assert.True(File.Exists(Path.Combine(assets, "iconoapp.ico")), "Falta src/FonPrebel/Assets/iconoapp.ico.");
+        Assert.True(
+            File.Exists(Path.Combine(assets, "LogoFonprebel.png")),
+            "LogoFonprebel.png se queda en Assets como logo de la marca.");
+        Assert.False(
+            File.Exists(Path.Combine(assets, "logoFonprebel.ico")),
+            "logoFonprebel.ico era el icono del logo con texto y ya no va.");
     }
 
     [Fact]
@@ -114,26 +142,24 @@ public sealed class MainWindowBrandTests
             ImageIcon brand = Assert.IsType<ImageIcon>(bar.Icon);
             BitmapFrame source = Assert.IsAssignableFrom<BitmapFrame>(brand.Source);
 
-            Assert.Equal(LogoWidth, source.PixelWidth);
-            Assert.Equal(LogoHeight, source.PixelHeight);
+            // La marca de la barra es el icono de la aplicación, no el logo con texto.
+            Assert.Equal(AppIconSide, source.PixelWidth);
+            Assert.Equal(AppIconSide, source.PixelHeight);
             Assert.Equal(BrandIconHeight, brand.Height);
 
             Realize(bar);
 
-            // Se pinta con el alto pedido y con la proporción del logo conservada: ni recorte ni deformación.
-            double expectedWidth = BrandIconHeight * LogoWidth / LogoHeight;
-            double measured = brand.ActualHeight;
-
+            // Se pinta con el alto pedido y sin deformarse: el icono es cuadrado, así que ancho = alto.
             Assert.True(
-                Math.Abs(measured - BrandIconHeight) <= 0.5,
+                Math.Abs(brand.ActualHeight - BrandIconHeight) <= 0.5,
                 $"La marca se pintó con {brand.ActualWidth:0.##}x{brand.ActualHeight:0.##} px; " +
                 $"se esperaba un alto de {BrandIconHeight} px.");
             Assert.True(
-                Math.Abs(brand.ActualWidth - expectedWidth) <= 0.5,
+                Math.Abs(brand.ActualWidth - BrandIconHeight) <= 0.5,
                 $"La marca se pintó con {brand.ActualWidth:0.##}x{brand.ActualHeight:0.##} px; " +
-                $"con la proporción del logo ({LogoWidth}x{LogoHeight}) el ancho tenía que ser {expectedWidth:0.##} px.");
+                $"el icono es cuadrado y tenía que medir {BrandIconHeight}x{BrandIconHeight} px.");
 
-            // Va a la izquierda del rótulo, en la misma barra: «logo + Fon Prebel».
+            // Va a la izquierda del rótulo, en la misma barra: «icono + Fon Prebel».
             TextBlock title = VisualTreeSearch.Find<TextBlock>(bar)
                 .First(candidate => candidate.Text == "Fon Prebel");
 
@@ -165,7 +191,7 @@ public sealed class MainWindowBrandTests
             Assert.Equal(new Thickness(48), watermark.Margin);
             Assert.False(watermark.IsHitTestVisible);
 
-            // Y en el XAML sigue siendo el logo grande sin fondo, no el logo nuevo del icono.
+            // Y en el XAML sigue siendo el logo grande sin fondo, no el icono de la aplicación.
             string xaml = File.ReadAllText(
                 Path.Combine(RepositoryRoot(), "src", "FonPrebel", "Presentation", "Views", "MainWindow.xaml"));
 
@@ -243,7 +269,7 @@ public sealed class MainWindowBrandTests
         return resource!.Stream;
     }
 
-    /// <summary>Primer píxel del logo en BGRA: el alfa dice si el fondo es transparente.</summary>
+    /// <summary>Primer píxel de la imagen en BGRA: el alfa dice si el fondo es transparente.</summary>
     private static byte[] ReadPixels(BitmapFrame frame)
     {
         FormatConvertedBitmap converted = new(frame, PixelFormats.Bgra32, null, 0);

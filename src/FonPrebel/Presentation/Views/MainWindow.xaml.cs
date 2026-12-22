@@ -37,7 +37,7 @@ public partial class MainWindow : FluentWindow
     internal const string CompactModeOffToolTip = "Salir del modo compacto";
 
     /// <summary>Recurso del icono de la aplicación; el mismo que declara <c>Fonprebel.csproj</c>.</summary>
-    internal const string IconUri = "/FonPrebel;component/Assets/logoFonprebel.ico";
+    internal const string IconUri = "/FonPrebel;component/Assets/iconoapp.ico";
 
     private readonly MainWindowViewModel _viewModel;
     private readonly SectionNavigationBinder _navigationBinder;
@@ -74,9 +74,10 @@ public partial class MainWindow : FluentWindow
     }
 
     /// <summary>
-    /// S146: el .ico de la marca lleva varios tamaños (16 a 256 px) para que Windows elija en el ejecutable,
-    /// pero WPF se queda con el primer cuadro del archivo, que es el de 16: la barra de tareas y la vista de
-    /// tareas saldrían pixeladas. Aquí se toma el cuadro de 256 del mismo recurso y Windows lo reduce solo.
+    /// S146: el .ico del icono de la aplicación lleva varios tamaños (16 a 256 px) para que Windows elija en
+    /// el ejecutable, pero WPF se queda con el primer cuadro del archivo, que es el de 16: la barra de tareas
+    /// y la vista de tareas saldrían pixeladas. Aquí se toma el cuadro de 256 del mismo recurso y Windows lo
+    /// reduce solo.
     /// </summary>
     private static ImageSource? LargestIconFrame()
     {

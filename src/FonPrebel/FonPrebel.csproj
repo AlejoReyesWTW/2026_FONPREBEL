@@ -9,7 +9,7 @@
     <RootNamespace>FonPrebel</RootNamespace>
     <AssemblyName>FonPrebel</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Assets\logoFonprebel.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\iconoapp.ico</ApplicationIcon>
     <Version>0.1.0</Version>
   </PropertyGroup>
 
@@ -35,10 +35,12 @@
   <ItemGroup>
     <Resource Include="Assets\LogoFonprebelSinFondo.png" />
     <EmbeddedResource Include="Assets\LogoFonprebelSinFondo.png" />
-    <!-- S146: el logo de FONPREBEL es el icono de la aplicación (ejecutable, ventana y título) y la
-         marca pequeña que va junto al rótulo en la barra superior; la marca de agua no cambia. -->
-    <Resource Include="Assets\logoFonprebel.ico" />
-    <Resource Include="Assets\LogoFonprebel.png" />
+    <!-- S146: el icono de la aplicación es el cuadrado redondeado con la figura verde/azul, el escudo y el
+         documento (iconoapp): va en el ejecutable, en la ventana y como marca pequeña junto al rótulo de la
+         barra superior. El logo con texto (LogoFonprebel.png) se queda en Assets como logo de la marca, sin
+         usarse; la marca de agua del contenido no cambia. -->
+    <Resource Include="Assets\iconoapp.ico" />
+    <Resource Include="Assets\iconoapp.png" />
   </ItemGroup>
 
 </Project>

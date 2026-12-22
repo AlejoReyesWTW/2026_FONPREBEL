@@ -39,8 +39,9 @@ public sealed class ExecutionRunBatchTests
         Batch batch = await context.Batches.Include(item => item.Executions).SingleAsync();
 
         Assert.False(string.IsNullOrWhiteSpace(batch.Code));
+        // S156 r1: el periodo del lote sale de la pestaña de la PLANILLA configurada (AGOSTO), no del reloj.
         Assert.Equal(DateTime.Now.Year, batch.PeriodYear);
-        Assert.Equal(DateTime.Now.Month, batch.PeriodMonth);
+        Assert.Equal(8, batch.PeriodMonth);
         Assert.Equal(Environment.UserName, batch.CreatedBy);
         Assert.True((DateTime.UtcNow - batch.CreatedAtUtc).Duration() < TimeSpan.FromMinutes(2));
 

@@ -58,4 +58,52 @@ internal static class InputRolesNotices
     internal static string PlanillaUnverifiedLegend(string fileName, string sheetName) =>
         $"No se pudo comprobar qué hoja es el Consolidado 2 (archivo «{fileName}», hoja «{sheetName}»): " +
         "revise la ruta y la hoja en Configuración → Insumos.";
+
+    /// <summary>S156: la parte que explica la consecuencia va en negrita en la leyenda de Ejecución.</summary>
+    internal const string MonthsDifferBold =
+        "No se ejecutará el proceso porque con meses truncados se generaría información inconsistente y falsa.";
+
+    /// <summary>S156: leyenda de Ejecución cuando la hoja de la BASE y la de la PLANILLA son de meses distintos.</summary>
+    internal static string MonthsDifferLead(string baseSheet, string planillaSheet) =>
+        $"Las hojas seleccionadas no son del mismo mes: la del Consolidado 1 (la BASE) es «{baseSheet}» y la del " +
+        $"Consolidado 2 (la PLANILLA) es «{planillaSheet}». ";
+
+    /// <summary>S156: dónde se corrigen las hojas cuando los meses no coinciden.</summary>
+    internal const string MonthsDifferTail =
+        " Revisa las hojas seleccionadas en los Excel de insumo, en el apartado de Configuración → Insumos.";
+
+    /// <summary>S156: leyenda completa de Ejecución cuando los meses no coinciden.</summary>
+    internal static string MonthsDifferLegend(string baseSheet, string planillaSheet) =>
+        MonthsDifferLead(baseSheet, planillaSheet) + MonthsDifferBold + MonthsDifferTail;
+
+    /// <summary>S156: aviso de Configuración en los dos campos cuando las hojas son de meses distintos.</summary>
+    internal static string MonthsDifferField(
+        string baseFile,
+        string baseSheet,
+        string planillaFile,
+        string planillaSheet) =>
+        $"Las hojas seleccionadas no son del mismo mes: la del Consolidado 1 (la BASE, archivo «{baseFile}») es " +
+        $"«{baseSheet}» y la del Consolidado 2 (la PLANILLA, archivo «{planillaFile}») es «{planillaSheet}». " +
+        MonthsDifferBold +
+        " Revisa las hojas seleccionadas en los Excel de insumo en Configuración.";
+
+    /// <summary>S156: leyenda de Ejecución cuando un nombre de hoja no dice el mes; no bloquea el play.</summary>
+    internal static string MonthsUnverifiedLegend(
+        string baseFile,
+        string baseSheet,
+        string planillaFile,
+        string planillaSheet) =>
+        "No se pudo comprobar que las hojas de la BASE y de la PLANILLA sean del mismo mes " +
+        $"(archivo «{baseFile}», hoja «{baseSheet}»; archivo «{planillaFile}», hoja «{planillaSheet}»): " +
+        "el nombre de una hoja no dice el mes. Revise las hojas seleccionadas en Configuración → Insumos.";
+
+    /// <summary>S156: aviso de Configuración cuando un nombre de hoja no dice el mes; no bloquea el guardado.</summary>
+    internal static string MonthsUnverifiedNote(
+        string baseFile,
+        string baseSheet,
+        string planillaFile,
+        string planillaSheet) =>
+        "No se pudo comprobar que las hojas del Consolidado 1 y del Consolidado 2 sean del mismo mes " +
+        $"(archivo «{baseFile}», hoja «{baseSheet}»; archivo «{planillaFile}», hoja «{planillaSheet}»): " +
+        "el nombre de una hoja no dice el mes.";
 }

@@ -38,6 +38,19 @@ internal static class PdfReportPageWriter
     /// <summary>Alto de cada una de las dos filas del bloque de identificación, en puntos.</summary>
     internal const double IdentificationRowHeight = 18;
 
+    /// <summary>
+    /// Aire en blanco entre el logo del encabezado y el bloque de identificación, en puntos. T104/S157: el
+    /// analista pidió más aire del que dejaban los 24 puntos de S113/T61; queda en unos doce milímetros.
+    /// </summary>
+    internal const double LogoToTableGap = 34;
+
+    /// <summary>
+    /// Aire en blanco entre el bloque de identificación del asociado y la tabla de detalle, en puntos.
+    /// T104/S157: el analista pidió más aire del que dejaban los 12 puntos anteriores; queda en unos seis
+    /// milímetros y medio.
+    /// </summary>
+    internal const double IdentificationToTableGap = 18;
+
     /// <summary>Interlineado relativo al tamaño de la fuente.</summary>
     private const double LineSpacing = 1.35;
 
@@ -79,9 +92,9 @@ internal static class PdfReportPageWriter
             XStringFormats.TopCenter);
 
         // El bloque de identificación empieza debajo del logo: si arrancara antes, el logo le comería la
-        // celda del nombre, que es la más larga de las tres. S113/T61: además del aire pedido por el
-        // analista, el logo deja un margen vertical claro antes de la tabla (unos siete milímetros).
-        return Math.Max(titleTop + 28, logoBottom + 24);
+        // celda del nombre, que es la más larga de las tres. S113/T61 dejó un margen vertical claro antes de
+        // la tabla y T104/S157 lo pidió más grande: el hueco vive en <see cref="LogoToTableGap"/>.
+        return Math.Max(titleTop + 28, logoBottom + LogoToTableGap);
     }
 
     /// <summary>Dibuja el bloque MES / CÉDULA ASOCIADO / NOMBRE ASOCIADO, con rótulos y valores.</summary>
@@ -136,7 +149,7 @@ internal static class PdfReportPageWriter
             }
         }
 
-        return y + IdentificationRowHeight + valueHeight + 12;
+        return y + IdentificationRowHeight + valueHeight + IdentificationToTableGap;
     }
 
     /// <summary>Dibuja la fila de encabezados de la tabla de detalle.</summary>

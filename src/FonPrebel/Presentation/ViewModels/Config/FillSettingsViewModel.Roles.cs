@@ -104,7 +104,41 @@ public sealed partial class FillSettingsViewModel
         string baseFile = Path.GetFileName(basePath);
         string planillaFile = Path.GetFileName(planillaPath);
 
-        return check.Verdict switch
+        if (check.Verdict != InputRolesVerdict.Unverified && check.Verdict != InputRolesVerdict.Correct)
+        {
+            return RolesFor(check.Verdict, baseFile, baseSheet, planillaFile, planillaSheet);
+        }
+
+        // S156: dos hojas de meses distintos bloquean el guardado y la ejecución; se dice en los dos campos.
+        if (check.Months?.Verdict == SheetMonthVerdict.Different)
+        {
+            string months = InputRolesNotices.MonthsDifferField(baseFile, baseSheet, planillaFile, planillaSheet);
+
+            return new(months, months, string.Empty);
+        }
+
+        if (check.Verdict == InputRolesVerdict.Unverified)
+        {
+            return Unverified(check, basePath, baseSheet, planillaPath, planillaSheet);
+        }
+
+        // S156: un nombre de hoja que no dice el mes no bloquea: se avisa en la tarjeta sin marca roja.
+        return check.Months?.Verdict == SheetMonthVerdict.Unverified
+            ? new(
+                string.Empty,
+                string.Empty,
+                InputRolesNotices.MonthsUnverifiedNote(baseFile, baseSheet, planillaFile, planillaSheet))
+            : RolesFinding.None;
+    }
+
+    /// <summary>S154: los hallazgos de contenido que sí bloquean el campo donde se muestran.</summary>
+    private static RolesFinding RolesFor(
+        InputRolesVerdict verdict,
+        string baseFile,
+        string baseSheet,
+        string planillaFile,
+        string planillaSheet) =>
+        verdict switch
         {
             InputRolesVerdict.Swapped => new(
                 InputRolesNotices.Swapped,
@@ -122,10 +156,8 @@ public sealed partial class FillSettingsViewModel
                 InputRolesNotices.BaseWithoutAmounts(baseFile, baseSheet),
                 string.Empty,
                 string.Empty),
-            InputRolesVerdict.Unverified => Unverified(check, basePath, baseSheet, planillaPath, planillaSheet),
             _ => RolesFinding.None,
         };
-    }
 
     /// <summary>
     /// S154: lo que no se pudo comprobar se avisa sin bloquear. Una ruta sin archivo no entra acá: ese campo ya lo

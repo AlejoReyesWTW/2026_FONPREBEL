@@ -1,4 +1,4 @@
-﻿using FonPrebel.Application.Execution;
+using FonPrebel.Application.Execution;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
@@ -123,8 +123,9 @@ public sealed partial class ExecutionViewModel
             return true;
         }
 
+        var period = RunBatchRecorder.PeriodForBatch(settings.PlanillaSheet, settings.Period);
         string? failure = await recorder
-            .OpenAsync(settings.BasePath, settings.PlanillaPath, rows)
+            .OpenAsync(settings.BasePath, settings.PlanillaPath, rows, period)
             .ConfigureAwait(true);
 
         if (failure is not null)

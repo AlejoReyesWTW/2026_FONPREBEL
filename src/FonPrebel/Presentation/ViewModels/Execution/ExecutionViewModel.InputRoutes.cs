@@ -1,4 +1,5 @@
 using System.IO;
+using CommunityToolkit.Mvvm.ComponentModel;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Presentation.ViewModels.Config;
 using FonPrebel.Presentation.ViewModels.Execution;
@@ -21,6 +22,18 @@ public sealed partial class ExecutionViewModel
 {
     /// <summary>Última conclusión del chequeo de rutas que ya quedó en la bitácora; evita repetirla en cada refresco.</summary>
     private string _reportedInputRoutesLog = string.Empty;
+
+    /// <summary>S156: parte inicial de la leyenda de rutas, en texto normal.</summary>
+    [ObservableProperty]
+    private string _inputRoutesAlertLeadText = string.Empty;
+
+    /// <summary>S156: la parte de la leyenda que explica la consecuencia, que la vista pinta en negrita.</summary>
+    [ObservableProperty]
+    private string _inputRoutesAlertBoldText = string.Empty;
+
+    /// <summary>S156: parte final de la leyenda de rutas, en texto normal.</summary>
+    [ObservableProperty]
+    private string _inputRoutesAlertTailText = string.Empty;
 
     /// <summary>S152, S154 y S155: el chequeo de rutas, que corre después de la sonda de escritura.</summary>
     private async Task ApplyInputRoutesAsync(StartReadiness readiness, CancellationToken token)
@@ -55,29 +68,50 @@ public sealed partial class ExecutionViewModel
             if (!token.IsCancellationRequested)
             {
                 PublishInputRoutes(
-                    new InputRoutesFinding(true, ExecutionNotices.CrossedInputRoutes),
+                    InputRoutesFinding.Plain(true, ExecutionNotices.CrossedInputRoutes),
                     InputRoutesCheckLines.Crossed(baseFile, sheetName));
             }
 
             return;
         }
 
+        // S156: los nombres de las hojas dicen de qué mes es cada insumo y no hace falta leer los libros para
+        // compararlos. Si no son del mismo mes, la corrida no se ejecuta y la leyenda lo explica en negrita.
+        SheetMonthsCheck months = InputSheetRoles.CompareMonths(sheetName, planillaSheetName);
+        bool monthsDiffer = months.Verdict == SheetMonthVerdict.Different;
+        string monthWarning = months.Verdict == SheetMonthVerdict.Unverified
+            ? InputRolesNotices.MonthsUnverifiedLegend(baseFile, sheetName, planillaFile, planillaSheetName)
+            : string.Empty;
+        string monthLine = months.Verdict == SheetMonthVerdict.Unverified
+            ? InputRoutesCheckLines.MonthUnverified(baseFile, sheetName, planillaFile, planillaSheetName)
+            : string.Empty;
+
         // S155: la comprobación de importes necesita leer. Con la BASE abierta se avisa que no se pudo comprobar,
-        // sin bloquear por eso. El aviso de la PLANILLA abierta ya tiene su propia alerta (T99).
+        // sin bloquear por eso. El aviso de la PLANILLA abierta ya tiene su propia alerta (T99). Con meses
+        // distintos el bloqueo sí sale sin leer nada, porque los nombres ya lo dicen.
         if (readiness.LockedInputs.Count > 0)
         {
             bool baseLocked = readiness.LockedInputs.Any(input => input.Kind == StartInputKind.Base);
 
             if (!token.IsCancellationRequested)
             {
-                InputRoutesFinding finding = baseLocked
-                    ? UnverifiedBaseQuota(baseFile, sheetName)
-                    : InputRoutesFinding.None;
-                string line = baseLocked
-                    ? InputRoutesCheckLines.UnverifiedBaseLocked(baseFile, sheetName)
-                    : string.Empty;
+                if (monthsDiffer)
+                {
+                    PublishInputRoutes(
+                        MonthMismatchFinding(sheetName, planillaSheetName),
+                        InputRoutesCheckLines.DifferentMonths(baseFile, sheetName, planillaFile, planillaSheetName));
+                }
+                else
+                {
+                    InputRoutesFinding finding = baseLocked
+                        ? UnverifiedBaseQuota(baseFile, sheetName)
+                        : WithMonthWarning(InputRoutesFinding.None, monthWarning);
+                    string line = baseLocked
+                        ? InputRoutesCheckLines.UnverifiedBaseLocked(baseFile, sheetName)
+                        : finding.Text.Length > 0 ? monthLine : string.Empty;
 
-                PublishInputRoutes(finding, line);
+                    PublishInputRoutes(finding, line);
+                }
             }
 
             return;
@@ -88,8 +122,12 @@ public sealed partial class ExecutionViewModel
             if (!token.IsCancellationRequested)
             {
                 PublishInputRoutes(
-                    UnverifiedBaseQuota(baseFile, sheetName),
-                    InputRoutesCheckLines.UnverifiedBase(baseFile, sheetName));
+                    monthsDiffer
+                        ? MonthMismatchFinding(sheetName, planillaSheetName)
+                        : UnverifiedBaseQuota(baseFile, sheetName),
+                    monthsDiffer
+                        ? InputRoutesCheckLines.DifferentMonths(baseFile, sheetName, planillaFile, planillaSheetName)
+                        : InputRoutesCheckLines.UnverifiedBase(baseFile, sheetName));
             }
 
             return;
@@ -101,11 +139,45 @@ public sealed partial class ExecutionViewModel
 
         if (!token.IsCancellationRequested)
         {
-            PublishInputRoutes(
-                FindingFor(check, baseFile, sheetName, planillaFile, planillaSheetName),
-                InputRoutesCheckLines.For(check, baseFile, sheetName, planillaFile, planillaSheetName));
+            // S154 y S156: los papeles invertidos o la BASE sin importes tienen su propio aviso; los meses
+            // distintos deciden cuando el contenido no tiene un hallazgo de papel que mostrar.
+            bool roleFinding = check.Verdict is InputRolesVerdict.Swapped
+                or InputRolesVerdict.PlanillaAsConsolidated1
+                or InputRolesVerdict.BaseAsConsolidated2
+                or InputRolesVerdict.BaseWithoutAmounts;
+
+            if (monthsDiffer && !roleFinding)
+            {
+                PublishInputRoutes(
+                    MonthMismatchFinding(sheetName, planillaSheetName),
+                    InputRoutesCheckLines.DifferentMonths(baseFile, sheetName, planillaFile, planillaSheetName));
+            }
+            else
+            {
+                InputRoutesFinding finding = FindingFor(check, baseFile, sheetName, planillaFile, planillaSheetName);
+                bool showsMonthWarning = finding.Text.Length == 0 && monthWarning.Length > 0;
+                string line = InputRoutesCheckLines.For(check, baseFile, sheetName, planillaFile, planillaSheetName);
+
+                PublishInputRoutes(
+                    WithMonthWarning(finding, monthWarning),
+                    showsMonthWarning ? monthLine : line);
+            }
         }
     }
+
+    /// <summary>S156: la leyenda con la consecuencia en negrita cuando las dos hojas son de meses distintos.</summary>
+    private static InputRoutesFinding MonthMismatchFinding(string baseSheet, string planillaSheet) =>
+        InputRoutesFinding.WithBold(
+            true,
+            InputRolesNotices.MonthsDifferLead(baseSheet, planillaSheet),
+            InputRolesNotices.MonthsDifferBold,
+            InputRolesNotices.MonthsDifferTail);
+
+    /// <summary>S156: el aviso de mes no comprobado sale sólo cuando el chequeo no tiene otro aviso que dar.</summary>
+    private static InputRoutesFinding WithMonthWarning(InputRoutesFinding finding, string monthWarning) =>
+        finding.Text.Length == 0 && monthWarning.Length > 0
+            ? InputRoutesFinding.Plain(false, monthWarning)
+            : finding;
 
     /// <summary>S152 y S154: el veredicto del contenido en la leyenda de Ejecución; lo no comprobable no bloquea (T99).</summary>
     private static InputRoutesFinding FindingFor(
@@ -116,19 +188,19 @@ public sealed partial class ExecutionViewModel
         string planillaSheet) =>
         check.Verdict switch
         {
-            InputRolesVerdict.Swapped => new(true, InputRolesNotices.SwappedRoutesLegend(baseFile, baseSheet, planillaFile, planillaSheet)),
-            InputRolesVerdict.PlanillaAsConsolidated1 => new(true, InputRolesNotices.PlanillaInBaseSlotLegend(baseFile, baseSheet)),
-            InputRolesVerdict.BaseAsConsolidated2 => new(true, InputRolesNotices.BaseInPlanillaSlotLegend(planillaFile, planillaSheet)),
-            InputRolesVerdict.BaseWithoutAmounts => new(true, ExecutionNotices.BaseWithoutAmounts(baseFile, baseSheet)),
+            InputRolesVerdict.Swapped => InputRoutesFinding.Plain(true, InputRolesNotices.SwappedRoutesLegend(baseFile, baseSheet, planillaFile, planillaSheet)),
+            InputRolesVerdict.PlanillaAsConsolidated1 => InputRoutesFinding.Plain(true, InputRolesNotices.PlanillaInBaseSlotLegend(baseFile, baseSheet)),
+            InputRolesVerdict.BaseAsConsolidated2 => InputRoutesFinding.Plain(true, InputRolesNotices.BaseInPlanillaSlotLegend(planillaFile, planillaSheet)),
+            InputRolesVerdict.BaseWithoutAmounts => InputRoutesFinding.Plain(true, ExecutionNotices.BaseWithoutAmounts(baseFile, baseSheet)),
             InputRolesVerdict.Unverified when check.Consolidated1 is null || !check.Consolidated1.HasBaseColumns
                 => UnverifiedBaseQuota(baseFile, baseSheet),
-            InputRolesVerdict.Unverified => new(false, InputRolesNotices.PlanillaUnverifiedLegend(planillaFile, planillaSheet)),
+            InputRolesVerdict.Unverified => InputRoutesFinding.Plain(false, InputRolesNotices.PlanillaUnverifiedLegend(planillaFile, planillaSheet)),
             _ => InputRoutesFinding.None,
         };
 
     /// <summary>La hoja de la BASE no se pudo leer: no se inventa un problema, pero la pantalla no calla (S152).</summary>
     private static InputRoutesFinding UnverifiedBaseQuota(string fileName, string sheetName) =>
-        new(false, ExecutionNotices.BaseQuotaUnverified(fileName, sheetName));
+        InputRoutesFinding.Plain(false, ExecutionNotices.BaseQuotaUnverified(fileName, sheetName));
 
     /// <summary>Publica el hallazgo en un solo paso y deja su conclusión en <c>ejecucion.log</c> (S155).</summary>
     private void PublishInputRoutes(InputRoutesFinding finding, string logLine)
@@ -144,18 +216,31 @@ public sealed partial class ExecutionViewModel
         Log.Information("{Chequeo:l}", logLine);
     }
 
-    /// <summary>Publica el hallazgo en un solo paso: la leyenda y, si bloquea, el play inactivo (S152).</summary>
+    /// <summary>Publica el hallazgo en un solo paso: la leyenda, sus tramos y, si bloquea, el play inactivo (S152).</summary>
     private void ShowInputRoutes(InputRoutesFinding finding)
     {
         HasInputRoutesAlert = finding.Text.Length > 0;
         InputRoutesAlertText = finding.Text;
+        InputRoutesAlertLeadText = finding.Lead;
+        InputRoutesAlertBoldText = finding.Bold;
+        InputRoutesAlertTailText = finding.Tail;
         HasBlockingInputRoutes = finding.BlocksStart;
     }
 
-    /// <summary>S152: lo que encontró el chequeo de rutas —si bloquea el play— y la leyenda que lo explica.</summary>
-    private sealed record InputRoutesFinding(bool BlocksStart, string Text)
+    /// <summary>
+    /// S152 y S156: lo que encontró el chequeo de rutas —si bloquea el play— y la leyenda que lo explica. El texto
+    /// completo es la suma de sus tres tramos; la vista pinta el tramo <see cref="Bold"/> en negrita.
+    /// </summary>
+    private sealed record InputRoutesFinding(bool BlocksStart, string Text, string Lead, string Bold, string Tail)
     {
-        internal static InputRoutesFinding None { get; } = new(false, string.Empty);
+        internal static InputRoutesFinding None { get; } =
+            new(false, string.Empty, string.Empty, string.Empty, string.Empty);
+
+        internal static InputRoutesFinding Plain(bool blocksStart, string text) =>
+            new(blocksStart, text, text, string.Empty, string.Empty);
+
+        internal static InputRoutesFinding WithBold(bool blocksStart, string lead, string bold, string tail) =>
+            new(blocksStart, lead + bold + tail, lead, bold, tail);
     }
 }
 
@@ -170,6 +255,14 @@ internal static class InputRoutesCheckLines
     internal static string Crossed(string baseFile, string sheet) =>
         $"{Tag}: cruzado — el Consolidado 1 (la BASE) y el Consolidado 2 (la PLANILLA) apuntan al mismo archivo " +
         $"«{baseFile}» y a la misma hoja «{sheet}».";
+
+    internal static string DifferentMonths(string baseFile, string baseSheet, string planillaFile, string planillaSheet) =>
+        $"{Tag}: meses distintos — la BASE (archivo «{baseFile}», hoja «{baseSheet}») y la PLANILLA (archivo " +
+        $"«{planillaFile}», hoja «{planillaSheet}») no son del mismo mes; no se ejecuta el proceso.";
+
+    internal static string MonthUnverified(string baseFile, string baseSheet, string planillaFile, string planillaSheet) =>
+        $"{Tag}: no se pudo comprobar — el nombre de la hoja de la BASE (archivo «{baseFile}», hoja «{baseSheet}») " +
+        $"o de la PLANILLA (archivo «{planillaFile}», hoja «{planillaSheet}») no dice el mes.";
 
     internal static string UnverifiedBaseLocked(string baseFile, string sheet) =>
         $"{Tag}: no se pudo comprobar — la BASE (archivo «{baseFile}», hoja «{sheet}») está abierta en otro programa " +

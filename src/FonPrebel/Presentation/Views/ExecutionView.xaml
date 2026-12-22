@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="FonPrebel.Presentation.Views.ExecutionView"
+<UserControl x:Class="FonPrebel.Presentation.Views.ExecutionView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
@@ -164,8 +164,7 @@
                             Background="#FFF3CD" BorderThickness="1" BorderBrush="#9D5D00"
                             Visibility="{Binding HasInputRoutesAlert, Converter={StaticResource BooleanToVisibility}}"
                             AutomationProperties.Name="Alerta de rutas de los insumos">
-                        <TextBlock x:Name="InputRoutesAlertText" Text="{Binding InputRoutesAlertText, Mode=OneWay}"
-                                   FontSize="13" Foreground="#6B3F00" TextWrapping="Wrap" />
+                        <TextBlock x:Name="InputRoutesAlertText" FontSize="13" Foreground="#6B3F00" TextWrapping="Wrap"><Run Text="{Binding InputRoutesAlertLeadText, Mode=OneWay}" /><Run Text="{Binding InputRoutesAlertBoldText, Mode=OneWay}" FontWeight="Bold" /><Run Text="{Binding InputRoutesAlertTailText, Mode=OneWay}" /></TextBlock>
                     </Border>
 
                     <!-- S59: alerta amarilla de celdas sin completar; se apaga al empezar otra corrida. -->

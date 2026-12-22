@@ -26,6 +26,10 @@ public sealed class NotificationReportWorkbookWriter : INotificationReportWriter
 
     private const string TitlePrefix = "Informe de notificaciones — lote ";
 
+    private const string DataLabel = "Datos de: ";
+
+    private const string ExecutedLabel = "Ejecutado el: ";
+
     private const string NoValue = "—";
 
     /// <inheritdoc />
@@ -104,10 +108,11 @@ public sealed class NotificationReportWorkbookWriter : INotificationReportWriter
         SheetData data = new();
         uint rowIndex = 1;
 
-        // S128: la hoja identifica el lote antes de su tabla —código, período y momento de generación—.
+        // S128 y S156: la hoja identifica el lote antes de su tabla —código, de qué mes son los datos y cuándo
+        // se ejecutó—, con dos etiquetas inequívocas.
         data.Append(BuildRow(rowIndex++, [TitlePrefix + report.BatchCode], NotificationReportStyles.TitleStyleIndex));
-        data.Append(BuildRow(rowIndex++, ["Período: " + TextOrDash(report.PeriodLabel)], null));
-        data.Append(BuildRow(rowIndex++, ["Generado: " + TextOrDash(report.GeneratedAt)], null));
+        data.Append(BuildRow(rowIndex++, [DataLabel + TextOrDash(report.PeriodLabel)], null));
+        data.Append(BuildRow(rowIndex++, [ExecutedLabel + TextOrDash(report.GeneratedAt)], null));
 
         uint headerRow = rowIndex++;
         data.Append(BuildRow(headerRow, headers, NotificationReportStyles.HeaderStyleIndex));

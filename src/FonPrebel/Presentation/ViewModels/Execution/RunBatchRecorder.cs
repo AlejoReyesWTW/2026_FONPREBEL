@@ -1,6 +1,8 @@
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Services;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Domain.ValueObjects;
+using FonPrebel.Presentation.ViewModels.Config;
 
 namespace FonPrebel.Presentation.ViewModels.Execution;
 
@@ -77,6 +79,28 @@ internal sealed class RunBatchRecorder
         DateTime startedAtUtc) =>
         new(batches, fingerprints, phases, batchId, executionId, code, period, createdAtUtc, startedAtUtc);
 
+    /// <summary>
+    /// S156: el periodo del lote sale de la pestaña de la PLANILLA. Se toma el mes reconocido en el nombre de la
+    /// hoja; el año, de la hoja si lo trae y, si no, del periodo ya elegido por la corrida cuando coincide con ese
+    /// mes —y, si no corresponde, del año en curso—. Si la hoja no dice un mes, se conserva el periodo elegido.
+    /// </summary>
+    internal static EmailSendPeriod PeriodForBatch(string? planillaSheet, EmailSendPeriod chosen)
+    {
+        ArgumentNullException.ThrowIfNull(chosen);
+
+        SheetMonth? sheet = InputSheetRoles.MonthOf(planillaSheet);
+
+        if (sheet is null)
+        {
+            return chosen;
+        }
+
+        int year = sheet.Year
+            ?? (chosen.MonthNumber == sheet.Month ? chosen.Year : DateTime.Now.Year);
+
+        return new EmailSendPeriod(BatchFolderResolver.MonthFolder(sheet.Month), year);
+    }
+
     /// <summary>Ejecución del lote de esta corrida; nula mientras no se haya podido abrir el lote.</summary>
     internal int? ExecutionId { get; private set; }
 
@@ -89,7 +113,7 @@ internal sealed class RunBatchRecorder
     /// <summary>Identificador legible del lote de esta corrida.</summary>
     internal string Code { get; private set; } = string.Empty;
 
-    /// <summary>Periodo con el que se abrió el lote: el mes de la corrida.</summary>
+    /// <summary>S156: periodo con el que se abrió el lote: el mes de la pestaña de la PLANILLA.</summary>
     internal DateTime Period { get; private set; }
 
     /// <summary>
@@ -109,9 +133,14 @@ internal sealed class RunBatchRecorder
         string basePath,
         string planillaPath,
         int rows,
+        EmailSendPeriod period,
         CancellationToken cancellationToken = default)
     {
-        Period = DateTime.Now;
+        ArgumentNullException.ThrowIfNull(period);
+
+        // S156: el periodo del lote sale de la pestaña de la PLANILLA, no del reloj; el reloj es la fecha de
+        // creación del lote, que resuelve su carpeta.
+        Period = new DateTime(period.Year, period.MonthNumber, 1);
         CreatedAtUtc = DateTime.UtcNow;
         StartedAtUtc = CreatedAtUtc;
 

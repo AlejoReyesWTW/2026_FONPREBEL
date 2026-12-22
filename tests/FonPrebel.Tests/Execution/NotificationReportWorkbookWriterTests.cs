@@ -216,6 +216,30 @@ public sealed class NotificationReportWorkbookWriterTests
     }
 
     [Fact]
+    public void Every_sheet_labels_the_data_month_and_the_execution_time()
+    {
+        // S156: dos etiquetas inequívocas en vez de «Período» y «Generado».
+        using TempDirectory folder = new();
+        string path = WriteReport(folder, SampleReport());
+
+        foreach ((string sheet, string firstHeader) in new[]
+                 {
+                     (NotifiedSheet, "CÉDULA"),
+                     (NotNotifiedSheet, "CÉDULA"),
+                 })
+        {
+            IReadOnlyList<IReadOnlyList<string>> rows = ReadSheet(path, sheet);
+            int header = HeaderIndex(rows, firstHeader);
+            string identification = string.Join(" | ", rows.Take(header).Select(row => string.Join(" ", row)));
+
+            Assert.Contains("Datos de: agosto de 2026", identification, StringComparison.Ordinal);
+            Assert.Contains("Ejecutado el: 17/12/2026 10:45", identification, StringComparison.Ordinal);
+            Assert.DoesNotContain("Período:", identification, StringComparison.Ordinal);
+            Assert.DoesNotContain("Generado:", identification, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void The_written_workbook_has_no_schema_errors()
     {
         using TempDirectory folder = new();

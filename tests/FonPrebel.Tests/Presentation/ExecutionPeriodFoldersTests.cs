@@ -37,10 +37,11 @@ public sealed class ExecutionPeriodFoldersTests
     public async Task Pdfs_use_the_batch_creation_day_for_the_folder_and_the_sheet_period_for_the_title()
     {
         CapturingPdfReports reports = new();
+        // S156 r4: la BASE (AGOSTO) y la PLANILLA deben ser del mismo mes; el periodo sigue saliendo de la hoja.
         using ExecutionPdfFixture fixture = new(
             reports: reports,
             withIncompleteRetiree: false,
-            planillaSheet: "NOVIEMBRE 2025");
+            planillaSheet: "AGOSTO 2026");
 
         await fixture.RunAsync();
 
@@ -54,8 +55,8 @@ public sealed class ExecutionPeriodFoldersTests
 
         PdfReportDocument document = Assert.Single(reports.Documents);
 
-        Assert.Equal(2025, document.PeriodYear);
-        Assert.Equal(11, document.PeriodMonth);
+        Assert.Equal(2026, document.PeriodYear);
+        Assert.Equal(8, document.PeriodMonth);
 
         BatchRecipient recipient = await fixture.ReadRecipientAsync(ExecutionPdfFixture.CompleteCedula);
 

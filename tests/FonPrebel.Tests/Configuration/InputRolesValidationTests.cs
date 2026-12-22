@@ -172,6 +172,114 @@ public sealed class InputRolesValidationTests : IDisposable
         Assert.DoesNotContain("intercámbialos", fill.ConsolidadoFile.ShownMessage, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Different_sheet_months_mark_both_fields_and_refuse_the_save()
+    {
+        // S156: la BASE es de agosto y la PLANILLA de noviembre; con meses distintos no se ejecuta.
+        InputWorkbooks.Base(_basePath, "AGOSTO");
+        InputWorkbooks.Planilla(_planillaPath, "NOVIEMBRE 2026");
+
+        using ConfigurationTestContext context = new();
+        await context.LoadAsync();
+        FillSettingsViewModel fill = context.Settings.Fill;
+
+        await SelectAsync(fill, consolidado: _basePath, planilla: _planillaPath, consolidadoSheet: "AGOSTO", planillaSheet: "NOVIEMBRE 2026");
+        await fill.PendingContentCheck;
+
+        Assert.False(fill.ConsolidadoFile.IsValid, "con meses distintos el campo del Consolidado 1 queda inválido.");
+        Assert.False(fill.PlanillaFile.IsValid, "con meses distintos el campo del Consolidado 2 queda inválido.");
+        Assert.True(fill.ConsolidadoFile.IsBlocking);
+        Assert.True(fill.PlanillaFile.IsBlocking);
+
+        string message = fill.ConsolidadoFile.ShownMessage;
+
+        Assert.Contains("AGOSTO", message, StringComparison.Ordinal);
+        Assert.Contains("NOVIEMBRE 2026", message, StringComparison.Ordinal);
+        Assert.Contains("no se ejecutará", message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("meses truncados", message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("información inconsistente y falsa", message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Revisa las hojas seleccionadas en los Excel de insumo", message, StringComparison.Ordinal);
+        Assert.Contains(message, fill.PlanillaFile.ShownMessage, StringComparison.Ordinal);
+
+        int writes = context.WriteCount;
+        bool saved = await context.Settings.SaveAsync();
+
+        Assert.False(saved, "con meses distintos no se guarda nada.");
+        Assert.Equal(writes, context.WriteCount);
+        Assert.False(context.Gate.IsConfigurationComplete);
+    }
+
+    [Fact]
+    public async Task The_same_month_in_different_formats_is_valid_and_saves()
+    {
+        // S156: «noviembre» y «NOVIEMBRE 2026» son el mismo mes.
+        InputWorkbooks.Base(_basePath, "noviembre");
+        InputWorkbooks.Planilla(_planillaPath, "NOVIEMBRE 2026");
+
+        using ConfigurationTestContext context = new();
+        await context.LoadAsync();
+        FillSettingsViewModel fill = context.Settings.Fill;
+
+        await SelectAsync(fill, consolidado: _basePath, planilla: _planillaPath, consolidadoSheet: "noviembre", planillaSheet: "NOVIEMBRE 2026");
+        await fill.PendingContentCheck;
+
+        Assert.True(fill.ConsolidadoFile.IsValid);
+        Assert.True(fill.PlanillaFile.IsValid);
+        Assert.False(fill.ConsolidadoFile.ShowsError);
+        Assert.False(fill.PlanillaFile.ShowsError);
+
+        bool saved = await context.Settings.SaveAsync();
+
+        Assert.True(saved, "con el mismo mes en distinto formato la configuración se guarda.");
+        Assert.True(context.Gate.IsConfigurationComplete);
+    }
+
+    [Fact]
+    public async Task A_sheet_name_that_is_not_a_month_warns_in_the_card_without_blocking_the_save()
+    {
+        // S156: si una hoja no dice el mes, no se puede comparar: se avisa sin bloquear.
+        InputWorkbooks.Base(_basePath, "Hoja1");
+        InputWorkbooks.Planilla(_planillaPath, "NOVIEMBRE 2026");
+
+        using ConfigurationTestContext context = new();
+        await context.LoadAsync();
+        FillSettingsViewModel fill = context.Settings.Fill;
+
+        await SelectAsync(fill, consolidado: _basePath, planilla: _planillaPath, consolidadoSheet: "Hoja1", planillaSheet: "NOVIEMBRE 2026");
+        await fill.PendingContentCheck;
+
+        Assert.True(fill.ConsolidadoFile.IsValid, "un nombre de hoja sin mes no bloquea el campo.");
+        Assert.True(fill.PlanillaFile.IsValid);
+        Assert.False(fill.ConsolidadoFile.IsBlocking);
+        Assert.Contains("No se pudo comprobar", fill.ContentCheckMessage, StringComparison.Ordinal);
+        Assert.Contains("Hoja1", fill.ContentCheckMessage, StringComparison.Ordinal);
+        Assert.Contains("NOVIEMBRE 2026", fill.ContentCheckMessage, StringComparison.Ordinal);
+
+        bool saved = await context.Settings.SaveAsync();
+
+        Assert.True(saved, "un nombre de hoja sin mes no bloquea el guardado.");
+    }
+
+    [Fact]
+    public async Task The_same_month_with_two_different_years_in_the_sheets_blocks_the_save()
+    {
+        // S156: el año sólo decide cuando las dos hojas lo traen y no coincide.
+        InputWorkbooks.Base(_basePath, "AGOSTO 2025");
+        InputWorkbooks.Planilla(_planillaPath, "AGOSTO 2026");
+
+        using ConfigurationTestContext context = new();
+        await context.LoadAsync();
+        FillSettingsViewModel fill = context.Settings.Fill;
+
+        await SelectAsync(fill, consolidado: _basePath, planilla: _planillaPath, consolidadoSheet: "AGOSTO 2025", planillaSheet: "AGOSTO 2026");
+        await fill.PendingContentCheck;
+
+        Assert.False(fill.ConsolidadoFile.IsValid);
+        Assert.False(fill.PlanillaFile.IsValid);
+        Assert.Contains("no se ejecutará", fill.ConsolidadoFile.ShownMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.False(await context.Settings.SaveAsync());
+    }
+
     /// <summary>
     /// Escribe las dos rutas, elige las dos hojas y vuelve a validar cada campo, que es lo que hace la pantalla
     /// cuando el analista elige una hoja en el desplegable.

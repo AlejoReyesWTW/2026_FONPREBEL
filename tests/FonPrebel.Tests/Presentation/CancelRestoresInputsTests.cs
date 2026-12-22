@@ -51,12 +51,12 @@ public sealed class CancelRestoresInputsTests
         // El consolidado BASE no se toca nunca: la aplicación sólo abre para escribir la PLANILLA.
         Assert.Equal(baseBefore, await File.ReadAllBytesAsync(fixture.BasePath));
 
-        // S143: el respaldo queda en la carpeta del lote —la misma de los PDFs y del informe— y no se mueve ni se
-        // renombra al restaurar (§2.28 regla 9).
-        string[] backups = Directory.GetFiles(fixture.BatchFolder, "*.xlsx");
-
-        Assert.Single(backups);
-        Assert.Equal(fixture.OriginalPlanillaHash, ExecutionPdfFixture.Hash(backups[0]));
+        // S158 (§2.12.2): el respaldo queda en <raíz>\Respaldo\AAAA\MES\DÍA\Respaldos CÓDIGO.xlsx —cada lote
+        // tiene el suyo— y no se mueve ni se renombra al restaurar (§2.28 regla 9). La carpeta de los PDFs no
+        // recibe respaldos.
+        Assert.True(File.Exists(fixture.BackupPath), $"el respaldo tenía que quedar en {fixture.BackupPath}");
+        Assert.Equal(fixture.OriginalPlanillaHash, ExecutionPdfFixture.Hash(fixture.BackupPath));
+        Assert.Empty(Directory.GetFiles(fixture.BatchFolder, "*.xlsx"));
 
         // La pantalla dice lo que hizo, sin adornos.
         Assert.Contains("volvió a su ruta", fixture.Execution.RunResultText, StringComparison.Ordinal);

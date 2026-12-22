@@ -36,6 +36,12 @@ public static class FileRouteValidation
     /// <summary>Nombre del parámetro de la carpeta de PDFs descartados, junto a la de salida (§2.28 regla 12).</summary>
     public const string DiscardedFolderParameter = "Carpeta de PDFs descartados";
 
+    /// <summary>
+    /// Nombre del parámetro de la ruta de informes (S158): la carpeta que el analista indica para los informes de
+    /// la fase 5, en la sección «Carpetas de PDFs y Reportes de salida».
+    /// </summary>
+    public const string ReportsFolderParameter = "Carpeta de informes (Excel de notificaciones)";
+
     /// <summary>Comprueba que la ruta del Consolidado 1 sea un archivo que existe. No exige permiso de escritura: ese libro sólo se lee.</summary>
     public static ValidationResult ValidateConsolidadoInput(string? path) =>
         ValidateExistingFile(ConsolidadoInputParameter, path);
@@ -101,6 +107,29 @@ public static class FileRouteValidation
         return CanCreateFile(path.Trim())
             ? ValidationResult.Valid
             : ValidationResult.Invalid(DiscardedFolderParameter, "no se puede escribir: revisa los permisos de la carpeta.");
+    }
+
+    /// <summary>
+    /// Comprueba la ruta de informes (S158, §2.12.2): es opcional para las fases 1 a 4, así que vacía es
+    /// aceptable; cuando tiene un valor debe existir y poder escribirse, con el mismo aviso que las demás rutas,
+    /// porque ahí se escribe el Excel de la fase 5.
+    /// </summary>
+    public static ValidationResult ValidateReportsFolder(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return ValidationResult.Valid;
+        }
+
+        ValidationResult exists = ValidateExistingFolder(ReportsFolderParameter, path);
+        if (!exists.IsValid)
+        {
+            return exists;
+        }
+
+        return CanCreateFile(path.Trim())
+            ? ValidationResult.Valid
+            : ValidationResult.Invalid(ReportsFolderParameter, "no se puede escribir: revisa los permisos de la carpeta.");
     }
 
     private static ValidationResult ValidateExistingFile(string parameterName, string? path)

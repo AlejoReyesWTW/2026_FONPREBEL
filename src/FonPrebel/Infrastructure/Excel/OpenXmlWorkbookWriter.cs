@@ -38,30 +38,26 @@ public sealed class OpenXmlWorkbookWriter : IWorkbookWriter
     }
 
     /// <summary>
-    /// Aplica el plan sin lote registrado —herramientas de ensayo que no reciben la carpeta del lote—: el respaldo
-    /// queda en el lugar de siempre, <c>Respaldo\{año}\{MM}</c> junto a la PLANILLA, con el período de la hoja
-    /// destino. La corrida de la aplicación usa la sobrecarga con la carpeta del lote ya resuelta (S143).
+    /// S158: aplica el plan sin lote registrado —la herramienta de ensayo de consola—: el respaldo va con la misma
+    /// estructura de S158 bajo la salida local de la aplicación (<c>%LOCALAPPDATA%\FonPrebel\Salida\Respaldo\
+    /// AAAA\MES\DÍA\Respaldos.xlsx</c>) y nunca junto a la PLANILLA.
+    /// La corrida de la aplicación usa la sobrecarga con la ruta del respaldo de su lote.
     /// </summary>
     public WorkbookWriteResult Apply(string path, WorkbookSheet target, PlanillaFillPlan plan)
     {
         ArgumentNullException.ThrowIfNull(target);
 
-        EmailSendPeriod period = EmailSendText.PeriodFromSheet(target.SheetName, DateTime.Now);
+        string localSalida = new FonPrebel.Infrastructure.FileStorage.AppPaths().SalidaDirectory;
 
-        return Apply(
-            path,
-            target,
-            plan,
-            BatchFolderResolver.BackupFolder(
-                outputFolder: null,
-                batchCode: null,
-                createdAtLocal: null,
-                path,
-                period.Year,
-                period.MonthNumber));
+        return Apply(path, target, plan, BatchFolderResolver.BackupFolder(localSalida, DateTime.Now));
     }
 
     /// <inheritdoc />
+    /// <param name="backupFolder">
+    /// S158: ruta exacta del respaldo que le entrega la corrida, la de <see cref="BatchFolderResolver.BackupPath"/>
+    /// —<c>&lt;raíz&gt;\Respaldo\AAAA\MES\DÍA\Respaldos CÓDIGO.xlsx</c>—. Si lo que llega es una carpeta, el
+    /// respaldo se llama <c>Respaldos.xlsx</c> dentro de ella. Ya no se respalda junto a la PLANILLA.
+    /// </param>
     public WorkbookWriteResult Apply(
         string path,
         WorkbookSheet target,
@@ -75,8 +71,8 @@ public sealed class OpenXmlWorkbookWriter : IWorkbookWriter
 
         string fileName = System.IO.Path.GetFileName(path);
 
-        // 1. Respaldo obligatorio y verificado, en la carpeta del lote de esa ejecución (S143). Si no se puede
-        //    crear, la corrida se detiene acá y el original no se tocó.
+        // 1. Respaldo obligatorio y verificado, en la carpeta «Respaldo» de la raíz de salida (S158). Si no se
+        //    puede crear, la corrida se detiene acá y el original no se tocó.
         WorkbookBackupResult backup = _backup.Create(path, backupFolder);
 
         // 2. El trabajo se hace sobre un temporal en la misma carpeta: el original no se abre para escribir y

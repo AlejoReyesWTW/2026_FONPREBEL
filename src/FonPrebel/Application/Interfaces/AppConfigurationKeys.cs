@@ -30,11 +30,19 @@ public static class AppConfigurationKeys
     public const string PlanillaSheet = "Inputs.PlanillaSheet";
 
     /// <summary>
-    /// Carpeta local de salida de informes (§2.6 y §2.9.1): es el campo opcional de la tarjeta «Salida»,
-    /// el que se marca en amarillo porque no es requisito para el primer proceso. Sin valor, la fase 5
-    /// usa la carpeta <c>Salida/</c> de los datos locales (§2.6).
+    /// Carpeta local de salida de los PDFs (§2.6, §2.9.1 y S158): es el campo opcional de la sección «Carpetas de
+    /// PDFs y Reportes de salida», el que se marca en amarillo porque no es requisito para el primer proceso. Sin
+    /// valor no se generan PDFs (§2.24.1) y el respaldo de la PLANILLA va bajo la salida local de la aplicación.
     /// </summary>
     public const string OutputFolder = "Output.Folder";
+
+    /// <summary>
+    /// S158 (spec 0.56, §2.9.1 y §2.12.2): carpeta que el analista indica para los informes de la fase 5. Vive en
+    /// la sección «Carpetas de PDFs y Reportes de salida», junto a la carpeta de los PDFs, y se valida como las
+    /// demás rutas. Vacía significa que el informe de notificaciones no se genera y la app lo dice; no tiene valor
+    /// por defecto (§2.9.1).
+    /// </summary>
+    public const string ReportsFolder = "Output.ReportsFolder";
 
     /// <summary>
     /// Carpeta de PDFs descartados (§2.28 regla 12): el campo de texto que vive junto a la carpeta de salida. Vacía
@@ -69,6 +77,7 @@ public static class AppConfigurationKeys
         ConsolidatedSheet,
         PlanillaSheet,
         OutputFolder,
+        ReportsFolder,
         DiscardedFolder,
         AutoCheckMinutes,
         ProxyEnabled,

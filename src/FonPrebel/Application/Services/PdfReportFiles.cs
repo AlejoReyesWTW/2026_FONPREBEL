@@ -23,11 +23,11 @@ public sealed record PdfReportFileResult(string Cedula, string? Path, string? Re
 /// </summary>
 /// <remarks>
 /// <para>
-/// S143 (§2.12.2): el archivo se llama como el jubilado —<see cref="PdfFileName"/>, saneado y con contador si el
-/// nombre ya existe— y vive en la <b>carpeta del lote</b> que resuelve <see cref="BatchFolderResolver"/>
-/// —<c>&lt;raíz&gt;\AAAA\MES\DÍA\&lt;código del lote&gt;\nombre.pdf</c>—, la misma del respaldo y del informe.
-/// Acá la carpeta llega ya calculada: no se vuelve a armar ninguna ruta de lote. La contraseña del PDF no cambia:
-/// sigue siendo la cédula.
+/// S143 y S158 (§2.12.2): el archivo se llama como el jubilado —<see cref="PdfFileName"/>, saneado y con contador
+/// si el nombre ya existe— y vive en la <b>carpeta del lote de los PDFs</b> que resuelve
+/// <see cref="BatchFolderResolver"/> —<c>&lt;raíz de salida&gt;\PDFs\AAAA\MES\DÍA\&lt;código del lote&gt;\
+/// nombre.pdf</c>—. Acá la carpeta llega ya calculada: no se vuelve a armar ninguna ruta de lote. La contraseña del
+/// PDF no cambia: sigue siendo la cédula.
 /// </para>
 /// <para>
 /// Un jubilado que falla no detiene a los demás: el resultado vuelve como

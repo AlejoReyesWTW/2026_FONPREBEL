@@ -20,7 +20,7 @@ public sealed class SettingsCardPresentationTests
     [
         "Correo y credenciales",
         "Lectura de la BASE y completado de la PLANILLA DE COBROS",
-        "Carpeta de PDFs de salida",
+        "Carpetas de PDFs y Reportes de salida",
         "Intervalos y concurrencia",
     ];
 
@@ -43,7 +43,9 @@ public sealed class SettingsCardPresentationTests
         "3. Guarda y ve a Ejecución: ahí se inicia la lectura y el completado.",
     ];
 
-    private const string OutputCardSentence = "Acá se guardan los PDF que se generan para cada jubilado.";
+    private const string OutputCardSentence =
+        "Acá se configuran las rutas de salida de la app: la carpeta de los PDF de cada jubilado, la de los "
+        + "descartados y la carpeta de los informes de notificaciones.";
 
     [Fact]
     public async Task Every_card_exposes_its_own_collapse_state()
@@ -121,7 +123,7 @@ public sealed class SettingsCardPresentationTests
 
         string[] texts = VisibleTexts(context);
 
-        Assert.Contains("Carpeta de PDFs de salida", texts);
+        Assert.Contains("Carpetas de PDFs y Reportes de salida", texts);
         Assert.DoesNotContain("Salida", texts);
         Assert.Contains(OutputCardSentence, texts);
     }

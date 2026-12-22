@@ -138,8 +138,14 @@ public sealed class HistoryViewTests
                 Assert.Equal(
                     nameof(HistoryBatchRow.ReportToolTip),
                     BindingOperations.GetBinding(report, FrameworkElement.ToolTipProperty)?.Path.Path);
-                Assert.Equal($"Descargar reporte del lote {row.Code}", Assert.IsType<string>(report.ToolTip));
+                // S158: sin informe escrito el botón está inactivo y su texto emergente dice el motivo; el
+                // enlace sigue siendo el de la fila, así que con el informe listo dice «Descargar reporte…».
+                Assert.Equal(row.ReportToolTip, Assert.IsType<string>(report.ToolTip));
+                Assert.Equal(
+                    $"El informe del lote {row.Code} todavía no está listo.",
+                    row.ReportToolTip);
                 Assert.Equal(row.ReportToolTip, AutomationProperties.GetName(report));
+                Assert.False(row.HasReport);
 
                 // El botón es hermano del que despliega el detalle, no hijo, y queda a su izquierda.
                 ToggleButton toggle = Assert.Single(

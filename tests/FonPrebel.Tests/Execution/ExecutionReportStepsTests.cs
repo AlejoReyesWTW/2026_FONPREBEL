@@ -93,9 +93,9 @@ public sealed class ExecutionReportStepsTests
         await running;
 
         // La fase 5 llegó al 100 % (3 de 3, terminada, 25 de 25 de la corrida) y hubo un turno de vista con los
-        // anillos todavía cargados, antes de que el ciclo los reiniciara.
+        // anillos cargados; S161: el tablero conserva ese resultado al terminar la corrida.
         Assert.Contains(probe.Turns, turn => turn is { PhaseFiveClosed: 3, PhaseFiveFinished: true, RunClosed: 25 });
-        Assert.Equal(0, fixture.Execution.RunProgress.ClosedCount);
+        Assert.Equal(25, fixture.Execution.RunProgress.ClosedCount);
         Assert.Equal(string.Empty, fixture.Execution.CurrentStepText);
     }
 
@@ -173,7 +173,7 @@ public sealed class ExecutionReportStepsTests
 
         await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
 
-        string reportPath = Path.Combine(fixture.BatchFolder, $"Informe de notificaciones {fixture.BatchCode}.xlsx");
+        string reportPath = fixture.ReportPath;
 
         Assert.Equal(3, fixture.EmailBrowser.SendCalls);
         Assert.True(fixture.Execution.ShowsRetryFailedButton);
@@ -204,8 +204,8 @@ public sealed class ExecutionReportStepsTests
             File.GetLastWriteTimeUtc(reportPath) > writtenBefore,
             "El informe debía regenerarse tras el tercer intento.");
 
-        // El ciclo vuelve a quedar en cero, con la ejecución nueva ofrecida y el botón disponible si aún falla.
-        Assert.Equal(0, fixture.Execution.RunProgress.ClosedCount);
+        // S161: el tablero conserva el resultado y la ejecución nueva queda ofrecida, con el botón disponible.
+        Assert.Equal(25, fixture.Execution.RunProgress.ClosedCount);
         Assert.True(fixture.Execution.IsNewRunOffered);
         Assert.True(fixture.Execution.ShowsRetryFailedButton);
 

@@ -136,9 +136,11 @@ public sealed class SettingsCardCompletionGlowTests
     {
         context.Settings.Output.Folder.Value = context.OutputFolder;
         context.Settings.Output.Discarded.Value = context.OutputFolder;
+        context.Settings.Output.Reports.Value = context.ReportsFolder;
 
         await context.Settings.Output.Folder.PendingValidation;
         await context.Settings.Output.Discarded.PendingValidation;
+        await context.Settings.Output.Reports.PendingValidation;
     }
 
     /// <summary>

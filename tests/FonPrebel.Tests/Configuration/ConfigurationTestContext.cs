@@ -59,10 +59,12 @@ internal sealed class ConfigurationTestContext : IDisposable
         ConsolidadoInputFile = Path.Combine(root, "insumo-base.xlsx");
         PlanillaInputFile = Path.Combine(root, "insumo-planilla.xlsx");
         OutputFolder = Path.Combine(root, "salida");
+        ReportsFolder = Path.Combine(root, "informes");
 
         File.WriteAllText(ConsolidadoInputFile, "consolidado de entrada");
         File.WriteAllText(PlanillaInputFile, "planilla de entrada");
         Directory.CreateDirectory(OutputFolder);
+        Directory.CreateDirectory(ReportsFolder);
     }
 
     public TestDatabase Database { get; }
@@ -102,6 +104,9 @@ internal sealed class ConfigurationTestContext : IDisposable
     /// <summary>Carpeta real de salida, el campo opcional de la tarjeta «Salida» (S34).</summary>
     public string OutputFolder { get; }
 
+    /// <summary>Carpeta real de informes, el campo opcional de la sección de salida (S158).</summary>
+    public string ReportsFolder { get; }
+
     /// <summary>Carga la pantalla de configuración como lo hace el arranque de la aplicación.</summary>
     public Task LoadAsync() => Settings.LoadAsync();
 
@@ -138,6 +143,9 @@ internal sealed class ConfigurationTestContext : IDisposable
 
         // S34: la carpeta de salida es opcional; se completa para tener un valor válido escrito.
         Settings.Output.Folder.Value = OutputFolder;
+
+        // S158: la ruta de informes también es opcional; se completa para tener un valor válido escrito.
+        Settings.Output.Reports.Value = ReportsFolder;
 
         Settings.Intervals.AutoCheckMinutes.Value = "2";
     }

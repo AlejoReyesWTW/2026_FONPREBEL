@@ -4,22 +4,23 @@ using FonPrebel.Application.Services;
 namespace FonPrebel.Tests.Execution;
 
 /// <summary>
-/// S143 (§2.12.2 y §2.28 r9/r15): la carpeta del lote la calcula un solo resolvedor y es siempre
-/// <c>&lt;raíz&gt;\AAAA\MES EN LETRAS\DÍA\CÓDIGO DEL LOTE</c>, con el año, el mes y el día de la fecha de creación
-/// del lote, el mes en español y en mayúsculas y el día sin ceros. Los descartados usan la misma estructura bajo su
-/// propia raíz.
+/// S143 y S158 (spec 0.57; §2.12.2 y §2.28 r9/r15): la carpeta de cada pieza la calcula un solo resolvedor y usa
+/// la estructura <c>&lt;AAAA&gt;\MES EN LETRAS\DÍA\CÓDIGO DEL LOTE</c>, con el año, el mes y el día de la fecha de
+/// creación del lote, el mes en español y en mayúsculas y el día sin ceros. Bajo la raíz de salida, los PDFs van en
+/// la subcarpeta <c>PDFs</c>, el respaldo en <c>Respaldo</c> (con el código del lote en el nombre) y los descartados
+/// en <c>Descartados</c>; el informe va en la ruta de informes con esa misma estructura.
 /// </summary>
 public sealed class BatchFolderResolverTests
 {
     private static readonly string Root = Path.Combine("C:", "Salida");
 
-    /// <summary>El ejemplo real de la regla: lote 48 creado el 22/11/2026 → <c>2026\NOVIEMBRE\22\LOT-048</c>.</summary>
+    /// <summary>El ejemplo real de la regla: lote 48 creado el 22/11/2026 → <c>PDFs\2026\NOVIEMBRE\22\LOT-048</c>.</summary>
     [Fact]
-    public void The_batch_folder_is_the_creation_year_month_in_letters_and_day_with_the_batch_code()
+    public void The_batch_folder_is_the_pdfs_subfolder_of_the_creation_day_with_the_batch_code()
     {
         string folder = BatchFolderResolver.BatchFolder(Root, new DateTime(2026, 11, 22, 9, 30, 0), "LOT-048");
 
-        Assert.Equal(Path.Combine(Root, "2026", "NOVIEMBRE", "22", "LOT-048"), folder);
+        Assert.Equal(Path.Combine(Root, "PDFs", "2026", "NOVIEMBRE", "22", "LOT-048"), folder);
     }
 
     /// <summary>El día va sin ceros: el 7 de enero es <c>2026\ENERO\7</c> y no <c>07</c>.</summary>
@@ -65,13 +66,13 @@ public sealed class BatchFolderResolverTests
     }
 
     /// <summary>
-    /// §2.28 r9: los descartados usan la misma estructura —año, mes en letras, día y código del lote— bajo su
-    /// propia raíz.
+    /// §2.28 r9 y S158: los descartados usan la misma estructura —año, mes en letras, día y código del lote— bajo su
+    /// propia raíz, que es la subcarpeta <c>Descartados</c> de la raíz de salida.
     /// </summary>
     [Fact]
     public void The_discarded_batch_folder_uses_the_same_structure_under_its_own_root()
     {
-        string discarded = Path.Combine("C:", "Descartados");
+        string discarded = Path.Combine(Root, DiscardedFolderPolicy.DefaultFolderName);
 
         Assert.Equal(
             Path.Combine(discarded, "2026", "NOVIEMBRE", "22", "LOT-048"),
@@ -87,7 +88,7 @@ public sealed class BatchFolderResolverTests
     {
         string folder = BatchFolderResolver.BatchFolder(Root, new DateTime(2026, 12, 31, 23, 50, 0), "LOT-007");
 
-        Assert.Equal(Path.Combine(Root, "2026", "DICIEMBRE", "31", "LOT-007"), folder);
+        Assert.Equal(Path.Combine(Root, "PDFs", "2026", "DICIEMBRE", "31", "LOT-007"), folder);
         Assert.DoesNotContain("ENERO", folder, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -99,58 +100,78 @@ public sealed class BatchFolderResolverTests
 
         string first = BatchFolderResolver.BatchFolder(Root, created, "LOT-048");
         string second = BatchFolderResolver.BatchFolder($"  {Root}  ", created, "  LOT-048  ");
-        string report = Path.GetDirectoryName(Path.Combine(first, "Informe de notificaciones LOT-048.xlsx"))!;
+        string report = Path.GetDirectoryName(Path.Combine(
+            BatchFolderResolver.ReportBatchFolder(Root, created, "LOT-048"),
+            "Informe de notificaciones LOT-048.xlsx"))!;
         string pdf = Path.GetDirectoryName(Path.Combine(first, "JUBILADO COMPLETO.pdf"))!;
-        string backup = Path.GetDirectoryName(Path.Combine(first, "PLANILLA DE COBROS 2026 - 2026-11-22 09-30-00.xlsx"))!;
+        string backup = BatchFolderResolver.BackupPath(Root, created, "LOT-048");
         string discarded = BatchFolderResolver.DiscardedBatchFolder(
             Path.Combine(Root, DiscardedFolderPolicy.DefaultFolderName),
             created,
             "LOT-048");
 
         Assert.Equal(first, second);
-        Assert.Equal(first, report);
+        Assert.Equal(Path.Combine(Root, "2026", "NOVIEMBRE", "22", "LOT-048"), report);
         Assert.Equal(first, pdf);
-        Assert.Equal(first, backup);
+        Assert.Equal(Path.Combine(Root, "Respaldo", "2026", "NOVIEMBRE", "22", "Respaldos LOT-048.xlsx"), backup);
         Assert.Equal(Path.Combine(Root, DiscardedFolderPolicy.DefaultFolderName, "2026", "NOVIEMBRE", "22", "LOT-048"), discarded);
     }
 
     /// <summary>
-    /// §2.12.1: con carpeta de salida configurada el respaldo va en la carpeta del lote, junto a los PDFs y al
-    /// informe.
+    /// S158 (§2.12.2): el respaldo de un lote va en la subcarpeta <c>Respaldo</c> de la <b>raíz de salida</b> y se
+    /// llama con el código del lote, <c>Respaldos LOT-048.xlsx</c>; la carpeta del lote de los PDFs no recibe
+    /// respaldos.
     /// </summary>
     [Fact]
-    public void The_backup_folder_is_the_batch_folder_when_the_output_folder_is_configured()
+    public void The_backup_of_a_batch_lives_in_the_Roots_Respaldo_folder_with_its_code_in_the_name()
     {
-        string folder = BatchFolderResolver.BackupFolder(
-            Root,
-            "LOT-048",
-            new DateTime(2026, 11, 22, 9, 30, 0),
-            Path.Combine("C:", "datos", "PLANILLA DE COBROS 2026.xlsx"),
-            2026,
-            11);
+        DateTime created = new(2026, 11, 22, 9, 30, 0);
 
-        Assert.Equal(Path.Combine(Root, "2026", "NOVIEMBRE", "22", "LOT-048"), folder);
-        Assert.True(BatchFolderResolver.UsesBatchFolder(Root, "LOT-048", new DateTime(2026, 11, 22)));
+        Assert.Equal("PDFs", BatchFolderResolver.PdfFolderName);
+        Assert.Equal("Respaldo", BatchFolderResolver.BackupFolderName);
+        Assert.Equal(
+            Path.Combine(Root, "Respaldo", "2026", "NOVIEMBRE", "22"),
+            BatchFolderResolver.BackupFolder(Root, created));
+        Assert.Equal("Respaldos LOT-048.xlsx", BatchFolderResolver.BackupFileName("LOT-048"));
+        Assert.Equal(
+            Path.Combine(Root, "Respaldo", "2026", "NOVIEMBRE", "22", "Respaldos LOT-048.xlsx"),
+            BatchFolderResolver.BackupPath(Root, created, "LOT-048"));
     }
 
     /// <summary>
-    /// Sin carpeta de salida configurada —la fase 2 escribe igual— el respaldo se queda donde ha ido siempre:
-    /// <c>Respaldo\AAAA\MM</c> junto a la PLANILLA, con el período de su hoja.
+    /// S158: dos lotes del mismo día comparten la carpeta «Respaldo» pero no el archivo: cada uno tiene el suyo,
+    /// así «Cancelar y deshacer» restaura el de su propia ejecución.
     /// </summary>
     [Fact]
-    public void The_backup_folder_without_an_output_folder_keeps_the_former_place_next_to_the_planilla()
+    public void Two_batches_of_the_same_day_have_their_own_backup_file_in_the_same_Respaldo_folder()
     {
-        string planilla = Path.Combine("C:", "datos", "PLANILLA DE COBROS 2026.xlsx");
+        DateTime created = new(2026, 11, 22, 9, 30, 0);
 
-        string folder = BatchFolderResolver.BackupFolder(
-            outputFolder: null,
-            "LOT-048",
-            new DateTime(2026, 11, 22, 9, 30, 0),
-            planilla,
-            2026,
-            8);
+        string first = BatchFolderResolver.BackupPath(Root, created, "LOT-048");
+        string second = BatchFolderResolver.BackupPath(Root, created, "LOT-049");
 
-        Assert.Equal(Path.Combine("C:", "datos", "Respaldo", "2026", "08"), folder);
-        Assert.False(BatchFolderResolver.UsesBatchFolder(null, "LOT-048", new DateTime(2026, 11, 22)));
+        Assert.NotEqual(first, second);
+        Assert.Equal(Path.GetDirectoryName(first), Path.GetDirectoryName(second));
+        Assert.Equal("Respaldos LOT-048.xlsx", Path.GetFileName(first));
+        Assert.Equal("Respaldos LOT-049.xlsx", Path.GetFileName(second));
+    }
+
+    /// <summary>
+    /// S158: sin carpeta de salida configurada —las fases 1 y 2 corren igual— la raíz del respaldo es la salida
+    /// local de la aplicación; con carpeta configurada, manda la del analista. El lugar viejo junto a la PLANILLA
+    /// ya no existe en el resolvedor.
+    /// </summary>
+    [Fact]
+    public void The_backup_root_is_the_configured_output_folder_or_the_local_salida_folder()
+    {
+        string local = Path.Combine("C:", "Local", "FonPrebel", "Salida");
+
+        Assert.Equal(Root, BatchFolderResolver.BackupRoot(Root, local));
+        Assert.Equal(local, BatchFolderResolver.BackupRoot(null, local));
+        Assert.Equal(local, BatchFolderResolver.BackupRoot("   ", local));
+        Assert.Throws<ArgumentException>(() => BatchFolderResolver.BackupRoot(null, null));
+        Assert.DoesNotContain(
+            typeof(BatchFolderResolver).GetMembers().Select(member => member.Name),
+            name => name.Contains("Legacy", StringComparison.OrdinalIgnoreCase));
     }
 }

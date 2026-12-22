@@ -92,11 +92,13 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
         string? planillaEmail = null,
         string planillaSheet = PlanillaSheet,
         Func<IBatchService, IBatchService>? wrapBatches = null,
-        INotificationReportService? notificationReport = null)
+        INotificationReportService? notificationReport = null,
+        bool withReportsFolder = true)
     {
         _withIncompleteRetiree = withIncompleteRetiree;
         _planillaEmail = planillaEmail;
         _planillaSheet = planillaSheet;
+        WithReportsFolder = withReportsFolder;
         Reports = reports ?? new PdfReportBuilder();
 
         _database.Migrate();
@@ -106,7 +108,14 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
             Path.Combine(_files.Path, "PLANILLA DE COBROS 2026.xlsx"),
             AddEmailColumn,
             PlanillaPlan());
-        OutputFolder = Path.Combine(_files.Path, "PDFs");
+        OutputFolder = Path.Combine(_files.Path, "salida");
+        ReportsFolder = Path.Combine(_files.Path, "Informes");
+
+        if (withReportsFolder)
+        {
+            Directory.CreateDirectory(ReportsFolder);
+        }
+
         OriginalPlanillaHash = Hash(PlanillaPath);
 
         Paths = new AppPaths(_logs.Path);
@@ -171,12 +180,47 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
     /// <summary>Ruta del libro de la PLANILLA.</summary>
     internal string PlanillaPath { get; }
 
-    /// <summary>Carpeta de salida configurada; la fase 3 la crea si no existe.</summary>
+    /// <summary>Raíz de salida configurada; los PDF van en su subcarpeta «PDFs» (S158).</summary>
     internal string OutputFolder { get; }
 
     /// <summary>
-    /// S143: carpeta del lote más reciente —<c>&lt;salida&gt;\AAAA\MES\DÍA\CÓDIGO</c>—, la misma de sus PDFs, su
-    /// respaldo y su informe. La resuelve el resolvedor del producto con la fecha de creación del lote.
+    /// S158 (§2.12.2): ruta de informes configurada, donde la fase 5 escribe el Excel de notificaciones con la
+    /// misma estructura del lote y fuera de la carpeta del lote.
+    /// </summary>
+    internal string ReportsFolder { get; }
+
+    /// <summary>Indica si la corrida configura la ruta de informes (S158).</summary>
+    internal bool WithReportsFolder { get; }
+
+    /// <summary>S158: ruta exacta del respaldo del lote más reciente, <c>&lt;raíz&gt;\Respaldo\AAAA\MES\DÍA\Respaldos CÓDIGO.xlsx</c>.</summary>
+    internal string BackupPath
+    {
+        get
+        {
+            using AppDbContext context = Context();
+            FonPrebel.Domain.Entities.Batch batch = context.Batches.OrderBy(row => row.Id).Last();
+
+            return BatchFolderResolver.BackupPath(OutputFolder, batch.CreatedAtUtc.ToLocalTime(), batch.Code);
+        }
+    }
+
+    /// <summary>S158: ruta exacta del informe de un lote dentro de la ruta de informes configurada.</summary>
+    internal string ReportPathFor(string batchCode)
+    {
+        using AppDbContext context = Context();
+        FonPrebel.Domain.Entities.Batch batch = context.Batches.Single(row => row.Code == batchCode);
+
+        return Path.Combine(
+            BatchFolderResolver.ReportBatchFolder(ReportsFolder, batch.CreatedAtUtc.ToLocalTime(), batch.Code),
+            $"Informe de notificaciones {batch.Code}.xlsx");
+    }
+
+    /// <summary>Ruta exacta del informe del lote más reciente (S158).</summary>
+    internal string ReportPath => ReportPathFor(BatchCode);
+
+    /// <summary>
+    /// S143 y S158: carpeta del lote más reciente —<c>&lt;raíz&gt;\PDFs\AAAA\MES\DÍA\CÓDIGO</c>—, la de sus PDFs.
+    /// La resuelve el resolvedor del producto con la fecha de creación del lote.
     /// </summary>
     internal string BatchFolder
     {
@@ -356,6 +400,11 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
         if (WithOutputFolder)
         {
             await Store.WriteTextAsync(AppConfigurationKeys.OutputFolder, OutputFolder);
+        }
+
+        if (WithReportsFolder)
+        {
+            await Store.WriteTextAsync(AppConfigurationKeys.ReportsFolder, ReportsFolder);
         }
 
         if (!string.IsNullOrWhiteSpace(DiscardedFolder))

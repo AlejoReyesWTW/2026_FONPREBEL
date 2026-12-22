@@ -88,7 +88,7 @@ public sealed class BatchPeriodAndReportLabelsTests
 
         await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
 
-        string reportPath = Path.Combine(fixture.BatchFolder, $"Informe de notificaciones {fixture.BatchCode}.xlsx");
+        string reportPath = fixture.ReportPath;
 
         Assert.True(File.Exists(reportPath), $"El informe debía quedar escrito en {reportPath}.");
 

@@ -77,7 +77,6 @@ public sealed partial class HistoryViewModel : SectionViewModel, IDisposable
         _configuration = configuration;
         _notificationReport = notificationReport;
         _folderOpener = folderOpener ?? new FolderOpener();
-        _recipients = recipients;
         _stateQuery = stateQuery;
         _batches = batches;
         _liveRuns = liveRuns;
@@ -277,6 +276,10 @@ public sealed partial class HistoryViewModel : SectionViewModel, IDisposable
         LastRefreshText = $"Actualizado a las {DateTime.Now:HH:mm:ss}.";
 
         await RefreshOpenRecipientsAsync(cancellationToken).ConfigureAwait(true);
+
+        // S158 (§2.12.2): en cada carga y cada refresco se mira al disco si el informe de cada lote existe, para
+        // habilitar o dejar inactivo su botón de descargar reporte. No se genera nada.
+        await RefreshReportAvailabilityAsync().ConfigureAwait(true);
     }
 
     /// <summary>Coloca la fila en su posición sin sacarla de la lista cuando ya está donde debe.</summary>

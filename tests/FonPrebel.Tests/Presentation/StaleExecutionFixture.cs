@@ -46,7 +46,8 @@ internal sealed class StaleExecutionFixture : IDisposable
 
         BasePath = Path.Combine(_folder.Path, BaseFileName);
         PlanillaPath = Path.Combine(_folder.Path, PlanillaFileName);
-        OutputFolder = Path.Combine(_folder.Path, "PDFs");
+        // S158: la clave guarda la raíz de salida; los PDF y el respaldo van en sus subcarpetas «PDFs» y «Respaldo».
+        OutputFolder = Path.Combine(_folder.Path, "salida");
 
         File.WriteAllBytes(BasePath, [0x50, 0x4B, 0x03, 0x04, 0x14, 0x00]);
         File.WriteAllBytes(PlanillaPath, [0x50, 0x4B, 0x03, 0x04, 0x14, 0x01]);
@@ -177,7 +178,13 @@ internal sealed class StaleExecutionFixture : IDisposable
 
         Directory.CreateDirectory(batchFolder);
 
-        BackupPath = Path.Combine(batchFolder, "PLANILLA DE COBROS 2026 - 2026-12-01 10-00-00.xlsx");
+        // S158: el respaldo del lote vive en la subcarpeta «Respaldos» de la carpeta del día, con su código en el
+        // nombre; la carpeta del lote se queda con sus PDFs.
+        BackupPath = BatchFolderResolver.BackupPath(
+            OutputFolder,
+            snapshot.CreatedAtUtc.ToLocalTime(),
+            run.Code);
+        Directory.CreateDirectory(Path.GetDirectoryName(BackupPath)!);
         File.WriteAllBytes(BackupPath, OriginalPlanillaBytes);
         File.WriteAllBytes(PlanillaPath, [0x50, 0x4B, 0x03, 0x04, 0x77, 0x88]);
 

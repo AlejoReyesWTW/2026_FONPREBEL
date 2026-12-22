@@ -8,9 +8,10 @@ using FonPrebel.Presentation.ViewModels.History;
 namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
-/// S121 y S130 (T69 y T70): las dos únicas acciones que escriben desde el Historial. Descargar el informe del lote
-/// reutiliza el servicio de la fase 5 y abre la carpeta del lote sin volver a escribir un informe que ya está;
-/// cancelar un lote no terminal cierra su última ejecución y el lote como
+/// S121, S130 y S158 (spec 0.56, §2.12.2 y §2.31): las dos únicas acciones de la fila del Historial. Descargar el
+/// informe del lote <b>abre la carpeta de la ruta de informes donde el informe ya está escrito</b> —nunca lo genera
+/// bajo demanda—; el botón está inactivo mientras el informe no exista y la pantalla lo comprueba en el disco en
+/// cada carga y cada refresco. Cancelar un lote no terminal cierra su última ejecución y el lote como
 /// <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/> sin borrar ni mover la PLANILLA ni los PDFs.
 /// </summary>
 public sealed partial class HistoryViewModel
@@ -21,19 +22,17 @@ public sealed partial class HistoryViewModel
     private readonly IAppConfigurationStore? _configuration;
     private readonly INotificationReportService? _notificationReport;
     private readonly IFolderOpener _folderOpener;
-    private readonly IBatchRecipientService? _recipients;
     private readonly IBatchStateQuery? _stateQuery;
     private readonly IBatchService? _batches;
     private readonly ILiveRunRegistry? _liveRuns;
     private readonly IConfirmationDialog? _confirmation;
 
     /// <summary>
-    /// S121 (T69): entrega el informe del lote y abre la carpeta donde quedó. Si el informe ya está escrito no se
-    /// vuelve a escribir: se abre su carpeta. Lo que no se pueda hacer se avisa, nunca se calla.
+    /// S121 y S158: abre la carpeta de la ruta de informes donde el informe del lote ya está escrito. Si el informe
+    /// no está listo no se genera nada: se avisa con palabras, sin tocar el lote.
     /// </summary>
     /// <remarks>
-    /// R3-002: una pulsación en curso bloquea la siguiente en la misma fila, así dos clics rápidos no generan dos
-    /// informes en paralelo. Los mensajes no muestran nombres de excepciones (R1-StepNameExposure).
+    /// Los mensajes no muestran nombres de excepciones (R1-StepNameExposure) ni datos del negocio.
     /// </remarks>
     private async Task DownloadReportAsync(HistoryBatchRow row)
     {
@@ -44,58 +43,87 @@ public sealed partial class HistoryViewModel
 
         try
         {
-            string? outputFolder = await ReadOutputFolderAsync().ConfigureAwait(true);
+            string? reportsFolder = await ReadReportsFolderAsync().ConfigureAwait(true);
 
-            if (string.IsNullOrWhiteSpace(outputFolder))
+            if (string.IsNullOrWhiteSpace(reportsFolder))
             {
                 Notify(
                     ReportTitle,
-                    $"No se generó el informe del lote {row.Code} porque falta la carpeta de salida. Configúrala en " +
-                    "la pantalla Configuración, en la tarjeta «Carpeta de PDFs de salida».");
+                    $"El informe del lote {row.Code} todavía no está listo: falta la carpeta de informes. " +
+                    "Configúrala en Configuración, en la sección «Carpetas de PDFs y Reportes de salida».");
 
                 return;
             }
 
-            // S143: la carpeta del lote la resuelve el resolvedor con la fecha de creación del lote, no con su código
-            // ni con el mes del período: el código ya no lleva el periodo.
+            // S143 y S158: la carpeta del informe sale de la fecha de creación del lote, dentro de la ruta de
+            // informes y no de la carpeta del lote.
             DateTime createdAtUtc = await ReadBatchCreatedAtUtcAsync(row.BatchId).ConfigureAwait(true)
                 ?? DateTime.UtcNow;
-            string? existing = _notificationReport.FindExistingPath(row.Code, createdAtUtc, outputFolder);
+            string? existing = _notificationReport.FindExistingPath(row.Code, createdAtUtc, reportsFolder);
 
-            if (existing is not null)
-            {
-                OpenReportFolder(existing, row.Code);
-
-                return;
-            }
-
-            if (_recipients is null)
+            if (existing is null)
             {
                 Notify(
                     ReportTitle,
-                    $"No se pudo leer la lista de personas del lote {row.Code}: el informe no se generó.");
+                    $"El informe del lote {row.Code} todavía no está listo: no hay un informe escrito en la " +
+                    "carpeta de informes. No se generó nada.");
 
                 return;
             }
 
-            NotificationReportResult? result = await GenerateReportAsync(
-                    row,
-                    outputFolder,
-                    createdAtUtc,
-                    _recipients,
-                    _notificationReport)
-                .ConfigureAwait(true);
-
-            if (result is not null)
-            {
-                OpenReportFolder(result.Path!, row.Code);
-            }
+            OpenReportFolder(existing, row.Code);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Notify(
                 ReportTitle,
-                $"No se pudo preparar el informe del lote {row.Code}. No se modificó el lote.");
+                $"No se pudo abrir el informe del lote {row.Code}. No se modificó el lote.");
+        }
+    }
+
+    /// <summary>
+    /// S158 (§2.12.2): publica en cada fila si su informe existe y está terminado, para habilitar o dejar inactivo
+    /// el botón de descargar reporte. Se consulta al disco —<see cref="INotificationReportService.FindExistingPath"/>
+    /// con la ruta de informes configurada— en cada carga y en cada refresco de la página. Una consulta que falla no
+    /// tumba la lista: el botón queda inactivo, que es lo que no promete nada.
+    /// </summary>
+    private async Task RefreshReportAvailabilityAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        string? reportsFolder = null;
+
+        try
+        {
+            reportsFolder = await ReadReportsFolderAsync().ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _ = exception;
+        }
+
+        foreach (HistoryBatchRow row in Batches)
+        {
+            bool ready = false;
+
+            if (_notificationReport is not null && !string.IsNullOrWhiteSpace(reportsFolder) && !_disposed)
+            {
+                try
+                {
+                    DateTime? createdAtUtc = await ReadBatchCreatedAtUtcAsync(row.BatchId).ConfigureAwait(true);
+                    ready = createdAtUtc is DateTime created
+                        && _notificationReport.FindExistingPath(row.Code, created, reportsFolder) is not null;
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    _ = exception;
+                }
+            }
+
+            row.SetReportAvailability(ready);
         }
     }
 
@@ -174,49 +202,6 @@ public sealed partial class HistoryViewModel
         }
     }
 
-    /// <summary>Escribe el informe del lote con el servicio de la fase 5; nulo cuando no se pudo escribir.</summary>
-    private async Task<NotificationReportResult?> GenerateReportAsync(
-        HistoryBatchRow row,
-        string outputFolder,
-        DateTime batchCreatedAtUtc,
-        IBatchRecipientService recipients,
-        INotificationReportService service)
-    {
-        BatchOperationResult<IReadOnlyList<BatchRecipient>> listed = await recipients
-            .ListAsync(row.BatchId)
-            .ConfigureAwait(true);
-
-        if (!listed.Succeeded || listed.Value is null)
-        {
-            Notify(
-                ReportTitle,
-                $"No se pudo leer la lista de personas del lote {row.Code}: el informe no se generó.");
-
-            return null;
-        }
-
-        NotificationReportRequest request = new(
-            row.Code,
-            row.PeriodYear,
-            row.PeriodMonth,
-            outputFolder,
-            listed.Value,
-            batchCreatedAtUtc);
-
-        NotificationReportResult result = await Task
-            .Run(() => service.Generate(request))
-            .ConfigureAwait(true);
-
-        if (!result.Written || result.Path is null)
-        {
-            Notify(ReportTitle, $"El informe del lote {row.Code} no se pudo escribir en la carpeta de salida.");
-
-            return null;
-        }
-
-        return result;
-    }
-
     /// <summary>Abre la carpeta donde quedó el informe; si no se puede abrir, lo dice con la ruta.</summary>
     private void OpenReportFolder(string reportPath, string batchCode)
     {
@@ -246,7 +231,8 @@ public sealed partial class HistoryViewModel
         return snapshot?.CreatedAtUtc;
     }
 
-    private async Task<string?> ReadOutputFolderAsync()
+    /// <summary>S158: la ruta de informes configurada por el analista; nula cuando no está configurada.</summary>
+    private async Task<string?> ReadReportsFolderAsync()
     {
         if (_configuration is null)
         {
@@ -254,7 +240,7 @@ public sealed partial class HistoryViewModel
         }
 
         ConfigurationReadResult<string> result = await _configuration
-            .ReadTextAsync(AppConfigurationKeys.OutputFolder)
+            .ReadTextAsync(AppConfigurationKeys.ReportsFolder)
             .ConfigureAwait(true);
 
         return result.Succeeded ? result.Value : null;

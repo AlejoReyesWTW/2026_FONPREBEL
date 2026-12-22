@@ -116,7 +116,7 @@ public sealed partial class ExecutionViewModel
         string? configured = await ReadSettingAsync(AppConfigurationKeys.DiscardedFolder).ConfigureAwait(true);
         string? output = await ReadSettingAsync(AppConfigurationKeys.OutputFolder).ConfigureAwait(true);
 
-        return DiscardedFolderPolicy.Resolve(configured, output, _paths?.Root);
+        return DiscardedFolderPolicy.Resolve(configured, output, _paths?.SalidaDirectory);
     }
 
     /// <summary>Una clave de configuración de texto; nula si no hay almacén o si la clave no se puede leer.</summary>

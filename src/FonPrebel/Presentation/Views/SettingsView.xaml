@@ -260,13 +260,16 @@
                 </StackPanel>
             </shared:SettingsCard>
 
-            <!-- S41 (A49): la tarjeta dice con todas las letras dónde quedan los PDF de cada jubilado. -->
+            <!-- S41 y S158: la tarjeta dice que ahí van las dos rutas de salida de la app: los PDF y los informes. -->
             <shared:SettingsCard Section="{Binding Output}"
                                  IsMandatory="{Binding Output.IsMandatoryCard}"
                                  IsComplete="{Binding Output.IsComplete}">
                 <StackPanel>
                     <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
-                               Text="Acá se guardan los PDF que se generan para cada jubilado." />
+                               Text="Acá se configuran las rutas de salida de la app: la carpeta de los PDF de cada jubilado, la de los descartados y la carpeta de los informes de notificaciones." />
+                    <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#9D5D00"
+                               Text="{Binding Output.ReportsFolderWarning, Mode=OneWay}"
+                               Visibility="{Binding Output.ShowsReportsFolderWarning, Converter={StaticResource FieldStateToVisibility}}" />
                     <ItemsControl ItemsSource="{Binding Output.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
                 </StackPanel>
             </shared:SettingsCard>

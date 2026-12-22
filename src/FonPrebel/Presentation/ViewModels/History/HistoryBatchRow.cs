@@ -46,6 +46,7 @@ public sealed partial class HistoryBatchRow : ObservableObject
     private bool _canCancel;
     private bool _hasRecipients;
     private bool _hasLoadedRecipients;
+    private bool _hasReport;
 
     public HistoryBatchRow(
         BatchHistoryEntry entry,
@@ -59,9 +60,10 @@ public sealed partial class HistoryBatchRow : ObservableObject
         BatchId = entry.BatchId;
         Code = entry.Code;
         Recipients = new ObservableCollection<HistoryRecipientRow>();
+        // S158: el botón de descargar reporte sólo se habilita cuando el informe existe y está terminado.
         DownloadReportCommand = downloadReport is null
             ? null
-            : new AsyncRelayCommand(() => DownloadReportOnceAsync(downloadReport), () => !IsDownloadingReport);
+            : new AsyncRelayCommand(() => DownloadReportOnceAsync(downloadReport), () => !IsDownloadingReport && HasReport);
         CancelBatchCommand = cancelBatch is null ? null : new AsyncRelayCommand(() => cancelBatch(this));
         _loadRecipients = loadRecipients;
 
@@ -169,17 +171,35 @@ public sealed partial class HistoryBatchRow : ObservableObject
     /// <summary>Rótulo de la acción que cierra un lote con la corrida abierta (S121).</summary>
     public string CancelActionText => "Cancelar lote";
 
+    /// <summary>Texto emergente del botón de Excel: el lote a descargar (S121) o el motivo de su inactividad (S158).</summary>
+    public string ReportToolTip =>
+        HasReport ? $"Descargar reporte del lote {Code}" : $"El informe del lote {Code} todavía no está listo.";
+
     /// <summary>
-    /// Texto emergente del botón de Excel de la fila: nombra el lote cuyo informe se va a descargar (S121).
+    /// S158 (§2.12.2): verdadero cuando el informe del lote existe y está terminado; lo comprueba el disco en la
+    /// ruta de informes, en cada carga y cada refresco. Mientras sea falso el botón queda inactivo.
     /// </summary>
-    public string ReportToolTip => $"Descargar reporte del lote {Code}";
+    public bool HasReport
+    {
+        get => _hasReport;
+        private set
+        {
+            if (SetProperty(ref _hasReport, value))
+            {
+                OnPropertyChanged(nameof(ReportToolTip));
+                DownloadReportCommand?.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>S158: publica si el informe del lote ya está escrito; el botón se habilita con él.</summary>
+    internal void SetReportAvailability(bool ready) => HasReport = ready;
 
     /// <summary>S121: descarga el informe del lote y abre su carpeta; nulo cuando la fila no trae acciones.</summary>
     public IAsyncRelayCommand? DownloadReportCommand { get; }
 
     /// <summary>S121: cancela el lote con la corrida abierta; nulo cuando la fila no trae acciones.</summary>
     public IAsyncRelayCommand? CancelBatchCommand { get; }
-
     /// <summary>
     /// S140: verdadero cuando las personas del lote ya llegaron de la consulta. Mientras sea falso la fila está
     /// cargando sus personas y lo dice en <see cref="EmptyRecipientsText"/>; al llegar y no haber ninguna, dice

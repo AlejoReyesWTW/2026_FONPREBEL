@@ -18,7 +18,7 @@ public sealed class SettingsWithoutSharePointTests
     [
         "Correo y credenciales",
         "Lectura de la BASE y completado de la PLANILLA DE COBROS",
-        "Carpeta de PDFs de salida",
+        "Carpetas de PDFs y Reportes de salida",
         "Intervalos y concurrencia",
     ];
 

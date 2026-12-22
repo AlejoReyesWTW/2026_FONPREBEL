@@ -140,8 +140,8 @@ public sealed class ExecutionNewRunButtonTests
         // S145: un solo clic —el envío— y el informe se genera solo al terminar.
         await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
 
-        // Los anillos se reiniciaron y el estado azul sobrevivió a ese reinicio y a un refresco.
-        Assert.Equal(0, fixture.Execution.RunProgress.ClosedCount);
+        // S161: el tablero conserva el resultado de la corrida y el estado azul sobrevive al refresco.
+        Assert.Equal(25, fixture.Execution.RunProgress.ClosedCount);
         Assert.True(fixture.Execution.IsNewRunOffered);
 
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
@@ -151,9 +151,7 @@ public sealed class ExecutionNewRunButtonTests
 
         // El lote anterior sigue intacto en la base y su informe sigue escrito en la carpeta de ese lote (S143).
         string code = fixture.BatchCode;
-        string reportPath = Path.Combine(
-            fixture.BatchFolder,
-            $"Informe de notificaciones {code}.xlsx");
+        string reportPath = fixture.ReportPathFor(code);
 
         using FonPrebel.Infrastructure.Database.AppDbContext context = fixture.Context();
 

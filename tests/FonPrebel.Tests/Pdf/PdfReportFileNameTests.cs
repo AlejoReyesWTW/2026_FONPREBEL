@@ -81,7 +81,8 @@ public sealed class PdfReportFileNameTests
         using TempDirectory temp = new();
         PdfReportRetiree retiree = new(Cedula, "JUBILADO COMPLETO", []);
 
-        // S143: la carpeta del lote sale del resolvedor con la fecha de creación, el mes en letras y el día sin ceros.
+        // S143 y S158: la carpeta de los PDFs sale del resolvedor con la fecha de creación, el mes en letras y el
+        // día sin ceros, dentro de la subcarpeta «PDFs» de la raíz.
         string batchFolder = BatchFolderResolver.BatchFolder(temp.Path, new DateTime(2026, 11, 22, 9, 0, 0), "LOT-043");
 
         PdfReportFileResult result = PdfReportFiles.Write(
@@ -91,7 +92,15 @@ public sealed class PdfReportFileNameTests
             11,
             batchFolder);
 
-        string expected = Path.Combine(temp.Path, "2026", "NOVIEMBRE", "22", "LOT-043", "JUBILADO COMPLETO.pdf");
+        // S158: la carpeta del lote es la subcarpeta «PDFs» de la raíz de salida, con la estructura del lote.
+        string expected = Path.Combine(
+            temp.Path,
+            "PDFs",
+            "2026",
+            "NOVIEMBRE",
+            "22",
+            "LOT-043",
+            "JUBILADO COMPLETO.pdf");
 
         Assert.True(result.Saved);
         Assert.Equal(expected, result.Path);
@@ -119,7 +128,7 @@ public sealed class PdfReportFileNameTests
             11,
             batchFolder);
 
-        string folder = Path.Combine(temp.Path, "2026", "NOVIEMBRE", "22", "LOT-043");
+        string folder = Path.Combine(temp.Path, "PDFs", "2026", "NOVIEMBRE", "22", "LOT-043");
 
         Assert.Equal(Path.Combine(folder, "JUBILADO COMPLETO.pdf"), first.Path);
         Assert.Equal(Path.Combine(folder, "JUBILADO COMPLETO (2).pdf"), second.Path);

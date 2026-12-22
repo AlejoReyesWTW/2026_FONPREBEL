@@ -11,8 +11,8 @@ namespace FonPrebel.Tests.Execution;
 
 /// <summary>
 /// S155 (spec 0.55): al terminar una corrida la pantalla de Ejecución vuelve a leer el estado persistido —cabecera,
-/// estado, hora de actualización y banderas del play—; si el lote de la sesión ya no está activo o se canceló, los
-/// anillos vuelven a 0; y una corrida interrumpida no deja crear un lote nuevo pulsando el play.
+/// estado, hora de actualización y banderas del play—; el tablero conserva el avance logrado (S161, spec 0.58),
+/// y una corrida interrumpida no deja crear un lote nuevo pulsando el play.
 /// </summary>
 [Collection(LogCollection.Name)]
 public sealed class ExecutionReloadAfterRunTests
@@ -50,10 +50,11 @@ public sealed class ExecutionReloadAfterRunTests
         Assert.False(fixture.Execution.StartCommand.CanExecute(null));
         Assert.False(fixture.Execution.PrimaryActionIsEnabled);
 
-        // Los anillos reflejan la foto persistida: la fase 1 completada y la fase 2 fallida en 0, no a medias.
+        // S161: el tablero conserva el avance logrado: la fase 1 completa y la 2 con lo que alcanzó antes de
+        // fallar, marcada «Fallida» y no congelada a medias.
         Assert.Equal(5, fixture.Execution.RunProgress.For(1).ClosedCount);
-        Assert.Equal(0, fixture.Execution.RunProgress.For(2).ClosedCount);
-        Assert.Equal(5, fixture.Execution.RunProgress.ClosedCount);
+        Assert.Equal(3, fixture.Execution.RunProgress.For(2).ClosedCount);
+        Assert.Equal(8, fixture.Execution.RunProgress.ClosedCount);
         Assert.Equal("Completada", fixture.Execution.Phases[0].StatusLabel);
         Assert.Equal("Fallida", fixture.Execution.Phases[1].StatusLabel);
 
@@ -95,14 +96,20 @@ public sealed class ExecutionReloadAfterRunTests
         Assert.False(fixture.Execution.IsBatchRunning);
         Assert.False(fixture.Execution.HasInterruptedExecution);
 
-        Assert.Equal(0, fixture.Execution.RunProgress.ClosedCount);
-        Assert.Equal(0, fixture.Execution.RunProgress.Percent);
-        Assert.Equal("0", fixture.Execution.RunProgress.PercentText);
+        // S161: el tablero conserva el avance de la corrida aunque el lote ya no esté activo; no vuelve a cero solo.
+        Assert.Equal(18, fixture.Execution.RunProgress.ClosedCount);
+        Assert.Equal(72, fixture.Execution.RunProgress.Percent);
+        Assert.Equal("72", fixture.Execution.RunProgress.PercentText);
 
-        foreach (ExecutionPhaseItem phase in fixture.Execution.Phases)
+        foreach (ExecutionPhaseItem phase in fixture.Execution.Phases.Take(3))
+        {
+            Assert.Equal(phase.Total, phase.ClosedCount);
+            Assert.Equal(phase.Total, phase.Progress.ClosedCount);
+        }
+
+        foreach (ExecutionPhaseItem phase in fixture.Execution.Phases.Skip(3))
         {
             Assert.Equal(0, phase.ClosedCount);
-            Assert.Equal("0", phase.PercentText);
             Assert.Equal(0, phase.Progress.ClosedCount);
         }
 

@@ -14,10 +14,11 @@ using Xunit;
 namespace FonPrebel.Tests.Presentation;
 
 /// <summary>
-/// S143 (§2.12.1, §2.12.2, §2.28 r9 y r15 y §3 Fases 2, 3 y 5): todo lo que produce una ejecución —los PDFs, el
-/// Excel de respaldo de la PLANILLA y el informe de notificaciones— se guarda en una sola carpeta,
-/// <c>&lt;raíz&gt;\AAAA\MES\DÍA\CÓDIGO DEL LOTE</c>, con el año, el mes en letras y el día sin ceros de la fecha de
-/// creación del lote. Los descartados usan la misma estructura bajo su propia raíz.
+/// S143 y S158 (spec 0.56; §2.12.1, §2.12.2, §2.28 r9 y r15 y §3 Fases 2, 3 y 5): los PDFs de una ejecución se
+/// guardan en <c>&lt;raíz&gt;\AAAA\MES\DÍA\CÓDIGO DEL LOTE</c>, con el año, el mes en letras y el día sin ceros de
+/// la fecha de creación del lote; el respaldo va en la subcarpeta <c>Respaldos</c> de la carpeta del día como
+/// <c>Respaldos CÓDIGO.xlsx</c>; el informe de notificaciones va en la <b>ruta de informes</b> configurada con esa
+/// misma estructura; y los descartados repiten la estructura bajo su propia raíz.
 /// </summary>
 [Collection(LogCollection.Name)]
 public sealed class ExecutionPeriodFoldersTests
@@ -30,8 +31,8 @@ public sealed class ExecutionPeriodFoldersTests
     ];
 
     /// <summary>
-    /// §3 Fase 3 paso 4 y §2.12.2: cada PDF va a la carpeta del día en que se creó el lote, con el mes en letras y
-    /// su código, y el documento se arma con el período de la hoja de la PLANILLA para su título.
+    /// §3 Fase 3 paso 4, §2.12.2 y S158: cada PDF va a <c>&lt;raíz&gt;\PDFs\AAAA\MES\DÍA\CÓDIGO</c>, con el mes
+    /// en letras, el día sin ceros y su código, y el documento se arma con el período de la hoja de la PLANILLA.
     /// </summary>
     [Fact]
     public async Task Pdfs_use_the_batch_creation_day_for_the_folder_and_the_sheet_period_for_the_title()
@@ -65,32 +66,41 @@ public sealed class ExecutionPeriodFoldersTests
     }
 
     /// <summary>
-    /// §2.12.1 y §2.28 r15: el respaldo de la PLANILLA queda en la misma carpeta del lote que los PDFs, conservando
-    /// su nombre y su formato; ya no se abre una carpeta <c>Respaldo</c> junto a la PLANILLA.
+    /// S158 (§2.12.2): el respaldo de la PLANILLA queda en la subcarpeta <c>Respaldo</c> de la <b>raíz de salida</b>,
+    /// como <c>Respaldos CÓDIGO.xlsx</c>, conservando su formato; la carpeta de los PDFs no recibe respaldos y junto
+    /// a la PLANILLA no se abre ninguna carpeta de respaldo.
     /// </summary>
     [Fact]
-    public async Task The_backup_goes_in_the_same_batch_folder_with_the_same_name()
+    public async Task The_backup_goes_in_the_Roots_Respaldo_folder_named_with_the_batch_code()
     {
         using ExecutionPdfFixture fixture = new(withIncompleteRetiree: false);
 
         await fixture.RunAsync();
 
         (string code, DateTime createdAtUtc) = await LatestBatchAsync(fixture);
-        string batchFolder = ExpectedFolder(fixture.OutputFolder, createdAtUtc, code);
-        string backup = Assert.Single(Directory.GetFiles(batchFolder, "*.xlsx"));
+        string backupFolder = Path.Combine(
+            fixture.OutputFolder,
+            "Respaldo",
+            YearFolder(createdAtUtc),
+            MonthFolder(createdAtUtc),
+            DayFolder(createdAtUtc));
+        string backup = Assert.Single(Directory.GetFiles(backupFolder));
 
-        Assert.Matches(
-            new Regex(@"^PLANILLA DE COBROS 2026 - \d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}\.xlsx$"),
-            Path.GetFileName(backup));
+        Assert.Equal($"Respaldos {code}.xlsx", Path.GetFileName(backup));
+        Assert.Equal(fixture.BackupPath, backup);
+        Assert.Equal(fixture.OriginalPlanillaHash, ExecutionPdfFixture.Hash(backup));
+        Assert.Empty(Directory.GetFiles(ExpectedFolder(fixture.OutputFolder, createdAtUtc, code), "*.xlsx"));
         Assert.False(Directory.Exists(Path.Combine(Path.GetDirectoryName(fixture.PlanillaPath)!, "Respaldo")));
     }
 
     /// <summary>
-    /// S143: los cuatro destinos de un lote —los PDFs, el respaldo, el informe y los descartados— salen de la
-    /// <b>misma</b> carpeta calculada desde el lote: mismo año, mismo mes en letras, mismo día y mismo código.
+    /// S143 y S158: los cuatro destinos de un lote —los PDFs, el respaldo, el informe y los descartados— usan la
+    /// <b>misma</b> estructura de año, mes en letras, día y código del lote, pero cada uno en su lugar: los PDFs en
+    /// <c>&lt;raíz&gt;\PDFs\…</c>, el respaldo en <c>&lt;raíz&gt;\Respaldo\…</c>, el informe en la ruta de
+    /// informes y los descartados en <c>&lt;raíz&gt;\Descartados\…</c>.
     /// </summary>
     [Fact]
-    public async Task The_pdfs_the_backup_the_report_and_the_discarded_folder_share_the_same_batch_folder()
+    public async Task The_pdfs_the_backup_the_report_and_the_discarded_folder_share_the_structure_and_each_stays_in_its_place()
     {
         using ExecutionPdfFixture fixture = new(withIncompleteRetiree: false);
 
@@ -104,19 +114,32 @@ public sealed class ExecutionPeriodFoldersTests
             code,
             2026,
             8,
-            fixture.OutputFolder,
+            fixture.ReportsFolder,
             [],
             createdAtUtc));
 
         Assert.True(report.Written);
-        Assert.Equal(Path.Combine(batchFolder, $"Informe de notificaciones {code}.xlsx"), report.Path);
+        Assert.Equal(
+            Path.Combine(ExpectedReportFolder(fixture.ReportsFolder, createdAtUtc, code),
+                $"Informe de notificaciones {code}.xlsx"),
+            report.Path);
         Assert.True(File.Exists(report.Path));
 
+        // La carpeta del lote se queda con sus PDFs: ni el respaldo ni el informe van ahí.
         string[] files = Directory.GetFiles(batchFolder);
 
         Assert.Contains(files, path => path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(files, path => Path.GetFileName(path).StartsWith("PLANILLA DE COBROS 2026 - ", StringComparison.Ordinal));
-        Assert.Contains(files, path => Path.GetFileName(path) == $"Informe de notificaciones {code}.xlsx");
+        Assert.DoesNotContain(files, path => Path.GetExtension(path).Equals(".xlsx", StringComparison.OrdinalIgnoreCase));
+        Assert.False(File.Exists(Path.Combine(batchFolder, $"Informe de notificaciones {code}.xlsx")));
+
+        // El respaldo está en la subcarpeta «Respaldo» de la raíz de salida.
+        Assert.True(File.Exists(Path.Combine(
+            fixture.OutputFolder,
+            "Respaldo",
+            YearFolder(createdAtUtc),
+            MonthFolder(createdAtUtc),
+            DayFolder(createdAtUtc),
+            $"Respaldos {code}.xlsx")));
 
         // Los descartados repiten la estructura del lote bajo su propia raíz.
         DateTime local = createdAtUtc.ToLocalTime();
@@ -237,13 +260,13 @@ public sealed class ExecutionPeriodFoldersTests
             code,
             2026,
             12,
-            fixture.OutputFolder,
+            fixture.ReportsFolder,
             [],
             createdLocal.ToUniversalTime(),
             new DateTime(2027, 1, 2, 9, 0, 0, DateTimeKind.Local)));
 
         string expected = Path.Combine(
-            fixture.OutputFolder,
+            fixture.ReportsFolder,
             "2026",
             "DICIEMBRE",
             "31",
@@ -264,8 +287,12 @@ public sealed class ExecutionPeriodFoldersTests
         return (batch.Code, batch.CreatedAtUtc);
     }
 
-    /// <summary>Carpeta del lote esperada, calculada en la prueba con su propia tabla de meses.</summary>
-    private static string ExpectedFolder(string root, DateTime createdAtUtc, string code) =>
+    /// <summary>Carpeta de los PDFs de un lote, con la subcarpeta «PDFs» de la raíz (S158).</summary>
+    private static string ExpectedFolder(string outputRoot, DateTime createdAtUtc, string code) =>
+        Path.Combine(outputRoot, "PDFs", YearFolder(createdAtUtc), MonthFolder(createdAtUtc), DayFolder(createdAtUtc), code);
+
+    /// <summary>Carpeta de un lote bajo una raíz sin subcarpeta de tipo; la del informe dentro de la ruta de informes.</summary>
+    private static string ExpectedReportFolder(string root, DateTime createdAtUtc, string code) =>
         Path.Combine(root, YearFolder(createdAtUtc), MonthFolder(createdAtUtc), DayFolder(createdAtUtc), code);
 
     private static string YearFolder(DateTime createdAtUtc) =>

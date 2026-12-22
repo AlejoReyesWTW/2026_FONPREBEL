@@ -155,6 +155,7 @@
                                        Appearance="Secondary"
                                        VerticalAlignment="Center"
                                        Command="{Binding DownloadReportCommand}"
+                                       ToolTipService.ShowOnDisabled="True"
                                        ToolTip="{Binding ReportToolTip}"
                                        AutomationProperties.Name="{Binding ReportToolTip}">
                                 <ui:Button.Icon>

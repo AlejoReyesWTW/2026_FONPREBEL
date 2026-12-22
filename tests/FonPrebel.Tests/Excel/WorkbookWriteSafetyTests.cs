@@ -17,8 +17,17 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
 {
     private readonly string _folder;
 
+    /// <summary>Fecha de creación del lote de la prueba: la que resuelve su carpeta del día (S143).</summary>
+    private static readonly DateTime Created = new(2026, 8, 8, 10, 0, 0);
+
     /// <summary>Carpeta del lote de la prueba, resuelta por el resolvedor del producto (S143).</summary>
-    private string BatchFolder => BatchFolderResolver.BatchFolder(_folder, new DateTime(2026, 8, 8, 10, 0, 0), "LOT-001");
+    private string BatchFolder => BatchFolderResolver.BatchFolder(_folder, Created, "LOT-001");
+
+    /// <summary>
+    /// S158: ruta exacta del respaldo del lote de la prueba —<c>&lt;raíz&gt;\Respaldo\AAAA\MES\DÍA\Respaldos
+    /// LOT-001.xlsx</c>—, resuelta por el resolvedor del producto. Es lo que la corrida le pasa al escritor.
+    /// </summary>
+    private string BackupPath => BatchFolderResolver.BackupPath(_folder, Created, "LOT-001");
     private readonly OpenXmlWorkbookReader _reader = new();
     private readonly OpenXmlWorkbookWriter _writer = new();
 
@@ -37,28 +46,30 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
     }
 
     /// <summary>
-    /// Regla 1 y S143 (§2.12.1 y §2.28 r15): antes de escribir queda una copia del original, verificada, en la
-    /// carpeta del lote que se le indica —la misma de los PDFs y del informe—.
+    /// Regla 1, S143 y S158 (§2.12.1 y §2.12.2): antes de escribir queda una copia del original, verificada, en la
+    /// subcarpeta «Respaldo» de la raíz de salida y con el código del lote en el nombre; la carpeta de los PDFs no
+    /// recibe respaldos.
     /// </summary>
     [Fact]
-    public void The_writer_creates_a_verified_backup_in_the_batch_folder_before_writing()
+    public void The_writer_creates_a_verified_backup_as_Respaldos_CODE_in_the_days_Respaldos_folder_before_writing()
     {
         string path = PlanillaSample.Create(_folder);
         string hashBefore = WorkbookSnapshot.Sha256(path);
         byte[] bytesBefore = File.ReadAllBytes(path);
 
-        WorkbookWriteResult result = _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), BatchFolder);
+        WorkbookWriteResult result = _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), BackupPath);
 
-        Assert.True(Directory.Exists(BatchFolder), $"No se creó la carpeta del lote: {BatchFolder}");
+        Assert.True(File.Exists(BackupPath), $"No se creó el respaldo del lote: {BackupPath}");
+        Assert.Equal("Respaldos LOT-001.xlsx", Path.GetFileName(BackupPath));
+        Assert.Equal(Path.Combine(_folder, "Respaldo", "2026", "AGOSTO", "8"), Path.GetDirectoryName(BackupPath));
+        Assert.False(Directory.Exists(BatchFolder), "La carpeta de los PDFs no recibe el respaldo.");
 
         // El respaldo no queda suelto junto al original: sólo la PLANILLA está en la carpeta de trabajo.
         Assert.Equal([path], FilesWrittenNextTo());
 
-        string backup = Assert.Single(Directory.GetFiles(BatchFolder));
-        Assert.Matches(
-            new Regex(@"^PLANILLA DE COBROS 2026 - \d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}\.xlsx$"),
-            Path.GetFileName(backup));
+        string backup = Assert.Single(Directory.GetFiles(Path.GetDirectoryName(BackupPath)!));
 
+        Assert.Equal(BackupPath, backup);
         Assert.Equal(bytesBefore, File.ReadAllBytes(backup));
         Assert.Equal(hashBefore, WorkbookSnapshot.Sha256(backup));
 
@@ -71,26 +82,21 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
     }
 
     /// <summary>
-    /// Regla 1: dos escrituras en el mismo segundo no pisan el respaldo anterior; se agrega un contador. El
-    /// reloj se inyecta para que la prueba sea determinista.
+    /// Regla 1 y S158: dos escrituras del mismo lote no pisan el respaldo anterior; se agrega un contador al nombre
+    /// <c>Respaldos &lt;CÓDIGO&gt;.xlsx</c>.
     /// </summary>
     [Fact]
     public void A_backup_that_already_exists_is_never_overwritten()
     {
-        DateTime moment = new(2026, 8, 31, 14, 5, 9);
-        OpenXmlWorkbookWriter writer = new(
-            new WorkbookBackup(() => moment),
-            new OpenXmlWorkbookWriteVerifier(_reader));
-
         string path = PlanillaSample.Create(_folder);
-        writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), BatchFolder);
-        writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), BatchFolder);
+        _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), BackupPath);
+        _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), BackupPath);
 
-        string[] backups = Directory.GetFiles(BatchFolder);
+        string[] backups = Directory.GetFiles(Path.GetDirectoryName(BackupPath)!);
 
         Assert.Equal(2, backups.Length);
-        Assert.Contains(backups, backup => Path.GetFileName(backup) == "PLANILLA DE COBROS 2026 - 2026-08-31 14-05-09.xlsx");
-        Assert.Contains(backups, backup => Path.GetFileName(backup) == "PLANILLA DE COBROS 2026 - 2026-08-31 14-05-09 (2).xlsx");
+        Assert.Contains(backups, backup => Path.GetFileName(backup) == "Respaldos LOT-001.xlsx");
+        Assert.Contains(backups, backup => Path.GetFileName(backup) == "Respaldos LOT-001 (2).xlsx");
     }
 
     /// <summary>
@@ -102,15 +108,16 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
     {
         string path = PlanillaSample.Create(_folder);
 
-        // La carpeta del lote no se puede crear: hay un archivo ocupando su nombre.
-        Directory.CreateDirectory(Path.GetDirectoryName(BatchFolder)!);
-        File.WriteAllText(BatchFolder, "esto impide crear la carpeta de respaldo");
+        // La carpeta «Respaldo» no se puede crear: hay un archivo ocupando su nombre.
+        string blocked = Path.GetDirectoryName(BackupPath)!;
+        Directory.CreateDirectory(Path.GetDirectoryName(blocked)!);
+        File.WriteAllText(blocked, "esto impide crear la carpeta de respaldo");
 
         string hashBefore = WorkbookSnapshot.Sha256(path);
         byte[] bytesBefore = File.ReadAllBytes(path);
 
         WorkbookBackupException error = Assert.Throws<WorkbookBackupException>(
-            () => _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), BatchFolder));
+            () => _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), BackupPath));
 
         Assert.Contains("respaldo", error.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("no se escribió nada", error.Message, StringComparison.OrdinalIgnoreCase);
@@ -136,7 +143,7 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
         byte[] bytesBefore = File.ReadAllBytes(path);
 
         WorkbookWriteException error = Assert.Throws<WorkbookWriteException>(
-            () => _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), BatchFolder));
+            () => _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), BackupPath));
 
         Assert.Contains("I5:I7", error.Message, StringComparison.Ordinal);
         Assert.Contains("combinación", error.Message, StringComparison.OrdinalIgnoreCase);
@@ -147,7 +154,7 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
 
         // El respaldo se había creado antes de escribir, así que la prueba de la falla también lo deja: es la
         // copia del estado intacto del original.
-        string backup = Assert.Single(Directory.GetFiles(BatchFolder));
+        string backup = Assert.Single(Directory.GetFiles(Path.GetDirectoryName(BackupPath)!));
         Assert.Equal(hashBefore, WorkbookSnapshot.Sha256(backup));
 
         // El temporal no queda en la carpeta del analista.
@@ -160,7 +167,7 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
     {
         string path = PlanillaSample.Create(_folder);
 
-        WorkbookWriteResult result = _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), BatchFolder);
+        WorkbookWriteResult result = _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), BackupPath);
 
         Assert.NotNull(result.Verification);
         Assert.True(result.Verification!.Succeeded, string.Join(" ", result.Verification.Failures));
@@ -188,7 +195,7 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
             []);
 
         WorkbookWriteException error = Assert.Throws<WorkbookWriteException>(
-            () => _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), plan, BatchFolder));
+            () => _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), plan, BackupPath));
 
         Assert.Contains("fórmula guardada como texto", error.Message, StringComparison.Ordinal);
         Assert.Equal(hashBefore, WorkbookSnapshot.Sha256(path));

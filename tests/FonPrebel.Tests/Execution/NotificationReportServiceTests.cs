@@ -71,11 +71,11 @@ public sealed class NotificationReportServiceTests
     }
 
     /// <summary>
-    /// S143 (§2.12.2): el informe va en la carpeta del lote —año, mes en letras y día de la fecha de creación del
-    /// lote, y su código—, la misma de los PDFs y del respaldo.
+    /// S143 y S158 (§2.12.2): el informe va en la <b>ruta de informes</b> configurada, con la estructura del lote
+    /// —año, mes en letras y día de la fecha de creación del lote, y su código—, fuera de la carpeta del lote.
     /// </summary>
     [Fact]
-    public void The_file_name_and_path_use_the_batch_folder_of_the_creation_date()
+    public void The_file_name_and_path_use_the_reports_folder_of_the_creation_date()
     {
         using TempDirectory folder = new();
         RecordingWriter writer = new();
@@ -138,8 +138,12 @@ public sealed class NotificationReportServiceTests
         Assert.Equal("01/01/2027 00:15", result.Report.GeneratedAt);
     }
 
+    /// <summary>
+    /// S158 (§2.12.2): sin ruta de informes configurada el informe no se escribe y el resultado lo dice con un
+    /// motivo claro: la aplicación nunca falla en silencio.
+    /// </summary>
     [Fact]
-    public void Without_an_output_folder_the_report_is_returned_but_no_file_is_written()
+    public void Without_a_reports_folder_the_report_is_returned_with_its_reason_and_no_file_is_written()
     {
         RecordingWriter writer = new();
         NotificationReportService service = new(writer);
@@ -148,15 +152,54 @@ public sealed class NotificationReportServiceTests
             "2026-08-001",
             2026,
             8,
-            OutputFolder: null,
+            ReportsFolder: null,
             [Recipient("1", "ANA PEREZ", "ana@ejemplo.test", SendStatus.ENVIADO, confirmedAt: Confirmed)],
             new DateTime(2026, 8, 15, 12, 0, 0, DateTimeKind.Local)));
 
         Assert.False(result.Written);
         Assert.Null(result.Path);
         Assert.Equal("Informe de notificaciones 2026-08-001.xlsx", result.FileName);
+        Assert.Equal(NotificationReportService.MissingReportsFolderReason, result.Reason);
+        Assert.Contains("carpeta de informes", result.Reason, StringComparison.OrdinalIgnoreCase);
         Assert.Single(result.Report.Notified);
         Assert.Equal(0, writer.Calls);
+
+        // Nada del negocio en el motivo: se puede mostrar en pantalla y escribir en la bitácora.
+        Assert.DoesNotContain("ANA PEREZ", result.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("2026-08-001", result.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// S158: la búsqueda del informe ya escrito también usa la ruta de informes: sin ella no encuentra nada y con
+    /// ella devuelve el archivo del lote cuando existe.
+    /// </summary>
+    [Fact]
+    public void The_existing_report_is_looked_up_in_the_reports_folder_only()
+    {
+        using TempDirectory reports = new();
+        using TempDirectory pdfs = new();
+        RecordingWriter writer = new();
+        NotificationReportService service = new(writer);
+        DateTime createdAt = new(2026, 11, 22, 9, 30, 0, DateTimeKind.Local);
+
+        Assert.Null(service.FindExistingPath("LOT-048", createdAt, reportsFolder: null));
+
+        NotificationReportResult result = service.Generate(new NotificationReportRequest(
+            "LOT-048",
+            2026,
+            11,
+            reports.Path,
+            [Recipient("1", "ANA PEREZ", "ana@ejemplo.test", SendStatus.ENVIADO, confirmedAt: Confirmed)],
+            createdAt));
+
+        // El escritor de la prueba no toca el disco: se deja el archivo donde el servicio lo escribió para poder
+        // comprobar que la búsqueda lo encuentra en la ruta de informes.
+        File.WriteAllText(result.Path!, "informe");
+
+        Assert.Equal(result.Path, service.FindExistingPath("LOT-048", createdAt, reports.Path));
+
+        // En la carpeta de los PDFs no hay ningún informe que encontrar.
+        Assert.Null(service.FindExistingPath("LOT-048", createdAt, pdfs.Path));
     }
 
     [Fact]

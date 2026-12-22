@@ -6,15 +6,23 @@ using FonPrebel.Domain.Enums;
 namespace FonPrebel.Application.Services;
 
 /// <summary>
-/// Servicio del informe de notificaciones de la fase 5 (T67, S119; T79; S143): arma las dos tablas —notificados y
-/// no notificados— y, con carpeta de salida configurada, escribe el Excel en la carpeta del lote —la misma de sus
-/// PDFs y de su respaldo, resuelta por <see cref="BatchFolderResolver"/> con la fecha de creación del lote— con el
-/// nombre acordado.
+/// Servicio del informe de notificaciones de la fase 5 (T67, S119; T79; S143; S158): arma las dos tablas
+/// —notificados y no notificados— y, con ruta de informes configurada, escribe el Excel en
+/// <c>&lt;ruta de informes&gt;\AAAA\MES\DÍA\&lt;código del lote&gt;\</c> —resuelta por
+/// <see cref="BatchFolderResolver"/> con la fecha de creación del lote—, fuera de la carpeta del lote. Sin ruta de
+/// informes no escribe archivo y lo dice en el motivo.
 /// </summary>
 public sealed class NotificationReportService : INotificationReportService
 {
     /// <summary>Prefijo del nombre del archivo del informe.</summary>
     public const string FilePrefix = "Informe de notificaciones";
+
+    /// <summary>
+    /// S158 (§2.12.2): motivo con el que el servicio dice que no escribió archivo porque falta la ruta de informes.
+    /// Sin datos del negocio: se puede mostrar en pantalla y escribir en la bitácora.
+    /// </summary>
+    public const string MissingReportsFolderReason =
+        "falta la carpeta de informes configurada en Configuración";
 
     /// <summary>
     /// S145: frase exacta con la que el informe dice que un destinatario no salió ni en el segundo intento. Va en la
@@ -43,18 +51,18 @@ public sealed class NotificationReportService : INotificationReportService
     }
 
     /// <inheritdoc />
-    public string? FindExistingPath(string batchCode, DateTime batchCreatedAtUtc, string? outputFolder)
+    public string? FindExistingPath(string batchCode, DateTime batchCreatedAtUtc, string? reportsFolder)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(batchCode);
 
-        // Sin carpeta de salida configurada el informe no se escribe en ninguna parte: no hay nada que buscar.
-        if (string.IsNullOrWhiteSpace(outputFolder))
+        // S158: sin ruta de informes configurada el informe no se escribe en ninguna parte: no hay nada que buscar.
+        if (string.IsNullOrWhiteSpace(reportsFolder))
         {
             return null;
         }
 
-        string folder = BatchFolderResolver.BatchFolder(
-            outputFolder.Trim(),
+        string folder = BatchFolderResolver.ReportBatchFolder(
+            reportsFolder.Trim(),
             batchCreatedAtUtc.ToLocalTime(),
             batchCode);
         string path = Path.Combine(folder, FileName(batchCode));
@@ -85,15 +93,16 @@ public sealed class NotificationReportService : INotificationReportService
 
         string fileName = FileName(request.BatchCode);
 
-        // S119(5): sin carpeta de salida configurada el informe queda en el historial y no se escribe archivo.
-        if (string.IsNullOrWhiteSpace(request.OutputFolder))
+        // S158 (§2.12.2): sin ruta de informes configurada el informe no se genera y la app lo dice: el resultado
+        // vuelve con su motivo y no se escribe archivo.
+        if (string.IsNullOrWhiteSpace(request.ReportsFolder))
         {
-            return new NotificationReportResult(report, fileName, Path: null, Written: false);
+            return new NotificationReportResult(report, fileName, Path: null, Written: false, MissingReportsFolderReason);
         }
 
         // S143: la carpeta sale de la fecha de creación del lote, no de la hora en que se escribe el informe.
-        string folder = BatchFolderResolver.BatchFolder(
-            request.OutputFolder.Trim(),
+        string folder = BatchFolderResolver.ReportBatchFolder(
+            request.ReportsFolder.Trim(),
             request.BatchCreatedAtUtc.ToLocalTime(),
             request.BatchCode);
 

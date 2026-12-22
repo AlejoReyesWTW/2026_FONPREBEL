@@ -1,41 +1,33 @@
-using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Services;
 
 namespace FonPrebel.Infrastructure.Excel;
 
 /// <summary>
-/// Copia de respaldo obligatoria del libro antes de escribirlo (A32).
+/// Copia de respaldo obligatoria del libro antes de escribirlo (A32; S143 y S158).
 ///
-/// Copia el archivo entero, byte a byte, a la carpeta del lote que le indica quien llama —la misma de los PDFs y
-/// del informe de esa ejecución (S143, §2.12.1)— y verifica la copia contra el original: mismo tamaño y mismo
-/// sha256. Si algo no coincide, la escritura no empieza.
+/// Copia el archivo entero, byte a byte, al destino que le indica quien llama —la ruta que resuelve
+/// <see cref="BatchFolderResolver.BackupPath"/>: <c>&lt;raíz&gt;\Respaldo\AAAA\MES\DÍA\Respaldos CÓDIGO.xlsx</c>— y
+/// verifica la copia contra el original: mismo tamaño y mismo sha256. Si algo no coincide, la escritura no empieza.
 /// </summary>
 /// <remarks>
 /// <para>
-/// El nombre lleva la fecha y la hora del respaldo —<c>{nombre} - {aaaa-MM-dd HH-mm-ss}.xlsx</c>— y nunca se
-/// pisa un respaldo anterior: si el nombre ya existe se agrega un contador, <c>… (2).xlsx</c>.
+/// S158 (§2.12.2): el nombre del respaldo lleva el <b>código del lote</b>, no la fecha y la hora, para que dos
+/// corridas del mismo día tengan cada una el suyo y «Cancelar y deshacer» restaure el respaldo de <b>esa</b>
+/// ejecución. Si el archivo ya existe se agrega un contador —<c>Respaldos LOT-048 (2).xlsx</c>— y nunca se pisa un
+/// respaldo anterior.
 /// </para>
 /// <para>
-/// El reloj se inyecta para que la prueba del nombre y del contador sea determinista; la aplicación usa el
-/// reloj del equipo.
+/// Si lo que llega es una carpeta y no la ruta del archivo, el respaldo se llama <see cref="DefaultFileName"/>
+/// dentro de ella, con la misma regla de no pisar.
 /// </para>
 /// </remarks>
 public sealed class WorkbookBackup : IWorkbookBackup
 {
-    private const string StampFormat = "yyyy-MM-dd HH-mm-ss";
-
-    private readonly Func<DateTime> _clock;
-
-    /// <summary>Respaldo con el reloj del equipo.</summary>
-    public WorkbookBackup()
-        : this(null)
-    {
-    }
-
-    /// <summary>Respaldo con un reloj propio, para que la prueba del nombre sea determinista.</summary>
-    public WorkbookBackup(Func<DateTime>? clock) => _clock = clock ?? (() => DateTime.Now);
+    /// <summary>Nombre del respaldo cuando sólo se indica la carpeta, sin el código del lote.</summary>
+    public const string DefaultFileName = "Respaldos.xlsx";
 
     /// <inheritdoc />
     public WorkbookBackupResult Create(string path, string folder)
@@ -54,14 +46,15 @@ public sealed class WorkbookBackup : IWorkbookBackup
         if (string.IsNullOrWhiteSpace(folder))
         {
             throw new WorkbookBackupException(
-                "No se indicó la carpeta del lote donde va el respaldo: no se escribió nada.");
+                "No se indicó dónde va el respaldo de la PLANILLA: no se escribió nada.");
         }
 
         string fileName = System.IO.Path.GetFileName(path);
+        string destination = DestinationOf(folder.Trim());
 
         try
         {
-            Directory.CreateDirectory(folder);
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(destination)!);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -71,7 +64,7 @@ public sealed class WorkbookBackup : IWorkbookBackup
                 exception);
         }
 
-        string destination = NextFreeName(folder, path);
+        destination = NextFreeName(destination);
 
         try
         {
@@ -113,19 +106,33 @@ public sealed class WorkbookBackup : IWorkbookBackup
     }
 
     /// <summary>
-    /// Nombre libre dentro de la carpeta de respaldo: el de la marca de tiempo y, si ese ya existe, el mismo
-    /// con un contador. Nunca devuelve un nombre ocupado.
+    /// El destino del respaldo: la ruta exacta del archivo cuando llega con extensión <c>.xlsx</c> —la que resuelve
+    /// <see cref="BatchFolderResolver.BackupPath"/>— o <see cref="DefaultFileName"/> dentro de la carpeta indicada.
     /// </summary>
-    private string NextFreeName(string folder, string source)
+    private static string DestinationOf(string folderOrFile) =>
+        folderOrFile.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)
+            ? folderOrFile
+            : System.IO.Path.Combine(folderOrFile, DefaultFileName);
+
+    /// <summary>
+    /// Nombre libre dentro de la carpeta del respaldo: el del lote y, si ese ya existe, el mismo con un contador.
+    /// Nunca devuelve un nombre ocupado.
+    /// </summary>
+    private static string NextFreeName(string destination)
     {
-        string stem = System.IO.Path.GetFileNameWithoutExtension(source);
-        string stamp = _clock().ToString(StampFormat, CultureInfo.InvariantCulture);
-        string name = $"{stem} - {stamp}.xlsx";
-        int counter = 2;
+        if (!File.Exists(destination))
+        {
+            return destination;
+        }
+
+        string folder = System.IO.Path.GetDirectoryName(destination)!;
+        string stem = System.IO.Path.GetFileNameWithoutExtension(destination);
+        string name = $"{stem} (2).xlsx";
+        int counter = 3;
 
         while (File.Exists(System.IO.Path.Combine(folder, name)))
         {
-            name = $"{stem} - {stamp} ({counter}).xlsx";
+            name = $"{stem} ({counter}).xlsx";
             counter++;
         }
 

@@ -100,22 +100,10 @@ public sealed partial class ExecutionViewModel
             return false;
         }
 
-        // S143: la carpeta del respaldo es la del lote de esta ejecución —la misma de sus PDFs y de su informe—.
-        // Sin carpeta de salida configurada se conserva el lugar de siempre, junto a la PLANILLA.
-        string? outputFolder = await ReadSettingAsync(AppConfigurationKeys.OutputFolder).ConfigureAwait(true);
-        string backupFolder = BatchFolderResolver.BackupFolder(
-            outputFolder,
-            _batch?.Code,
-            _batch?.CreatedAtUtc.ToLocalTime(),
-            settings.PlanillaPath,
-            settings.Period.Year,
-            settings.Period.MonthNumber);
-        string backupDestination = BatchFolderResolver.UsesBatchFolder(
-            outputFolder,
-            _batch?.Code,
-            _batch?.CreatedAtUtc.ToLocalTime())
-            ? $"la carpeta del lote {backupFolder}"
-            : $"la carpeta {BatchFolderResolver.LegacyBackupFolderName}\\{settings.Period.Year:0000}\\{settings.Period.MonthNumber:00}";
+        // S158 (§2.12.2): el respaldo va en la subcarpeta «Respaldo» de la raíz de salida, con el código del lote
+        // en el nombre: cada lote tiene su respaldo y «Cancelar y deshacer» restaura el de su propia ejecución.
+        // Sin carpeta de salida configurada —las fases 1 y 2 corren igual— se usa la salida local de la aplicación.
+        (string backupPath, string backupDestination) = await ResolveBackupDestinationAsync().ConfigureAwait(true);
 
         if (!ConfirmWrite(tools.ConfirmationDialog, settings.PlanillaPath, plan, backupDestination))
         {
@@ -152,7 +140,7 @@ public sealed partial class ExecutionViewModel
                     settings.PlanillaPath,
                     target,
                     plan,
-                    backupFolder))
+                    backupPath))
                 .ConfigureAwait(true);
         }
         catch (WorkbookWriteException error)
@@ -219,5 +207,40 @@ public sealed partial class ExecutionViewModel
         ShowWriteOutcome(plan, stoppedAfterWrite);
 
         return true;
+    }
+
+    /// <summary>
+    /// S158: la ruta exacta del respaldo de esta ejecución —<c>&lt;raíz&gt;\Respaldo\AAAA\MES\DÍA\Respaldos
+    /// CÓDIGO.xlsx</c>— y el texto que la confirmación le muestra al analista. La raíz es la carpeta de salida
+    /// configurada o, sin ella, la salida local de la aplicación. Una corrida sin lote registrado —las herramientas
+    /// de ensayo— no tiene carpeta de esta ejecución: se le dice con palabras y el escritor rechaza la escritura.
+    /// </summary>
+    private async Task<(string BackupPath, string Destination)> ResolveBackupDestinationAsync()
+    {
+        string? outputFolder = await ReadSettingAsync(AppConfigurationKeys.OutputFolder).ConfigureAwait(true);
+        string? localSalida = _paths is null
+            ? null
+            : Path.Combine(_paths.Root, FonPrebel.Infrastructure.FileStorage.AppPaths.SalidaFolderName);
+
+        if (string.IsNullOrWhiteSpace(outputFolder) && string.IsNullOrWhiteSpace(localSalida))
+        {
+            return (string.Empty, "la carpeta «Respaldo» de la raíz de salida");
+        }
+
+        string root = BatchFolderResolver.BackupRoot(outputFolder, localSalida);
+
+        // Con lote registrado —siempre en la corrida de la aplicación— el respaldo lleva el código de su lote. Una
+        // corrida sin lote registrado —las herramientas y las pruebas— respalda igual en la carpeta «Respaldos» del
+        // día, con el nombre por omisión, y nunca en el lugar viejo junto a la PLANILLA.
+        if (_batch is not { } batch)
+        {
+            string plainFolder = BatchFolderResolver.BackupFolder(root, DateTime.Now);
+
+            return (plainFolder, $"la carpeta «Respaldo» de la raíz de salida, {plainFolder}");
+        }
+
+        string backupPath = BatchFolderResolver.BackupPath(root, batch.CreatedAtUtc.ToLocalTime(), batch.Code);
+
+        return (backupPath, $"la carpeta «Respaldo» de la raíz de salida, {Path.GetDirectoryName(backupPath)}");
     }
 }

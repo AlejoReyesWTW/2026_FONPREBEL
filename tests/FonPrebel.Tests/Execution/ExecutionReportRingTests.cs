@@ -146,18 +146,13 @@ public sealed class ExecutionReportRingTests
         Assert.Equal(ExecutionNotices.NewRunActionLegend, fixture.Execution.PrimaryActionAutomationName);
         Assert.True(fixture.Execution.PrimaryActionCommand.CanExecute(null));
 
-        // Los anillos vuelven a 0 y el resultado queda dicho en pantalla, en la base y en el archivo.
-        Assert.Equal(0, fixture.Execution.RunProgress.ClosedCount);
-        Assert.All(fixture.Execution.Phases, phase =>
-        {
-            Assert.Equal(0, phase.ClosedCount);
-            Assert.Equal(ExecutionLabels.NoBatchStatus, phase.StatusLabel);
-        });
+        // S161: el tablero conserva el resultado de la corrida terminada, dicho en pantalla, en la base y en el
+        // archivo; el reinicio llega sólo con una corrida nueva.
+        Assert.Equal(25, fixture.Execution.RunProgress.ClosedCount);
+        Assert.All(fixture.Execution.Phases, phase => Assert.Equal(phase.Total, phase.ClosedCount));
         Assert.Equal(RunPhaseItem.DoneState, fixture.Execution.ReportPhase.StateLabel);
 
-        string reportPath = Path.Combine(
-            fixture.BatchFolder,
-            $"Informe de notificaciones {fixture.BatchCode}.xlsx");
+        string reportPath = fixture.ReportPath;
 
         Assert.True(File.Exists(reportPath), $"El informe debía quedar escrito en {reportPath}.");
 
@@ -206,9 +201,10 @@ public sealed class ExecutionReportRingTests
         await running;
 
         // La fase 5 llegó al 100 % (3 de 3, terminada, 25 de 25 de la corrida) y hubo un turno de vista con los
-        // anillos todavía cargados, antes de que el ciclo los reiniciara.
+        // anillos cargados; S161: el tablero conserva ese resultado al terminar la corrida.
         Assert.Contains(probe.Turns, turn => turn is { PhaseFiveClosed: 3, PhaseFiveFinished: true, RunClosed: 25 });
-        AssertBoardAtRest(fixture.Execution);
+        Assert.Equal(25, fixture.Execution.RunProgress.ClosedCount);
+        Assert.All(fixture.Execution.Phases, phase => Assert.Equal(phase.Total, phase.ClosedCount));
     }
 
     /// <summary>S131 y T80: «Cancelar y deshacer» en una corrida viva deja los cinco anillos en 0.</summary>
@@ -224,9 +220,9 @@ public sealed class ExecutionReportRingTests
         AssertBoardAtRest(fixture.Execution);
     }
 
-    /// <summary>S131 y T80: «Detener aquí» en una corrida viva deja los cinco anillos en 0.</summary>
+    /// <summary>S161: «Detener aquí» en una corrida viva conserva el avance alcanzado en el tablero.</summary>
     [Fact]
-    public async Task T80_stopping_here_a_running_run_leaves_the_five_rings_at_zero()
+    public async Task T80_stopping_here_a_running_run_keeps_the_progress_reached()
     {
         CancelAfterPdfReports reports = new();
         using ExecutionPdfFixture fixture = new(reports: reports);
@@ -235,18 +231,20 @@ public sealed class ExecutionReportRingTests
 
         await fixture.RunAsync();
 
-        AssertBoardAtRest(fixture.Execution);
+        // La parada llega con el primer PDF ya construido: fases 1 y 2 completas y la 3 con su primer paso.
+        AssertStoppedRunKept(fixture.Execution, expectedClosed: 14, phaseThreeLabel: "Cancelada");
     }
 
-    /// <summary>S131 y T80: «Cancelar y deshacer» y «Detener aquí» sobre el lote cargado dejan los anillos en 0.</summary>
+    /// <summary>S161: «Cancelar y deshacer» limpia el tablero y «Detener aquí» conserva el avance del lote cargado.</summary>
     [Fact]
-    public async Task T80_the_two_stops_on_a_loaded_lot_leave_the_five_rings_at_zero()
+    public async Task T80_the_cancel_clears_the_board_and_the_stop_on_a_loaded_lot_keeps_the_progress()
     {
         using ExecutionPdfFixture cancelled = new();
         await cancelled.RunAsync();
         cancelled.Dialog.Response = true;
         await cancelled.Execution.CancelCommand.ExecuteAsync(null);
 
+        // S161: «Cancelar y deshacer» es la parada que descarta lo hecho: el tablero vuelve a cero.
         AssertBoardAtRest(cancelled.Execution);
 
         using ExecutionPdfFixture stopped = new();
@@ -254,7 +252,8 @@ public sealed class ExecutionReportRingTests
         stopped.Dialog.StopResponse = true;
         await stopped.Execution.StopHereCommand.ExecuteAsync(null);
 
-        AssertBoardAtRest(stopped.Execution);
+        // S161: el lote cargado se cierra como TERMINADO_POR_ANALISTA y la fase 3 conservó su estado.
+        AssertStoppedRunKept(stopped.Execution, expectedClosed: 18, phaseThreeLabel: "Completada");
     }
 
     /// <summary>S131: los cinco anillos en 0, los subprocesos pendientes y el play sin ofrecer el lote cerrado.</summary>
@@ -273,6 +272,19 @@ public sealed class ExecutionReportRingTests
             Assert.Equal(ExecutionLabels.NoBatchStatus, phase.StatusLabel);
             Assert.All(phase.Steps, row => Assert.Equal(PhaseStepState.Pending, row.State));
         });
+        Assert.False(screen.IsAwaitingSend);
+        Assert.False(screen.HasAdvancedBatch);
+    }
+
+    /// <summary>S161: «Detener aquí» conserva el avance alcanzado en el tablero, con el lote cerrado por el analista.</summary>
+    private static void AssertStoppedRunKept(ExecutionViewModel screen, int expectedClosed, string phaseThreeLabel)
+    {
+        RunProgress general = screen.RunProgress;
+
+        Assert.Equal(expectedClosed, general.ClosedCount);
+        Assert.All(screen.Phases.Take(2), phase => Assert.Equal(phase.Total, phase.ClosedCount));
+        Assert.All(screen.Phases.Skip(3), phase => Assert.Equal(0, phase.ClosedCount));
+        Assert.Equal(phaseThreeLabel, screen.Phases[2].StatusLabel);
         Assert.False(screen.IsAwaitingSend);
         Assert.False(screen.HasAdvancedBatch);
     }

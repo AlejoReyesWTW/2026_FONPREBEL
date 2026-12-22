@@ -4,26 +4,42 @@ using System.IO;
 namespace FonPrebel.Application.Services;
 
 /// <summary>
-/// S143 (§2.12.2, §2.28 r9 y r15): <b>el único lugar donde se calcula la carpeta de un lote</b> —la de los PDFs,
-/// la del respaldo verificado, la del informe de notificaciones y la de los descartados—, para que ninguna de esas
-/// piezas pueda divergir de las demás.
+/// S143 y S158 (§2.12.2, §2.28 r9 y r15): <b>el único lugar donde se calculan las carpetas de un lote</b> —la de
+/// los PDFs, la del respaldo verificado, la del informe de notificaciones y la de los descartados—, para que
+/// ninguna de esas piezas pueda divergir de las demás.
 /// </summary>
 /// <remarks>
 /// <para>
-/// La carpeta es <c>&lt;raíz&gt;\&lt;AAAA&gt;\&lt;MES&gt;\&lt;DÍA&gt;\&lt;CÓDIGO DEL LOTE&gt;</c>, con el año, el
-/// mes y el día de la <b>fecha de creación del lote</b> —la del inicio de su ejecución—, el mes con su nombre en
-/// español y en mayúsculas (ENERO…DICIEMBRE) y el día sin ceros (7, 22). Todo lo que produce el lote se escribe
-/// siempre en esa carpeta, aunque la corrida cruce la medianoche.
+/// La estructura del analista (spec 0.57): bajo la <b>raíz de salida</b> —la carpeta que él configura— hay una
+/// subcarpeta por tipo de archivo, y dentro la estructura de la ejecución
+/// <c>&lt;AAAA&gt;\&lt;MES&gt;\&lt;DÍA&gt;\&lt;CÓDIGO DEL LOTE&gt;</c>, con el año, el mes y el día de la <b>fecha
+/// de creación del lote</b> —la del inicio de su ejecución—, el mes con su nombre en español y en mayúsculas
+/// (ENERO…DICIEMBRE) y el día sin ceros (7, 22). Todo lo que produce el lote se escribe siempre con esa estructura,
+/// aunque la corrida cruce la medianoche.
 /// </para>
 /// <para>
-/// Los <b>descartados</b> usan la misma estructura bajo su propia raíz. Los archivos que ya están en disco
-/// <b>no se mueven ni se renombran</b>: esta estructura aplica a partir de su entrada en vigor.
+/// <c>&lt;raíz&gt;\PDFs\AAAA\MES\DÍA\CÓDIGO</c> los PDFs; <c>&lt;raíz&gt;\Respaldo\AAAA\MES\DÍA\Respaldos
+/// CÓDIGO.xlsx</c> la copia del Excel de insumos, con el código del lote en el nombre, de modo que dos corridas del
+/// mismo día no se pisen y cada lote restaura el respaldo de su propia ejecución; <c>&lt;raíz&gt;\Descartados\AAAA\
+/// MES\DÍA\CÓDIGO</c> los PDFs descartados; y los informes de notificaciones van en la <b>ruta de informes</b>
+/// configurada, con esta misma estructura. La carpeta <c>Logs</c> de la bitácora comparte la raíz y la resuelve
+/// <c>AppPaths</c> (T106), no este resolvedor.
+/// </para>
+/// <para>
+/// Los archivos que ya están en disco <b>no se mueven ni se renombran</b>: esta estructura aplica a partir de su
+/// entrada en vigor.
 /// </para>
 /// </remarks>
 public static class BatchFolderResolver
 {
-    /// <summary>Nombre de la carpeta del respaldo cuando no hay carpeta de salida configurada.</summary>
-    public const string LegacyBackupFolderName = "Respaldo";
+    /// <summary>Nombre de la subcarpeta de los PDFs dentro de la raíz de salida.</summary>
+    public const string PdfFolderName = "PDFs";
+
+    /// <summary>Nombre de la subcarpeta del respaldo dentro de la raíz de salida.</summary>
+    public const string BackupFolderName = "Respaldo";
+
+    /// <summary>Prefijo del nombre del archivo de respaldo; el código del lote completa el nombre.</summary>
+    public const string BackupFilePrefix = "Respaldos";
 
     /// <summary>Los doce meses en español y en mayúsculas, en el orden de <see cref="DateTime.Month"/>.</summary>
     public static IReadOnlyList<string> MonthFolders { get; } =
@@ -74,10 +90,18 @@ public static class BatchFolderResolver
     }
 
     /// <summary>
-    /// La carpeta de un lote: <c>&lt;raíz&gt;\AAAA\MES\DÍA\CÓDIGO DEL LOTE</c>. Es la misma para los PDFs, el
-    /// respaldo y el informe; con la raíz de descartados, la de los descartados.
+    /// La carpeta de los PDFs de un lote: <c>&lt;raíz de salida&gt;\PDFs\AAAA\MES\DÍA\CÓDIGO DEL LOTE</c>. Es la que
+    /// resuelve la fase 3; con la raíz de informes, <see cref="ReportBatchFolder"/>; con la de descartados,
+    /// <see cref="DiscardedBatchFolder"/>.
     /// </summary>
-    public static string BatchFolder(string root, DateTime createdAtLocal, string batchCode)
+    public static string BatchFolder(string outputRoot, DateTime createdAtLocal, string batchCode) =>
+        ReportBatchFolder(Path.Combine(outputRoot.Trim(), PdfFolderName), createdAtLocal, batchCode);
+
+    /// <summary>
+    /// La carpeta de un lote bajo una raíz dada: <c>&lt;raíz&gt;\AAAA\MES\DÍA\CÓDIGO DEL LOTE</c>, sin subcarpeta de
+    /// tipo. Es la de los informes de notificaciones dentro de la ruta de informes.
+    /// </summary>
+    public static string ReportBatchFolder(string root, DateTime createdAtLocal, string batchCode)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(batchCode);
 
@@ -85,46 +109,49 @@ public static class BatchFolderResolver
     }
 
     /// <summary>
-    /// S143 (§2.28 r9): la carpeta de un lote descartado, con la misma estructura que la de salida bajo la raíz de
-    /// descartados: <c>&lt;Descartados&gt;\AAAA\MES\DÍA\CÓDIGO DEL LOTE</c>.
+    /// S143 (§2.28 r9): la carpeta de un lote descartado, con la misma estructura bajo la raíz de descartados:
+    /// <c>&lt;Descartados&gt;\AAAA\MES\DÍA\CÓDIGO DEL LOTE</c>.
     /// </summary>
     public static string DiscardedBatchFolder(string discardedRoot, DateTime createdAtLocal, string batchCode) =>
-        BatchFolder(discardedRoot, createdAtLocal, batchCode);
+        ReportBatchFolder(discardedRoot, createdAtLocal, batchCode);
 
     /// <summary>
-    /// S143 (§2.12.1 y §2.28 r15): la carpeta donde va el respaldo verificado de la PLANILLA. Con carpeta de salida
-    /// configurada y lote registrado es la carpeta del lote, junto a los PDFs y al informe. Sin carpeta de salida
-    /// —la fase 2 escribe igual— se conserva el comportamiento de siempre: <c>Respaldo\AAAA\MM</c> junto a la
-    /// PLANILLA, con el período de su hoja.
+    /// S158: la carpeta del respaldo de un día dentro de la raíz de salida:
+    /// <c>&lt;raíz de salida&gt;\Respaldo\AAAA\MES\DÍA</c>. Ahí van los respaldos de todos los lotes de ese día, uno
+    /// por lote.
     /// </summary>
-    public static string BackupFolder(
-        string? outputFolder,
-        string? batchCode,
-        DateTime? createdAtLocal,
-        string planillaPath,
-        int periodYear,
-        int periodMonth)
+    public static string BackupFolder(string outputRoot, DateTime createdAtLocal) =>
+        Path.Combine(Path.Combine(outputRoot.Trim(), BackupFolderName), Path.Combine(
+            createdAtLocal.Year.ToString("0000", CultureInfo.InvariantCulture),
+            MonthFolder(createdAtLocal.Month),
+            createdAtLocal.Day.ToString(CultureInfo.InvariantCulture)));
+
+    /// <summary>S158: nombre del respaldo de un lote: <c>Respaldos &lt;CÓDIGO DEL LOTE&gt;.xlsx</c>.</summary>
+    public static string BackupFileName(string batchCode)
     {
-        if (UsesBatchFolder(outputFolder, batchCode, createdAtLocal))
-        {
-            return BatchFolder(outputFolder!.Trim(), createdAtLocal!.Value, batchCode!);
-        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(batchCode);
 
-        ArgumentException.ThrowIfNullOrWhiteSpace(planillaPath);
-
-        return Path.Combine(
-            Path.GetDirectoryName(Path.GetFullPath(planillaPath)) ?? ".",
-            LegacyBackupFolderName,
-            periodYear.ToString("0000", CultureInfo.InvariantCulture),
-            periodMonth.ToString("00", CultureInfo.InvariantCulture));
+        return $"{BackupFilePrefix} {batchCode.Trim()}.xlsx";
     }
 
     /// <summary>
-    /// Verdadero cuando el respaldo va en la carpeta del lote: hace falta carpeta de salida configurada y el lote
-    /// registrado con su fecha de creación.
+    /// S158: ruta exacta del respaldo de un lote, la que se le pasa al escritor antes de tocar la PLANILLA:
+    /// <c>&lt;raíz de salida&gt;\Respaldo\AAAA\MES\DÍA\Respaldos CÓDIGO.xlsx</c>.
     /// </summary>
-    public static bool UsesBatchFolder(string? outputFolder, string? batchCode, DateTime? createdAtLocal) =>
+    public static string BackupPath(string outputRoot, DateTime createdAtLocal, string batchCode) =>
+        Path.Combine(BackupFolder(outputRoot, createdAtLocal), BackupFileName(batchCode));
+
+    /// <summary>
+    /// S158: raíz del respaldo de una corrida. La carpeta de salida configurada manda; sin ella —las fases 1 y 2
+    /// corren igual— se usa la salida local de la aplicación (<c>%LOCALAPPDATA%\FonPrebel\Salida</c>).
+    /// </summary>
+    /// <exception cref="ArgumentException">Ni la carpeta de salida ni la local tienen valor.</exception>
+    public static string BackupRoot(string? outputFolder, string? localOutputFolder) =>
         !string.IsNullOrWhiteSpace(outputFolder)
-        && !string.IsNullOrWhiteSpace(batchCode)
-        && createdAtLocal is not null;
+            ? outputFolder.Trim()
+            : !string.IsNullOrWhiteSpace(localOutputFolder)
+                ? localOutputFolder.Trim()
+                : throw new ArgumentException(
+                    "Hace falta la carpeta de salida configurada o la carpeta local de la aplicación.",
+                    nameof(localOutputFolder));
 }

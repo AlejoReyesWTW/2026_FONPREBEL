@@ -47,7 +47,7 @@ public sealed class ExecutionAutomaticReportTests
 
         await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
 
-        string reportPath = Path.Combine(fixture.BatchFolder, $"Informe de notificaciones {fixture.BatchCode}.xlsx");
+        string reportPath = fixture.ReportPath;
 
         Assert.Equal(1, fixture.EmailBrowser.SendCalls);
         Assert.True(File.Exists(reportPath), $"El informe debía quedar escrito en {reportPath}.");
@@ -63,9 +63,10 @@ public sealed class ExecutionAutomaticReportTests
         Assert.Equal(PhaseStatus.COMPLETADA, phase5.Status);
         Assert.NotNull(phase5.FinishedAtUtc);
 
-        // S131: la corrida terminó, los anillos vuelven a 0 y el play ofrece la ejecución nueva.
-        Assert.Equal(0, fixture.Execution.RunProgress.ClosedCount);
-        Assert.All(fixture.Execution.Phases, phase => Assert.Equal(0, phase.ClosedCount));
+        // S161 (spec 0.58): la corrida terminó, el tablero conserva el resultado alcanzado y el play ofrece la
+        // ejecución nueva; el reinicio llega sólo cuando el analista empieza de nuevo.
+        Assert.Equal(25, fixture.Execution.RunProgress.ClosedCount);
+        Assert.All(fixture.Execution.Phases, phase => Assert.Equal(phase.Total, phase.ClosedCount));
         Assert.True(fixture.Execution.IsNewRunOffered);
         Assert.Equal(ExecutionNotices.NewRunActionLegend, fixture.Execution.PlayLegend);
         Assert.NotEqual("Generar informe de notificaciones", fixture.Execution.PlayLegend);
@@ -104,7 +105,7 @@ public sealed class ExecutionAutomaticReportTests
         Assert.DoesNotContain(FailedEmail, log, StringComparison.Ordinal);
         Assert.DoesNotContain(CompleteEmail, log, StringComparison.Ordinal);
 
-        string reportPath = Path.Combine(fixture.BatchFolder, $"Informe de notificaciones {fixture.BatchCode}.xlsx");
+        string reportPath = fixture.ReportPath;
 
         Assert.True(File.Exists(reportPath), $"El informe debía quedar escrito en {reportPath}.");
 
@@ -153,7 +154,7 @@ public sealed class ExecutionAutomaticReportTests
             SendStatus.ENVIADO,
             (await fixture.ReadRecipientAsync(UncertainCedula)).SendStatus);
 
-        string reportPath = Path.Combine(fixture.BatchFolder, $"Informe de notificaciones {fixture.BatchCode}.xlsx");
+        string reportPath = fixture.ReportPath;
 
         Assert.True(File.Exists(reportPath), $"El informe debía quedar escrito en {reportPath}.");
         Assert.Contains(
@@ -191,9 +192,9 @@ public sealed class ExecutionAutomaticReportTests
         Assert.True(fixture.Execution.HasReportOutcome);
         Assert.Contains("Informe de notificaciones", fixture.Execution.ReportOutcomeText, StringComparison.Ordinal);
 
-        // Los anillos siguen en 0 de forma uniforme y el play ofrece la ejecución nueva.
-        Assert.Equal(0, fixture.Execution.RunProgress.ClosedCount);
-        Assert.All(fixture.Execution.Phases, phase => Assert.Equal(0, phase.ClosedCount));
+        // S161: el tablero conserva el resultado de la corrida terminada y el play ofrece la ejecución nueva.
+        Assert.Equal(25, fixture.Execution.RunProgress.ClosedCount);
+        Assert.All(fixture.Execution.Phases, phase => Assert.Equal(phase.Total, phase.ClosedCount));
         Assert.True(fixture.Execution.IsNewRunOffered);
         Assert.Equal(ExecutionNotices.NewRunActionLegend, fixture.Execution.PlayLegend);
         Assert.True(fixture.Execution.PrimaryActionIsEnabled);
@@ -205,7 +206,7 @@ public sealed class ExecutionAutomaticReportTests
         Assert.Equal(code, batch.Code);
         Assert.Equal(BatchStatus.COMPLETADO, batch.Status);
 
-        string reportPath = Path.Combine(fixture.BatchFolder, $"Informe de notificaciones {code}.xlsx");
+        string reportPath = fixture.ReportPathFor(code);
 
         Assert.True(File.Exists(reportPath), $"El informe debía seguir en {reportPath}.");
     }

@@ -39,9 +39,7 @@ public sealed class ExecutionReportActionTests
 
         Assert.Equal("Enviar correos", fixture.Execution.PlayLegend);
 
-        string reportPath = Path.Combine(
-            fixture.BatchFolder,
-            $"Informe de notificaciones {fixture.BatchCode}.xlsx");
+        string reportPath = fixture.ReportPath;
 
         Assert.False(File.Exists(reportPath));
 
@@ -51,10 +49,10 @@ public sealed class ExecutionReportActionTests
         Assert.Equal(1, fixture.EmailBrowser.SendCalls);
         Assert.True(File.Exists(reportPath), $"El informe debía quedar escrito en {reportPath}.");
         Assert.Equal(RunPhaseItem.DoneState, fixture.Execution.ReportPhase.StateLabel);
-        // S131 (spec 0.46): el informe cierra el ciclo de la corrida y los cinco anillos vuelven a 0.
-        Assert.Equal(0, fixture.Execution.RunProgress.ClosedCount);
-        Assert.All(fixture.Execution.Phases, phase => Assert.Equal(0, phase.ClosedCount));
-        Assert.All(fixture.Execution.Phases, phase => Assert.Equal(ExecutionLabels.NoBatchStatus, phase.StatusLabel));
+        // S161 (spec 0.46 y 0.58): el informe cierra el ciclo de la corrida y el tablero conserva el resultado
+        // alcanzado —las cinco fases completas—; el reinicio llega sólo con una corrida nueva.
+        Assert.Equal(25, fixture.Execution.RunProgress.ClosedCount);
+        Assert.All(fixture.Execution.Phases, phase => Assert.Equal(phase.Total, phase.ClosedCount));
 
         // S145: el play nunca dice «Generar informe de notificaciones»; al terminar ofrece la ejecución nueva.
         Assert.Equal(ExecutionNotices.NewRunActionLegend, fixture.Execution.PlayLegend);
@@ -133,9 +131,7 @@ public sealed class ExecutionReportActionTests
         Assert.NotEqual("Reintentar envíos fallidos", fixture.Execution.PlayLegend);
 
         // El informe se genera igual, con el fallo listado, y el reintento manual queda en su botón (tercer intento).
-        string reportPath = Path.Combine(
-            fixture.BatchFolder,
-            $"Informe de notificaciones {fixture.BatchCode}.xlsx");
+        string reportPath = fixture.ReportPath;
 
         Assert.True(File.Exists(reportPath), $"El informe debía quedar escrito en {reportPath}.");
         Assert.True(fixture.Execution.ShowsRetryFailedButton);

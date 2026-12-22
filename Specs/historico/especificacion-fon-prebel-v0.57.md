@@ -1,0 +1,3930 @@
+# Fon Prebel - Manejo de Pólizas de Jubilados
+
+**Versión 0.57 -- La bitácora con la misma estructura de carpetas, su ruta a la vista y los logs de cualquier día: se elige el día y se cargan sus logs, con un botón para volver a los de hoy**\
+**Estado:** Borrador en construcción.\
+**Documento base:** Versión 0.56.\
+**Fecha de actualización:** 21 de diciembre de 2026.
+
+> Este documento conserva los requisitos funcionales de la versión 0.2 e
+> incorpora las decisiones acordadas durante la revisión. Los puntos no
+> definidos se mantienen explícitamente como pendientes. No deben ser
+> completados mediante suposiciones por el equipo de desarrollo ni por
+> agentes de codificación.
+
+------------------------------------------------------------------------
+
+## 1. Resumen
+
+Aplicativo de escritorio para Fon Prebel que automatiza el procesamiento
+mensual de pólizas de jubilados: lee el consolidado de la operación y la
+planilla que prepara el analista, completa en esa planilla las columnas
+de valores de las pólizas, genera un PDF por jubilado, lo envía por
+correo electrónico y entrega un informe en Excel de quiénes fueron
+notificados y quiénes no.
+
+La aplicación **no arma el consolidado**: no sale a buscar los archivos de
+pólizas ni cruza sus columnas. Esa automatización queda postergada y el
+alcance de la versión 1.0.0 está en el apartado 1.1.
+
+No es un bot desatendido: un analista opera la aplicación y confirma los
+pasos entre fases.
+
+La aplicación se ejecutará en una sola máquina: el equipo del analista.
+Los archivos de trabajo (Excel y PDF) viven en rutas locales del equipo
+del analista (apartado 2.12): la aplicación los lee y los escribe ahí.
+SharePoint queda fuera de la versión 1.0.0 (retirado en la versión 0.32).
+La base de datos SQLite será local al equipo y se utilizará
+para configuración, historial y seguimiento de lotes y ejecuciones. Los
+logs permanecerán en archivos `.log`, no en SQLite. El acceso a datos
+se hace con un ORM, sin SQL en texto dentro del código. En una etapa
+final se agregará un inicio de sesión validado contra una base de datos
+central de la empresa (apartado 2.23).
+
+### 1.1 Alcance de la versión 1.0.0
+
+La versión 1.0.0 lee **dos insumos** y produce hasta cuatro resultados:
+
+1.  **Consolidado 1** (Anexo A): el archivo que arma la operación, con una
+    hoja por mes. La aplicación lo lee y no lo modifica.
+2.  **Consolidado 2** (Anexo B): la planilla del analista. La aplicación
+    completa en ella las columnas CUOTA MENSUAL y TOTAL MENSUAL POLIZA de
+    las filas de póliza, y no toca ninguna otra celda ni ninguna otra
+    fila.
+3.  **PDFs**: una cuenta de cobro por jubilado, si hay una carpeta de
+    salida configurada (Fase 3).
+4.  **Correo**: el envío de esos PDFs, si el correo está configurado
+    (Fase 4), y el informe en Excel de quiénes fueron notificados
+    (Fase 5).
+
+Las dos últimas etapas son **opcionales**: el proceso no se bloquea por
+falta de correo ni por falta de carpeta de salida. Se ejecuta hasta donde
+pueda y dice exactamente dónde se detuvo (apartados 2.24 y Anexo D).
+
+### 1.2 Fuera de alcance, postergado
+
+-   **Armar el consolidado a partir de los archivos de pólizas.** No entra
+    en la 1.0.0. El motivo registrado por la operación es que las columnas
+    de nombres no coinciden entre esos archivos, de modo que el cruce
+    automático todavía no es confiable. Queda para una etapa posterior; el
+    detalle de lo que implicaría está en el apartado 5.1 como postergado.
+-   **El inicio de sesión contra la base central** (apartado 2.23).
+
+Nada de lo postergado se elimina de esta especificación: queda con su
+nombre y su motivo, para que no se implemente por error ni se pierda.
+
+**Retirado en la versión 0.32 — SharePoint.** El acceso a SharePoint (el
+antiguo apartado 2.10.3, el 5.9 y el Anexo G) queda fuera del producto:
+TI no entregó el Tenant ID ni el Client ID del registro de aplicación, así
+que la versión 1.0.0 trabaja con rutas locales en el equipo del analista y
+no hay una capa de acceso a la nube prevista.
+
+## 2. Especificación técnica
+
+### 2.1 Tecnología
+
+-   Lenguaje y plataforma: C# .NET.
+-   Interfaz: WPF UI original de Lepoco ([repositorio
+    oficial](https://github.com/lepoco/wpfui), paquete NuGet
+    [WPF-UI](https://www.nuget.org/packages/WPF-UI/)), para que la
+    aplicación tenga el aspecto Fluent de una aplicación moderna de
+    Windows. No se usan forks ni paquetes de terceros con nombre
+    parecido.
+-   Patrón de presentación: MVVM (Model-View-ViewModel), aprovechando el
+    binding, los comandos y la separación entre interfaz y lógica.
+-   Arquitectura: capas sencillas inspiradas en Clean Architecture, sin
+    implementar complejidad innecesaria.
+-   Paradigma: programación orientada a objetos.
+-   Diseño: aplicar SOLID de manera pragmática. No crear interfaces,
+    capas, proyectos o patrones si no aportan una responsabilidad o
+    desacoplamiento real.
+-   Persistencia local: SQLite, integrada mediante una
+    biblioteca/paquete NuGet. No requiere instalar ni administrar un
+    servidor SQL ni SQL Server Management Studio.
+-   ORM: Entity Framework Core, con el proveedor SQLite para la base
+    local. Las consultas se escriben en LINQ; no se escribe SQL en
+    texto dentro del código (apartado 2.7). La versión de EF Core se
+    alinea con la versión de .NET elegida.
+-   Base central del inicio de sesión (etapa final): SQL Server,
+    accedida también con EF Core mediante un contexto y un proveedor
+    independientes de los de la base local (apartado 2.23).
+-   Protección de credenciales: DPAPI de Windows para cifrar los
+    secretos antes de almacenarlos en SQLite. No almacenar contraseñas
+    en texto plano.
+-   Lectura y escritura de Excel: **OpenXml SDK**, la librería de Microsoft,
+    sin costo, aislada detrás de una interfaz propia para que el resto del
+    código no dependa de ella. Se eligió por la prueba de fidelidad del
+    Anexo H.2: **ClosedXML se descartó** porque al guardar perdía 227 de 410
+    reglas de formato condicional, los resultados en caché de las 5.480
+    fórmulas y recortaba la precisión a quince dígitos; OpenXml dejó 100 de
+    las 102 partes internas idénticas bit a bit y ninguna diferencia de
+    contenido.
+-   Logs: archivos `.log` diarios, separados de SQLite.
+-   Configuración: se administra desde la pantalla de Configuración y
+    se guarda en SQLite (apartado 2.9). No se usa archivo `.env`.
+-   Ejecución: una sola máquina, la del analista.
+-   Despliegue: se evaluará una publicación autocontenida para Windows y
+    un instalador autorizado por TI. La modalidad final depende de las
+    políticas del banco.
+
+### 2.2 Arquitectura y responsabilidades
+
+La solución se organizará en capas con responsabilidades claras:
+
+-   **Presentation:** interfaz WPF, Views, ViewModels, comandos y
+    recursos visuales. No debe contener lógica de negocio ni acceder
+    directamente a Excel, PDF, correo o SQLite.
+-   **Application:** casos de uso y coordinación del flujo de las cinco
+    fases, lotes y ejecuciones. Orquesta las operaciones mediante
+    contratos.
+-   **Domain:** entidades, objetos de valor, enumeraciones y reglas de
+    negocio propias del proceso.
+-   **Infrastructure:** implementaciones técnicas para Excel, PDF,
+    correo, archivos, persistencia con EF Core (SQLite y, más adelante,
+    SQL Server), seguridad y logging.
+
+Estructura orientativa:
+
+``` text
+FonPrebel/
+├── Presentation/
+│   ├── Views/
+│   ├── ViewModels/
+│   ├── Commands/
+│   └── Resources/
+│
+├── Application/
+│   ├── UseCases/
+│   ├── Services/
+│   ├── Interfaces/
+│   └── DTOs/
+│
+├── Domain/
+│   ├── Entities/
+│   ├── Enums/
+│   ├── ValueObjects/
+│   └── Interfaces/
+│
+├── Infrastructure/
+│   ├── Excel/
+│   ├── Pdf/
+│   ├── Email/
+│   ├── Database/
+│   ├── Security/
+│   ├── FileStorage/
+│   └── Logging/
+│
+├── Assets/
+│   └── (logo de la empresa; ver apartado 2.20)
+│
+└── FonPrebel.csproj
+```
+
+La estructura es una guía inicial; puede ajustarse si existe una razón
+técnica concreta, manteniendo las responsabilidades separadas y evitando
+sobreingeniería.
+
+### 2.3 POO, interfaces y contratos
+
+-   Aplicar encapsulamiento, abstracción y polimorfismo cuando sean
+    útiles.
+-   Las interfaces representan contratos de comportamiento entre
+    componentes. No son sinónimo de POO ni todos los contratos requieren
+    una interfaz.
+-   Crear interfaces cuando aporten desacoplamiento real, especialmente
+    en integraciones externas y servicios reemplazables.
+-   No crear una interfaz por cada clase de manera automática.
+-   Las implementaciones deben respetar el comportamiento definido por
+    sus contratos.
+-   La lógica de negocio y los casos de uso no deben depender
+    directamente de bibliotecas concretas de infraestructura.
+
+Interfaces candidatas, sujetas a la necesidad real durante el diseño:
+
+-   `IEmailService`
+-   `IExcelReader`
+-   `IExcelWriter`
+-   `IPdfGenerator`
+-   `ICredentialProvider`
+-   `IExecutionRepository` o contratos de persistencia equivalentes.
+
+### 2.4 Principios SOLID y simplicidad
+
+Aplicar los cinco principios SOLID sin convertirlos en una obligación de
+crear abstracciones innecesarias:
+
+-   **S --- Single Responsibility:** cada clase debe tener una
+    responsabilidad clara.
+-   **O --- Open/Closed:** permitir incorporar implementaciones sin
+    modificar innecesariamente la lógica estable.
+-   **L --- Liskov Substitution:** las implementaciones deben respetar
+    el contrato de sus abstracciones.
+-   **I --- Interface Segregation:** interfaces pequeñas y enfocadas.
+-   **D --- Dependency Inversion:** la lógica de alto nivel debe
+    depender de abstracciones y no de detalles concretos.
+
+No introducir Mediator, buses, CQRS, repositorios genéricos, fábricas u
+otros patrones por moda. Utilizarlos únicamente si un problema concreto
+los justifica.
+
+### 2.5 Límite obligatorio de líneas por archivo
+
+**Ningún archivo de código fuente podrá superar las 400 líneas de
+código.**
+
+Aplica a clases C#, interfaces, ViewModels, servicios, entidades,
+archivos de código asociado a WPF y demás archivos de código fuente.
+
+-   Si un archivo se aproxima al límite, revisar sus responsabilidades y
+    dividirlo en componentes coherentes.
+-   No dividir clases artificialmente solo para cumplir el número.
+-   El límite no obliga a crear clases o archivos innecesarios.
+-   Los archivos de documentación, scripts SQL, configuración y recursos
+    no son archivos de código fuente sujetos a este límite, salvo que
+    posteriormente se defina lo contrario.
+-   El código autogenerado por herramientas (migraciones de EF Core,
+    `ModelSnapshot` y archivos `.Designer.cs`) queda exceptuado del
+    límite y no se edita a mano.
+
+### 2.6 Base de datos SQLite
+
+SQLite será una base de datos local del equipo del analista. Se
+utilizará para información operativa que necesita persistencia y
+consulta:
+
+-   Configuración de la aplicación.
+-   Configuración del correo (cuenta y contraseña cifrada).
+-   Las rutas de carpetas y demás parámetros editables.
+-   Identificación y estado de los lotes.
+-   Historial de ejecuciones.
+-   Estado de las fases.
+-   Seguimiento de los jubilados incluidos en cada lote.
+-   Estado de los envíos de correo y resultados necesarios para reanudar
+    o consultar el proceso.
+
+SQLite **no** se utilizará para almacenar los archivos Excel ni los PDF.
+Tampoco se utilizará como destino de los logs.
+
+La base de datos no será compartida por varios equipos: será local al
+equipo del analista, igual que los archivos Excel y PDF (apartado 2.12).
+
+Esta base local es independiente de la base central de SQL Server
+prevista para el inicio de sesión (apartado 2.23). No contiene los
+usuarios ni las contraseñas de acceso al aplicativo.
+
+El acceso a SQLite se hace con Entity Framework Core (apartado 2.7).
+Como los trabajadores que generan PDFs y envían correos escriben
+estado en paralelo (apartado 2.16), se aplican estas reglas:
+
+-   Cada operación usa un contexto de vida corta, creado con
+    `IDbContextFactory`. Un contexto no se comparte entre hilos.
+-   Se activa el modo WAL y un tiempo de espera ante bloqueo para las
+    escrituras simultáneas. Los valores quedan pendientes (apartado
+    5.4).
+
+Ubicación propuesta para los datos locales:
+
+``` text
+%LOCALAPPDATA%/
+└── FonPrebel/
+    ├── Database/
+    │   └── FonPrebel.db
+    └── Salida/
+        ├── PDFs/
+        │   └── AAAA/
+        │       └── MES EN LETRAS/
+        │           └── DÍA/
+        │               └── LOT-NNN/
+        ├── Respaldo/
+        │   └── AAAA/
+        │       └── MES EN LETRAS/
+        │           └── DÍA/
+        │               └── Respaldos LOT-NNN.xlsx
+        ├── Logs/
+        │   ├── AAAA/
+        │   │   └── MES EN LETRAS/
+        │   │       └── DÍA/
+        │   │           ├── ejecucion.log
+        │   │           ├── errores.log
+        │   │           └── inconsistencias.log
+        │   └── Respaldos/
+        │       └── AAAA/
+        │           └── MES EN LETRAS/
+        │               └── DÍA/
+        └── Descartados/
+            └── AAAA/
+                └── MES EN LETRAS/
+                    └── DÍA/
+                        └── LOT-NNN/
+```
+
+La carpeta `Salida/` es la **raíz de salida** que se usa cuando el analista
+no configura una carpeta de salida: allí la aplicación crea las mismas
+cuatro subcarpetas (`PDFs`, `Respaldo`, `Logs` oculta y `Descartados`), con
+la estructura año/mes en letras/día. El informe de la fase 5 no va en
+`Salida/` ni en la raíz de salida: va en la **ruta de informes** configurada
+(apartado 2.12.2). Se propone ubicarla en la carpeta de datos del usuario y
+no junto al ejecutable, porque una carpeta de instalación puede no permitir
+escritura. La ubicación definitiva y los permisos deberán validarse con TI.
+No guardar la base de datos dentro de la carpeta de instalación si esta
+requiere permisos de administrador o no permite escritura al usuario.
+
+### 2.7 Esquema, migraciones y acceso a datos
+
+El acceso a datos se implementa con **Entity Framework Core**. No se
+escribe SQL en texto dentro del código: las consultas se expresan en
+LINQ y el esquema se define con entidades y configuraciones en C#.
+
+Requisitos:
+
+-   No hay consultas SQL quemadas en el código ni en archivos `.sql` que
+    la aplicación consulte. Si aparece un caso que EF Core no pueda
+    resolver, se consulta antes de recurrir a SQL.
+-   El esquema se define con entidades y configuraciones (Fluent API) en
+    `Infrastructure/Database`. Los índices y las vistas, si se
+    requieren, se definen allí y se versionan con las migraciones.
+-   Las consultas se organizan por funcionalidad en los repositorios o
+    servicios de datos, y deben ser fáciles de localizar.
+-   El acceso a datos se expone mediante contratos específicos, por
+    ejemplo `IExecutionRepository`, sin repositorios genéricos
+    (apartado 2.4).
+-   Los cambios del esquema se gestionan con migraciones de EF Core,
+    versionadas y guardadas en el repositorio.
+-   La aplicación debe poder identificar la versión del esquema y
+    aplicar las migraciones pendientes al iniciar, de manera controlada.
+-   Las migraciones no deben borrar el historial existente ni recrear la
+    base de datos en cada actualización.
+-   La creación inicial de la base local debe ser reproducible desde las
+    migraciones. La aplicación podrá inicializar el archivo local y
+    aplicar el esquema automáticamente.
+-   Documentar las tablas, columnas, tipos, propósito y relaciones en
+    `DatabaseDictionary.md`.
+-   Si TI necesita revisar el SQL, se exporta un script desde las
+    migraciones. Ese script es solo documentación: no es la fuente de
+    verdad ni lo ejecuta la aplicación.
+-   Los nombres y columnas definitivos de las tablas se definirán al
+    diseñar el modelo de datos; no se deben inventar campos de negocio
+    que aún no estén definidos.
+
+Estructura orientativa:
+
+``` text
+Infrastructure/Database/
+├── AppDbContext.cs
+├── Configurations/
+├── Migrations/          (autogenerado por EF Core)
+└── Repositories/
+
+database/
+├── exported-scripts/    (opcional, solo documentación)
+└── DatabaseDictionary.md
+```
+
+Tablas candidatas identificadas hasta el momento:
+
+  -----------------------------------------------------------------------
+  Tabla propuesta                     Propósito
+  ----------------------------------- -----------------------------------
+  `Batch`                             Identificar cada lote de
+                                      procesamiento.
+
+  `BatchExecution`                    Registrar las ejecuciones o
+                                      reanudaciones de un lote.
+
+  `BatchRecipient`                    Registrar cada jubilado incluido en
+                                      un lote y su seguimiento.
+
+  `PhaseExecution`                    Registrar estado y resultado de
+                                      cada fase.
+
+  `EmailConfiguration`                Guardar servidor, puerto,
+                                      seguridad, cuenta y remitente del
+                                      correo, y el secreto cifrado con
+                                      DPAPI.
+
+  `AppConfiguration`                  Guardar configuraciones generales
+                                      de la aplicación, incluidas las
+                                      rutas de carpetas y demás parámetros
+                                      editables.
+  -----------------------------------------------------------------------
+
+Esta lista es preliminar. Las relaciones, columnas, claves,
+restricciones e índices deben diseñarse y documentarse antes de
+implementar el esquema definitivo.
+
+### 2.8 Gestión de lotes, ejecuciones e historial
+
+El procesamiento debe organizarse por **lotes**. Un lote representa un
+conjunto de trabajo identificado, asociado a un periodo y a los
+archivos/datos utilizados para procesar a los jubilados.
+
+Se debe distinguir entre:
+
+-   **Lote (`Batch`):** unidad de trabajo identificable. Agrupa los
+    jubilados y el proceso mensual correspondiente.
+-   **Ejecución (`BatchExecution`):** cada intento de ejecutar o
+    continuar el procesamiento de un lote. Un mismo lote puede tener más
+    de una ejecución cuando se reanuda o se realizan reintentos
+    controlados.
+-   **Fase (`PhaseExecution`):** seguimiento de cada una de las cinco
+    fases dentro del lote/ejecución.
+-   **Destinatario (`BatchRecipient`):** seguimiento individual de cada
+    jubilado dentro del lote, especialmente para conocer el resultado
+    del PDF y del envío.
+
+Reglas acordadas:
+
+1.  Cada lote debe tener un identificador único y legible.
+2.  El identificador debe permitir reconocer el lote y relacionarlo con
+    su fecha/periodo: esa relación viaja en la **carpeta** donde se
+    guardan sus archivos (con la fecha de la ejecución), en la ficha del
+    lote (columna «Periodo») y en el **periodo** que muestran el informe y
+    el PDF, no en el código.
+3.  El identificador del lote es su **código**: el prefijo `LOT-` con su
+    número consecutivo único de tres dígitos (`LOT-048`), sin año ni mes
+    (apartado 2.12.2). El ejemplo `2026-11-002`, con año y mes, que se
+    mencionó al principio, no se usa.
+4.  Si la aplicación se cierra, el equipo se apaga o el proceso se
+    interrumpe, al volver a abrirla debe consultar el estado persistido
+    y ofrecer continuar el mismo lote cuando sea seguro hacerlo.
+5.  Reanudar un lote no debe crear automáticamente un lote nuevo.
+6.  Los correos que ya estén confirmados como enviados no deben volver a
+    enviarse durante una reanudación normal.
+7.  Los destinatarios pendientes o con error deben poder identificarse y
+    gestionarse mediante reintentos controlados.
+8.  Si el analista decide iniciar un procesamiento nuevo con archivos o
+    información corregidos, debe crearse un lote nuevo, conservando el
+    anterior para trazabilidad.
+9.  No se deben sobrescribir ni eliminar los registros históricos de
+    lotes anteriores.
+10. Debe existir una sección de historial para consultar lotes
+    anteriores, sus ejecuciones, resultados y estados de notificación.
+11. El diseño debe contemplar estados de envío como pendiente, enviado y
+    fallido. Se deberá definir cómo representar un resultado incierto
+    cuando se pierde la conexión durante el envío y no se sabe si el
+    servidor recibió el correo.
+12. La aplicación no debe afirmar que un correo fue enviado si no
+    recibió la confirmación correspondiente del mecanismo de envío.
+
+La persistencia del estado por destinatario permitirá conocer cuáles
+correos fueron confirmados, cuáles fallaron y cuáles siguen pendientes.
+No se debe asumir que una interrupción de red permite garantizar por sí
+sola una entrega exactamente una vez; los estados inciertos deben
+tratarse de forma explícita para evitar duplicados.
+
+### 2.9 Configuración de la aplicación
+
+La configuración que puede cambiar con el tiempo (cuenta de correo,
+rutas de los insumos y de salida y similares) se administra desde
+la sección **Configuración** de la interfaz y se guarda en SQLite.
+**No se utiliza un archivo `.env`.**
+
+Razones de la decisión:
+
+-   Un solo lugar para todo: el analista cambia la configuración en la
+    misma pantalla, sin editar archivos de texto.
+-   La aplicación valida los valores y puede probar la conexión al
+    guardar, lo que evita que un error de tipeo en un archivo detenga el
+    envío.
+-   Hay un solo analista y una sola máquina; no existe un entorno de
+    despliegue que justifique archivos de configuración externos.
+-   Un `.env` incluido en el compilado no sería editable sin recompilar,
+    y ubicado junto al ejecutable podría requerir permisos de
+    administrador para modificarlo.
+
+#### 2.9.1 Parámetros editables
+
+La lista es una propuesta pendiente de confirmación. **Ningún parámetro
+tiene un valor por defecto inventado**: los valores reales los entregan
+TI y el analista. Los nombres definitivos de tablas y columnas se
+definen al diseñar el modelo de datos.
+
+| Grupo | Parámetro | Dónde se guarda | Estado |
+|---|---|---|---|
+| Correo | Servidor | — | **Retirado en la versión 0.31:** con Edge y Outlook web no hay SMTP (§2.30) |
+| Correo | Puerto | — | **Retirado en la versión 0.31:** con Edge y Outlook web no hay SMTP (§2.30) |
+| Correo | Seguridad de la conexión | — | **Retirado en la versión 0.31:** con Edge y Outlook web no hay SMTP (§2.30) |
+| Correo | Proxy activado (interruptor) | `AppConfiguration` | Según el entorno: con o sin proxy |
+| Correo | Proxy (campo de texto) | `AppConfiguration` | Obligatorio solo si el proxy está activado; formato por confirmar con TI |
+| Correo | Cuenta (usuario) | `EmailConfiguration` | Tarjeta «Correo y credenciales» (§2.9.3); vacío permitido: sin correo no hay envío |
+| Correo | Remitente | — | **Retirado en la versión 0.31:** el remitente es la cuenta misma (§2.9.3 r5) |
+| Correo | Contraseña | `EmailConfiguration`, cifrada con DPAPI | Tarjeta «Correo y credenciales» (§2.9.3); vacío permitido; se muestra enmascarada con su botón de ojo, que la revela (§2.9.3 r6) |
+| Correo | Copia (CC) | `EmailConfiguration` | Tarjeta «Correo y credenciales» (§2.9.3 r7); vacío permitido; una o varias direcciones separadas por `;` o `,` |
+| Correo | Tiempo máximo de espera por envío | `AppConfiguration` | Valor pendiente |
+| Insumos | Ruta del Consolidado 1 | `AppConfiguration` | Obligatoria; archivo completo con nombre y extensión. En la 1.0.0 la ruta es local |
+| Insumos | Hoja del Consolidado 1 | `AppConfiguration` | Obligatoria; se elige de un desplegable después de validar la ruta |
+| Insumos | Ruta del Consolidado 2 | `AppConfiguration` | Obligatoria; archivo completo con nombre y extensión. En la 1.0.0 la ruta es local |
+| Insumos | Hoja del Consolidado 2 | `AppConfiguration` | Obligatoria; se elige de un desplegable después de validar la ruta |
+| Salida | Carpeta de salida (raíz) (sección «Carpetas de PDFs y Reportes de salida») | `AppConfiguration` | Opcional; sin ella el proceso termina en la fase 2 (apartado 2.24); la app crea dentro `PDFs`, `Respaldo`, `Logs` (oculta) y `Descartados`; si falta, la raíz es `%LOCALAPPDATA%\FonPrebel\Salida\` (§2.12.2) |
+| Salida | Ruta de informes (sección «Carpetas de PDFs y Reportes de salida») | `AppConfiguration` | Opcional para las fases 1 a 4; se valida como las demás rutas (la carpeta debe existir y ser escribible); si no está configurada, el informe de la Fase 5 no se genera y la app lo dice (§2.12.2) |
+| Salida | Carpeta de PDFs descartados (§2.28 r12) | — | **Fija**: subcarpeta `Descartados` dentro de la raíz de salida, con la estructura año/mes en letras/día/lote; ya no se configura aparte (§2.12.2) |
+| Bitácora | Ruta de la bitácora | — | Dato de **solo lectura**: la app la crea y la mantiene; se muestra en Configuración para poder copiarla, no se escribe ni se cambia; es `<raíz de salida>\Logs\…` (o `…\Salida\Logs\…` si no hay carpeta de salida) (§2.29) |
+| Servidor de archivos | — | — | **Descartado en la versión 0.15** |
+| SharePoint | — | — | **Retirado en la versión 0.32:** TI no entregó Tenant ID ni Client ID y la 1.0.0 trabaja con rutas locales (apartado 2.12) |
+| Conexiones | Intervalo de verificación automática | `AppConfiguration` | 2 minutos (requisito actual) |
+| Conexiones | Umbral de conexión lenta (ms) | — | **Retirado en la versión 0.17:** la pantalla ya no lo muestra y la conexión sólo informa verde, rojo o gris (S44) |
+| Concurrencia | Trabajadores para PDFs y para correos | — | **Retirado en la versión 0.17:** los campos ya no existen en Configuración (S35) |
+
+Lo que **no** es configuración editable:
+
+-   Las reglas de negocio y la estructura de las cinco fases.
+-   Las columnas a copiar de cada tipo de póliza y la llave del cruce.
+    Son reglas de negocio; dónde se almacenan se define cuando se
+    confirmen (apartado 5.7).
+-   Los datos de los jubilados (cédulas, correos, valores).
+
+#### 2.9.2 Comportamiento
+
+1.  En la primera ejecución no hay configuración. La aplicación muestra
+    una alerta con acceso a la sección Configuración y no ejecuta las
+    operaciones que dependan de lo que falte (apartado 2.10.2).
+2.  Al guardar, la aplicación valida los campos obligatorios y su
+    formato (por ejemplo, que el puerto sea numérico) con los mismos
+    indicadores visuales del apartado 2.10.1, y ofrece probar la
+    conexión (apartado 2.14).
+3.  Los parámetros que no son secretos se guardan en SQLite sin cifrar.
+    Los secretos se guardan siempre cifrados con DPAPI.
+4.  Ante un cambio de servidor de correo, el analista actualiza
+    servidor, puerto y seguridad en Configuración, prueba la conexión
+    y, si cambió la cuenta, actualiza la contraseña según el apartado
+    2.10.1.
+5.  Si falta un parámetro obligatorio o es inválido, la operación
+    afectada no arranca y se muestra un mensaje claro con el nombre del
+    parámetro. La aplicación no asume valores.
+6.  Los logs no registran contraseñas ni secretos al guardar o validar
+    la configuración.
+7.  Proxy: la pantalla de Configuración incluye un interruptor. Apagado,
+    el campo de texto del proxy queda deshabilitado y vacío, y la
+    aplicación se conecta directamente. Encendido, el campo se
+    habilita y es obligatorio; al guardar, la aplicación envía los
+    correos y prueba la conexión a través de ese proxy (apartado
+    2.14). La aplicación debe adaptarse a que el entorno tenga o no
+    proxy sin cambiar código.
+8.  El puerto del servidor de correo es obligatorio siempre, con o sin
+    proxy.
+9.  No se requiere usuario ni contraseña para el proxy: el analista
+    indicó que no se necesita. Si en el futuro se exigiera, sería
+    otro secreto cifrado con DPAPI y se agregaría en una versión
+    posterior.
+10. El botón Guardar arranca **inactivo** en cada inicio de la
+    aplicación. Se activa sólo cuando al menos un campo cambió respecto
+    del valor almacenado; si el analista deshace el cambio, vuelve a
+    quedar inactivo.
+11. Si al pulsar Guardar los valores son idénticos a los almacenados, la
+    aplicación **no escribe nada** y no muestra ningún diálogo: no se
+    reescribe la misma fila.
+12. Un guardado cuyos campos modificados son válidos pero que deja la
+    configuración **incompleta para operar** (falta algún obligatorio) sí
+    se persiste, porque el analista puede querer avanzar de a poco, pero
+    antes de escribir la aplicación muestra un diálogo **modal** que
+    advierte que la información se guardará y que, si faltan datos
+    obligatorios de los insumos, el proceso no va a poder arrancar y el
+    guardado quedará como configuración incompleta. El analista confirma
+    o cancela: si cancela, no se escribe nada y los cambios quedan en
+    pantalla. Cuando la
+    configuración queda completa, ese diálogo no aparece y se confirma el
+    guardado como hasta ahora.
+13. Cada guardado **sobrescribe** el valor anterior de la clave: no hay
+    historial de configuraciones ni versiones. Es el mecanismo previsto
+    para las rutas de los insumos y las carpetas, que pueden cambiar.
+14. Los campos de los formularios se muestran en **sólo lectura**. Cada
+    campo tiene un ícono de **lápiz** que habilita su edición; mientras no
+    se habilite, el campo no se puede editar y no cuenta como cambio para
+    el punto 10. Un campo en edición que se cancela vuelve al valor
+    almacenado. Los interruptores (como el del proxy) conservan su
+    comportamiento propio; la tarjeta Credenciales se retiró en la versión
+    0.17 (S35).
+15. Al editar un campo de **ruta**, la aplicación comprueba en el acto que
+    exista y que se pueda leer o escribir según corresponda, y muestra un
+    **indicador de progreso (spinner) dentro del mismo campo** mientras la
+    comprueba. La comprobación se hace contra la ruta local (apartado 2.12).
+    Si la comprobación falla, el campo queda marcado como inválido con su
+    motivo y el guardado no se completa: nunca se inicia un proceso con una
+    ruta inexistente, sin acceso o sin permiso de escritura.
+
+16. Un campo **vacío** y un campo **inválido** no son lo mismo. Vacío es un
+    obligatorio que todavía no se completó: **no impide guardar**, cuenta como
+    configuración incompleta y dispara el aviso del punto 12. Inválido es un
+    valor escrito que no pasa su comprobación (formato incorrecto, ruta que no
+    existe o sin permiso): **sí impide guardar** y el dato nunca se persiste.
+17. Cuando un guardado se rechaza, la pantalla dice **qué campos** lo impiden,
+    con su nombre, y no un mensaje genérico. Si el rechazo viene de una ruta, se
+    informa el motivo de la comprobación. El analista nunca tiene que adivinar
+    por qué no se guardó.
+18. El indicador de progreso de un campo se mantiene visible un tiempo mínimo
+    perceptible aunque la comprobación termine antes: una comprobación que no se
+    llega a ver no comunica nada.
+19. La edición de un campo no puede atrapar el foco: se puede salir con el mouse
+    o con Tab y el formulario sigue siendo utilizable sin pasos ocultos.
+
+#### 2.9.3 Correo y credenciales
+
+La tarjeta **Correo y credenciales**, en la sección Correo de Configuración, tiene
+tres campos editables: **Correo**, **Contraseña** y **Copia (CC)**.
+
+1.  **Se permite el vacío.** Los campos se pueden dejar vacíos y guardar; un
+    vacío no es un valor inválido (comportamiento general del apartado 2.9.2).
+    La contraseña se muestra enmascarada con su botón de ojo y se edita con el
+    lápiz, como el resto de los campos (apartado 2.9.2 r14).
+2.  **Sin correo no hay envío.** Con el correo vacío o inactivo, la fase de envío
+    de correos queda inactiva y la pantalla lo dice con la leyenda: «Para enviar
+    correos, debe configurar un correo». La fase no arranca y queda en cero (§2.30
+    r13).
+3.  **Eliminar correo.** Junto a la tarjeta hay un botón **Eliminar correo**, que
+    **pregunta antes en un modal** y solo si el analista confirma procede. Eliminar
+    no borra: **marca el correo como inactivo en la base** —así queda la
+    trazabilidad de cuántos correos se han puesto en la aplicación—, **vacía los
+    campos de correo y de contraseña** y deja la tarjeta lista para ingresar otro
+    correo. Cerrar el modal sin confirmar no cambia nada.
+4.  **Un solo correo activo.** La aplicación no permite tener dos correos activos a
+    la vez. Al guardar un correo nuevo con uno activo, el nuevo reemplaza al
+    anterior, que queda inactivo; la base conserva una fila por cada correo que se
+    haya puesto, con la marca de activo.
+5.  **Qué se guarda del correo.** La cuenta (el correo), la contraseña cifrada con
+    DPAPI, las fechas de actualización, si está activo y el estado de la sesión
+    (apartado 2.30 r5). **El servidor, el puerto, la seguridad de la conexión y el
+    remitente visible se retiran** de la pantalla y de la base en la versión 0.31:
+    con Edge y Outlook web no hay SMTP que configurar.
+6.  **La contraseña guardada se ve enmascarada, con su ojo.** Al abrir Configuración,
+    o al volver a la sección después de cambiar de apartado, el campo Contraseña
+    trae la contraseña guardada enmascarada (los puntos del campo de contraseña) y
+    su botón de ojo la revela mientras se mantiene pulsado; se edita con el lápiz,
+    como los demás campos, o escribiendo una nueva. Guardar sin tocarla conserva la
+    misma contraseña guardada. Historia: hasta la versión 0.32 el campo se abría
+    vacío y sólo avisaba que había una contraseña guardada. Nunca se escribe en la
+    bitácora ni en un mensaje de error.
+7.  **Copia (CC).** El campo **Copia (CC)** guarda una o varias direcciones de correo
+    separadas por `;` o `,` que se agregan como copia visible en todos los correos
+    que envíe la aplicación mientras el campo tenga valor. Vacío permitido: sin
+    valor no se agrega copia. Cada dirección se valida con formato de correo; una
+    dirección inválida no deja guardar la tarjeta y muestra su aviso (apartado
+    2.9.2). La copia no altera la cuenta ni la contraseña guardadas.
+
+### 2.10 Credenciales y seguridad
+
+Las credenciales no pueden estar quemadas en el código fuente ni
+almacenarse en texto plano en archivos de configuración o en SQLite.
+
+Decisión acordada:
+
+-   Utilizar DPAPI de Windows para cifrar las contraseñas antes de
+    persistirlas en SQLite.
+-   La base de datos guardará el valor cifrado, no la contraseña
+    legible.
+-   La aplicación descifrará la credencial únicamente cuando la necesite
+    y la mantendrá en memoria el menor tiempo razonable.
+-   Se propone utilizar el ámbito `CurrentUser` de DPAPI para vincular
+    la protección al usuario de Windows que configura/ejecuta la
+    aplicación. Esta decisión debe validarse con TI y documentarse en la
+    implementación.
+-   Si cambia el usuario de Windows o el perfil deja de estar
+    disponible, la credencial protegida podría no ser recuperable; la
+    aplicación debe permitir volver a configurarla sin perder el
+    historial operativo.
+-   No incluir secretos, contraseñas ni contenido sensible en los logs.
+-   La protección DPAPI de credenciales no significa que toda la base
+    SQLite esté cifrada. Los permisos de acceso al archivo y la
+    protección de los datos personales deben evaluarse por separado.
+-   **Mecanismo decidido en la versión 0.31** (§2.30): el banco no habilitó
+    SMTP ni relay, así que el envío usa Outlook web en Microsoft Edge. El
+    ingreso lo hace Playwright con las credenciales guardadas.
+-   **Retirados en la versión 0.31** (§2.9.3 r5): con Edge y Outlook web no hay
+    servidor, puerto, seguridad ni remitente que configurar. La única contraseña
+    que se cifra con DPAPI es la del correo.
+-   Las credenciales de este apartado son internas del funcionamiento
+    del aplicativo (por ejemplo, la cuenta de correo). El usuario y la
+    contraseña para entrar a usar el aplicativo son un caso distinto y
+    viven en la base central de SQL Server (apartado 2.23).
+
+#### 2.10.1 Interfaz de configuración de credenciales
+
+**La tarjeta volvió en la versión 0.31 como «Correo y credenciales»** y se rige
+por el apartado 2.9.3: correo y contraseña editables, vacío permitido,
+contraseña cifrada con DPAPI y nunca visible en claro. La tarjeta **Credenciales**
+se había retirado en la versión 0.17 (S35); lo que sigue se conserva como historia
+y como referencia de las reglas de seguridad.
+
+Debe existir una sección de configuración donde el analista pueda
+registrar y actualizar las credenciales necesarias.
+
+Cuenta de correo identificada en la información suministrada por el
+analista: `seguros.fonprebel@prebel.com.co`. Esta dirección se incluye
+como referencia de configuración y deberá validarse con TI antes de
+utilizarla en producción.
+
+**La contraseña real no debe escribirse en esta especificación, ni en
+ningún documento de proyecto, código fuente, repositorio, log o archivo
+de configuración en texto plano.** La captura compartida contiene una
+credencial que debe considerarse expuesta; se recomienda cambiarla
+inmediatamente y registrar la nueva únicamente mediante la pantalla de
+configuración, para almacenarla protegida con DPAPI en SQLite.
+
+Comportamiento visual y funcional acordado:
+
+-   Los campos de contraseña deben ocultar el contenido mediante
+    caracteres de máscara.
+-   Debe existir un control de mostrar/ocultar contraseña (icono de
+    ojo).
+-   Los campos obligatorios vacíos deben identificarse visualmente, por
+    ejemplo, con borde rojo y un mensaje claro.
+-   Al completar un campo válido, puede mostrarse un estado visual de
+    validación satisfactorio, por ejemplo, borde verde.
+-   Al guardar correctamente, se debe mostrar confirmación y limpiar los
+    indicadores temporales de validación.
+-   La contraseña se cifra con DPAPI antes de almacenarse en SQLite.
+-   La aplicación no debe mostrar la contraseña guardada al volver a
+    abrir la configuración; debe indicar que existe una credencial
+    configurada y permitir reemplazarla.
+-   Junto al campo de contraseña debe existir un botón con icono de
+    lápiz para entrar en modo edición. En modo normal, el campo no
+    revela ni precarga la contraseña almacenada.
+-   Al editar, la aplicación debe solicitar la contraseña anterior
+    (la que actualmente tiene almacenada) y la contraseña nueva. Debe
+    incluir un tercer campo para confirmar la contraseña nueva.
+-   La contraseña anterior ingresada debe compararse localmente con
+    la credencial actualmente protegida en SQLite, después de
+    descifrarla temporalmente mediante DPAPI. Si no coincide, no se
+    permite reemplazarla.
+-   La contraseña nueva debe validarse contra el mecanismo real de
+    autenticación del servidor de correo antes de reemplazar la
+    credencial almacenada. Si la validación falla, se conserva la
+    credencial anterior y se informa el motivo sin revelar secretos.
+-   Si la contraseña se cambió directamente en el correo antes de
+    actualizarla en la aplicación, el analista deberá introducir como
+    contraseña anterior el valor que la aplicación tiene guardado y
+    como nueva la contraseña vigente del servidor. Si el mecanismo de
+    correo no permite validar la nueva credencial en ese momento, no
+    se debe afirmar que quedó validada.
+-   Solo después de validar los campos y la nueva credencial, la
+    aplicación reemplaza el secreto cifrado en SQLite. La operación
+    debe ser atómica: ante un fallo, conservar la credencial anterior.
+-   No se debe registrar el contenido de los campos de contraseña en
+    logs ni mensajes de error.
+
+#### 2.10.2 Validación antes de iniciar
+
+-   La aplicación debe validar que estén configuradas las credenciales
+    obligatorias para las operaciones que se van a ejecutar.
+-   **Falta de correo no bloquea el proceso.** Sin credenciales de correo,
+    el proceso se ejecuta igual: la fase 4 queda inactiva con la leyenda
+    «Para enviar correos, debe configurar un correo» y el lote queda pendiente
+    por envío (§2.9.3, §2.30 r13); el aviso permanente está descrito en el
+    apartado 2.24. La misma regla aplica a la falta de carpeta de salida.
+-   Se mostrará una alerta clara y visible, con acceso a la sección de
+    configuración. Ejemplo: "Por favor, configure las credenciales
+    necesarias para el envío de correos".
+-   Lo que sí impide arrancar es no poder completar el Consolidado 2: sin
+    el Consolidado 1, sin la planilla o sin permiso de escritura sobre la
+    planilla, el proceso no tiene entregable principal y no arranca.
+-   La lista definitiva de credenciales obligatorias depende de
+    confirmar el protocolo y la infraestructura del banco.
+
+### 2.11 Seguridad de los PDFs
+
+-   Cada PDF se protege con contraseña apenas termina de generarse.
+-   La contraseña es la cédula del jubilado asociado a las pólizas.
+-   El **nombre del archivo** del PDF es el nombre del jubilado (apartado 2.12.2).
+    Eso es sólo una convención de lectura para el analista y **no cambia la
+    contraseña**: el documento sigue abriéndose con la cédula.
+-   Pendiente: formato exacto de la cédula como contraseña (con o sin
+    puntos) y si el correo indica cuál es la contraseña.
+-   La regla de usar la cédula como contraseña debe validarse con las
+    políticas de seguridad y protección de datos del banco. No asumir
+    que esta medida, por sí sola, constituye protección suficiente.
+
+### 2.12 Ubicación de los archivos: rutas locales
+
+**Decisión (versión 0.32):** en la versión 1.0.0 los dos insumos y las
+salidas viven en **rutas locales del equipo del analista**, configuradas en
+la pantalla de Configuración (apartado 2.9). El acceso a SharePoint queda
+**retirado**: TI no entregó el Tenant ID ni el Client ID del registro de
+aplicación, así que no hay capa de acceso a la nube. La base SQLite también
+es local (apartado 2.6).
+
+-   **Consolidado 1:** el Excel consolidado anual, con una hoja por mes. Se
+    llama `BASE DE ASEGURADOS CONSOLIDADA TODAS LAS PÓLIZAS_2026` (lleva el
+    año al final). Sus columnas están en el Anexo A. Se configura su ruta
+    local completa, con nombre y extensión.
+-   **Consolidado 2:** el Excel que el analista llena manualmente y donde la
+    aplicación completa los valores en la fase 2. Se llama
+    `FINAL PLANILLA REPORTE MENSUAL NÓMINA JUBILADOS FONPREBEL`. Sus
+    columnas están en el Anexo B. Se configura su ruta local completa.
+-   **Salida:** la **raíz de salida** que configura el analista (por ejemplo
+    `…\Pruebas\`); la aplicación crea dentro las subcarpetas `PDFs` (los PDF
+    de la fase 3), `Respaldo` (las copias del Excel de insumos), `Logs` (la
+    bitácora, **oculta**) y `Descartados` (los PDF descartados, apartado
+    2.28). Si no hay carpeta configurada, la raíz es
+    `%LOCALAPPDATA%\FonPrebel\Salida\` con la misma estructura. El informe de
+    la fase 5 no va ahí: va en la **ruta de informes** (apartado 2.12.2).
+-   **Carpetas de PDFs y Reportes de salida:** es la sección de la pantalla
+    Configuración que reúne las **rutas de salida de la aplicación** —la
+    **carpeta de salida (raíz)**, la **ruta de informes** y la **ruta de la
+    bitácora** como dato de solo lectura—, de modo que el analista ve de un
+    vistazo la raíz (de la que cuelgan `PDFs`, `Respaldo`, `Logs` y
+    `Descartados`) y la ruta de los informes.
+
+La carpeta de los archivos de pólizas **ya no existe en el alcance**: la
+aplicación no los lee (apartados 1.1 y 1.2).
+
+#### 2.12.1 Cómo se leen y escriben los archivos
+
+-   La aplicación trabaja directamente sobre los archivos locales: lee el
+    insumo, calcula en memoria y escribe el resultado en la ruta configurada
+    (Anexo H).
+-   La escritura de la PLANILLA reemplaza el archivo en un solo paso, previa
+    verificación del paquete escrito y con respaldo verificado (Anexo H.5.6
+    y apartado 2.28 r9).
+-   Los PDFs de una ejecución se guardan en la subcarpeta `PDFs` de la
+    raíz de salida, y la copia de respaldo del libro en la subcarpeta
+    `Respaldo`, cada una con la estructura año/mes en letras/día
+    (apartado 2.12.2); la copia de respaldo se llama
+    `Respaldos <CÓDIGO DEL LOTE>.xlsx` y conserva el formato Excel del libro.
+-   La aplicación **no borra archivos**: al cancelar mueve los PDFs a la
+    subcarpeta `Descartados` y restaura la PLANILLA (apartado 2.28).
+-   El informe en Excel de la fase 5 **no** se escribe en la raíz de salida
+    ni en la carpeta del lote de los PDF: se escribe en la **ruta de informes**
+    que el analista indica en Configuración (apartado 2.12.2).
+
+#### 2.12.2 Nombre y carpetas de los PDFs
+
+Los PDFs se nombran y se guardan para que el analista los reconozca de un
+vistazo y para que se sepa a qué lote pertenecen.
+
+**Nombre del archivo**
+
+-   Cada PDF se llama con el **nombre completo del jubilado** tal como viene en
+    la planilla (`NOMBRE ASOCIADO`), seguido de `.pdf`. Ya no se llama con la
+    cédula.
+-   El nombre se limpia para que Windows lo acepte: se reemplazan los
+    caracteres no válidos (`\ / : * ? " < > |`) y el control, se quitan los
+    espacios del final y el punto final, y se recorta a un máximo de 100
+    caracteres (contando la extensión) para que la ruta no se corte.
+-   Si dentro de la misma carpeta ya existe un PDF con ese mismo nombre —dos
+    personas con el mismo nombre—, al nuevo se le añade un contador: ` (2)`,
+    ` (3)`… El PDF sigue conteniendo la cédula, que es su contraseña.
+-   La **contraseña** del PDF no cambia: sigue siendo la cédula sin puntos
+    (apartado 2.11).
+
+**Carpetas**
+
+-   **Una raíz y cuatro subcarpetas.** El analista configura **una sola
+    carpeta**, la **raíz de salida** (por ejemplo `…\Pruebas\`), y la aplicación
+    crea **dentro** de ella cuatro subcarpetas: `PDFs\` (los PDF), `Respaldo\`
+    (las copias del Excel de insumos), `Logs\` (la bitácora, **oculta**) y
+    `Descartados\` (los PDF descartados). Si no hay carpeta de salida
+    configurada, la raíz es `%LOCALAPPDATA%\FonPrebel\Salida\`, con las mismas
+    subcarpetas dentro. El año, el mes y el día de todas esas carpetas son los
+    de la **fecha en que empezó la ejecución**, de modo que todos los archivos
+    de una ejecución quedan bajo las carpetas de su día aunque la corrida
+    cruce la medianoche. El **mes** se escribe con su **nombre en español y en
+    mayúsculas** (ENERO, FEBRERO, … NOVIEMBRE, DICIEMBRE) y el **día** es su
+    **número sin ceros** (7, 22).
+-   **PDFs.** Los PDF se guardan en
+    `<raíz de salida>\PDFs\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`.
+    La **carpeta del lote** se nombra con el **código del lote**, que es el
+    **número consecutivo único del lote con el prefijo `LOT-`**: `LOT-048` (tres
+    dígitos con ceros), **sin año ni mes**, por ejemplo `LOT-048` dentro de
+    `2026\NOVIEMBRE\22\`. El **contador consecutivo no cambia** (mismo alcance,
+    mismo reinicio y mismos tres dígitos): sólo se le quita el prefijo de fecha
+    y se le añade `LOT-`. El código identifica el lote con un **número único y
+    consecutivo**, sin fechas, para que la etiqueta del lote no se confunda con
+    el periodo ni con la fecha de ejecución, que aparecen en su propio campo.
+    Como el código no lleva el periodo procesado, el **periodo** sigue visible
+    en la fila del **Historial** («Periodo»), en el **informe** y en el **PDF**.
+-   **Respaldo.** La **copia de respaldo** del Excel de insumos (la que se hace
+    antes de editarlo) se guarda en
+    `<raíz de salida>\Respaldo\<AAAA>\<MES EN LETRAS>\<DÍA>\Respaldos <CÓDIGO DEL LOTE>.xlsx`,
+    **ya no** en la carpeta del lote de los PDF, y conserva el formato Excel del
+    libro. Cada lote tiene **su** respaldo, de modo que «Cancelar y deshacer»
+    restaura el archivo original de **esa** ejecución y no el de otra del mismo
+    día.
+-   **Logs.** Los archivos de la **bitácora** (ejecución, errores e
+    inconsistencias) se guardan en
+    `<raíz de salida>\Logs\<AAAA>\<MES EN LETRAS>\<DÍA>\`, por día y **sin**
+    carpeta del lote, dentro de la subcarpeta `Logs\` **oculta** que la aplicación
+    crea y mantiene; las copias de los logs vaciados van en
+    `<raíz de salida>\Logs\Respaldos\<AAAA>\<MES EN LETRAS>\<DÍA>\` con la hora en el
+    nombre, y el log deja constancia de la hora en que se pidió el borrado
+    (apartado 2.29). Los archivos del día **siempre están** en la carpeta de su
+    día; los que se ven en pantalla son **exactamente** los de esa carpeta.
+-   **Descartados.** Los **PDF descartados** usan la **misma estructura** bajo
+    la subcarpeta `Descartados` de la raíz:
+    `<raíz de salida>\Descartados\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`.
+-   El **informe de notificaciones** (el Excel de la Fase 5) **no** va en la raíz
+    de salida ni en la carpeta del lote: se guarda en una **carpeta que el analista
+    indica en Configuración**, con la **misma estructura**:
+    `<ruta de informes>\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\Informe de notificaciones <CÓDIGO>.xlsx`.
+    Esa ruta **se valida** como las demás (la carpeta debe existir y ser
+    escribible) y, **si no está configurada, el informe no se genera y la app lo
+    dice**, en lugar de fallar en silencio. La **ruta de informes** se configura en
+    Configuración, en la **misma sección que la carpeta de salida (raíz)** —la
+    sección **«Carpetas de PDFs y Reportes de salida»**, que reúne las rutas de
+    salida de la aplicación—, para que el analista vea de un vistazo la raíz y la
+    ruta de los informes.
+-   El botón **«descargar reporte»** del Historial está **inactivo mientras el informe no esté listo** y **sólo se habilita cuando el informe existe y está terminado**; **no genera** el informe bajo demanda.
+-   Los archivos **que ya están en disco no se mueven ni se renombran**: la estructura nueva aplica a partir de su entrada en vigor.
+-   La base de datos guarda la ruta completa de cada PDF, así que el cambio de
+    nombre y de carpeta no altera el historial de los lotes ya cerrados.
+
+#### 2.12.2 Qué pasa si un archivo no está disponible
+
+La aplicación no sustituye una lectura fallida por datos viejos. Si un
+archivo no existe, no se puede abrir, está bloqueado por otro programa o
+una carpeta dejó de existir, la fase no arranca y se muestra el motivo
+nombrando el archivo. Si el corte ocurre durante la ejecución, aplica el
+Anexo F: se detiene de forma controlada y se conserva el último punto de
+control confirmado.
+
+### 2.13 Validaciones previas
+
+Antes de iniciar el proceso, la aplicación valida los dos insumos:
+
+1.  Que la ruta configurada exista y el archivo se pueda abrir.
+2.  Que la hoja elegida exista en el libro, con ese nombre exacto.
+3.  Que esa hoja tenga las columnas requeridas, **ubicadas por nombre de
+    cabecera y no por posición** (Anexo H.3).
+4.  Que la hoja tenga datos y que la columna de póliza contenga al menos
+    un valor numérico.
+
+Si algo falta, el proceso no arranca y se muestra el motivo, nombrando el
+archivo, la hoja y la columna que falló. El analista nunca tiene que
+adivinar qué está mal.
+
+Las validaciones de la fase 3 y de la fase 4 **no bloquean el proceso**:
+si falta la carpeta de salida o el correo, esas fases se omiten y se informa
+en el indicador de fases y en el informe final (apartado 2.24). Lo que sí
+bloquea es no poder completar el Consolidado 2, porque es el entregable
+principal.
+
+Estas mismas validaciones se repiten en cada ejecución. Una validación
+guardada meses atrás no prueba nada sobre el archivo de hoy.
+
+### 2.14 Conexiones
+
+-   Sección con un botón "Comprobar conexión" para los archivos y otro
+    para el correo. La prueba de archivos abre los dos insumos
+    configurados, verifica que la hoja elegida exista y que el Consolidado
+    2 se pueda escribir. Los dos insumos son rutas locales.
+-   Debajo del botón, un log pequeño muestra la ejecución de la
+    validación mientras corre.
+-   Al final aparece un punto de estado: verde si la conexión está bien,
+    amarillo si está lenta y rojo si falló.
+-   Cada 2 minutos la aplicación repite esta validación sola para ambos
+    destinos, mostrando los mensajes y el punto de estado.
+-   Estas pruebas corren en segundo plano y no bloquean la interfaz.
+-   Pendiente: definir a partir de cuántos milisegundos una conexión se
+    considera lenta.
+-   La prueba de correo debe validar el mecanismo real autorizado por el
+    banco; un ping por sí solo no demuestra que la autenticación ni el
+    envío funcionen.
+-   Las pruebas usan la configuración guardada en SQLite (apartado
+    2.9) y se pueden lanzar desde la propia pantalla de Configuración.
+-   Si el proxy está activado en Configuración (apartado 2.9.2), las
+    pruebas de correo se hacen a través de él.
+-   El log pequeño de Conexiones queda siempre mostrando el último registro:
+    cada vez que se agrega o se reemplaza un registro, el desplazamiento baja
+    hasta el final (versión 0.33).
+-   Las líneas del chequeo del correo dicen qué cuenta de correo se está
+    probando, tanto en el log de Conexiones como en la bitácora; nunca la
+    contraseña (versión 0.33).
+-   El botón «Comprobar conexión» del correo **nombra la cuenta con la que la
+    sesión responde** y, al ser siempre la cuenta configurada, su resultado no
+    puede engañar: la aplicación lee con qué cuenta está iniciada la sesión de
+    su propio perfil y, si no es la configurada, la descarta y vuelve a entrar
+    con la configurada (apartado 2.30 r27 y r29, versión 0.53).
+
+### 2.15 Concurrencia y rendimiento
+
+-   La aplicación no puede bloquearse, congelarse ni dejar la máquina
+    inutilizable, especialmente durante la generación de PDFs y el envío
+    de correos.
+-   Al arrancar un proceso, la aplicación queda trabajando en segundo
+    plano mientras el analista sigue con sus otras tareas.
+-   Se evaluará el uso de colas de proceso y tareas asíncronas. La
+    interfaz debe mantenerse siempre responsiva.
+-   Los correos se envían uno por uno, cada jubilado con su propio
+    correo y nunca en bloque.
+-   El nivel de paralelismo queda pendiente de definir según los límites
+    del servidor de correo.
+-   La cantidad de jubilados es variable (hoy 70; puede subir o bajar,
+    por ejemplo a 80 o 50). El diseño no debe depender de un número
+    fijo.
+-   Las operaciones largas deben contemplar cancelación controlada
+    cuando sea seguro, sin dejar estados inconsistentes.
+-   Utilizar `CancellationToken` en operaciones asíncronas que lo
+    permitan.
+-   Cada trabajador accede a SQLite con su propio contexto de vida corta
+    (apartado 2.6). No se comparte un contexto entre hilos.
+
+### 2.16 Procesamiento progresivo por jubilado
+
+Se acuerda implementar el modelo **A: procesamiento progresivo e
+independiente por jubilado** para las fases 2, 3 y 4. El objetivo es evitar
+que una fase espere a que la fase anterior termine de procesar a todos los
+jubilados cuando ya existen insumos completos para avanzar con algunos.
+
+Comportamiento:
+
+1. La fase 2 realiza el cruce y completado de la información.
+2. Cuando los datos de un jubilado estén completos y hayan superado las
+   validaciones necesarias, ese jubilado queda disponible para la fase 3.
+3. La fase 3 puede generar el PDF de ese jubilado sin esperar a que la fase
+   2 termine con los demás.
+4. Cuando el PDF esté generado correctamente y exista un correo válido,
+   el jubilado queda disponible para la fase 4.
+5. La fase 4 puede enviar ese correo individual sin esperar a que terminen
+   los demás PDFs o cruces.
+6. La fase 5 genera el informe final cuando todos los trabajos del lote
+   hayan alcanzado un estado terminal y los resultados puedan consolidarse.
+
+Reglas obligatorias:
+
+-   El procesamiento progresivo se realiza por jubilado, no enviando
+    información parcial o incompleta.
+-   Cada etapa debe comprobar que dispone de todos sus insumos y que estos
+    son válidos antes de iniciar.
+-   Un error de un jubilado no debe detener automáticamente el trabajo de
+    los demás jubilados.
+-   Cada trabajo debe tener un estado persistido en SQLite para permitir
+    reanudación y evitar repetir tareas ya completadas.
+-   No regenerar un PDF que ya esté confirmado como válido, salvo que exista
+    una acción explícita de regeneración definida por el analista.
+-   No reenviar correos confirmados como enviados.
+-   Los correos continúan enviándose individualmente, uno por uno, respetando
+    los límites y políticas del servidor corporativo.
+-   Los estados fallidos, pendientes e inciertos deben permanecer
+    diferenciados.
+-   Las fases 1 y 2 conservan sus validaciones y confirmaciones del analista.
+    El procesamiento progresivo no elimina las dependencias globales de
+    archivos ni autoriza a comenzar una fase sin los insumos requeridos.
+-   La aplicación debe coordinar las tareas mediante colas de trabajo o un
+    mecanismo equivalente sencillo. No se requiere introducir un bus de
+    mensajes ni infraestructura distribuida.
+-   La concurrencia y el número de trabajadores por tipo de tarea deben
+    definirse considerando el equipo del analista, los límites de
+    solicitudes de Microsoft Graph (*throttling*), la biblioteca PDF y los
+    límites del servidor de correo.
+-   La interfaz debe reflejar que las fases 2, 3 y 4 pueden estar activas
+    simultáneamente. No debe mostrar una fase como finalizada mientras
+    existan trabajos pendientes o en ejecución de esa fase.
+
+La barra de progreso general mide los subprocesos cerrados de la
+corrida completa, sin mirar qué fase los cerró: es la misma regla de
+tres del apartado 2.25.3, aplicada sobre las 25 partes de las cinco
+fases. Con 6 subprocesos cerrados la barra marca 24 % (6 de 25). La
+barra no se reinicia al cambiar de fase, no le importa que varias fases
+corran a la vez, nunca retrocede y sólo llega al 100 % cuando el último
+subproceso de la última fase está cerrado.
+
+-   Una fase omitida cuenta como cerrada: sus partes se cierran y la
+    barra general avanza.
+-   Una fase fallida deja sus partes sin cerrar: la barra general no
+    llega al 100 % y el estado final lo dice.
+
+### 2.17 Logs
+
+Se mantienen los logs en archivos. **No se almacenarán logs en SQLite.**
+
+-   Tres destinos de log separados, con este alcance cada uno:
+
+    -   `execution.log`: todo lo que ocurre, en orden; es el registro completo del
+        flujo y el que se mira cuando hay que reconstruir qué pasó.
+    -   `errors.log`: sólo fallas de la aplicación —no se pudo abrir un archivo, sin
+        permisos, una excepción—. Que esté vacío significa que la aplicación funcionó
+        bien.
+    -   `inconsistencias.log`: sólo incongruencias de datos entre la BASE y la
+        PLANILLA, cada una con el archivo, la hoja, la fila, la persona y el motivo.
+        Es el que se revisa para decidir qué corregir; el mismo texto se repite en
+        `execution.log` para no perder el orden del flujo.
+
+-   Los tres visibles en la interfaz.
+-   Se guardan en archivos `.log`, dentro de la subcarpeta oculta `Logs` de la
+    raíz de salida, en la estructura de carpetas de la bitácora (apartado 2.29):
+    `<raíz de salida>\Logs\<AAAA>\<MES EN LETRAS>\<DÍA>\` (si no hay carpeta de
+    salida configurada, `%LOCALAPPDATA%\FonPrebel\Salida\Logs\…`).
+-   Los registros que no pudieron procesarse o enviarse (por ejemplo,
+    jubilados sin correo) deben quedar registrados.
+-   Los logs deben incluir información útil para diagnosticar el
+    proceso: fecha/hora, nivel, lote, ejecución, fase y resultado, según
+    corresponda.
+-   Los logs se escriben en español. El nivel se nombra con una palabra
+    del idioma (`INFO`, `AVISO`, `ERROR`) y los mensajes describen el
+    proceso del aplicativo, no los de las librerías que lo componen.
+-   No se registra el ruido técnico de la infraestructura: sentencias
+    SQL, apertura y cierre de conexiones de base de datos y ciclo de
+    vida del host. Tapa los mensajes propios y no ayuda a diagnosticar
+    el proceso.
+-   Cada proceso deja su entrada con su resultado: arranque con la
+    versión del aplicativo, lectura y guardado de la configuración,
+    comprobación de cada ruta, comprobación de cada conexión y, cuando
+    existan las fases, el inicio y el fin de cada fase y de cada proceso
+    dentro de la fase.
+-   Un rechazo se registra con su motivo y con los campos que lo causan,
+    para que el soporte no dependa de lo que el analista recuerde haber
+    visto en pantalla.
+-   No registrar contraseñas, secretos ni información personal
+    innecesaria.
+-   El historial consultable de lotes y estados operativos se guarda en
+    SQLite; los logs técnicos y de ejecución permanecen en archivos
+    separados.
+
+#### La pantalla de Logs deja elegir el día
+
+-   La pantalla de **Logs** permite **elegir el día**: con un **selector de fecha** se cargan los logs **de ese día**; si ese día **no tiene** logs, la pantalla dice **que no hay logs para cargar**; si los tiene, se cargan y se ven. Arriba, un **botón azul «Volver a los logs de hoy»** devuelve la pantalla a los logs del día de hoy. Así el analista puede consultar **cualquier día**, no sólo el de la ejecución en curso.
+
+### 2.18 Interfaz y experiencia de usuario
+
+-   La aplicación debe ser muy gráfica e intuitiva.
+-   Indicador de fases visible en todo momento: un anillo segmentado por
+    fase (Fase 1 a Fase 5), con el avance de esa fase escrito en el centro y
+    el nombre de la fase debajo, junto al ícono de ojo que abre el detalle de
+    sus pasos. La forma, la división, el color y el detalle están en el
+    apartado 2.25.
+-   Una barra de progreso general de la corrida, al estilo de los
+    instaladores de Windows o Visual Studio. No hay barra por fase: el
+    avance de cada fase lo marca su anillo segmentado (apartado 2.25).
+-   Un solo botón principal para la corrida, con sus cuatro estados de
+    color e ícono: apartado 2.26.
+-   Alertas y mensajes claros cuando una fase termina o cuando se
+    necesita confirmación.
+-   La interfaz debe incluir las secciones descritas en el apartado
+    2.19.
+-   La pantalla de ejecución debe mostrar el lote activo y su
+    identificador.
+-   Cuando exista un lote interrumpido que pueda reanudarse, la interfaz
+    debe informar al analista y ofrecer la opción de continuar el mismo
+    lote.
+-   La interfaz no debe presentar como enviado un correo cuyo envío no
+    esté confirmado.
+
+### 2.19 Estructura de la interfaz
+
+La interfaz se divide en secciones separadas para que se vea limpia y
+ordenada, sin todo amontonado. Se propone una navegación lateral con
+estas secciones:
+
+-   **Ejecución:** indicador de fases, lote activo, botones de inicio,
+    opción de reanudación, barras de progreso y alertas.
+-   **Historial:** consulta de lotes anteriores, ejecuciones,
+    resultados, estados de fases y correos enviados/fallidos/pendientes, con la tabla de
+    lotes, la búsqueda y el detalle expandible del apartado 2.31.
+-   **Logs:** log de ejecución, log de errores y log de inconsistencias,
+    cada uno en su propio panel (apartado 2.17).
+-   **Configuración:** correo y credenciales, rutas de los insumos y las
+    rutas de salida (sección **Carpetas de PDFs y Reportes de salida**: la
+    carpeta de salida —raíz que contiene `PDFs`, `Respaldo`, `Logs` y
+    `Descartados`—, la ruta de informes y la ruta de la bitácora como dato
+    de solo lectura), intervalos y demás parámetros editables (apartado 2.9).
+-   **Métricas:** sección aparte, porque su contenido es distinto al de
+    la operación diaria (ver apartado 2.22).
+-   **Conexiones:** pruebas de los archivos y del correo (ver apartado
+    2.14).
+-   **Inicio de sesión:** pantalla de acceso a la aplicación. Se
+    desarrolla al final (ver apartado 2.23).
+-   En esta versión la aplicación **no pide inicio de sesión**: la
+    entrada «Inicio de sesión» **no aparece** en el menú lateral. En el
+    **pie del menú lateral, abajo a la izquierda, donde estaba esa frase**,
+    se muestra la **versión de la aplicación** como «Versión 0.1.0», que se
+    lee del ensamblado y no se escribe a mano, de modo que cambia sola
+    cuando cambia la versión del proyecto. La pantalla de inicio de
+    sesión **se conserva en el código** por si en otra versión se decide
+    activarla.
+
+Se implementan como secciones de la misma aplicación; si más adelante
+crecen, pueden separarse en módulos.
+
+### 2.20 Estilo visual
+
+-   Aspecto profesional, intuitivo y agradable.
+-   Fondo blanco, con el logo de la empresa como marca de agua grande,
+    visible en cualquier sección.
+-   Los componentes son ligeramente transparentes para que el logo se
+    vea detrás de ellos.
+-   Deseable: tema claro y oscuro, manteniendo estables el fondo, la
+    marca de agua y los componentes en ambos.
+-   El logo lo entrega el analista dejando el archivo en la raíz del
+    proyecto. El equipo de desarrollo debe moverlo a la carpeta
+    `Assets/` y registrarlo como recurso de la aplicación, para que
+    viaje dentro del ejecutable.
+-   No se debe inventar ni sustituir el logo. Si el archivo no está
+    disponible, se solicita.
+-   Pendiente: nombre y formato del archivo del logo.
+
+### 2.21 Notificaciones
+
+-   Al terminar cada fase, la aplicación muestra una notificación
+    flotante en la esquina inferior derecha de la pantalla, al estilo de
+    Windows, si es técnicamente posible.
+-   La aplicación sigue trabajando en segundo plano mientras el analista
+    hace otras cosas, y la notificación le avisa cuándo volver.
+
+### 2.22 Métricas
+
+Debe existir una sección independiente llamada **Métricas**, destinada
+a consultar contadores y estadísticas del funcionamiento del aplicativo.
+No debe confundirse con el modal de seguimiento de una ejecución activa:
+el modal muestra el avance en tiempo real del trabajo actual, mientras
+que Métricas presenta información acumulada e histórica.
+
+Indicadores iniciales propuestos para el tablero:
+
+-   Total de lotes creados.
+-   Total de ejecuciones realizadas, incluyendo reanudaciones.
+-   Cantidad de lotes completados, en curso, interrumpidos y con errores.
+-   Total de jubilados procesados.
+-   Total de PDFs generados correctamente y con error.
+-   Total de correos confirmados como enviados, fallidos, pendientes o
+    con resultado incierto.
+-   Porcentaje de éxito de los procesos y de los envíos, mostrando
+    siempre el numerador y denominador utilizados.
+
+Los indicadores deben poder consultarse de forma global y, cuando
+corresponda, filtrarse por periodo o lote. Los valores deben calcularse
+a partir de los registros persistidos en SQLite; no se deben mantener
+contadores independientes que puedan desincronizarse del historial.
+
+La lista anterior es una propuesta inicial. Los indicadores definitivos,
+filtros, gráficos y periodos de comparación quedan pendientes de
+confirmación.
+
+#### Los indicadores, ya definidos
+
+-   **Cada lote se clasifica por cómo terminó.** El indicador «Éxito de los
+    procesos» cuenta los lotes en cuatro grupos y muestra el porcentaje con su
+    numerador y su denominador:
+    -   **Éxito total**: se generaron todos los PDFs posibles y se enviaron
+        todos los correos que corresponded.
+    -   **Éxito parcial**: el lote terminó, pero faltó algo: un PDF que no se
+        pudo generar o un correo que no salió. **Un lote completado nunca es
+        un fracaso**, aunque alguna de sus fases haya quedado registrada como
+        fallida: si el ciclo terminó, el lote se cuenta como éxito total o
+        parcial según lo que haya quedado pendiente.
+    -   **Fracaso**: la corrida falló o el lote no llegó a procesarse.
+    -   **Detenido o descartado por el analista**: el proceso terminó por
+        decisión del analista («Detener aquí» o «Cancelar y deshacer»); no es
+        un éxito ni un fracaso.
+-   **Los fallos se agrupan por causa.** El indicador «Fallos por causa» cuenta
+    los fallos de envío y de fase agrupados por su motivo: falta de correo,
+    falta de PDF, adjunto del PDF, confirmación del destinatario, escritura
+    del asunto, pulsación de «Enviar», sesión de correo caída y otros motivos.
+    Los que no entren en esas categorías se cuentan como «otros», nunca se
+    pierden.
+-   **El tiempo medio por fase se calcula de lo registrado.** El indicador
+    «Tiempo medio por fase» muestra, para cada fase, el tiempo promedio que
+    tardó en las corridas en que se ejecutó, y cuántas corridas.lo hicieron.
+-   **Los indicadores se pueden filtrar por periodo.** Además del filtro por
+    lote, hay un filtro por periodo (año y mes) que acota los indicadores a
+    ese mes; sin filtros, los indicadores son acumulados de todo el histórico.
+-   **El detalle de cada tarjeta se lee solo, y no hay botones sueltos.** El
+    detalle se despliega **dentro de la tarjeta** con una **flecha** (abajo al
+    cerrado, arriba al abierto) y, al abrirse, **la tarjeta crece**; cerrada,
+    todas las tarjetas miden lo mismo. No hay botones «Ver detalle» debajo de
+    las tarjetas. Cada línea está redactada en palabras, de modo que se entienda
+    qué cuenta sin depender de la tarjeta de arriba.
+-   **Los títulos y las cifras se entienden solos.** Se ven de un vistazo, con
+    su rótulo: los **éxitos totales**, los **éxitos parciales**, los **fracasos**,
+    los **cancelados** y los **detenidos o descartados por el analista**; el
+    **total de correos enviados** y los demás estados del correo; y los **PDFs
+    generados** con sus estados. Ninguna cifra aparece sin rótulo.
+-   **La tarjeta «Comparación entre periodos» no existe.** Salió de la lista
+    de indicadores «pendientes de confirmación» (§5.6) y no aporta nada: se
+    elimina del tablero.
+-   Pendientes de confirmación: los **gráficos**.
+
+#### Las tarjetas se ven iguales y las cuentas cuadran
+
+-   **Todas las tarjetas tienen el mismo ancho y el mismo alto.** Hoy cada
+    tarjeta se ajusta a su texto y las que tienen más líneas quedan más altas:
+    un tablero con tarjetas de tamaños distintos se ve descuidado y no
+    permite comparar de un vistazo. Las tarjetas de Métricas se dibujan con
+    la **misma medida** y, si una tiene más detalle del que cabe, ese detalle
+    va **debajo, desplegable** (se abre y se cierra), nunca ensanchando ni
+    alargando la tarjeta.
+-   **Cada cuenta cuenta lo que dice su rótulo.** Los desgloses de una tarjeta
+    **suman lo mismo que el número grande**, y los subtotales de los lotes
+    suman el total de lotes:
+    -   Los lotes se cuentan por su estado real: los **cancelados** son los
+        cancelados, y los **terminados por el analista** van en su propia línea
+        (no dentro de «cancelados»). Los lotes **listos para reanudar** van en
+        su propia línea. Con eso, las líneas del desglose suman el total de
+        lotes guardados.
+    -   La tarjeta de envíos separa **quién se puede notificar** de **quién no
+        tiene correo**: los «correos pendientes de enviar» son los que tienen
+        correo y todavía no salieron; los que **no tienen correo** van en su
+        propia línea, porque nunca van a enviarse y no son pendientes de envío.
+        El **número grande** de la tarjeta es el **total de destinatarios
+        considerados en el envío** y el desglose lo **particiona** (enviados,
+        fallidos, inciertos, en envío, pendientes de enviar y sin correo): las
+        líneas suman el número grande, sin repetir ni perder a nadie.
+    -   La tarjeta de PDFs separa los **pendientes** de los **descartados**:
+        un PDF descartado no está pendiente de nada.
+    -   Cuando un indicador depende de una cifra que la aplicación todavía no
+        calcula (por ejemplo el éxito de los procesos o el tiempo medio por
+        fase), la tarjeta sigue marcada como **pendiente de definir**; no se
+        inventa un número.
+-   **Los contadores no se cuentan lote por lote.** Al refrescar Métricas no se
+    hace una consulta por lote: se leen los destinatarios de los lotes del
+    filtro en una sola consulta.
+
+### 2.23 Inicio de sesión y control de acceso
+
+**Esta funcionalidad se desarrolla al final**, cuando el resto de la
+aplicación esté terminado y se tenga la información de la base central.
+Todo lo no definido queda marcado como pendiente y no debe inventarse.
+
+Requisito de seguridad: para usar la aplicación, la persona debe
+iniciar sesión con un usuario. La aplicación debe dejar registro de
+cada sesión.
+
+#### 2.23.1 Base de datos central
+
+-   Motor: SQL Server. Es la base de datos que se maneja en la empresa.
+-   Alcance: está pensada para varios aplicativos de la empresa. No es
+    una base local de este aplicativo.
+-   Estado actual: en planeación. Todavía no existe ni se tiene acceso.
+-   Contenido previsto: tabla de usuarios, contraseña de cada usuario y
+    a qué aplicativo o cliente pertenece.
+-   Uso en este aplicativo: solo el inicio de sesión. La aplicación le
+    consulta si el usuario tiene acceso. No se crean tablas de este
+    aplicativo en ella.
+-   Acceso: desde el equipo del analista hacia la base central.
+-   Se propone que la aplicación no descargue contraseñas y que la
+    verificación la haga la base, con las contraseñas almacenadas con
+    hash. Debe confirmarse con quien administre la base.
+
+#### 2.23.2 Dos tipos de credenciales
+
+| Credencial | Para qué sirve | Dónde vive |
+|---|---|---|
+| Usuario y contraseña de inicio de sesión | Entrar a usar el aplicativo. | Base central de SQL Server. |
+| Contraseña de la cuenta de correo | Funcionamiento interno: enviar los correos. | SQLite local, cifrada con DPAPI (apartado 2.10). |
+
+La SQLite local no contiene usuarios del aplicativo.
+
+#### 2.23.3 Registro de sesiones
+
+-   Cada inicio de sesión debe registrarse, incluyendo cuánto duró la
+    sesión y cuándo se desconectó.
+-   Dónde se guarda este registro (base central o local) está pendiente.
+    Los logs técnicos siguen en archivos (apartado 2.17), no en SQLite.
+
+#### 2.23.4 Diseño
+
+-   La autenticación se define como un contrato en la capa Application,
+    por ejemplo `IAuthenticationService`, con su implementación en
+    Infrastructure. Así puede incorporarse al final sin modificar los
+    casos de uso de las fases.
+-   Se propone acceder a la base central con EF Core, con un contexto y un
+    proveedor (SQL Server) independientes de los de la base local.
+-   La cadena de conexión y cualquier credencial de servicio no se
+    guardan en texto plano (apartado 2.10). Cómo se configuran queda
+    pendiente.
+-   Se propone incluir la base central entre las conexiones verificadas
+    (apartado 2.14) cuando exista.
+-   Si la base central no está disponible, se recomienda bloquear el
+    acceso por tratarse de un tema de seguridad. La decisión está
+    pendiente.
+-   Los pendientes de esta sección están en el apartado 5.8.
+
+------------------------------------------------------------------------
+
+#### 2.23.5 Almacenamiento de contraseñas
+
+Esta regla aplica a las contraseñas de los usuarios del aplicativo, que
+viven en la base central (apartado 2.23.1). No aplica a las credenciales
+de servicio del apartado 2.10.
+
+Ninguna contraseña se guarda de forma reversible, ni siquiera cifrada. Se
+guarda solo un derivado del que no se pueda volver a la contraseña.
+
+-   **Función de derivación lenta.** Se usa **Argon2id** con un mínimo de
+   19 MiB de memoria, 2 iteraciones y 1 hilo (m=19456 KiB, t=2, p=1), o
+   **PBKDF2-HMAC-SHA256 con al menos 600.000 iteraciones**. Cualquiera de
+   las dos es aceptable; el parámetro elegido se documenta en la
+   implementación.
+-   **Sal por usuario.** Sal aleatoria distinta para cada contraseña, de
+   al menos 16 bytes, guardada junto al derivado.
+-   **Prohibido el hash rápido.** No se usa MD5, SHA-1, SHA-256 ni
+   SHA-512 "pelados" para contraseñas. Son funciones pensadas para
+   calcularse rápido, y esa velocidad es justamente la que le permite a
+   quien se lleva la base probar miles de millones de candidatas por
+   segundo.
+-   **Prohibido el cifrado reversible.** Guardar la contraseña cifrada
+   permite recuperarla; el requisito es que no se pueda.
+-   **Comparación en tiempo constante** al verificar, para no filtrar
+   información por el tiempo de respuesta.
+-   **Sin contraseñas en logs, mensajes de error, configuración ni
+   pantalla.** Aplica la misma regla del apartado 2.17.
+-   La contraseña nunca se muestra, ni al administrador. Cuando hay que
+   restablecerla se reemplaza por una nueva; la anterior no se recupera.
+
+**Nota de alcance:** la contraseña que la aplicación usa para conectarse a
+la base central es una credencial de servicio, no una contraseña de
+usuario: se rige por el apartado 2.10.
+
+### 2.24 Ejecución visible: alertas, fases omitidas y cronómetro
+
+#### 2.24.1 Barra de alerta permanente
+
+En la parte superior de la ventana hay una barra de estado de la
+configuración. No es un modal y no bloquea nada.
+
+-   Si el correo no está configurado, muestra en tono de advertencia: "El
+    correo no está configurado. No se procesará el envío de correos, en
+    caso de existir documentos por enviar."
+-   Si no hay carpeta de salida configurada, agrega: "No hay carpeta de
+    salida configurada. No se generarán PDFs."
+-   Si no hay ruta de informes configurada, la aplicación lo avisa y el
+    informe de notificaciones no se genera (apartado 2.12.2).
+-   Cuando todo está configurado, la barra **desaparece**. Una advertencia
+    que nunca se apaga deja de leerse.
+-   La barra no impide iniciar el proceso: informa qué va a dejar de
+    hacerse.
+
+Además de la barra, el indicador de fases marca cada fase omitida con su
+motivo, por ejemplo "Fase 4 — omitida: sin correo". Lo que no se va a
+ejecutar tiene que verse donde el analista mira, no solo en un cartel.
+
+#### 2.24.2 Pausa cuando el archivo destino está bloqueado
+
+El proceso no se aborta por un archivo abierto:
+
+1.  Antes de escribir, la aplicación intenta abrir el Consolidado 2 en
+    exclusiva.
+2.  Si está bloqueado, reintenta un mínimo de tres veces en dos segundos
+    —un cliente de sincronización puede bloquear el archivo por un
+    instante— y recién entonces pasa a pausa.
+3.  En pausa, el lote queda con su estado persistido y un panel visible con
+    el nombre del archivo y la instrucción de cerrarlo. Hay un botón de
+    play para continuar.
+4.  Al reanudar, se reintenta el acceso y se revalidan las huellas de los
+    dos insumos antes de escribir.
+5.  Si la aplicación se cierra estando en pausa, al abrirla encuentra el
+    lote igual y ofrece reanudar.
+
+La pausa ocurre **antes** de comenzar a escribir, nunca en el medio. La
+escritura es de una sola vez, desde lo calculado en memoria.
+
+#### 2.24.3 Escritura en memoria y reemplazo
+
+-   Todo el cálculo se hace en memoria. El archivo del analista no se toca
+    hasta el final.
+-   Al final se escribe el resultado y se reemplaza el archivo en un solo
+    paso. Si algo falla antes del reemplazo, el original queda intacto.
+-   No se generan copias, réplicas ni archivos con sufijos: al terminar hay
+    un solo archivo, el mismo, actualizado.
+-   Antes de implementar esto sobre archivos reales se exige la prueba de
+    fidelidad del Anexo H.2.
+
+#### 2.24.4 Fases omitidas y envíos pendientes
+
+La ausencia de un dato opcional no bloquea el proceso; cambia hasta dónde
+llega.
+
+| Situación | Qué hace la aplicación | Estado final |
+|---|---|---|
+| Sin carpeta de salida | Completa el Consolidado 2 y termina | "Terminado sin PDFs" |
+| Con carpeta de salida, sin correo | Genera los PDFs y termina | "Terminado sin correos" |
+| Con todo | Corre las cinco fases | "Terminado" |
+
+**No hay cola de correos.** Si el correo se configura después, se vuelve a
+ejecutar la fase 4 sobre el mismo lote: la aplicación no repite los envíos
+ya confirmados como enviados y envía los pendientes. Nada se pierde y nada
+se duplica.
+
+El estado final nunca dice solamente "terminado". Nombra las fases que se
+ejecutaron y las que se omitieron, con su motivo.
+
+#### 2.24.5 Cronómetro por fase
+
+-   La pantalla de ejecución muestra un cronómetro por cada fase: corriendo
+    en la activa, detenido en las terminadas, y el tiempo total acumulado.
+-   Las marcas de inicio y fin de cada fase se persisten; los campos ya
+    existen en el modelo de datos.
+-   Al terminar, la duración de cada fase queda en el historial del lote.
+-   Las duraciones alimentan la sección de métricas (apartado 2.22), para
+    comparar un mes con otro sin que nadie cronometre a mano.
+-   El cronómetro usa un temporizador de interfaz y el trabajo corre en
+    segundo plano: la ventana nunca se congela y el reloj no miente.
+-   La interfaz no bloquea al analista: puede seguir navegando por la
+    aplicación o usar otras aplicaciones del sistema mientras el proceso
+    corre.
+
+#### El avance vuelve a 0 al cancelar o detener
+
+Mientras la corrida está en marcha, los anillos, porcentajes y contadores muestran su
+avance. **Cuando la corrida termina —se completa con el informe de notificaciones
+generado, se cancela, se detiene con «Detener aquí» o se cancela y deshace—, los cinco
+anillos vuelven a 0** y la pantalla queda limpia para la siguiente corrida. Lo que se
+conserva en disco y en la base (PLANILLA, PDFs, correos ya enviados, informe) depende de
+la salida elegida, pero **el ciclo de esa corrida en los anillos se limpia siempre**.
+Una corrida nueva parte de cero por sí sola. Al **abrir o reintentar un lote cargado**,
+las fases ya `COMPLETADA` muestran su anillo y contadores **llenos** (no en 0) y las
+fases pendientes quedan en 0; una fase en ejecución o esperando confirmación conserva el
+aviso de detalle no guardado. Al abrir la aplicación **sin ninguna corrida en marcha**,
+los cinco anillos quedan en cero de forma uniforme: nunca unos llenos y otros en cero.
+(Reemplaza la regla de la 0.44, que conservaba el avance al terminar la corrida.)
+
+**El anillo de la Fase 5 se ve llenarse.** Al generar el informe de
+notificaciones, el anillo de la Fase 5 llega al 100 % (sus tres partes: armar
+las tablas, escribir el Excel y cerrar el lote) **antes** de que el ciclo
+termine y los anillos se reinicien.
+
+**Los pasos de la Fase 5 se ven en vivo y dicen la verdad.** La fase arranca sola al
+terminar el envío de correos (Fase 5, regla 9) y cada paso se marca cuando de verdad
+ocurrió: la marca de «armar las tablas del informe» no se pone verde antes de armar las
+tablas, se cede el turno de pintado después de cada marca para que se vean las
+transiciones (rojo, ámbar y verde), y **el paso en curso se muestra junto al indicador de
+la fase** (por ejemplo, «Escribe el Excel del informe»). El anillo de la Fase 5 llega al
+100 % antes de que el tablero se reinicie. Al terminar la corrida y **volver a
+Ejecución**, la fase 5 y el informe siguen siendo coherentes: el estado del lote recién
+terminado no desaparece al navegar.
+
+**El lote mostrado no es el lote actual.** Cuando la pantalla muestra un lote
+cargado, ese lote es sólo el que se está operando: el botón de juego **arranca
+un lote nuevo** con la PLANILLA del momento cuando corresponde y nunca reinicia
+por su cuenta las fases de un lote ya avanzado, ni le reenvía correos.
+
+**Una fase cuya fase siguiente ya corrió se muestra llena.** Las fases corren en orden, así
+que si la fase siguiente llegó a ejecutarse, la anterior hizo su trabajo: al reabrir un
+lote, una fase que quedó persistida como `FALLIDA` **pero cuya fase siguiente ya corrió**
+se muestra **llena** (100 %), no en cero. Un anillo en cero junto a una fase posterior
+completa no puede ser cierto. Sólo se muestra en cero —o como fallida— cuando ninguna fase
+posterior llegó a ejecutarse.
+
+**El anillo muestra el porcentaje con su símbolo.** En el centro de cada anillo, junto al
+número, aparece el símbolo `«%»» (por ejemplo `100 %`), para que se lea como un
+porcentaje y no como una cantidad.
+
+#### Si un archivo está abierto, el play no se habilita
+
+Antes de habilitar el botón, la aplicación comprueba que **la BASE y la PLANILLA se
+puedan escribir**. Si alguna está abierta —por ejemplo, abierta en Excel—, el play
+queda **inactivo** y la alerta **nombra cuál de las dos hay que cerrar** y por qué: el
+sistema no puede escribir sobre un archivo que otro programa tiene tomado.
+
+#### La PLANILLA tiene que llegar vacía en las dos columnas que se llenan
+
+Si la PLANILLA trae **valores monetarios ya escritos en las celdas de las pólizas**
+—la cuota mensual y el total mensual de la póliza—, la aplicación avisa **antes de
+empezar** que esas celdas tienen que estar vacías: **el sistema no reemplaza los
+valores que ya están establecidos** y, con las celdas llenas, no puede calcular los
+totales.
+
+#### Las rutas de los insumos no pueden estar cruzadas
+
+-   **Las rutas de los insumos no pueden estar cruzadas.** Antes de dejar jugar, la aplicación comprueba que el **Consolidado 1** (de donde saca las cuotas) y el **Consolidado 2** (la planilla que rellena el analista) **no apunten al mismo archivo y a la misma hoja**: si lo hacen, el botón de juego **queda deshabilitado** y aparece una **leyenda amarilla** que lo dice con claridad y señala **Configuración → Insumos** para corregirlo. Comprueba también que la hoja del Consolidado 1 **traiga algún importe en `CUOTA MENSUAL`**: si no trae ninguno, la Fase 2 no podría completar ningún grupo, así que el botón de juego **queda deshabilitado** y la leyenda **nombra el archivo, la hoja y la columna** que falta. Con las rutas correctas, el botón se habilita y **no hay leyenda**. El aviso de «el archivo está abierto» sigue siendo un aviso, no un bloqueo nuevo.
+-   El **cruce de rutas se avisa siempre**, incluso con el archivo abierto en Excel: comparar archivo y hoja no necesita leer el archivo. Sólo la comprobación de si la BASE trae importes necesita leerla, y si el archivo está abierto se avisa de que no se pudo comprobar. La leyenda dice qué corregir y dónde (Configuración → Insumos), y el botón de juego queda deshabilitado mientras el cruce siga igual.
+
+Los chequeos previos —archivo abierto, celdas llenas y rutas cruzadas— se **vuelven a evaluar solos**: si
+el analista limpia las celdas o cierra el archivo, la aplicación lo detecta sin reiniciar,
+la leyenda desaparece y el play se habilita; si el archivo vuelve a quedar lleno o
+abierto, la leyenda aparece y el play se inactiva. El chequeo de las rutas de los insumos
+se re-evalúa al cambiar las rutas o las hojas en Configuración.
+
+#### El estado de la corrida se relee al terminar y la corrida interrumpida no crea lotes nuevos
+
+-   Al **terminar una corrida** (completada, fallida, cancelada o detenida) la pantalla de Ejecución **vuelve a leer el estado**: la cabecera del lote, su estado y la hora de actualización quedan al día, y los anillos vuelven a reflejar el estado persistido (si el lote ya no está activo o está cancelado, los anillos **vuelven a 0**).
+-   Una **corrida interrumpida** (una ejecución que quedó «en ejecución» sin proceso vivo) **no deja empezar otra**: la pantalla muestra el aviso de corrida interrumpida con sus dos salidas («Reanudar validando huellas» y «Cancelar») y el botón de juego queda **deshabilitado**, en vez de crear un lote nuevo por cada pulsación.
+-   Los **lotes huérfanos** que quedaron «en ejecución» por una corrida fallida **se pueden cancelar desde el Historial** y, al volver a Ejecución, la pantalla queda sin lote y con los anillos en cero.
+
+### 2.25 Indicador de fase: anillo segmentado
+
+El indicador de fases deja de ser una bolita y pasa a ser un anillo
+partido en tantas partes como subprocesos tenga cada fase, con el avance
+de esa fase escrito en el centro. La forma, la división y el color son
+requisitos, no una sugerencia de estilo.
+
+#### 2.25.1 Subprocesos por fase: la fuente de verdad de la división
+
+Un **subproceso principal** es un paso que el analista reconoce como
+paso: algo que la aplicación hace a la vista y que termina o falla por
+su cuenta. Abrir una hoja, leer una fila o escribir una celda no son
+subprocesos: son partes de un subproceso.
+
+La tabla siguiente es el insumo del anillo y de la barra general. Si un
+subproceso se agrega, se quita o cambia de orden, cambia la cantidad de
+partes del anillo y la tabla se actualiza en la misma versión de este
+documento: no se deja para después.
+
+| Fase | Subprocesos | Partes del anillo | Valor de cada parte |
+| --- | --- | --- | --- |
+| 1. Lectura y validación de los dos insumos | 5 | 5 | 20 % |
+| 2. Cruce y llenado del Consolidado 2 | 8 | 8 | 12,5 % |
+| 3. Generación de PDFs | 5 | 5 | 20 % |
+| 4. Envío por correo | 4 | 4 | 25 % |
+| 5. Informe de notificaciones | 3 | 3 | 33,3 % |
+| **Corrida completa** | **25** | — | 4 % cada uno |
+
+La lista de cada fase, en orden de ejecución. Un subproceso marcado
+como **falta** es parte de la fase según esta especificación, pero la
+aplicación todavía no lo ejecuta: su parte del anillo queda vacía y la
+fase no puede llegar al 100 % hasta que exista.
+
+**Fase 1 -- Lectura y validación de los dos insumos (5 partes)**
+
+1.  Revisa la BASE: la abre, comprueba que la hoja elegida exista y que
+tenga las columnas que necesita.
+2.  Revisa la PLANILLA: lo mismo con el Consolidado 2.
+3.  Cuenta las filas de cada hoja y deja dicho cuántas trae cada archivo
+para la fase 2.
+4.  Comprueba que la PLANILLA esté cerrada: abre el archivo destino para
+escribir y, si otro programa lo tiene tomado, deja la fase en pausa con el
+nombre del archivo y espera a que el analista lo cierre.
+5.  Deja registrado en el lote lo que se leyó y las horas de la fase.
+
+**Fase 2 -- Cruce y llenado del Consolidado 2 (8 partes)**
+
+1.  Cruza los dos archivos y arma el llenado en memoria: índice por
+cédula y póliza, grupos, cuota mensual y total del grupo.
+2.  Aparta los grupos con incongruencia, los deja intactos y los anota
+con archivo, hoja, fila, cédula, póliza y motivo.
+3.  Pide confirmación antes de escribir: ruta, grupos, cuotas, totales
+y combinaciones.
+4.  Guarda un respaldo del libro, verificado por tamaño y hash, en la
+    subcarpeta `Respaldo` de la raíz de salida, con la estructura año/mes en
+    letras/día de esa ejecución y el nombre `Respaldos <CÓDIGO DEL LOTE>.xlsx`
+    (apartados 2.12.2 y 2.28 r15).
+5.  Escribe las cuotas, los totales y las combinaciones sobre una copia
+temporal.
+6.  Comprueba lo que quedó escrito: valores, totales, combinaciones y
+que nada más cambió.
+7.  Reemplaza el archivo del analista en un solo paso, con reintentos.
+8.  Deja registrado el estado y las horas de la fase.
+
+**Fase 3 -- Generación de PDFs (5 partes). Nueva sin construir.**
+
+1.  Comprueba si hay carpeta de salida; si no hay, la fase se omite y se
+informa el motivo.
+2.  Genera un PDF por jubilado, con sus rubros en dos tablas.
+3.  Protege cada PDF con la cédula del jubilado.
+4.  Guarda cada PDF en la subcarpeta `PDFs` de la raíz de salida, con la estructura año/mes en letras/día/lote.
+5.  Deja registrado el resultado de cada jubilado.
+
+**Fase 4 -- Envío por correo (4 partes). Nueva sin construir.**
+
+1.  Prepara la lista de correos disponibles: deja fuera a quien no tiene
+correo, lo registra y no lo cuenta como envío.
+2.  Envía los correos, uno por uno, sin congelar la ventana.
+3.  Deja registrado el estado de cada envío: enviado, fallido, pendiente
+o incierto.
+4.  Al reanudar, no reenvía lo ya confirmado.
+
+**Fase 5 -- Informe de notificaciones (3 partes). Nueva sin construir.**
+
+1.  Arma las dos tablas del informe: notificados y no notificados con su
+motivo, con el lote y las fases omitidas.
+2.  Escribe el Excel en la ruta de informes configurada; si no hay ruta de
+informes configurada, el informe no se genera y la aplicación lo dice.
+3.  Cierra el lote como terminado con este informe.
+
+Hoy las fases 1 y 2 llegan al 100 %: sus trece subprocesos existen y se
+cierran. Las fases 3, 4 y 5 no están construidas, así que sus anillos
+quedan en 0 % y la barra general de la corrida no puede pasar del 52 %
+(13 de 25) hasta que se construyan. Que un anillo se detenga es el dato
+correcto, no un defecto: marca la brecha entre lo especificado y lo
+construido.
+
+#### 2.25.2 Forma, medidas y lectura
+
+-   Anillo, no disco: el centro queda libre para el porcentaje.
+-   Los cinco anillos comparten el mismo diámetro exterior, 56 px, para
+    que la fila no salte de tamaño al cambiar de fase. A 44 px la
+    separación entre partes medía entre 1,3 y 2 px y el ojo leía un
+    anillo continuo: el diámetro subió para que las partes se cuenten.
+-   La separación entre dos partes es un sexto del arco de la parte y
+    nunca baja de 3 px de ancho visible: la separación es lo que permite
+    contar el avance de un vistazo, y dos partes contiguas sin corte se
+    leen como una sola.
+-   Con hasta diez partes el diámetro no cambia; con más de diez el
+    anillo crece hasta que cada parte tenga al menos 4 px de arco, para
+    que las partes sigan contándose en lugar de fundirse.
+-   Las partes ya cumplidas se pintan llenas; las que faltan quedan en
+    gris neutro.
+-   En el centro va el porcentaje de la fase, con el mismo color de las
+    partes cumplidas. El número de la fase y su nombre siguen debajo del
+    anillo, sin cambiar de lugar.
+-   El color nunca es la única señal: el porcentaje siempre está escrito
+    y la etiqueta de estado sigue nombrando el estado con palabras.
+
+#### 2.25.3 División y porcentaje: regla de tres
+
+-   La cantidad de partes no es fija ni igual entre fases: es la
+    cantidad de subprocesos principales de esa fase, según el apartado
+    2.25.1.
+-   Todas las partes valen lo mismo. El porcentaje de la fase es la
+    regla de tres directa: partes cumplidas sobre partes totales,
+    multiplicado por cien.
+-   Con las ocho partes de la fase 2 cada una vale 12,5 %: el
+    indicador muestra 0, 12,5, 25, 37,5 y así hasta 100. Cuando la
+    parte no da un número entero el porcentaje se escribe con un
+decimal. No se muestran valores que no se puedan alcanzar con partes
+enteras.
+-   Una parte se cierra sólo cuando la aplicación puede probar que el
+    subproceso terminó. Que el proceso siga vivo no cierra nada.
+-   Un subproceso que falla deja su parte marcada como fallida: no se
+    pinta como cumplida ni se borra del anillo.
+-   Un subproceso omitido (alerta y continuar, apartado 2.24.4) cierra
+    su parte con la marca de omitido y cuenta para llegar al 100 %: la
+    fase termina, pero lo dice.
+-   El porcentaje de una fase nunca retrocede mientras la fase corre.
+
+#### 2.25.4 Orden de llenado y fase activa
+
+-   Las partes se llenan en el sentido de las agujas del reloj, desde
+    las doce en punto, y en el orden de ejecución: el primer subproceso
+    es la primera parte.
+-   No se saltea una parte: si un subproceso posterior termina, no pinta
+    el hueco que dejó uno anterior.
+-   La parte del subproceso que está corriendo se distingue del resto
+    sin cortarla a la mitad: se marca como en curso con una animación
+    suave, y recién pasa a llena cuando el subproceso cierra.
+-   Mientras la fase corre, el anillo conserva el giro que ya tiene hoy
+    el anillo del indicador; el giro no reemplaza al porcentaje ni al
+    llenado de las partes.
+
+#### 2.25.5 Los pasos de la fase: tarjeta con el detalle
+
+La ruleta de tres posiciones se retira. No alcanzaba: mostraba el paso en
+curso y dos vecinos, y dejaba sin respuesta las preguntas que el analista
+hace de verdad — cuántos pasos tiene la fase, cómo se llaman y cuáles
+faltan.
+
+-   Debajo del anillo va el nombre de la fase y un **ícono de ojo**. Al
+    pasar el puntero sobre el ojo, o al pulsarlo, se abre la tarjeta del
+    detalle de esa fase.
+-   La tarjeta lleva el nombre de la fase, su porcentaje, y **una fila por
+    subproceso** de la fase, en el orden de ejecución del apartado 2.25.1.
+    Cada fila tiene el nombre del paso, su barra y su porcentaje.
+-   La barra de un paso está llena cuando el subproceso está cerrado y vacía
+    cuando no. Un subproceso es atómico: no hay medios pasos, así que cada
+    barra vale 0 % o 100 %. El porcentaje de la fase sigue siendo la regla de
+    tres de los cerrados sobre el total (apartado 2.25.3).
+-   La tarjeta se lee en columna: si un nombre es largo se parte en dos
+    líneas dentro de su fila, nunca se recorta. Todos los pasos se ven; si
+    no entran en la altura disponible, la tarjeta tiene su propio
+    desplazamiento.
+-   Estados de una fila: cerrado con la barra llena en el color de la rampa;
+    en curso con la barra vacía y la marca de en curso; fallido con la barra
+    vacía en rojo; omitido con la barra llena en ámbar; pendiente con la
+    barra vacía en gris.
+-   La tarjeta es de sólo lectura: desde ahí no se ejecuta ni se cambia nada.
+    Se cierra al salir o al pulsar fuera, y no tapa el anillo de la fase que
+    se está mirando.
+-   El giro del anillo no depende de la tarjeta: la tarjeta se abre cuando el
+    analista quiere, y mientras está abierta el avance sigue su curso.
+
+#### 2.25.6 Color
+
+El anillo recorre una sola rampa de color a medida que avanza, y el
+porcentaje del centro toma el color de las partes cumplidas.
+
+| Avance de la fase | Color de referencia |
+| --- | --- |
+| 0 % | Gris neutro en todo el anillo y en el número |
+| Primer tramo | Rojo vino a rojo |
+| Tramo medio | Naranja a ámbar |
+| Tramo alto | Amarillo verdoso a verde claro |
+| 100 % | Verde oscuro, todas las partes llenas y sin gris |
+
+-   La muestra aprobada por el analista es el criterio de aceptación del
+    color; si el valor implementado no coincide con ella, gana la
+    muestra.
+-   El rojo se reserva para la fase que arrancó y está en problemas: una
+    fase fallida o con alerta bloqueante pinta su anillo en rojo, con el
+    mismo color de error que ya usa la aplicación.
+-   Una fase terminada con avisos cierra en verde oscuro, con las partes
+    omitidas marcadas en ámbar: terminó, y se ve que no terminó limpia.
+
+#### 2.25.7 Lo que el anillo no hace
+
+-   No inventa avance: si la aplicación no puede probar que un
+    subproceso terminó, el anillo se queda donde estaba.
+-   No reemplaza a la barra de progreso general del apartado 2.16: el
+    anillo mide una fase, la barra general mide la corrida completa.
+-   No muestra fracciones de parte ni porcentajes intermedios inventados
+    para "que se mueva".
+
+### 2.26 Acciones y marcas de la interfaz
+
+**El botón principal de Ejecución**
+
+-   Hay **un solo** botón para actuar sobre la corrida: redondo, sólo con
+    ícono, centrado **arriba** del contenido, y visible con y sin lote
+    cargado. El pie de la pantalla no tiene botones de acción.
+-   Una sola fuente decide ícono, tooltip, habilitado y color. Los cuatro
+    estados son:
+    -   **falta la configuración mínima**: verde opaco, ícono de play,
+        deshabilitado;
+    -   **se puede iniciar o reanudar**: verde vivo, ícono de play, habilitado;
+    -   **corriendo**: verde vivo, ícono de pausa, habilitado;
+    -   **en pausa pedida por el analista**: amarillo, ícono de play,
+        habilitado.
+-   **Con el lote listo para enviar** (fase 3 COMPLETADA, al menos un destinatario con PDF
+    `GENERADO` y correo, y correo activo configurado), el mismo botón sigue verde vivo con
+    el ícono de play y su leyenda y su nombre accesible dicen «Enviar correos»: al pulsarlo
+    ejecuta la fase 4. Si falta el correo activo o no hay destinatarios enviables, queda
+    deshabilitado con la leyenda que corresponde. No hay botón de acción aparte para
+    enviar correos.
+-   La pausa **sólo se atiende entre pasos** y nunca en medio de la escritura
+    del libro: pedida mientras escribe, deja la marca y se atiende después.
+    El escritor del libro no consulta esa marca.
+-   Un lote a medias **no** pone el botón en amarillo ni lo deja inerte:
+    apretarlo inicia una corrida nueva. La continuación de un lote
+    interrumpido todavía no está implementada y el botón no la promete.
+
+**Configuración**
+
+-   Con algo editado, junto a Guardar aparece **Cancelar**. Al pulsarlo se
+    descarta **todo** lo editado, en todas las tarjetas, y la pantalla vuelve
+    a lo guardado releyéndolo del origen de datos, no de una copia paralela.
+    No pide confirmación: no destruye nada que ya estuviera guardado.
+-   El título de cada tarjeta **obligatoria para el funcionamiento mínimo**
+    empieza con un **asterisco rojo**. Cuáles son se deriva de la misma
+    declaración que decide si se puede iniciar: no existe una lista paralela
+    que pueda contradecirla.
+-   Una tarjeta **completa por dentro** lleva un **halo verde tenue y difuso**
+    en su borde; una tarjeta vacía, a medias o con un valor inválido no lo
+    lleva. El verde dice «esto está listo» y no debe leerse como aviso.
+
+**Logs**
+
+-   Los tres paneles muestran barra de desplazamiento **vertical y
+    horizontal, siempre visibles**, para poder volver atrás en la bitácora y
+    no sólo mirar el final.
+
+**Lo que la pantalla de Ejecución no muestra**
+
+-   No hay tabla de avance por fase. El avance lo dicen el anillo con su
+    porcentaje, el detalle de cada paso y los logs. Una tabla que repite lo
+    mismo con otro número es una segunda verdad, y dos verdades en la misma
+    pantalla se contradicen.
+-   Con un lote cargado y nada corriendo, el anillo, la barra general y el
+    detalle se derivan del estado guardado: una fase completada cuenta todos
+    sus subprocesos como cerrados y una pendiente ninguno. Una fase cortada a
+    la mitad **no se muestra como cero**: dice que el detalle de sus pasos no
+    se guardó.
+
+
+### 2.27 Cancelar una corrida y descartar el lote
+
+Mientras una ejecución está en curso, Ejecución ofrece el botón de **cancelar la
+ejecución**. La palabra «abortar» no se usa en la interfaz.
+
+1.  Al pulsarlo se abre un **modal de confirmación** que dice, con estas ideas y
+    en lenguaje llano, qué se está por hacer: que **la PLANILLA vuelve a como
+    estaba antes de la corrida**, que **los PDFs ya generados se mueven a la
+    carpeta de descartados y no se tendrán en cuenta para el envío de correos** y
+    que **este lote se descarta**.
+2.  Si el analista confirma, la corrida se detiene y el lote queda en el estado
+    **`CANCELADO_POR_ANALISTA`**. Es distinto de `CANCELADO`, que cubre la
+    ejecución interrumpida que se cancela al abrir la aplicación (Anexo F.10).
+3.  Un lote `CANCELADO_POR_ANALISTA` **se descarta**: no se reanuda, no se
+    reprocesa, no se le envían correos y no se toca en ninguna corrida posterior.
+    El historial lo muestra con ese nombre.
+4.  La fase que estaba en curso se cierra como **cancelada**, con su motivo.
+5.  La cancelación se atiende **entre pasos**, nunca dentro de la escritura de la
+    planilla ni dentro de la escritura de un PDF: se espera a que el paso en
+    curso termine. Es la misma regla que la pausa (§2.26).
+6.  Si el analista cierra el modal sin confirmar, la corrida **sigue**.
+7.  Al confirmar la cancelación, el **botón de cancelar desaparece** y el botón de
+    play queda disponible para iniciar una corrida nueva.
+8.  **La aplicación no borra archivos.** Los PDFs ya generados siguen en la carpeta
+    de salida y la planilla queda como quedó escrita. Lo que se descarta es el lote,
+    no el trabajo en disco; los correos de ese lote no se envían porque el lote no
+    vuelve a ejecutarse.
+
+#### De dónde sale el archivo que se envía por correo
+
+El envío de la fase 4 no busca archivos en una carpeta: lee, jubilado por
+jubilado, la ruta del PDF que la fase 3 dejó guardada (`BatchRecipient.PdfPath`),
+junto con su estado de envío. Por eso un lote descartado no puede enviar nada: no
+es que se borren sus archivos, es que su fase 4 no corre.
+
+#### Las dos paradas: «Cancelar y deshacer» y «Detener aquí»
+
+Existen dos formas de cortar una corrida, y cada una dice exactamente lo que hace:
+
+1.  **«Cancelar y deshacer»** es la cancelación de las reglas 1 a 12: restaura la
+    PLANILLA, mueve los PDFs a descartados y deja el lote `CANCELADO_POR_ANALISTA`
+    y descartado.
+2.  **«Detener aquí»** corta la tanda donde está y **no borra ni mueve nada**: la
+    PLANILLA queda como quedó escrita, los PDFs quedan donde están, los correos ya
+    enviados quedan **Enviado** y el resto queda **Pendiente**, y el lote queda
+    `TERMINADO_POR_ANALISTA` («Terminado por el analista»), sin ofrecer reanudar: se
+    conserva hasta donde se hizo y no se le envían más correos. Es una parada con
+    evidencia.
+3.  **Cada modal dice la verdad de su parada**: qué se conserva, qué se deshace y
+    qué queda sin hacer. El modal de «Cancelar y deshacer» aclara que **los correos
+    ya enviados no se pueden desenviar**, porque un correo que salió salió.
+4.  **La parada por sesión vencida** (apartado 2.30 r6 y r11) no es ninguna de las
+    dos: el envío se detiene solo y el lote queda **reanudable**.
+5.  **Las dos paradas están disponibles también al terminar**: con el lote esperando
+    envío o ya completado, «Cancelar y deshacer» deja el lote `CANCELADO_POR_ANALISTA`
+    («Cancelado por el analista») y «Detener aquí» lo deja `TERMINADO_POR_ANALISTA`
+    («Terminado por el analista»); si no se enviaron correos, el lote queda hasta los
+    PDFs. Los dos estados se muestran con ese nombre en el Historial y no se reanudan.
+6.  **Los botones del modal siempre se ven**: con los textos largos de las paradas, el
+    modal ajusta su altura al área de trabajo, el mensaje se desplaza dentro del modal
+    si hace falta y los botones de confirmar y negar quedan siempre visibles con colores
+    explícitos de alto contraste (aunque el tema de la aplicación sea oscuro); cerrar el
+    modal sin confirmar no cambia nada.
+
+
+### 2.28 Cada paso del proceso se autoriza con el botón
+
+La ejecución **no es una corrida continua que hace todo**. Cada paso pide su propio
+permiso: el botón único de la pantalla (el play redondo de §2.26) **dice siempre qué
+está autorizando** el analista, con su leyenda de una línea, clara y contundente, y su
+nombre accesible. No hay un botón anónimo que a veces hace una cosa y a veces otra, ni
+botones de acción aparte para cada paso.
+
+1.  **«Iniciar proceso»** (el play con un lote nuevo) ejecuta la corrida —leer los
+    insumos, cruzar y escribir la PLANILLA y generar los PDFs (fases 1 a 3)— de corrido y
+    se detiene al terminar. No envía correos.
+2.  **«Enviar correos» es el mismo play.** Cuando la fase 3 del lote cargado quedó
+    COMPLETADA y el lote espera el envío, el play sigue activo, su leyenda y su nombre
+    accesible dicen «Enviar correos» y al pulsarlo ejecuta la **fase 4**. No existe un
+    botón aparte de «Enviar correos». Cuando la fase 4 termina con correos `FALLIDO` o
+    `INCIERTO`, la aplicación hace primero el **segundo intento** automático de esos
+    destinatarios y después genera el informe (Fase 5, reglas 9 y 10); el **reintento
+    manual** queda en un **botón propio con un ícono de flecha circular, debajo del
+    play**, y no en el play: el play vuelve a su papel de «Iniciar proceso» o «Nueva
+    ejecución». Ese botón es el **tercer intento**: al pulsarlo ejecuta una
+    tanda nueva sólo con esos destinatarios fallidos o inciertos —con el aviso de que
+    puede duplicar un correo— y al terminar **regenera el informe** para que no quede
+    viejo (Fase 5, regla 11); los `ENVIADO` no se reenvían y los omitidos (sin correo o
+    sin PDF) no entran. Si no quedan correos `FALLIDO` ni `INCIERTO`, ese botón **no
+    se muestra**, y tampoco durante una corrida en marcha.
+3.  Para que el play envíe se requiere la fase 3 COMPLETADA, **al menos un jubilado con
+    su PDF en estado `GENERADO`** y correo, y **un correo activo configurado** (apartado
+    2.9.3).
+4.  **Si todos los PDFs del lote están `DESCARTADO`, o no hay ninguno enviable, o no hay
+    correo activo configurado, el play no está activo** y la pantalla muestra la leyenda
+    que corresponde: «Para enviar correos, debe configurar un correo» cuando falta el
+    correo. No se muestra un botón que al pulsarlo solo puede negarse: eso es un botón
+    que miente.
+5.  **La fase 5 no se pulsa: arranca sola al terminar el envío.** Con la fase 4 terminada
+    o sin envíos pendientes, la aplicación hace primero el **segundo intento** de los
+    destinatarios `FALLIDO` o `INCIERTO` y **después** genera el **informe de
+    notificaciones** de ese lote, haya fallos o no, sin esperar ningún clic (Fase 5,
+    reglas 9 a 14). El botón de juego ya no ofrece «Generar informe de notificaciones» ni
+    hay un «Generar reporte» aparte.
+6.  **Ninguna fase arranca si la anterior no está COMPLETADA.** La cadena es estricta: se
+    prefiere más tiempo a que un paso avance sobre una base que no terminó.
+7.  Cada paso, al terminar, **devuelve el botón al analista** con la leyenda del paso
+    siguiente. La única cadena que corre sola es la del cierre del envío: al terminar la
+    fase 4 se hace el segundo intento automático y se genera el informe de notificaciones
+    (regla 5 y Fase 5, reglas 9 a 11).
+8.  **El botón de cancelar la ejecución existe sólo mientras hay un paso en curso.**
+    Terminado el último paso del lote —o cancelado—, el botón de cancelar **desaparece** y
+    no queda ningún botón de proceso activo: el lote terminó.
+9.  **Cancelar antes de terminar no deja rastro usable.** La aplicación no borra: mueve y
+    restaura.
+    - **Los PDFs ya generados se mueven** a la **carpeta de los PDF descartados**
+      (`<raíz de salida>\Descartados\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`),
+      con la misma estructura de año, mes en letras, día y carpeta del lote de la
+      ejecución —con la fecha en que empezó la ejecución— (apartado 2.12.2): los PDFs de
+      ese lote van juntos ahí, con el nombre del jubilado. Sólo se mueven los
+      PDFs generados por esa corrida: los de otras corridas no se tocan. Dejan de estar en
+      la subcarpeta `PDFs` de la raíz de salida, para que esa carpeta signifique «PDFs de
+      una corrida que terminó».
+    - Cada jubilado queda con su PDF marcado **`DESCARTADO`** en la base, apuntando a la
+      ruta nueva.
+    - **Antes de restaurar**, se guarda en esa misma carpeta una copia de la PLANILLA tal
+      como quedó escrita, con fecha y hora, como evidencia de lo que la corrida hizo.
+    - **La PLANILLA vuelve a su ruta y con su nombre original**, con el contenido del
+      respaldo verificado que esa corrida hizo. El respaldo se copia encima del archivo
+      original; **no se renombra ni se mueve**, y el respaldo queda donde estaba por si
+      hace falta otra vez.
+    - **Si la corrida no llegó a escribir**, no hay nada que restaurar: se informa y el
+      archivo queda como está. El respaldo se crea antes de escribir, así que la
+      ausencia de respaldo significa que el original nunca se tocó.
+    - El **consolidado (BASE) no se toca nunca**: la aplicación sólo abre para escribir la
+      PLANILLA.
+    - El lote queda en `CANCELADO_POR_ANALISTA` y no se reanuda.
+10. **Para poder restaurar, la corrida guarda la ruta del respaldo que usó.** Sin ese dato
+    la restauración es una adivinanza entre varios respaldos del mismo archivo.
+11. **Cancelar durante el envío** se dice sin adornos: los correos ya confirmados quedan
+    enviados y no se deshacen; los que faltaban no salen.
+12. **La carpeta de los PDF descartados es la subcarpeta `Descartados` de la raíz de salida**, con la estructura
+    `<raíz de salida>\Descartados\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`
+    (apartado 2.12.2). La aplicación la crea dentro de la raíz de salida; si no hay
+    carpeta de salida configurada, la raíz es `%LOCALAPPDATA%\FonPrebel\Salida\` y
+    los descartados quedan en `%LOCALAPPDATA%\FonPrebel\Salida\Descartados\…`. Nunca
+    se dejan los descartados mezclados con los válidos.
+15. **Año, mes y día de las carpetas.** El año, el mes y el día de las carpetas de salida,
+    de respaldo, de informe, de bitácora y de descartados son los de la **fecha en que empezó la
+    ejecución**, de modo que todos los archivos de un lote van siempre juntos aunque la
+    corrida cruce la medianoche; el mes se escribe con su nombre en español y en
+    mayúsculas y el día sin ceros (apartado 2.12.2). El código del lote es su número
+    consecutivo único con el prefijo `LOT-` (por ejemplo `LOT-048`), sin año ni mes. El asunto y el cuerpo del
+    correo, y el período del PDF, siguen saliendo de la pestaña de la PLANILLA que se
+    procesa.
+13. **Las fases 4 y 5 todavía no están construidas** (B5, B6, B7). Mientras no lo estén,
+15. **El objetivo de esta entrega es que un lote nunca deje la pantalla trabada y que la lectura, el copiado, el llenado, el cálculo de totales y la generación de PDFs queden sin errores.** Las fases 4 y 5 quedan fuera de alcance hasta que se construyan.
+14. **Mientras las fases 4 y 5 no estén construidas, el lote se cierra `COMPLETADO` al
+    terminar la fase 3.** No queda abierto esperando un permiso que todavía no existe: un
+    lote que terminó lo que sabe hacer no puede aparecer como interrumpido al abrir la
+    aplicación. Cuando el envío se construya, el lote queda abierto esperando ese permiso.
+    el botón de esos pasos **lo dice con un texto claro** en vez de fingir que hace algo.
+
+### 2.29 Las bitácoras dicen la verdad y la pantalla no muestra trazas
+
+1.  **Ninguna pantalla distinta de Logs muestra registros del proceso.** La sección
+    de registros que aparece **debajo de los anillos de avance** en Ejecución **se
+    retira**: lo que había ahí se lee en Logs.
+2.  La **bitácora de ejecución** registra el recorrido **paso por paso**, con hora:
+    que se leyó la BASE, que se cruzó y cuántos grupos, que se escribió la PLANILLA
+    y cuántas celdas, que se generaron los PDFs y cuántos, y qué fase cerró y con qué
+    resultado.
+3.  La misma bitácora registra **lo que hizo el analista**: inició el proceso,
+    reanudó, canceló o descartó el lote, con la hora y el código del lote.
+4.  Cuando algo **no se pudo hacer**, la bitácora dice **por qué y sobre qué**: el
+    archivo que estaba abierto, la fila que no se pudo procesar, la hoja que no
+    apareció. Un archivo tomado por otro programa no puede quedar en un aviso de
+    pantalla y desaparecer.
+5.  La **bitácora de errores** registra las **excepciones de verdad**, con su tipo, su
+    mensaje y dónde ocurrieron, sin secretos: nunca la contraseña ni la cédula como
+    dato de apertura.
+6.  Si una fila o un grupo **no se procesa**, el motivo queda en la bitácora que
+    corresponde. Nada se descarta en silencio.
+
+#### La carpeta de la bitácora y su ruta a la vista
+
+1.  Los archivos de la **bitácora** (ejecución, errores e inconsistencias) se guardan en la **misma estructura de carpetas** que el resto de salidas, pero **sin la carpeta del lote** —los logs son **por día**, no por lote—: `<raíz de salida>\Logs\<AAAA>\<MES EN LETRAS>\<DÍA>\` (si no hay carpeta de salida configurada, `%LOCALAPPDATA%\FonPrebel\Salida\Logs\…`). La subcarpeta `Logs\` **la crea el sistema** dentro de la **raíz de salida**, al lado de `PDFs`, `Respaldo` y `Descartados`, y queda **oculta** (atributo «oculto» de Windows): ante el Explorador del analista no se ve salvo que active «Ver → Mostrar → elementos ocultos». La carpeta del día **la crea el sistema** y los archivos del día **siempre están allí**; los que se ven en pantalla son **exactamente** los de esa carpeta.
+2.  En **Configuración** la **ruta de la bitácora** aparece como un dato **de solo lectura**: el analista puede **copiarla** (por si algo falla y quiere archivarla) pero **no** escribirla ni cambiarla; la app la crea y la mantiene. La ruta mostrada es la de la bitácora dentro de la raíz de salida (`<raíz de salida>\Logs\…`).
+
+3.  La **bitácora tiene respaldo**, para que no se pierda nada, y funciona **igual que el respaldo del Excel de insumos**: antes de **vaciar** un log desde la pantalla de Logs, la app **copia** el archivo a `<raíz de salida>\Logs\Respaldos\<AAAA>\<MES EN LETRAS>\<DÍA>\` (dentro de la carpeta oculta `Logs\`) con **la hora en el nombre** (por ejemplo `ejecucion 2026-12-22 11-36.log`) y **después** vacía el archivo actual. En esa carpeta se acumulan **tantas copias como veces se borre o se ejecute** en ese día. Además, el propio log deja **constancia de a qué hora se pidió el borrado**, para que quede rastro de la operación. Esa carpeta de respaldos también es un dato **de solo lectura** en Configuración, para que el analista pueda copiarla si quiere archivarla.
+#### La tarjeta del detalle va sincronizada con el anillo
+
+1.  **La tarjeta y el anillo muestran el mismo avance en el mismo instante.** Si el
+    anillo va por 6 de 10 subprocesos, la tarjeta tiene 6 filas llenas y la séptima
+    en curso. La tarjeta no puede quedar vacía mientras el anillo ya avanzó, ni
+    llenarse entera recién cuando la fase termina.
+2.  **La fila del subproceso en curso se ve en curso y dice cuál es**, para que el
+    analista sepa en qué fase y en qué subproceso quedó.
+3.  **Un subproceso sigue siendo atómico**: su barra se llena cuando cierra, no a
+    medias. No se inventa un porcentaje dentro de un paso que no lo tiene.
+4.  **Una fase que corre en milisegundos se ve pasar por sus pasos.** El trabajo no se
+    ralentiza de forma artificial: lo que se hace es **ceder el turno de pintado**
+    después de cada marca para que las transiciones se vean en vivo (Fase 5, regla 12).
+
+#### Abrir el detalle y ver las divisiones
+
+1.  **La tarjeta del detalle se abre al pasar el puntero sobre la fase completa** —anillo,
+    nombre, estado y leyenda—, no sólo sobre el ojo, y también al pulsarla.
+2.  La apertura al pasar el puntero **espera medio segundo**, para que cruzar la pantalla no
+    abra tarjetas al pasar.
+3.  **Las divisiones del anillo se ven con el máximo de subprocesos** que tiene una fase (ocho).
+    La separación entre segmentos crece con el tamaño del anillo y no se confunde con el grosor
+    del trazo: dos segmentos seguidos tienen que distinguirse a simple vista.
+4.  El anillo puede **crecer dentro de su columna** sin que la quinta fase se caiga a una
+    segunda fila.
+
+#### Leer y vaciar las bitácoras
+
+1.  **Cada bitácora muestra sólo lo suyo.** Lo de ejecución en ejecución, lo de errores
+    en errores y lo de inconsistencias en inconsistencias. Nada se mezcla.
+2.  **Cada línea se pinta según su severidad.** La información en el color de texto
+    normal; **las advertencias en ámbar**; **los errores en rojo**. En la bitácora de
+    inconsistencias **todas las líneas van en ámbar**, porque todo lo que hay ahí es una
+    inconsistencia.
+3.  **Todos los pasos de la corrida quedan en la bitácora de ejecución**, en orden y con
+    su hora. Una corrida se tiene que poder seguir de principio a fin leyendo ese
+    archivo, sin saltos ni pasos que falten.
+4.  **Cada bitácora tiene su propio botón de borrar**, que vacía esa y sólo esa, para
+    poder seguir varias corridas sin que se mezclen.
+5.  **Lo borrado no vuelve**: si se vacía una bitácora y la aplicación se cierra y se
+    vuelve a abrir, sigue vacía. El vaciado se hace **a través del escritor de la
+    aplicación**, nunca borrando el archivo por fuera mientras está abierto.
+
+#### Los botones del modal dicen qué hacen
+
+6.  En el modal que confirma cancelar una corrida interrumpida, los dos botones dicen
+    **«Sí, descartar el lote»** y **«No, dejarlo»**. Nunca dos botones que digan
+    «cancelar» con significados opuestos: es la forma más fácil de que el analista
+    descarte un lote creyendo que lo conserva, o al revés.
+
+#### Nombre, tamaño y vaciado de las bitácoras
+
+1.  **Los tres archivos se llaman en español**: `ejecucion.log`, `errores.log` e
+    `inconsistencias.log`. Los días anteriores **conservan el nombre con el que se
+    escribieron**: cambiar el nombre no renombra el pasado ni borra nada.
+2.  **Cada panel tiene alto suficiente para leer.** La pantalla se desplaza si los tres no
+    entran, y el desplazamiento interno del texto sigue como está. Un panel que obliga a
+    leer en una ventanita de dos renglones no sirve.
+3.  **Toda inconsistencia detectada deja su línea.** Si el cruce encuentra un grupo sin
+    tocar, una fila sin completar o un conflicto de importes, y la pantalla lo muestra
+    pero la bitácora no lo registra, es un defecto, no una preferencia.
+4.  **Vaciar una bitácora pide confirmación** y el modal dice **cuántas líneas se van a
+    perder**. Cerrar el modal sin confirmar no toca el archivo.
+
+#### El correo y la sesión en la bitácora
+
+1.  **Ingreso y sesión.** La bitácora de ejecución registra cada intento de ingreso a
+    Outlook con su resultado, el pedido de verificación en dos pasos y su finalización
+    por el analista, y cada cambio del estado de la sesión (Activa o Caducada) con su
+    hora.
+2.  **Cada correo.** El envío de cada correo deja su línea: a quién se envió o que
+    falló y por qué. La parada por sesión vencida deja su línea con el lote y el
+    resultado de los dos intentos. En la bitácora **nunca** se escribe la dirección de
+    correo, el asunto ni el cuerpo del mensaje: lo que no se pudo enviar tras el segundo
+    intento queda dicho **«no se pudo enviar después del segundo intento»**, con su
+    motivo (Fase 5, regla 10).
+3.  **Sin secretos.** La contraseña, el código de verificación y el contenido del
+    correo no se registran nunca.
+
+### 2.30 El envío de correos por Edge y Outlook web
+
+El banco no habilitó SMTP ni relay para la aplicación. El envío de correos usa
+entonces Microsoft Edge con Outlook web: la aplicación abre Edge con un perfil propio
+que conserva la sesión y hace el trabajo dentro del navegador. El envío y la validación
+periférica de la conexión corren **en segundo plano (headless)**, sin ventana visible ni
+robo de foco; solo se abre una ventana visible de Edge para el ingreso o la verificación
+en dos pasos que el analista deba completar al enviar. Esta es la trampilla acordada y
+reemplaza al servidor SMTP.
+
+#### La sesión y el ingreso
+
+1.  **Edge, sí o sí.** El navegador es Microsoft Edge, con el Edge instalado en la
+    máquina; no se descarga ni se usa otro navegador.
+2.  **Perfil propio y persistente.** La aplicación usa un perfil de Edge propio
+    (carpeta dentro de los datos locales de la aplicación, apartado 2.6) que conserva
+    la sesión de Outlook entre corridas y entre reinicios. La sesión no se pierde
+    porque la aplicación se cierre.
+3.  **La aplicación completa usuario y contraseña.** Al abrir Outlook, la aplicación
+    escribe la cuenta y la contraseña guardadas (cifrada con DPAPI, apartado 2.10) en
+    la pantalla de ingreso. El analista no tiene que tipearlas de nuevo en cada
+    corrida mientras la sesión siga activa.
+4.  **Doble factor de autenticación.** Si Outlook pide verificación en dos pasos, la
+    pantalla de envío lo avisa: que hay que completarla en la ventana de Edge. El
+    analista la completa en Edge o en su celular, como pida Microsoft. El código
+    **nunca pasa por la aplicación**: la aplicación no lo muestra, no lo pide y no lo
+    lee. Cada pedido y cada finalización quedan en la bitácora (apartado 2.29). **La
+    espera no tiene tope de tiempo**: la corrida queda ahí, en el último punto donde
+    llegó, hasta que el analista resuelva, reanude o cancele.
+5.  **Estado de la sesión en la base.** La base guarda si la sesión está **Activa**
+    o **Caducada**, con el momento en que se comprobó, y ese estado se actualiza cada
+    vez que se comprueba. Es lo que permite saber después cuándo se cayó la sesión y
+    por qué se detuvo la tanda.
+6.  **Dos intentos de ingreso.** Si la aplicación intenta ingresar y no queda una
+    sesión activa, vuelve a intentarlo una vez más: **dos intentos**. Si el segundo
+    tampoco logra la sesión, se registra en la bitácora, la sesión queda Caducada en
+    la base y **se detiene el envío del lote**. Un intento cuenta cuando la aplicación
+    completó usuario y contraseña y el ingreso no quedó hecho; no cuenta el tiempo
+    que el analista tarda en completar una verificación en dos pasos.
+
+#### El envío
+
+7.  **Todo lo hace la aplicación con Playwright.** Cuando el analista autoriza el
+    envío de correos, la aplicación hace el resto: por cada jubilado pendiente con
+    correo, arma el correo en Outlook web, adjunta el PDF de ese jubilado
+    (`BatchRecipient.PdfPath`, apartado 2.27) y lo envía. Un correo por jubilado;
+    cada jubilado recibe solo su archivo.
+8.  **Un fallo no frena la tanda.** Si un correo falla (por ejemplo Outlook rechaza
+    al destinatario), ese jubilado queda **Fallido** con su motivo y la tanda sigue
+    con el siguiente.
+9.  **El estado se graba cuando pasa.** Cada destinatario queda en la base como
+    **Pendiente**, **Enviando**, **Enviado** o **Fallido** en el momento en que
+    ocurre, no al final. Si la aplicación se cierra a mitad de la tanda, al reabrir
+    el estado dice la verdad: los enviados quedan Enviado y el resto Pendiente.
+10. **La lista de progreso.** La pantalla del envío muestra los jubilados del lote
+    con su estado y el contador de enviados contra pendientes, actualizándose a
+    medida que se envían. La lista y el contador salen del mismo dato que la base: no
+    hay dos fuentes que se puedan desfasar.
+11. **La sesión vencida a mitad de la tanda.** Si la sesión se cae mientras se envía,
+    la aplicación intenta ingresar de nuevo con las credenciales guardadas. Si el
+    ingreso funciona, la tanda sigue desde el primer pendiente. Si tras los dos
+    intentos no queda sesión activa, se registra en la bitácora, la sesión queda
+    Caducada y el envío del lote se detiene: lo enviado queda Enviado, el resto
+    Pendiente, y el lote queda **reanudable para la próxima** (§2.30 r6).
+12. **Cancelar se atiende entre correo y correo**, nunca a mitad del envío de uno: lo
+    ya enviado queda enviado y lo que faltaba no sale (§2.27).
+13. **Sin correo configurado no hay envío.** Con la tarjeta Correo y credenciales vacía
+    o con el correo eliminado, la fase de envío queda inactiva, con la leyenda «Para
+    enviar correos, debe configurar un correo», y no arranca: queda en cero (§2.9.3,
+    §3 Fase 4).
+14. **El lote queda abierto esperando el envío.** Al terminar la fase 3 el lote no se
+    cierra `COMPLETADO`: queda pendiente por envío de correos, que es el permiso
+    siguiente (§2.28 r14).
+
+#### Las bitácoras del correo
+
+15. La bitácora de ejecución registra: cada intento de ingreso y su resultado, que se
+    pidió la verificación en dos pasos, que el analista la completó, el cambio de
+    estado de la sesión, el envío de cada correo —enviado o fallido con su motivo— y la
+    parada por sesión vencida. Sin contraseñas ni códigos.
+16. **La selección de la cuenta.** Cuando la pantalla de ingreso de Microsoft es la
+    selección de cuenta (la que ofrece las cuentas ya conocidas por Windows o Edge y
+    la opción «Usar otra cuenta», sin campo de correo), la aplicación pulsa «Usar otra
+    cuenta» y continúa el ingreso con la cuenta y la contraseña guardadas, igual que
+    en la regla 3; desde ahí valen la verificación en dos pasos, los dos intentos y el
+    estado de la sesión de las reglas 4 a 6. Si la página no ofrece «Usar otra
+    cuenta», el intento falla con su motivo como hasta ahora.
+17. **La copia (CC).** Si la tarjeta Correo y credenciales tiene direcciones en
+    **Copia (CC)** (§2.9.3 r7), cada correo de la fase 4 las escribe en el campo Cc de
+    Outlook web (copia visible), además del destinatario en Para. Si Outlook no deja
+    abrir o llenar el campo Cc, el envío de ese destinatario queda Fallido con el
+    motivo «No se pudo agregar la copia (CC) en Outlook.» y no sale sin la copia. Sin
+    direcciones de copia, el envío no toca el campo Cc.
+18. **Si el redactor no aparece o falta un botón o un campo, la bitácora lo dice.**
+    Cuando el envío no encuentra el botón de redactar o un campo del redactor (Para, Cc,
+    Asunto, cuerpo, adjuntar o Enviar), `errores.log` registra el motivo, la URL saneada
+    y el título de la página y las etiquetas visibles de botones y campos (`aria-label`,
+    `placeholder`, texto de controles, acotadas), **sin contenido del correo**: nada de
+    destinatarios, asunto, cuerpo, códigos ni contraseñas.
+19. **El PDF se adjunta de verdad y el cuerpo va en párrafos.** El PDF se adjunta por
+    el control de archivos que admite PDF (no por el de imágenes insertadas en el
+    editor) y se espera a que el adjunto aparezca en el compositor antes de pulsar
+    Enviar; si no queda adjunto, el envío falla con motivo claro y **no se pulsa
+    Enviar**. El cuerpo conserva el texto acordado pero se escribe en párrafos con
+    saltos de línea y espacios entre ellos (saludo, destinatario, cuerpo, contraseña,
+    nota, agradecimiento, duda y despedida), sin un bloque único ni componentes ajenos.
+    El destinatario escrito en Para queda confirmado como chip y el botón Enviar debe
+    estar habilitado antes de pulsarlo; si está deshabilitado, el envío falla con motivo
+    claro.
+20. **Después de pulsar Enviar no se descarta a ciegas.** Si tras pulsar Enviar el
+    compositor no se cierra en el plazo, el envío devuelve su fallo con motivo y
+    diagnóstico **sin pulsar Descartar** (el correo pudo ser aceptado) y se recupera la
+    bandeja para el siguiente destinatario. Los fallos anteriores a Enviar sí descartan
+    el compositor, para que el siguiente destinatario no herede «No se encontró el botón
+    «Nuevo mensaje» en Outlook web.»
+21. **Segundo plano sin robar el foco (S102).** El envío de la fase 4 abre Edge en modo
+    headless con el perfil persistente cuando la sesión ya está activa, de modo que el
+    analista puede trabajar en otras ventanas mientras envía. Si la sesión exige ingreso
+    o verificación en dos pasos, se abre Edge visible solo para esa intervención humana y
+    tras autenticar el envío continúa en segundo plano. La validación periódica de la
+    conexión del correo (cada 2 minutos) y el botón «Comprobar conexión» corren también en
+    headless, sin ventana ni foco; si hay verificación en dos pasos pendiente no se abre
+    ventana ni se espera: se informa el estado correspondiente.
+22. **Redactor y diálogos reales (S96, S99, S101).** El destinatario se confirma como chip
+    visible real, por el campo vacío leyendo su valor real o por el botón Enviar visible y
+    habilitado; el texto tecleado dentro del campo no cuenta como chip y no se deja abierto
+    el desplegable de sugerencias bloqueando Asunto/Cc/cuerpo. La bandeja usa el host
+    actual `https://outlook.cloud.microsoft/mail/`. Si el botón Enviar desaparece un
+    instante durante un re-render, el envío lo reintenta durante el plazo antes de
+    fallar. Los diálogos de Outlook «Discard message» y «Please wait to send» se confirman
+    con OK/Aceptar (texto exacto en el primer control visible, no Cancel) y, si el
+    compositor no cierra tras el OK, se aplica la recuperación existente.
+23. **La pantalla de Ejecución no muestra el listado de correos (S103).** Ejecución no
+    muestra la sección/tarjeta «Envío de correos» ni contadores ni filas de personas con
+    su estado o motivo; esa información se consulta en el Historial (apartado 2.31), que
+    conserva el detalle por lote y persona. El envío real y el registro en base no cambian.
+24. **El reintento también toma los inciertos (S114).** El play «Reintentar envíos
+    fallidos» reenvía los destinatarios en estado `FALLIDO` **y también los
+    `INCIERTO`**, nunca los `ENVIADO` ni los omitidos. Un `INCIERTO` significa que la
+    sesión se perdió y no hubo confirmación: **el correo pudo salir igual**, así que
+    reenviarlo puede hacer que el jubilado reciba dos correos. Por eso la **leyenda
+    bajo el botón de play** nombra cuántos inciertos entran en la tanda y avisa de ese
+    riesgo, sin un paso de confirmación adicional.
+25. **El correo del destinatario se valida antes de enviarlo (S115).** La dirección de
+    la columna de correo se comprueba al registrarla: si está vacía o su formato no es
+    válido, ese destinatario **queda omitido con su motivo** («sin correo registrado» o
+    «correo no válido»), **no se intenta enviar** y **no cuenta como fallo**: no entra
+    en las tandas ni en el reintento, y aparece en el Historial con su motivo. La
+    validación usa el mismo criterio de la tarjeta de correo (apartado 2.9.3).
+26. **Después del segundo intento se avisa (S116).** La aplicación cuenta los intentos
+    de envío de cada destinatario. Cuando, tras una tanda de reintento, quedan
+    destinatarios que **no se pudieron enviar** y que ya tuvieron al menos un
+    reintento, aparece
+    bajo el botón de play una leyenda del tenor de «Hay correos que después del segundo
+    intento siguen sin poder enviarse. ¿Qué deseas hacer: terminar hasta aquí
+    conservando los cambios, o cancelar?». Las dos salidas son las que ya existen:
+    **«Detener aquí»** (conserva la PLANILLA, los PDFs y los correos ya enviados) y
+    **«Cancelar y deshacer»** (restaura la PLANILLA y mueve los PDFs a descartados).
+27. **La sesión de Outlook es siempre la del correo configurado (S150).** La app entra a
+    Outlook con su **propio perfil** (separado del Edge personal del usuario), pero
+    **la sesión que vale es la del correo configurado**: al comprobar la conexión, la app
+    **lee con qué cuenta está iniciada esa sesión** y, si **no es la cuenta configurada**,
+    **la descarta** (limpia la sesión guardada en su perfil) y **vuelve a entrar** con la
+    cuenta configurada, pidiendo su contraseña y su verificación en dos pasos si hace
+    falta. Con esto, **cambiar el correo activo en Configuración ya no deja que la app
+    siga usando la sesión de la cuenta anterior**.
+28. **Antes de enviar se comprueba el «De» (S150).** **Antes de enviar**, la app
+    **comprueba el «De»** del mensaje ya compuesto: si no es la cuenta configurada, **no
+    envía** y avisa de que la sesión no corresponde. Es la segunda barrera, para el caso
+    raro de que Outlook tenga otra cuenta abierta en el mismo perfil.
+29. **«Comprobar conexión» nombra la cuenta real (S150).** El botón «Comprobar conexión»
+    **nombra la cuenta con la que la sesión responde** y, al ser siempre la configurada,
+    su resultado no puede engañar.
+
+#### El botón «Nueva ejecución» después de una corrida
+
+-   **Terminada la corrida, el botón de juego ofrece empezar de nuevo.** Queda
+    **azul** y su rótulo dice «Nueva ejecución» (o «Empezar otra ejecución»):
+    es una invitación a comenzar otro lote, no una acción sobre el lote anterior.
+-   **Al pulsarlo se vuelve a validar la PLANILLA** igual que al inicio de una
+    corrida: si el archivo está bien y **sin** valores en `CUOTA MENSUAL` ni en
+    `TOTAL MENSUAL POLIZA`, el botón pasa a **verde** con su rótulo normal
+    («Iniciar proceso») para arrancar el lote siguiente; si el archivo **tiene**
+    esos valores, el botón queda **inactivo** con el mensaje de que el archivo
+    está lleno y que por favor lo limpie.
+-   La validación **no borra ni modifica nada** por su cuenta: sólo dice qué hay
+    que hacer. El lote anterior queda intacto en la base y en el Historial.
+
+### 2.31 Historial
+
+La sección **Historial y reportes** (antes «Historial») consulta los lotes guardados en la
+base local, del más reciente al más antiguo. Consultar es **sólo lectura**: consultar no
+modifica, no borra, no reanuda y no envía nada. La sección tiene **dos acciones** sobre un
+lote, y sólo esas dos: descargar su informe cuando está listo y cerrar un lote que quedó
+con la corrida abierta.
+
+-   **Informe del lote.** En la fila de cada lote, antes del botón que despliega el
+    detalle, hay un botón con el ícono de Excel y una flecha, con el texto
+    emergente «Descargar reporte del lote <código>». El botón está **inactivo mientras
+    el informe no esté listo** y **sólo se habilita cuando el informe existe y está
+    terminado**; **no genera** el informe bajo demanda. Habilitado, al pulsarlo se abre
+    la carpeta donde está el informe ya escrito (la **ruta de informes** con la
+    estructura del apartado 2.12.2) para que el analista vea el archivo. No hay
+    una sección nueva de reportes: el botón vive en la fila del lote.
+-   **Cancelar un lote con la corrida abierta.** Un lote cuya ejecución quedó
+    `EJECUTANDO` porque la aplicación se cerró a mitad de una corrida no se
+    reconcilia solo y puede quedar así para siempre. En la fila de ese lote, el
+    Historial ofrece **«Cancelar lote»**: cierra la ejecución y el lote como
+    `CANCELADO_POR_ANALISTA`, **sin borrar nada** (la PLANILLA y los PDFs se
+    conservan donde están, como con «Detener aquí») y avisa de lo que hizo. Con
+    eso, esos lotes dejan de aparecer como «En ejecución» para siempre.
+-   La sección se renombra a **«Historial y reportes»** en el menú y en su
+    encabezado.
+
+-   **Una fila por lote** con: **código** del lote, **fecha** (la de la última ejecución; si
+    no hay ejecuciones, la de creación), **estado** del lote con el mismo texto y color que
+    en el resto de la aplicación, **correos** (enviados y pendientes o fallidos, por ejemplo
+    «0 enviados · 55 pendientes») y **PDFs** (generados sobre el total de jubilados del
+    lote, por ejemplo «61 PDFs»).
+-   **Detalle expandible.** Cada fila se expande y se colapsa con su indicador visible y, al
+    abrirse, muestra el **resumen** del lote (código, periodo, estado, correos y PDFs) y el
+    **listado de personas** del lote: nombre, cédula, correo, estado del correo (Enviado,
+    Fallido, Pendiente o el que corresponda) y el motivo cuando lo haya. Cada fila se
+    expande y se colapsa por su cuenta; por omisión todas empiezan colapsadas.
+-   **Búsqueda.** Una caja de búsqueda filtra la tabla por **código de lote** o por el
+    **correo** de alguna de las personas del lote; sin texto se muestran todos los lotes.
+    No hay otros filtros por ahora.
+-   Los **datos de las tablas** se pueden **seleccionar y copiar** con `Ctrl+C`: los del
+    lote (código, fecha, estado, correos y PDFs) y los de cada persona (nombre, cédula,
+    correo, estado del correo, tiempo y motivo). Es para pegar el dato en Excel y buscarlo
+    con comodidad. Los encabezados de columna no se copian y el resto de la sección sigue
+    siendo de sólo lectura.
+-   El **portapapeles** recibe el dato: con el **botón derecho** sobre una celda aparece el
+    menú con **«Copiar»** (el valor de esa celda) y **«Copiar fila»** (la fila completa
+    separada por tabuladores, para que al pegarla en Excel caiga una columna por campo).
+    Con **doble clic** se selecciona la **palabra** y con **triple clic** todo el texto de la
+    celda, y `Ctrl+C` copia la selección. Si otra aplicación tiene tomado el portapapeles,
+    la aplicación lo avisa con un mensaje breve en lugar de fallar en silencio.
+-   El **refresco** de la lista (cada dos segundos) **no rehace la vista**: reutiliza las
+    filas y actualiza sólo los valores que cambiaron, de modo que la selección de texto y
+    el foco se conservan y el copiado no se pierde.
+-   **Carga perezosa**: la página de lotes carga lo mínimo para mostrarse —los contadores
+    de correos y PDFs se calculan en la base de datos— y las **personas de un lote se
+    cargan sólo cuando ese lote se abre**; mientras llegan, la fila avisa «Cargando
+    personas…». El refresco automático vuelve a consultar los contadores de la página y
+    sólo las personas del lote abierto.
+-   La sección no tiene botones de acción: no reanuda, no envía, no descarta y no borra
+    lotes.
+-   Si no hay lotes guardados, se muestra el estado vacío de la sección.
+
+18. **Cuando el envío no encuentra un botón o un campo del redactor** de Outlook web, la
+    bitácora de errores registra la dirección y el título de la página y las etiquetas
+    visibles de botones y campos (sin el contenido del correo) para ajustar los
+    selectores, y el destinatario queda Fallido con su motivo; nunca se envía a medias.
+
+## 3. Flujo de fases
+
+Cada corrida abre **un lote, y uno solo**, después de leer y contar los dos
+insumos y antes de pedir la confirmación. El lote guarda su código, la fecha
+y hora de inicio y la huella de cada insumo —tamaño, fecha y SHA-256 del
+archivo real—, para que después se pueda probar con qué archivos se corrió.
+
+Cada fase deja su fila en ese lote con su hora de inicio, su hora de fin, su
+estado y su resultado; cuando falla, además, el motivo. Una fila de fase
+cerrada **no se reabre**: un reintento no convierte un fallo en un éxito. Si
+el lote no se pudo registrar, la corrida lo dice y no finge que quedó
+guardada.
+
+### Fase 1: Lectura y validación de los dos insumos
+
+1.  El analista da iniciar.
+2.  La aplicación verifica que el archivo destino del Consolidado 2 no esté
+    bloqueado. Si lo está, el proceso queda en pausa con el nombre del
+    archivo y espera a que el analista lo cierre y presione play
+    (apartado 2.24.2). No se aborta.
+3.  Abre el archivo del Consolidado 1 y revisa que la hoja configurada
+    exista y tenga las columnas del Anexo A, **ubicadas por nombre**.
+4.  Abre el archivo del Consolidado 2 y revisa lo mismo con las columnas
+    del Anexo B.
+5.  Cuenta las filas de póliza de cada hoja y deja el resultado listo para
+    la fase 2. **No crea hojas ni modifica archivos**: la fase 1 es de
+    solo lectura.
+6.  El resultado y el estado de la fase se registran en SQLite asociados al
+    lote y a la ejecución, con la hora de inicio y de fin.
+
+La aplicación ya no arma el consolidado: recibe el Consolidado 1 armado por
+la operación (apartados 1.1 y 1.2).
+
+### Fase 2: Cruce y llenado del Consolidado 2
+
+1.  El analista pulsa el botón para iniciar la fase 2. El sistema arranca con
+    los dos insumos ya llenos y listos: no hay ninguna espera por llenado
+    manual dentro de la fase.
+2.  La aplicación lee las dos hojas **una sola vez** y arma en memoria un
+    índice por cédula y número de póliza. No aplica filtros de Excel ni
+    depende de que el analista los tenga puestos (Anexo H.4).
+3.  Recorre el Consolidado 2 por bloques de cédula, en el orden del
+    archivo. Dentro de cada bloque agrupa por número de póliza.
+4.  Para cada grupo toma los valores de CUOTA MENSUAL del Consolidado 1 en
+    el orden de aparición y los escribe en las filas de póliza del
+    Consolidado 2. **Las filas que no son póliza no se tocan**: se
+    reconocen porque el número de póliza trae texto.
+5.  Asegura el TOTAL MENSUAL POLIZA del grupo: la columna trae una
+    fórmula (`=(H5+H6+H7)` en un grupo de tres filas, `=+H5` en uno de
+    una) o un número suelto. La aplicación verifica que esa fórmula cubra
+    exactamente las filas del grupo, la corrige si no, y guarda la fórmula
+    junto con su resultado en caché, en la celda combinada que abarca el
+    grupo (Anexo C.7). **Si el grupo se va a escribir, el total queda
+    siempre como fórmula con su resultado en caché, aunque la celda ya
+    tuviera el número correcto escrito como valor**: un total congelado
+    deja de responder cuando alguien cambia una cuota a mano. Un grupo que
+    no se escribe no se toca, ni su total ni sus celdas.
+6.  Escribe los valores con la precisión exacta del Consolidado 1 y no
+    cambia ningún formato de celda.
+7.  Si una fila de póliza de la PLANILLA no encuentra su dato en la BASE, si un
+    grupo tiene distinta cantidad de filas entre los dos archivos, o si encuentra
+    un conflicto de valor, **la corrida no se detiene**: se deja ese grupo sin
+    modificar, se registra el motivo con el archivo, la hoja, la fila y la
+    persona, y se continúa con el siguiente grupo. Nunca se sobrescribe un valor
+    distinto ni se elige por su cuenta. Al terminar se informa cuántos grupos
+    quedaron sin completar y por qué.
+
+    Una celda de `CUOTA MENSUAL` de una **fila de póliza** se considera vacía
+    cuando no tiene valor **o cuando vale cero**: en los dos casos se completa
+    con el valor de la BASE, siempre que el grupo tenga la misma cantidad de
+    filas en los dos archivos. Una celda con cualquier otro valor distinto de
+    cero es un dato del analista: se informa y no se sobrescribe. Las filas de
+    concepto nunca se completan, aunque estén vacías o en cero.
+8.  Al terminar, reemplaza el archivo del Consolidado 2 en un solo paso,
+    desde lo calculado en memoria. El archivo original no se toca hasta
+    ese momento.
+9.  El estado y el resultado se registran en SQLite, con la hora de inicio
+    y de fin.
+
+La llave del cruce queda definida: **cédula + número de póliza**, y dentro
+de cada grupo se asigna por orden de aparición. El riesgo asegurado **no**
+se usa como llave, porque no coincide entre los dos archivos en una parte
+de los casos (Anexo H.5.4). La columna CUOTA MENSUAL es la que se completa
+y la columna TOTAL MENSUAL POLIZA es la que calcula la aplicación.
+
+### Fase 3: Generación de PDFs
+
+1.  Por cada cédula del archivo completado, la aplicación genera un PDF
+    con los rubros asociados a ese jubilado, mostrados en dos tablas. El
+    diseño detallado está pendiente.
+2.  Apenas termina de generarse, cada PDF se protege con contraseña. La
+    contraseña es la cédula del jubilado asociado a las pólizas.
+3.  Hoy son 70 jubilados, es decir, 70 PDFs, pero la cantidad es
+    variable.
+4.  Los PDFs se guardan en la subcarpeta `PDFs` de la raíz de salida configurada, en la carpeta del día de la
+    ejecución y del lote: `<raíz de salida>\PDFs\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`, con el año, el
+    mes en letras y el día sin ceros de la fecha en que empezó la ejecución (apartado
+    2.12.2). Cada tipo de archivo de esa ejecución queda en su subcarpeta bajo las
+    carpetas de su día —`PDFs` para los PDF, `Respaldo` para el respaldo, `Logs` para la
+    bitácora y `Descartados` para los descartados—, y el informe va en su ruta
+    configurable. El título del PDF sigue usando el período del lote, y cada PDF se llama con el
+    **nombre del jubilado** (apartado 2.12.2). **Si no hay carpeta configurada, la fase 3
+    y la fase 4 se omiten** y el proceso termina después de la fase 2 informándolo
+    (apartado 2.24.1).
+5.  La generación corre en segundo plano y su barra de progreso muestra
+    los PDFs generados sobre el total.
+6.  El resultado por jubilado y el estado de la fase se registran en
+    SQLite para permitir consultar y recuperar el proceso.
+
+Pendiente: confirmar si el PDF incluye solo pólizas o también otros
+conceptos como fondo navideño o ahorro de vacaciones. Los datos de cada
+jubilado disponibles están en el Anexo B.
+
+#### El documento de la fase 3
+
+Un PDF por jubilado, con este contenido y este orden:
+
+1.  **Encabezado**: el logo de Fonprebel arriba a la derecha, chico y opaco,
+    y centrado el título «REPORTE FACTURACIÓN MENSUAL FONPREBEL AÑO» seguido
+    del año del período del lote. El año no se escribe a mano. Entre el bloque
+    del logo y el bloque de identificación queda **un margen vertical claro**
+    (del orden de siete milímetros), para que el logo no quede pegado a la
+    tabla.
+2.  **Bloque de identificación**, una fila de encabezados y una de valores:
+    `MES`, `CÉDULA ASOCIADO` y `NOMBRE ASOCIADO`. El mes es el del lote, en
+    mayúsculas, y el nombre es el del asociado en la planilla.
+3.  **Tabla de detalle**, una fila por cada fila del asociado en la
+    planilla: `RIESGO ASEGURADO`, `COMPAÑÍA`, `CONCEPTO`, `# PÓLIZA`,
+    `CUOTA MENSUAL` y `TOTAL`. Las cuotas y los totales son los que la
+    corrida dejó escritos en la planilla: el PDF no calcula nada por su
+    cuenta.
+4.  **La columna `TOTAL` se agrupa con la misma regla que la planilla**: las
+    filas que son lo mismo van juntas en una sola celda combinada con su suma.
+    Son «lo mismo» las filas de la misma póliza y, cuando la fila no trae
+    póliza, las del mismo concepto: dos filas de «FONDO NAVIDEÑO» seguidas se
+    combinan igual que dos filas de la misma póliza, y dos conceptos distintos
+    son dos grupos. Es la misma agrupación del TOTAL MENSUAL POLIZA, con los
+    conceptos incluidos como filas propias.
+5.  **Fila de cierre `TOTALES`** con la suma de todo lo que muestra el
+    documento.
+
+Reglas del documento:
+
+-   Los importes se escriben en formato colombiano, con separador de miles y
+    sin decimales, igual que en la planilla.
+-   **El PDF sólo se genera para un jubilado con todos sus datos completos.**
+    Si alguna de sus filas quedó sin completar por una incongruencia, no se
+    genera su documento y el motivo queda en la bitácora; se informa cuántos
+    quedaron sin generar. La fase queda **COMPLETADA** cuando se generaron todos los PDFs
+    posibles (los de los jubilados con datos completos), aunque queden jubilados sin
+    documento: la pantalla lo informa con el aviso de cuántos quedaron sin documento.
+    Queda **Fallida** sólo si falla la generación o la escritura de alguno de los
+    documentos que sí podían generarse, o si la lectura de la hoja lo impide.
+-   Cada PDF se cifra con **la cédula del jubilado, sin puntos**, como
+    contraseña de apertura.
+-   **La columna `# PÓLIZA` de una fila de concepto lleva el texto del
+    concepto**, no queda vacía: una celda en blanco se lee como un dato que
+    falta y en esa fila no falta nada.
+-   El orden de las filas es el de la planilla, para que el documento se pueda
+    cotejar contra el archivo sin buscar.
+
+### Fase 4: Envío por correo
+
+El envío usa Microsoft Edge con Outlook web y Playwright (apartado 2.30); no hay
+SMTP. Requiere un **correo activo configurado** (apartado 2.9.3) y que la fase 3
+haya terminado con al menos un jubilado con su PDF en estado `GENERADO`. Sin
+correo configurado la fase **no arranca y queda en cero** con la leyenda «Para
+enviar correos, debe configurar un correo»; el lote queda pendiente por envío y
+se puede enviar más adelante sobre el mismo lote, que no repite los envíos ya
+confirmados.
+
+1.  Cada PDF se envía en un correo individual al correo indicado en el
+    archivo del analista (columna CORREO ELECTRÓNICO, Anexo B). Cada jubilado recibe solo su archivo.
+2.  Si el registro no tiene correo (por ejemplo, solo tiene WhatsApp), no se
+    envía, queda registrado en los logs y no cuenta como correo disponible
+    para enviar.
+3.  La aplicación abre Edge con su perfil propio y hace el ingreso con las
+    credenciales guardadas; si la sesión guardada en su perfil es de otra cuenta,
+    la descarta y vuelve a entrar con la cuenta configurada, y antes de enviar
+    comprueba que el «De» del mensaje sea la cuenta configurada (apartado 2.30
+    r27 y r28); si Outlook pide verificación en dos pasos, avisa en la pantalla y
+    espera sin tope de tiempo (apartado 2.30).
+4.  El envío corre en segundo plano, uno por uno, sin bloquear la interfaz.
+5.  Cada destinatario queda en la base en el momento en que ocurre: **Pendiente**,
+    **Enviando**, **Enviado** o **Fallido** con su motivo. La pantalla del envío
+    muestra la lista y el contador de enviados contra pendientes, actualizándose a
+    medida que se envían (apartado 2.30 r10).
+6.  Si un correo falla, ese jubilado queda Fallido y la tanda sigue con el siguiente.
+7.  Si la sesión de Outlook se cae a mitad de la tanda, la aplicación intenta
+    ingresar de nuevo; si tras dos intentos no queda sesión activa, registra, marca
+    la sesión Caducada y detiene el envío del lote, que queda reanudable para la
+    próxima.
+8.  Al reanudar un lote, no se vuelven a enviar los correos cuyo estado esté
+    confirmado como enviado.
+9.  Los casos pendientes, fallidos o inciertos se muestran de forma diferenciada.
+10. Los errores de envío también se registran en la bitácora de errores.
+11. Un destinatario cuyo correo esté vacío o tenga un formato inválido queda **omitido
+    con su motivo** y no se intenta enviar (apartado 2.30 r25).
+12. El reintento del play reenvía los `FALLIDO` y los `INCIERTO`, con la leyenda que
+    avisa del riesgo de duplicar un envío incierto (apartado 2.30 r24 y r26).
+
+### Fase 5: Informe de notificaciones
+
+1.  Al terminar el envío de correos, la aplicación genera un archivo
+    Excel de resumen con tablas, no en formato de log.
+2.  Una tabla lista las cédulas de los jubilados que sí fueron
+    notificados por correo y otra las de quienes no fueron notificados,
+    por ejemplo por no tener correo o por un error de envío.
+3.  El Excel se genera en la **ruta de informes** configurada en Configuración.
+    Si esa ruta no está configurada, el informe no se genera y la aplicación
+    lo dice. El informe tiene
+    **exactamente dos hojas**, «Notificados» y «No notificados»; no lleva
+    una hoja de fases: el estado de cada fase se consulta en la pantalla de
+    Ejecución y en el Historial.
+4.  Con este informe se cierra el proceso.
+5.  El informe debe corresponder al lote procesado e identificarlo para
+    mantener trazabilidad.
+6.  Este Excel es un informe de resultado final presentado en tablas, no
+    un log. Los logs técnicos y de ejecución siguen en archivos `.log`
+    (apartado 2.17).
+
+7.  **Columnas de las tablas (definidas en esta versión).**
+    -   Tabla **Notificados**: `CÉDULA`, `NOMBRE`, `CORREO` y `FECHA DE ENVÍO`.
+    -   Tabla **No notificados**: `CÉDULA`, `NOMBRE`, `CORREO`, `ESTADO` y `MOTIVO`. El
+        estado es el que ya muestra el Historial (Enviado, Fallido, Incierto, Pendiente,
+        Omitido) y el motivo es su explicación, o «—» si no la tiene.
+8.  **Nombre y ubicación del archivo.** El informe se llama
+    `Informe de notificaciones <código del lote>.xlsx` (por ejemplo
+    `Informe de notificaciones LOT-048.xlsx`) y se escribe en la **ruta de informes
+    configurada**, en la subcarpeta del lote (apartado 2.12.2): no en la raíz de
+    salida ni en la carpeta del lote junto con sus PDFs.
+9.  **Al terminar el envío de correos, la Fase 5 arranca sola**: no hace falta que el
+    analista pulse nada. Primero se hace el **segundo intento** de los destinatarios que
+    quedaron `FALLIDO` o `INCIERTO` (los inciertos también, porque puede que ya salieron y
+    ese es el riesgo que el analista acepta); después se genera el **informe de
+    notificaciones** de ese lote, haya fallos o no. La hoja «No notificados» lista lo que
+    no salió.
+10. Lo que **no se pudo enviar tras el segundo intento** queda dicho **«no se pudo enviar
+    después del segundo intento»**, con su motivo, **en la bitácora** y **en el archivo de
+    reporte**; en la bitácora **nunca** se escribe la dirección de correo, el asunto ni el
+    cuerpo del mensaje. Los que sí salieron se reportan igual, en la hoja «Notificados».
+11. El **reintento manual** «Reintentar envíos fallidos» se conserva como **tercer
+    intento**, con su aviso de que puede duplicar un correo, y al terminar **regenera el
+    informe** para que no quede viejo; vive en un **botón propio con un ícono de flecha
+    circular, debajo del play** (el play vuelve a «Iniciar proceso» o «Nueva
+    ejecución»), y **no se muestra** si no quedan destinatarios reintentables ni durante
+    una corrida en marcha.
+12. Los **pasos de la fase** (los que se pintan en rojo, ámbar y verde) **dicen la verdad**
+    y **se ven en vivo**: la marca de «armar las tablas del informe» no se pone verde antes
+    de armar las tablas, se cede el turno de pintado después de cada marca para que se vean
+    las transiciones, y **el paso en curso se muestra junto al indicador de la fase** (por
+    ejemplo, «Escribe el Excel del informe»). El anillo de la Fase 5 llega al **100 %**
+    antes de que el tablero se reinicie.
+13. Al terminar la corrida y **volver a Ejecución**, la fase 5 y el informe siguen siendo
+    coherentes: el estado del lote recién terminado no desaparece al navegar.
+14. **La comprobación previa no bloquea a un lote ya avanzado.** El aviso de que la
+    PLANILLA trae importes escritos en `CUOTA MENSUAL` o `TOTAL MENSUAL POLIZA` aplica sólo
+    a una corrida que empieza de cero: esas celdas las llena la propia Fase 2. Con el
+    informe generado, la Fase 5 queda `COMPLETADA` y el lote se cierra.
+
+Los datos de cada jubilado disponibles están en el Anexo B.
+
+------------------------------------------------------------------------
+
+## 4. Especificación de negocio
+
+Reglas de negocio conocidas hasta ahora; se irán afinando.
+
+-   El proceso es mensual y lo opera un analista; no es un bot
+    desatendido.
+-   El consolidado anual lleva una hoja por mes, y cada ejecución agrega
+    la del mes en curso.
+-   El analista tiene del día 1 al 5 de cada mes para crear, mediante
+    la aplicación, la hoja del mes actual. En ese plazo la hoja debe
+    estar consolidada y cruzada, los PDFs armados y los correos
+    enviados. Por ejemplo, para noviembre el plazo es del 1 al 5 de
+    noviembre (Anexo A).
+-   Solo las pólizas se completan con valores del consolidado. Los demás
+    rubros (ahorro navideño, pagos extraordinarios, salud, pensión) los
+    llena el analista y no se tienen en cuenta en el cruce.
+-   Se genera un PDF por jubilado, protegido con contraseña igual a su
+    cédula, sujeto a validación de seguridad del banco.
+-   La notificación es solo por correo electrónico y de forma
+    individual. Los jubilados con únicamente WhatsApp no se notifican.
+-   Al cierre se entrega un Excel con quiénes fueron notificados y
+    quiénes no, escrito en la ruta de informes configurada (apartado
+    2.12.2). Es un informe de resultado en tablas, no un log.
+-   El proceso se organiza en lotes identificables.
+-   Una reanudación continúa el mismo lote cuando corresponda; un
+    procesamiento nuevo con información corregida genera un lote nuevo.
+-   Los lotes anteriores se conservan para consulta y trazabilidad.
+-   El estado de lotes, ejecuciones, fases y destinatarios se persiste
+    en SQLite.
+-   Los logs técnicos permanecen en archivos `.log` diarios, no en
+    SQLite.
+-   Las credenciales se cifran con DPAPI antes de almacenarse en SQLite.
+-   La configuración (correo y credenciales, rutas de los insumos y de la
+    carpeta de salida (raíz) se edita desde la pantalla de Configuración y se
+    guarda en SQLite; no se usa archivo `.env`.
+-   El acceso a la aplicación requerirá inicio de sesión con un usuario
+    validado contra una base central de la empresa. Se desarrollará
+    al final.
+-   Pendiente: resto de la especificación de negocio y las métricas.
+
+------------------------------------------------------------------------
+
+## 5. Pendientes y decisiones por confirmar
+
+-   **Registro de correos enviados.** Hoy la base guarda, por jubilado, el estado
+    del envío, el número de intentos, la fecha de confirmación y el último error.
+    No existe un registro por mensaje —asunto, plantilla, adjunto, resultado—; si
+    el analista lo necesita para auditoría, es una tabla nueva y se decide con la
+    fase 4 (§3).
+
+### 5.1 Datos y reglas de negocio
+
+**Postergado a una etapa posterior (versión 0.16):** los pendientes sobre
+los archivos de pólizas —sus nombres, su extensión, cuántos son y cómo se
+identifica el que corresponde a cada tipo— **no aplican a la versión
+1.0.0**. La aplicación no los lee. Se conservan aquí porque la automatización
+de esos archivos vuelve a necesitarlos más adelante.
+
+**La ruta 2 quedó retirada en la versión 0.16 (S32):** era la carpeta con los
+archivos de pólizas y la aplicación ya no la lee ni la configura. La reemplazan
+los dos insumos: el Consolidado 1 (la BASE) y el Consolidado 2 (la PLANILLA).
+
+Los pendientes que sí aplican a la 1.0.0 son los nombres y extensiones de
+los dos consolidados y todo lo que depende de ellos.
+
+-   Columnas de origen de cada uno de los 13 archivos y su
+    correspondencia con las 8 columnas del consolidado (Anexo A).
+-   Confirmar si la reducción de 16 a 13 insumos corresponde también a
+    la cantidad de tipos de póliza, o sólo a la cantidad de archivos que
+    se entregan de la ruta 2.
+-   Nombres y extensión de los 13 archivos de la ruta 2, y cómo se
+    identifica el que corresponde a cada tipo de póliza.
+-   Confirmar que RAMO y CEDULA ASOCIADO son dos columnas distintas del
+    consolidado.
+-   Confirmar el nombre exacto y la extensión del archivo consolidado, y
+    cómo se determina el archivo de cada año.
+-   Definir qué hace la aplicación si la hoja del mes ya existe en el
+    consolidado.
+-   Definir el plazo mensual (Anexo A): si son días calendario o
+    hábiles, y si la aplicación solo informa o también advierte o bloquea
+    fuera de la ventana.
+-   Confirmar el nombre exacto y la extensión del archivo del analista, si
+    se renueva cada mes y cómo se identifica el del mes en curso.
+-   Confirmar si RIESGO ASEGURADO (archivo del analista) y RIESGO
+    ASOCIADO (consolidado) son la misma columna con nombre distinto.
+-   Definir el significado y quién llena las columnas MES, TOTAL MENSUAL
+    POLIZA y OBSERVACIONES del archivo del analista.
+-   Confirmar que CELULAR contiene el número de WhatsApp de los
+    jubilados sin correo.
+-   Definir qué columnas llena el analista y cuáles completa la
+    aplicación en la fase 2 (Anexo B).
+-   Llave del cruce entre consolidado y archivo del analista, y manejo
+    de casos sin coincidencia.
+-   Contenido y diseño de los PDFs (solo pólizas o también otros rubros;
+    dos tablas).
+-   Formato de la cédula como contraseña del PDF (con o sin puntos).
+-   Columnas exactas del informe en Excel de la fase 5 (notificados y no
+    notificados).
+-   Resto de la especificación de negocio.
+
+### 5.2 Correo y seguridad
+
+-   **Resuelto en la versión 0.31 (apartado 2.30):** el banco no habilitó SMTP ni
+    relay; el envío usa Microsoft Edge con Outlook web. Las credenciales son la
+    cuenta y la contraseña de la tarjeta «Correo y credenciales» (apartado 2.9.3);
+    el ámbito DPAPI queda confirmado en `CurrentUser`.
+-   Definir límites de envío y política de reintentos en Outlook web.
+-   Definir cómo tratar un envío cuyo resultado sea incierto por una interrupción.
+-   Validar la política de contraseña de los PDFs y el tratamiento de
+    datos personales.
+-   Confirmar con TI el tipo de proxy (HTTP, SOCKS u otro) y su formato
+    (dirección y puerto juntos o separados).
+
+### 5.3 Lotes e historial
+
+-   Confirmar el formato definitivo del identificador de lote.
+-   Definir los estados exactos de lote, ejecución, fase y destinatario.
+-   Definir las condiciones precisas para permitir reanudar una fase o
+    un lote.
+-   Definir cuándo un analista debe continuar un lote existente y cuándo
+    crear uno nuevo.
+-   Definir la retención del historial y las políticas de eliminación,
+    si existen.
+-   Definir la fórmula exacta del progreso general cuando las fases 2,
+    3 y 4 estén trabajando simultáneamente.
+
+### 5.4 Base de datos
+
+-   Confirmar las columnas, tipos, claves, relaciones, restricciones e
+    índices de las tablas propuestas.
+-   Definir la política de respaldo y recuperación de SQLite.
+-   Validar ubicación local y permisos con TI.
+-   Confirmar el contenido definitivo de `DatabaseDictionary.md`.
+-   Definir cómo se distribuyen las migraciones con la aplicación (se
+    aplican al iniciar) y si se exportan scripts SQL para TI.
+-   La versión de .NET quedó cerrada en **.NET 8 LTS** (`net8.0-windows`, decisión
+    D-01, es la que está en `global.json` y en los `.csproj`); con ella se alineó EF
+    Core en 8.x. Queda pendiente con TI la política de actualización de plataforma.
+-   Definir el tiempo de espera ante bloqueo y la configuración del
+    modo WAL de SQLite.
+
+### 5.5 Instalación y entorno corporativo
+
+-   Validar con TI si se permite instalar aplicaciones en el equipo del
+    analista.
+-   Definir si el despliegue será MSI, MSIX, portable u otra modalidad
+    autorizada.
+-   Confirmar arquitectura objetivo de Windows y permisos de ejecución.
+-   Confirmar si el equipo dispone de las dependencias y políticas
+    necesarias para acceder al correo y a las rutas locales.
+-   Validar con seguridad/TI el almacenamiento local de datos,
+    protección DPAPI, permisos de SQLite y tratamiento de información de
+    jubilados.
+
+### 5.6 Interfaz, recursos y métricas
+
+-   Nombre y formato del archivo del logo para la marca de agua (se
+    entrega en la raíz del proyecto y se mueve a `Assets/`).
+-   Umbral en milisegundos para considerar lenta una conexión (punto
+    amarillo). **Retirado en la versión 0.17:** la pantalla ya no lo muestra y
+    la conexión sólo informa verde, rojo o gris (S44).
+-   Confirmar los indicadores, filtros y gráficos definitivos del
+    tablero de métricas.
+-   Definir si las métricas incluyen el cumplimiento del plazo del 1 al
+    5 de cada mes.
+-   Definir la fórmula del progreso general del modal de seguimiento.
+-   Detalles visuales finales de la sección de historial y
+    configuración.
+
+### 5.7 Configuración y carpeta de salida
+
+-   Cuenta y contraseña de correo reales (las entrega el analista).
+-   Rutas locales de los dos insumos y sus nombres de archivo: los entrega
+    el analista para el mes en curso y se configuran (apartado 2.9).
+-   Duda funcional pendiente de aclarar con el funcional; se incorporará
+    cuando se resuelva.
+-   Confirmar la lista final de parámetros editables (apartado 2.9.1).
+-   Confirmar la carpeta de salida (raíz, con `PDFs`, `Respaldo`, `Logs` y
+    `Descartados` dentro) y la ruta de informes. Sin la carpeta de salida el
+    proceso termina en la fase 2 (apartado 2.24.1).
+-   Nombre y estructura del Excel de salida.
+-   Definir si un cambio de configuración aplica de inmediato o desde la
+    siguiente operación o lote.
+-   Definir si la pantalla de Configuración requiere algún control de
+    acceso.
+-   Definir dónde se almacenan las columnas por tipo de póliza y la
+    llave del cruce.
+-   Confirmar si el proxy aplica solo a las conexiones de correo o
+    también a otras.
+
+### 5.8 Inicio de sesión y base central
+
+-   Fecha en que estará disponible la base central de SQL Server.
+-   Cómo se conecta la aplicación a la base desde el equipo del analista
+    (red, cadena de conexión y credenciales de servicio).
+-   Si la aplicación solo lee, con un usuario de solo consulta, o también
+    escribe el registro de sesiones.
+-   Dónde se guarda el registro de sesiones: base central o local.
+-   Qué se guarda de cada sesión (inicio, cierre, duración y
+    desconexión).
+-   Si habrá roles o solo acceso sí o no.
+-   Esquema de la base: tablas, columnas y cómo se relaciona cada
+    usuario con el aplicativo o cliente.
+-   Quién administra la base central y quién puede restablecer
+    contraseñas.
+-   Cómo se almacenan y verifican las contraseñas: el criterio técnico
+    está fijado en el apartado 2.23.5. Falta confirmar con quien
+    administre la base si el directorio o la base central ya imponen un
+    mecanismo propio, que tendría prioridad sobre ese criterio.
+-   Qué ocurre si la base central no está disponible (se recomienda
+    bloquear el acceso).
+-   Si habrá cierre de sesión por inactividad.
+
+### 5.9 Lectura y llenado de los consolidados
+
+-   Confirmar el nombre y la extensión del archivo de cada mes y de cada
+    año, que se configuran (apartado 2.9).
+-   Confirmar cuál es la hoja del mes en curso en cada libro; se elige en la
+    configuración y no por el nombre ni por la fecha del archivo.
+-   Confirmar que `COBRO CIA` no se usa en ninguna hoja (Anexo A.2).
+-   Confirmar la regla del Anexo C.6: cuando el Consolidado 2 tiene una sola
+    fila para una póliza y el Consolidado 1 varias, se escribe la suma.
+-   Definir quién revisa la bitácora de filas sin correspondencia y con qué
+    frecuencia. Hoy solo se registran y no detienen el proceso
+    (Anexo H.5.6).
+
+------------------------------------------------------------------------
+
+## 6. Reglas para el equipo de desarrollo y agentes de codificación
+
+Estas reglas aplican al implementar esta especificación:
+
+1.  Leer la especificación completa antes de modificar o crear código.
+2.  No inventar rutas, columnas, llaves de cruce, reglas de negocio,
+    credenciales, nombres de hojas ni formatos que estén marcados como
+    pendientes.
+3.  Si una decisión pendiente bloquea una implementación, solicitar
+    aclaración antes de asumirla.
+4.  Mantener la arquitectura sencilla descrita en este documento. No
+    introducir sobreingeniería ni patrones sin una necesidad
+    demostrable.
+5.  Aplicar POO, interfaces y SOLID de forma pragmática.
+6.  Respetar el máximo de 400 líneas de código por archivo.
+7.  Mantener la interfaz desacoplada de la lógica de negocio y de
+    infraestructura.
+8.  No almacenar contraseñas ni secretos en texto plano, en código
+    fuente, logs o archivos de configuración.
+9.  Cifrar las credenciales con DPAPI antes de persistirlas en SQLite.
+10. No almacenar logs en SQLite: los logs permanecen en archivos diarios
+    `.log`.
+11. No borrar el historial de lotes al crear un lote nuevo ni al
+    actualizar la aplicación.
+12. Gestionar los cambios de esquema mediante migraciones versionadas.
+13. Mantener el diccionario de datos y las migraciones organizados y
+    documentados.
+14. No marcar un correo como enviado sin confirmación del mecanismo de
+    envío.
+15. Antes de implementar decisiones relacionadas con seguridad,
+    instalación o acceso a recursos corporativos, respetar las políticas
+    del banco y las autorizaciones de TI.
+16. No usar archivos `.env` ni otros archivos de configuración en texto
+    plano para contraseñas o secretos. La configuración editable vive
+    en SQLite y se gestiona desde la pantalla de Configuración.
+17. No inventar valores por defecto para parámetros pendientes (rutas,
+    servidor de correo, puerto, seguridad, umbrales). Si falta un
+    parámetro obligatorio, bloquear la operación afectada y mostrar un
+    mensaje claro con el nombre del parámetro.
+18. No escribir SQL en texto dentro del código: usar EF Core y LINQ.
+    Si un caso no se puede resolver así, consultar antes.
+19. No compartir un contexto de EF Core entre hilos. Crear contextos
+    de vida corta con `IDbContextFactory`.
+20. Mover el logo entregado en la raíz del proyecto a `Assets/` y
+    registrarlo como recurso. No inventar ni sustituir el logo; si no
+    está, solicitarlo.
+21. No implementar el inicio de sesión hasta que se indique y exista
+    la información de la base central. Diseñar la autenticación como
+    un contrato que pueda incorporarse después (apartado 2.23). No
+    inventar tablas, columnas ni roles.
+
+------------------------------------------------------------------------
+
+## 7. Historial de versiones
+
+| Versión | Descripción | Estado |
+|---|---|---|
+| 0.2 | Especificación funcional inicial: flujo de cinco fases, Excel, PDF, correo, logs e interfaz. | Borrador anterior |
+| 0.3 | Incorporación de MVVM, arquitectura por capas sencilla, POO, SOLID pragmático, límite de 400 líneas, SQLite, DPAPI, lotes, reanudación, historial y organización de scripts SQL. | Borrador anterior |
+| 0.4 | Seguimiento modal con dos barras, métricas, procesamiento progresivo por jubilado y edición segura de credenciales. | Borrador anterior |
+| 0.5 | Propuesta de configuración externa con archivo `.env`. Reemplazada en la versión 0.6. | Borrador anterior |
+| 0.6 | Se descarta el `.env`: la configuración (correo, puerto, seguridad, rutas) se edita desde la pantalla de Configuración y se guarda en SQLite, con la contraseña cifrada con DPAPI. Se especifica la carpeta local `Salida/` para el Excel final. Se reordena y renumera la sección 2 (el procesamiento progresivo pasa a 2.16 y el flujo de fases queda continuo). No se elimina contenido de la versión 0.4. | Borrador anterior |
+| 0.7 | Acceso a datos con EF Core, sin SQL en texto en el código (apartado 2.7). Proxy configurable con interruptor. Logo entregado en la raíz del proyecto y movido a `Assets/`. Inicio de sesión contra una base central de SQL Server como etapa final (apartado 2.23). Excepción del límite de 400 líneas para código autogenerado. | Borrador anterior |
+| 0.8 | Anexo A: nombre y columnas del archivo consolidado y plazo mensual del 1 al 5. Referencias en la ruta 1, la fase 1, la fase 2, negocio y pendientes. | Borrador anterior |
+| 0.9 | Anexo B: nombre y 12 columnas del archivo del analista que se cruza con el consolidado, y comparación entre ambos archivos. Referencias en la ruta 3, las fases 2 a 5 y los pendientes. | Borrador anterior |
+| 0.10 | Aclaración del cálculo y presentación de TOTAL MENSUAL POLIZA: agrupación por asociado y póliza, suma única y combinación vertical de celdas en Excel. | Borrador anterior |
+| 0.11 | La ruta 2 pasa de 16 a 13 archivos de póliza por decisión del analista. Se actualizan el resumen (apartado 1), la ruta 2 (apartado 2.12), el flujo de la fase 1 (apartado 4), los pendientes de datos y reglas de negocio (apartado 5.1) y el Anexo A. Los nombres, el contenido y la correspondencia de columnas de esos archivos siguen pendientes. | Borrador anterior |
+| 0.12 | Comportamiento del guardado de Configuración (apartado 2.9.2, reglas 10 a 15): el botón Guardar arranca inactivo y se activa sólo con un cambio real, no se reescribe lo idéntico, el guardado incompleto se permite con un diálogo modal de advertencia, cada guardado sobrescribe el valor anterior, los campos se editan de a uno con un ícono de lápiz sobre un formulario en sólo lectura, y cada campo de ruta comprueba existencia y acceso con un indicador de progreso dentro del propio campo. | Borrador actualizado |
+| 0.13 | Corrección del guardado de Configuración (apartado 2.9.2, reglas 16 a 19): un campo vacío no es inválido y no impide guardar — dispara el aviso del punto 12 —, un valor inválido sí bloquea, el rechazo nombra los campos que lo causan, el indicador de validación se mantiene visible un tiempo perceptible y la edición no atrapa el foco. Corrige la versión 0.12, donde un obligatorio vacío bloqueaba el guardado en silencio. | Borrador actualizado |
+| 0.14 | Bitácoras legibles y útiles (apartado 2.17): se escriben en español, con el nivel nombrado en español; no se registra el ruido técnico de las librerías de infraestructura —sentencias SQL, conexiones de base de datos, ciclo de vida del host—; cada proceso deja su entrada con su resultado, incluidos el arranque con la versión y el rechazo de un guardado con su motivo y sus campos. | Borrador actualizado |
+| 0.15 | Insumos y resultados en SharePoint (apartado 2.12 y Anexo G). Se descarta el servidor de archivos y se descarta usar el enlace compartido con token, porque ese token es un permiso de la cuenta de una persona y vence. La aplicación accede con un registro de aplicación de Entra ID, autenticación solo aplicación con certificado y el permiso mínimo `Sites.Selected` sobre un único sitio. Se agregan los campos de SharePoint en Configuración (apartado 2.9), el apartado 2.10.3 para el certificado y el apartado 5.9 para los pendientes con TI. Las rutas 1 a 4 pasan a ser carpetas del sitio; la ruta 2 se organiza en subcarpetas por tipo de póliza y la ruta 4 recibe también el informe de la fase 5, que deja de tener a `Salida/` como destino final. Se actualizan validaciones (2.13), conexiones (2.14), concurrencia (2.15), la interfaz (2.19), las cinco fases, la sección 4 y los anexos A, B, D y E. **No se implementa nada por esta versión:** define el comportamiento esperado y espera orden explícita. No se modifica ninguna decisión de la versión 0.14 sobre el correo. Además, se fija SHA-256 como único algoritmo de huella de insumos (Anexo F.4), se prohíben MD5 y SHA-1 en esa función, y se define el almacenamiento de contraseñas de usuario (apartado 2.23.5) con derivación lenta (Argon2id o PBKDF2-HMAC-SHA256 con 600.000 iteraciones como mínimo), sal por usuario y prohibición de hash rápido y de cifrado reversible. | Borrador actualizado |
+| 0.16 | Alcance de la versión 1.0.0 (apartados 1.1 y 1.2): la aplicación deja de armar el consolidado y pasa a leer dos insumos, el Consolidado 1 y el Consolidado 2, para completar en el segundo las columnas CUOTA MENSUAL y TOTAL MENSUAL POLIZA de las filas de póliza. Se reescriben la fase 1 (solo lectura y validación) y la fase 2 (cruce por cédula y póliza, asignación por orden, total calculado y celda combinada) y se elimina la ruta 2 de los archivos de pólizas. La configuración pasa a tener ruta y hoja por insumo, elegida de un desplegable. El correo y la carpeta de salida son opcionales: el botón INICIAR ya no se bloquea por su falta (Anexo D redefinido) y el proceso informa hasta dónde llegó (apartado 2.24). Se agregan la pausa por archivo bloqueado con reanudación desde el punto exacto, la barra de alerta permanente, el cronómetro por fase y la verificación posterior a la escritura. Se alinean los anexos A y B con las cabeceras reales de los archivos, se amplía el anexo C con la precisión exacta, la combinación sin descombinar y el caso de grupo con menos filas, y se agrega el anexo H con el algoritmo de lectura, cruce y escritura. Los pendientes sobre los archivos de pólizas quedan postergados (apartado 5.1). | Borrador actualizado |
+| 0.17 | Escritura por grupo y corrida completa (apartado 3, fase 2): un grupo con incongruencia se deja sin modificar y la corrida continúa; se agrega la regla de la celda en cero para filas de póliza; se documenta `inconsistencias.log` como tercer destino. No se agrega una tabla de pólizas en Configuración: el alcance lo define la hoja del mes. | Borrador actualizado |
+| 0.18 | Indicador de fases en anillo segmentado (apartado 2.25, nuevo): el avance de cada fase deja de ser una barra y pasa a ser un anillo con una parte por subproceso principal y el porcentaje en el centro, con una rampa de color de gris a verde oscuro. Se enumeran los 25 subprocesos de las cinco fases —5 en la fase 1, 8 en la fase 2, 5 en la fase 3, 4 en la fase 4 y 3 en la fase 5— como fuente de verdad de la división, se retira la barra de progreso por fase (apartado 2.18) y se cierra el pendiente de la barra de progreso general (apartado 2.16) con la misma regla de tres aplicada sobre los 25 subprocesos de la corrida. Queda escrito que las fases 3, 4 y 5 y tres subprocesos de las fases 1 y 2 todavía no están construidos, y que por eso su anillo no llega al 100 %. La versión 0.17 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.17.md`. Se agrega la ruleta de pasos debajo de cada anillo (apartado 2.25.5), sincronizada con el llenado, y se corrige el flujo de la fase 2: se retira la espera por llenado manual, porque el sistema arranca con los dos insumos ya llenos. | Borrador actualizado |
+| 0.19 | Cierre del indicador y del camino de escritura. **Se agregan dos requisitos que el código ya exigía y el documento no decía**: cada corrida abre **un lote, y uno solo**, con la huella de los dos insumos, y cada fase deja sus horas, su estado y su motivo de fallo sin reabrir una fila cerrada (apartado 3); y el nombre del paso en foco se lee **completo**, partido en dos líneas y nunca recortado. **Después, en la misma versión y antes de que nadie la usara, el analista miró la ruleta funcionando y la descartó**: mostraba el paso en curso y dos vecinos, así que no decía cuántos pasos tiene la fase, cómo se llaman ni cuáles faltan. La ruleta se retira con su control y sus pruebas, y en su lugar va una **tarjeta con el detalle de la fase**, una fila por subproceso con nombre completo, barra y porcentaje (apartado 2.25.5). Quedan además fijados acá: el total del grupo como fórmula cuando el grupo se escribe (fase 2), la validación del paquete escrito antes de reemplazar (Anexo H.5.6) y el diámetro de 56 px con separación de un sexto y piso de 3 px (apartado 2.25.2). La 0.18 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.18.md`; el borrador intermedio de esta versión, que llevó el número 0.20 unas horas antes de la tarjeta, vive en el commit `e25c68b` y en el `0e24666`. | Borrador actualizado |
+| 0.20 | **Acciones y marcas de la interfaz** (apartado 2.26, nuevo): el botón principal de Ejecución es uno solo, redondo, arriba y con cuatro estados de color e ícono; la pausa sólo se atiende entre pasos y nunca dentro de la escritura; un lote a medias no lo pinta de amarillo ni lo deja inerte. En Configuración aparecen **Cancelar** para descartar todo lo editado releyendo lo guardado, el **asterisco rojo** en las tarjetas obligatorias derivado de la misma declaración que la compuerta, y el **halo verde tenue** en las tarjetas completas. Los tres paneles de log llevan barra vertical y horizontal siempre visibles. Se retira la **tabla de avance por fase**, que repetía el anillo con otro número, y queda escrito que con un lote cargado el detalle se deriva del estado guardado. La 0.19 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.19.md`. | Borrador actualizado |
+| 0.21 | **El PDF de la fase 3** (apartado 3): el concepto sin póliza lleva su texto en la columna `# PÓLIZA` y los conceptos repetidos se agrupan con la misma regla que las pólizas. | Congelada |
+| 0.22 | **Cancelar una corrida** (apartado 2.27, nuevo): modal de confirmación, estado `CANCELADO_POR_ANALISTA` distinto de `CANCELADO`, cancelación atendida entre pasos y lote descartado. | Congelada |
+| 0.23 | **Cada paso se autoriza con el botón** (apartado 2.28, nuevo): «Iniciar proceso» hace las fases 1 y 2 solas; PDFs, correos y reporte piden permiso; ninguna fase avanza si la anterior no terminó; cancelar mueve los PDFs a descartados y devuelve la PLANILLA a como estaba. | Congelada |
+| 0.24 | **Lo construido y lo que cambió al construirlo**: la fase 3 completa con un PDF cifrado por jubilado; la cancelación que restaura la PLANILLA a su ruta y nombre originales desde el respaldo exacto de esa corrida; `DESCARTADO` en el registro del jubilado; la carpeta de PDFs descartados en Configuración; el lote que se cierra `COMPLETADO` al terminar la fase 3; y la detección de la corrida interrumpida que ya no deja el play muerto. Las fases 4 y 5 quedan fuera de alcance. | Borrador actualizado |
+| 0.25 | **El avance que no se borra y los avisos antes de arrancar** (apartado 2.24): los anillos y sus tooltips conservan el avance de cada fase al terminar la corrida; si la BASE o la PLANILLA están abiertas el play no se habilita y la alerta nombra cuál cerrar; y si la PLANILLA llega con valores ya escritos en las celdas de las pólizas, la aplicación avisa antes de empezar que tienen que estar vacías porque no reemplaza lo establecido. | Borrador actualizado |
+| 0.26 | **Las bitácoras dicen la verdad y la pantalla no muestra trazas** (apartado 2.29, nuevo): se retira la sección de registros que estaba debajo de los anillos en Ejecución; la bitácora de ejecución registra cada paso con hora, las acciones del analista (inició, reanudó, canceló, descartó) y el motivo concreto cuando algo no se pudo hacer, nombrando archivo o fila; la bitácora de errores registra las excepciones con tipo, mensaje y origen, sin secretos. | Borrador actualizado |
+| 0.27 | **La tarjeta del detalle y el anillo muestran el mismo avance** (apartado 2.25): la tarjeta de subprocesos se sincroniza con el anillo en el mismo instante, la fila del subproceso en curso se ve en curso y dice cuál es, el subproceso sigue siendo atómico y una fase instantánea se llena de golpe porque es su velocidad real. | Borrador actualizado |
+| 0.28 | **El detalle se abre desde toda la fase y las divisiones se ven siempre** (apartado 2.25): la tarjeta se abre al pasar el puntero sobre la fase completa y al pulsarla, con medio segundo de retardo; las divisiones del anillo se distinguen con el máximo de ocho subprocesos; y el anillo crece dentro de su columna sin romper la fila de cinco. | Borrador actualizado |
+| 0.29 | **Las bitácoras se leen por color y se pueden vaciar de a una** (apartado 2.29): cada bitácora muestra sólo lo suyo; las advertencias en ámbar y los errores en rojo, y todas las inconsistencias en ámbar; todos los pasos de la corrida quedan en la bitácora de ejecución con su hora; cada bitácora tiene su botón de borrar, el vaciado pasa por el escritor de la aplicación y lo borrado no vuelve al reabrir. Apartado 2.27: los dos botones del modal de cancelación dicen «Sí, descartar el lote» y «No, dejarlo». | Borrador actualizado |
+| 0.30 | **Las bitácoras en español, más altas, con vaciado que avisa** (apartado 2.29): los tres archivos se llaman `ejecucion.log`, `errores.log` e `inconsistencias.log` y los días anteriores conservan su nombre; cada panel tiene alto suficiente para leer con el desplazamiento interno intacto; toda inconsistencia detectada deja su línea, y si no queda es defecto; y vaciar una bitácora pide confirmación diciendo cuántas líneas se pierden. | Borrador actualizado |
+| 0.32 | **Sin SharePoint: la 1.0.0 trabaja local** (apartado 2.12 reescrito; se retiran 2.10.3, 5.9 y el Anexo G): TI no entregó el Tenant ID ni el Client ID del registro de aplicación, así que la 1.0.0 trabaja con rutas locales en el equipo del analista y SharePoint queda fuera del producto. Se quitan las filas de SharePoint de 2.9.1, la tarjeta de Configuración (2.19), las menciones de 1.1, 1.2, 2.1, 2.6, 2.7, 2.9, 2.9.2 r13/r15, 2.14, 4, 5.1, 5.5, 5.7, Anexo A.1, Anexo E.3/E.5; la 0.31 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.31.md`. | Borrador actualizado |
+| 0.31 | **El envío de correos por Edge y Outlook web** (apartado 2.30, nuevo; 2.9.3, nuevo; 2.10, 2.27, 2.28, 2.29, 3 Fase 4 y 5.2 actualizados): el banco no habilitó SMTP y el envío usa Microsoft Edge con un perfil persistente; Playwright completa usuario y contraseña y envía cada correo con su PDF; la base guarda el estado de la sesión (Activa o Caducada); la verificación en dos pasos se completa en Edge y nunca pasa por la aplicación; tras dos intentos fallidos de ingreso se detiene el envío y el lote queda reanudable; un fallo individual no frena la tanda; la pantalla muestra la lista de destinatarios y el contador de enviados. Configuración gana la tarjeta «Correo y credenciales» con vacío permitido, leyenda «Para enviar correos, debe configurar un correo», eliminar que marca inactivo en la base y un solo correo activo; se retiran servidor, puerto, seguridad y remitente. Se agrega «Detener aquí», la parada que no borra nada; la 0.30 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.30.md`. | Borrador actualizado |
+| 0.33 | **Conexiones y correo: el log sigue al último registro y dice qué correo se prueba; la contraseña guardada se ve enmascarada con su ojo; el ingreso elige «Usar otra cuenta»** (apartados 2.14, 2.9.3 r6 y 2.30 r16): el mini-log de Conexiones baja solo hasta el último registro cada vez que se agrega o reemplaza uno; las líneas del chequeo del correo dicen la cuenta que se está probando (nunca la contraseña); el campo Contraseña de Configuración abre con la contraseña guardada enmascarada y su botón de ojo; y cuando Microsoft muestra la selección de cuenta, la aplicación pulsa «Usar otra cuenta» y continúa el ingreso con la cuenta y la contraseña guardadas. | Vigente |
+| 0.34 | **Copia (CC) en el correo** (apartados 2.9.3 r7 y 2.30 r17): la tarjeta Correo y credenciales gana el campo Copia (CC), con una o varias direcciones separadas por `;` o `,` (vacío permitido); todos los correos de la fase 4 las escriben en el campo Cc de Outlook web como copia visible; si no se puede poner la copia, el envío de ese destinatario falla y no sale sin ella. | Vigente |
+| 0.35 | **Salida y descartes por año y mes** (apartados 2.28 r9 y r15, 2.12.1, 3 Fase 2 paso 4 y Fase 3 paso 4): los PDFs se guardan en `<carpeta de salida>\<AÑO>\<MM>\` y el título del PDF usa ese período; los respaldos del libro van en `Respaldo\<AÑO>\<MM>\` conservando su nombre y formato; al cancelar y deshacer, sólo los PDFs de esa corrida se mueven a la carpeta de descartados en `<AÑO>\<MM>\`, enumerando `MM (1)`, `MM (2)`… si ya existe; año y mes salen de la pestaña de la PLANILLA. | Vigente |
+| 0.36 | **Un solo botón para todo el proceso y la fase 3 completada con jubilados sin documento** (apartados 2.26, 2.28 r1-r4 y 3 Fase 3): el play único hace la corrida (fases 1 a 3) y, con la fase 3 COMPLETADA y el lote esperando envío, el mismo play —con leyenda y nombre accesible «Enviar correos»— ejecuta la fase 4; se retira el botón «Enviar correos» aparte; si falta correo activo o no hay destinatarios enviables el play queda inactivo con su leyenda. La fase 3 queda COMPLETADA cuando se generaron todos los PDFs posibles aunque queden jubilados sin documento (con el aviso); Fallida sólo si falla la generación/escritura de los posibles o la lectura. | Vigente |
+| 0.37 | **La sección Historial** (apartado 2.31, nuevo; 2.19 actualizado): tabla de lotes del más reciente al más antiguo (código, fecha, estado, correos y PDFs), búsqueda por código de lote o correo de una persona, y detalle expandible por lote con el resumen y el listado de personas con el estado de su correo y su motivo; sección de sólo lectura. | Vigente |
+| 0.38 | **Cierre del proceso y reintento** (apartados 2.24, 2.27 r2 y r5, 2.28 r2, 2.30 r18 y 2.31): el play reintenta los correos `FALLIDO` («Reintentar envíos fallidos», sin reenviar `ENVIADO` ni tocar omitidos); «Detener aquí» deja el lote `TERMINADO_POR_ANALISTA` («Terminado por el analista») y «Cancelar y deshacer» `CANCELADO_POR_ANALISTA`, ambos disponibles también al terminar; los chequeos previos (archivo abierto, celdas llenas) se re-evalúan solos al cambiar los archivos; los anillos y contadores vuelven a 0 al terminar o cancelar (reemplaza la regla de la 0.25); y si el envío no encuentra un botón o campo del redactor, `errores.log` deja URL, título y etiquetas visibles para ajustar los selectores. | Congelada |
+| 0.39 | **Correcciones tras probar el cierre** (apartados 2.24, 2.27 r6, 2.30 r18-r20): los anillos, porcentajes y contadores conservan el avance al completar las fases 1-3 y la fase 4 en `COMPLETADO`; sólo «Cancelar y deshacer» y «Detener aquí» (en curso o lote cargado, con éxito o fallo) los reinician a 0, y una corrida nueva parte de cero (reemplaza la regla de la 0.38); los modales de parada muestran siempre los botones de confirmar y negar con el mensaje desplazable y acotado al área de trabajo; el correo adjunta el PDF por el control correcto y espera verlo antes de Enviar, escribe el cuerpo en párrafos, confirma el destinatario, exige Enviar habilitado y, si tras Enviar el compositor no cierra, no pulsa Descartar y recupera la bandeja; `errores.log` deja URL, título y etiquetas visibles (regla 2.30 r18) sin contenido del correo. La 0.38 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.38.md`. | Congelada |
+| 0.40 | **Correos en segundo plano y cierre de defectos del envío** (apartados 2.24, 2.27 r6, 2.30 r21-r23 y 2.31): los anillos de fases `COMPLETADA` se ven llenos al cargar o reintentar un lote; el envío de correos y la validación periódica de la conexión corren en headless (sin ventana ni foco; visible solo para login/2FA del envío, y la validación no espera 2FA); el destinatario se confirma por chip visible real, campo vacío por valor real o Enviar habilitado, sin dejar abierto el desplegable de sugerencias; la bandeja usa `https://outlook.cloud.microsoft/mail/` y Enviar se reintenta si desaparece un instante; los diálogos «Discard message» y «Please wait to send» se confirman con OK/Aceptar exacto visible; los botones de los modales de parada tienen colores explícitos y son visibles en tema oscuro; y la pantalla de Ejecución deja de mostrar el listado «Envío de correos», cuyo seguimiento queda solo en Historial. La 0.39 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.39.md`. | Congelada |
+| 0.41 | **PDFs con el nombre del cliente y carpeta por lote** (apartados 2.11, 2.12.2, 2.28 r9 y fase 3): cada PDF se llama con el nombre completo del jubilado de la planilla, con el nombre saneado para Windows y un contador (` (2)`, ` (3)`…) si dos personas comparten nombre; la contraseña del PDF sigue siendo la cédula; los PDFs generados se guardan en `carpeta de salida\<AÑO>\<MM>\<código del lote>\` y los descartados en `Descartados\<AÑO>\<MM>\<código del lote>\`; y el documento deja un margen vertical de unos siete milímetros entre el logo y la tabla de identificación. La 0.40 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.40.md`. | Congelada |
+| 0.42 | **Reintento de inciertos, validación del correo y aviso del segundo intento** (apartados 2.30 r24-r26 y fase 4): el play «Reintentar envíos fallidos» reenvía también los `INCIERTO`, con la leyenda bajo el play que avisa que esos correos pudieron salir y podrían llegar duplicados; un correo del destinatario vacío o mal formado queda **omitido con su motivo**, sin intentar el envío y sin contar como fallo; y tras el segundo intento fallido aparece bajo el play la leyenda que pregunta si se termina conservando los cambios o se cancela, con las salidas que ya existen («Detener aquí» y «Cancelar y deshacer»). La 0.41 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.41.md`. | Congelada |
+| 0.43 | **Anillos reales, play de la Fase 5 e informe de notificaciones** (apartados 2.25 y Fase 5): al reabrir un lote, una fase persistida como fallida **cuya fase siguiente ya corrió** se muestra **llena** (no en 0); cada anillo muestra el porcentaje con su símbolo «%»; la comprobación previa de celdas llenas de la PLANILLA **no bloquea** a un lote ya avanzado (esas celdas las llena la Fase 2); y se construye la **Fase 5**, que escribe en la carpeta de salida `Informe de notificaciones <código del lote>.xlsx` con dos tablas (Notificados: cédula, nombre, correo y fecha de envío; No notificados: cédula, nombre, correo, estado y motivo), cerrando el proceso. La 0.42 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.42.md`. | Congelada |
+| 0.44 | **Métricas parejas y con las cuentas cuadradas, e Historial y reportes** (apartados 2.22 y 2.31): todas las tarjetas de Métricas se dibujan con el mismo ancho y el mismo alto, con el detalle que no cabe debajo y desplegable; los lotes se cuentan por su estado real (los terminados por el analista y los listos para reanudar en su propia línea, de modo que las líneas suman el total); la tarjeta de envíos separa «sin correo» de «pendientes de enviar» y la de PDFs separa «descartados» de «pendientes»; y al refrescar no se consulta lote por lote. La sección **Historial** pasa a llamarse **«Historial y reportes»**: en la fila de cada lote hay un botón con ícono de Excel y flecha («Descargar reporte del lote <código>») que genera el informe de la Fase 5 en la carpeta del lote y abre esa carpeta, y un «Cancelar lote» para los lotes con la corrida abierta, que los cierra como `CANCELADO_POR_ANALISTA` sin borrar nada. La 0.43 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.43.md`. | Congelada |
+| 0.45 | **Métricas con indicadores que dicen algo** (apartado 2.22): cada lote se clasifica en **éxito total**, **éxito parcial**, **fracaso** y **detenido o descartado por el analista**, y el indicador «Éxito de los procesos» muestra el porcentaje con numerador y denominador; «Fallos por causa» agrupa los fallos por motivo (falta de correo, falta de PDF, adjunto, destinatario, asunto, Enviar, sesión caída y otros); «Tiempo medio por fase» muestra el promedio de cada fase y cuántas corridas la ejecutaron; los indicadores se pueden filtrar **por periodo** además de por lote; y el detalle desplegable pertenece a su tarjeta, lleva su título y cada línea está redactada en palabras. La 0.44 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.44.md`. | Congelada |
+| 0.46 | **La última corrida a la vista, el informe con sus fases y un tablero de Métricas legible** (apartados 2.24, 2.22 y Fase 5): los anillos **se reinician al terminar cualquier corrida** (completa con informe, cancelada, detenida o cancelada y deshecha) y al abrir la aplicación sin corrida en marcha quedan los cinco en cero de forma uniforme, nunca unos llenos y otros en cero; el lote que se muestra nunca es el lote actual (el play arranca uno nuevo); el informe de notificaciones lista **siempre las cinco fases** con su estado y el motivo de las omitidas, venga de Ejecución o del Historial; y el tablero de Métricas se queda **sin botones «Ver detalle»**, con el detalle desplegable **dentro de la tarjeta mediante una flecha** que cambia al abrirse y hace crecer la tarjeta, con **títulos autoexplicativos** y a la vista los éxitos totales, éxitos parciales, fracasos, cancelados y detenidos o descartados por el analista, el total de correos enviados y los PDFs generados; la tarjeta «Comparación entre periodos» **se elimina**. La 0.45 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.45.md`. | Congelada |
+| 0.47 | **Informe con dos hojas, anillo de la Fase 5 visible y botón «Nueva ejecución»** (apartados 2.24, 2.30 y Fase 5): el informe de notificaciones tiene **exactamente dos hojas** («Notificados» y «No notificados») y **la hoja de fases se elimina**; el anillo de la Fase 5 **llega al 100 % antes** de que el ciclo termine y los anillos se reinicien; y terminada la corrida el botón de juego queda **azul** con el rótulo «Nueva ejecución», que al pulsarse **vuelve a validar la PLANILLA** y pasa a **verde** si el archivo está limpio, o queda **inactivo** con el mensaje de que el archivo está lleno y que por favor lo limpie, sin borrar ni modificar nada. La 0.46 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.46.md`. | Congelada |
+| 0.48 | **Los datos de las tablas del Historial y reportes se pueden copiar** (apartado 2.31): el texto de las celdas de datos del lote y de cada persona es **seleccionable** y se copia con `Ctrl+C`, para que el analista lo pegue en Excel y lo busque; los encabezados no se copian y la sección sigue siendo de sólo lectura. La 0.47 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.47.md`. | Congelada |
+| 0.49 | **Copiar de verdad en el Historial y carga perezosa** (apartado 2.31): el menú contextual con **«Copiar»** y **«Copiar fila»** (tabuladores) sobre cualquier celda de datos, el **doble clic** para la palabra, el **triple clic** para todo el texto de la celda y `Ctrl+C` que **sí deja el dato en el portapapeles**, con aviso honesto si otra aplicación lo tiene tomado; el refresco de dos segundos **reutiliza las filas** y conserva la selección y el foco; y la **tabla de personas se carga sólo del lote abierto**, con los contadores de la página calculados en la base de datos. La 0.48 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.48.md`. | Congelada |
+| 0.50 | **Sin inicio de sesión en esta versión y con la versión a la vista** (apartado del menú lateral): la entrada «Inicio de sesión» se retira del menú lateral (la vista y su lógica se conservan en el código por si más adelante se activan) y en ese mismo lugar, al pie del menú a la izquierda, se muestra **«Versión 0.1.0»**, leída del ensamblado. La 0.49 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.49.md`. | Congelada |
+| 0.51 | **Una sola carpeta por ejecución** (apartado de carpetas de archivos): los archivos de cada lote se guardan con la estructura año/mes en letras/día/lote —hoy en las subcarpetas `PDFs`, `Respaldo`, `Logs` y `Descartados` de la raíz de salida—, con el año, el mes y el día de la **fecha de inicio de la ejecución** (antes la carpeta se calculaba al escribir el archivo y un mismo lote quedaba repartido entre dos meses); el mes se escribe con su nombre en español en mayúsculas y el día sin ceros; el código del lote queda como `LOT-` más su número consecutivo de tres dígitos (por ejemplo `LOT-048`), sin año ni mes, para que la etiqueta del lote no se confunda con el periodo ni con la fecha de ejecución, y, como el código no lleva el periodo, el periodo sigue visible en el Historial, el informe y el PDF; los descartados usan la misma estructura en `Descartados\` dentro de la raíz de salida; y los archivos ya existentes no se mueven. La 0.50 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.50.md`. | Congelada |
+| 0.52 | **La Fase 5 arranca sola al terminar el envío** (apartados de envío y Fase 5): al terminar el envío de correos se hace el **segundo intento** automático de los `FALLIDO` e `INCIERTO` (los inciertos incluidos, con el riesgo de duplicado que el analista acepta) y **después se genera el informe** del lote, sin que el analista pulse nada; lo que no se pudo enviar tras ese segundo intento se reporta como **«no se pudo enviar después del segundo intento»**, con su motivo, **en la bitácora** (sin direcciones, asuntos ni cuerpos) y **en la hoja «No notificados»** del reporte; el **reintento manual** se conserva en un botón propio con flecha circular debajo del play (tercer intento) y regenera el informe; los **pasos de la fase** dicen la verdad y se ven en vivo (con el paso en curso junto al indicador) y el anillo llega al 100 % antes del reinicio; y al volver a Ejecución el estado del lote recién terminado no desaparece. La 0.51 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.51.md`. | Congelada |
+| 0.53 | **La sesión de Outlook es la del correo configurado** (apartado de conexión y envío): la app lee con qué cuenta está iniciada la sesión de su propio perfil y, si no es la cuenta configurada, la descarta y vuelve a entrar con la configurada (contraseña y verificación en dos pasos si hace falta); además, antes de enviar comprueba el «De» del mensaje compuesto y no envía si no es la cuenta configurada; y «Comprobar conexión» nombra la cuenta con la que la sesión responde, de modo que ya no puede engañar. La 0.52 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.52.md`. | Congelada |
+| 0.54 | **Insumos cruzados: no se deja empezar** (apartado de chequeos previos al iniciar): si el Consolidado 1 y el Consolidado 2 apuntan al mismo archivo y a la misma hoja, o si la hoja del Consolidado 1 no trae ningún importe en `CUOTA MENSUAL`, el botón de juego **queda deshabilitado** y una **leyenda amarilla** explica con claridad qué se puso mal (archivo, hoja y columna) y que se corrige en **Configuración → Insumos**; con las rutas correctas no hay leyenda. La 0.53 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.53.md`. | Congelada |
+| 0.55 | **El estado de Ejecución se recarga y la corrida interrumpida no crea lotes nuevos** (apartados de estado de la corrida y de chequeos previos): al terminar una corrida la pantalla vuelve a leer el lote, su estado y la hora, y los anillos vuelven a 0 si el lote ya no está activo; una ejecución que quedó «en ejecución» sin proceso vivo muestra el aviso de corrida interrumpida y **deshabilita el botón de juego** en vez de crear un lote nuevo por pulsación; y el cruce de rutas se avisa **aunque el archivo esté abierto en Excel**, porque comparar archivo y hoja no requiere leerlo. La 0.54 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.54.md`. | Congelada |
+| 0.56 | **Cada archivo en su carpeta** (apartado de carpetas y archivos): la copia de respaldo del Excel de insumos va en la subcarpeta `Respaldo` de la raíz de salida (`Respaldos <CÓDIGO DEL LOTE>.xlsx`) y cada lote restaura el suyo; los PDF en `PDFs`, los descartados en `Descartados` y la bitácora en `Logs` (oculta), todos con la estructura año/mes en letras/día; el **informe de notificaciones deja de ir en la carpeta del lote** y se guarda en una **carpeta que el analista indica en Configuración** (con la misma estructura), ruta que **se valida** y que, si falta, impide generar el informe con un aviso claro; y el botón «descargar reporte» del Historial queda **inactivo hasta que el informe exista**, sin generarlo bajo demanda. La 0.55 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.55.md`. | Congelada |
+| 0.57 | **La bitácora con la misma estructura de carpetas, su ruta a la vista y los logs de cualquier día** (apartados de bitácora y de la pantalla de Logs): los logs se guardan en `<raíz de salida>\Logs\<AAAA>\<MES EN LETRAS>\<DÍA>\` (por día, **sin** carpeta de lote), en la subcarpeta `Logs` **oculta** que el sistema crea dentro de la raíz de salida (junto a `PDFs`, `Respaldo` y `Descartados`), con sus respaldos en `<raíz de salida>\Logs\Respaldos\…`; su ruta aparece en Configuración como **dato de solo lectura** para poder copiarla; y la pantalla de Logs deja **elegir el día** (cargando los logs de ese día, o diciendo que no hay logs para cargar) con un **botón azul «Volver a los logs de hoy»**; y la bitácora **tiene respaldo** (copia antes de vaciar, con la hora en el nombre y constancia en el log de a qué hora se pidió el borrado). La 0.56 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.56.md`. | Vigente |
+**La versión 0.9 no representa todavía una especificación cerrada ni
+autorización para comenzar todas las funcionalidades.** Los pendientes
+de la sección 5 deben resolverse progresivamente antes de implementar
+las partes que dependan de ellos.
+
+------------------------------------------------------------------------
+
+## Anexo A. Archivo consolidado y plazo mensual
+
+### A.1 Archivo consolidado anual
+
+-   **Es un insumo, no un resultado.** En la versión 1.0.0 la aplicación lo
+    lee y no lo modifica (apartados 1.1 y 1.2).
+-   Ubicación: la ruta local configurada en el apartado 2.9, con nombre y
+    extensión (apartado 2.12).
+-   Nombre registrado: `BASE DE ASEGURADOS CONSOLIDADA TODAS LAS PÓLIZAS_2026`.
+    El nombre real **no va en el código**: se configura junto con la ruta y
+    la extensión, porque lleva el año al final y cambia cada año.
+-   Trae una hoja por mes, ya armada por la operación. La aplicación **no
+    crea la hoja del mes**: valida que exista la hoja elegida en la
+    configuración y la lee.
+-   En el archivo recibido el 25 de noviembre de 2026 hay siete hojas,
+    de MARZO a SEPTIEMBRE, con unas 700 filas cada una.
+
+### A.2 Columnas de la hoja del mes
+
+Columnas leídas del archivo real, en este orden:
+
+| N.º | Columna | Obligatoria |
+|---|---|---|
+| 1 | RAMO | No |
+| 2 | CEDULA ASOCIADO | **Sí** |
+| 3 | NOMBRE ASOCIADO | No |
+| 4 | RIESGO ASEGURADO | No |
+| 5 | COMPAÑÍA | No |
+| 6 | CONCEPTO | No |
+| 7 | # PÓLIZA | **Sí** |
+| 8 | CUOTA MENSUAL | **Sí** |
+
+Solo tres columnas son obligatorias para el proceso: la cédula, el número de
+póliza y el valor. Las demás se leen cuando existen y sirven al reporte,
+pero el cruce no depende de ellas.
+
+**Columnas extra:** la hoja `MARZO` del archivo recibido trae una novena
+columna al final denominada `COBRO CIA`. La operación confirmó que **no se
+tiene en cuenta**: la aplicación lee las ocho columnas anteriores e ignora
+cualquier columna adicional que aparezca a la derecha. Queda escrito a
+propósito, para que nadie la "recupere" después por interpretación.
+
+**Los nombres se ubican por cabecera, nunca por posición**, porque el
+archivo real no tiene exactamente las mismas columnas en todas las hojas
+(Anexo H.3).
+
+Las columnas de origen de los archivos de pólizas y su correspondencia con
+estas ocho quedan postergadas (apartado 5.1).
+
+### A.3 Plazo mensual
+
+-   El analista tiene del día 1 al 5 de cada mes para completar el proceso
+    del mes; el Consolidado 1 ya debe venir armado por la operación.
+-   En ese plazo, el Consolidado 2 debe quedar cruzado y con las cuotas
+    llenadas y, si corresponde, los PDFs armados y los correos enviados.
+-   Ejemplo: para noviembre, el plazo es del 1 al 5 de noviembre.
+-   Pendiente: definir si son días calendario o hábiles, y si la
+    aplicación solo informa el plazo o también advierte o bloquea fuera
+    de la ventana. No se debe asumir ninguna de las dos hasta que se
+    defina (apartado 5.1).
+
+------------------------------------------------------------------------
+
+## Anexo B. Archivo del analista
+
+### B.1 Archivo
+
+-   Ubicación: la ruta configurada en el apartado 2.9. En la 1.0.0 es una
+    ruta local.
+-   Nombre registrado: `FINAL PLANILLA REPORTE MENSUAL NÓMINA JUBILADOS
+    FONPREBEL`. El nombre no va en el código: se configura junto con la
+    ruta y la extensión.
+-   Es el **entregable principal** de la 1.0.0: el analista lo llena a mano
+    en los rubros que no son pólizas y la aplicación completa las columnas
+    de valores de las pólizas (fase 2).
+-   Se trabaja **sobre este mismo archivo**, sin copias ni réplicas. Todo se
+    calcula en memoria y el archivo se reemplaza una sola vez al final
+    (apartado 2.24.2).
+-   El libro puede traer muchas hojas y nombres repetidos entre años. Cuál
+    es la del mes en curso **se elige en la configuración**; no se adivina
+    por el nombre ni por la fecha del archivo.
+
+### B.2 Columnas
+
+El archivo tiene 12 columnas, en este orden. La tercera columna dice quién
+la completa en el flujo de la versión 1.0.0.
+
+| N.º | Columna | La llena | En el Consolidado 1 |
+|---|---|---|---|
+| 1 | MES | Analista | No |
+| 2 | CEDULA ASOCIADO | Analista | Sí, con el mismo nombre |
+| 3 | NOMBRE ASOCIADO | Analista | Sí, con el mismo nombre |
+| 4 | RIESGO ASEGURADO | Analista | Sí, con el mismo nombre |
+| 5 | COMPAÑÍA | Analista | Sí, con el mismo nombre |
+| 6 | CONCEPTO | Analista | Sí, con el mismo nombre |
+| 7 | # PÓLIZA | Analista | Sí, con el mismo nombre |
+| 8 | CUOTA MENSUAL | **La aplicación** | Sí, con el mismo nombre |
+| 9 | TOTAL MENSUAL POLIZA | **La aplicación** | No: se calcula (Anexo C) |
+| 10 | CELULAR | Analista | No |
+| 11 | CORREO ELECTRONICO | Analista | No |
+| 12 | OBSERVACIONES | Analista | No |
+
+Los nombres se registran tal como están en el archivo real. La aplicación
+escribe **solo las columnas 8 y 9**, y solo en filas de póliza. Todo lo
+demás lo deja como está, aunque esté vacío.
+
+**Cómo se reconoce una fila de póliza:** la columna `# PÓLIZA` trae un
+número. Cuando trae texto —`APORTES ORDINARIOS`, `AHORRO PERMANENTE`,
+`PREVER`— la fila es de otro concepto y **no se toca** (Anexo H.5.1).
+
+### B.3 Comparación con el consolidado
+
+-   Columnas con el mismo nombre en ambos archivos: CEDULA ASOCIADO,
+    NOMBRE ASOCIADO, COMPAÑIA, CONCEPTO, #POLIZA y CUOTA MENSUAL.
+-   Los dos archivos usan `RIESGO ASEGURADO` con el mismo nombre. Aun así
+    no se usa como llave del cruce (Anexo H.5.4).
+-   Solo en el consolidado: RAMO.
+-   Solo en el archivo del analista: MES, TOTAL MENSUAL POLIZA, CELULAR,
+    CORREO ELECTRÓNICO y OBSERVACIONES.
+
+### B.4 Uso de las columnas en el flujo
+
+-   CORREO ELECTRÓNICO es la columna de la que se toma el destino de los
+    correos en la fase 4. Los jubilados sin correo no se notifican y
+    quedan registrados en los logs.
+-   CEDULA ASOCIADO identifica a cada jubilado para generar su PDF en la
+    fase 3 y su contraseña (apartado 2.11).
+-   CEDULA ASOCIADO y `# PÓLIZA` son la llave del cruce. Está definida y
+    ya no es un pendiente (Anexo H.5).
+
+### B.5 Pendientes
+
+-   Significado y uso de la columna OBSERVACIONES.
+-   Si CELULAR contiene el número de WhatsApp de los jubilados sin correo.
+-   Confirmar el nombre del archivo y su extensión para el mes en curso, que
+    se configuran en el apartado 2.9.
+
+Estos puntos están registrados también en el apartado 5.1.
+
+
+------------------------------------------------------------------------
+
+## Anexo C. Aclaración de TOTAL MENSUAL POLIZA (versión 0.10)
+
+Esta aclaración complementa el Anexo B y prevalece sobre cualquier
+interpretación anterior que indique que el total debe repetirse en cada
+registro. No modifica los demás requisitos del documento.
+
+### C.1 Criterio de agrupación
+
+La aplicación debe agrupar los registros del archivo del analista por la
+combinación de estos dos campos:
+
+-   CEDULA ASOCIADO: identifica al jubilado.
+-   #POLIZA: identifica la póliza de ese jubilado.
+
+Por tanto, el agrupamiento no se realiza únicamente por número de póliza:
+la misma póliza asociada a jubilados diferentes corresponde a grupos
+diferentes.
+
+### C.2 Cálculo
+
+Para cada grupo (CEDULA ASOCIADO + #POLIZA), la aplicación suma una sola
+vez los valores de CUOTA MENSUAL de todos los registros que pertenecen
+a ese grupo. Ese resultado es el TOTAL MENSUAL POLIZA del grupo.
+
+### C.3 Presentación en Excel: combinación de celdas
+
+Cuando un grupo contiene varios registros, la columna TOTAL MENSUAL
+POLIZA debe mostrarse como una única celda combinada verticalmente,
+que abarque exactamente las filas de ese grupo. Dentro de esa celda se
+muestra una sola vez el resultado de la suma.
+
+**No se debe:**
+
+-   Repetir el total en cada fila del grupo.
+-   Crear una columna adicional por cada registro o por cada concepto.
+-   Sumar registros de asociados diferentes aunque tengan el mismo
+    número de póliza.
+
+Si el grupo contiene un solo registro, no se requiere combinar varias
+celdas: la celda de TOTAL MENSUAL POLIZA muestra el mismo valor de
+CUOTA MENSUAL.
+
+Para que la combinación vertical represente correctamente cada grupo,
+los registros pertenecientes al mismo asociado y número de póliza deben
+quedar en filas consecutivas en la hoja generada. Se conserva cada
+registro y su CUOTA MENSUAL individual; únicamente se presenta el total
+del grupo una vez en la celda combinada.
+
+### C.4 Ejemplo
+
+Si un jubilado tiene tres registros de la póliza 23147, con cuotas de
+$795.060, $795.060 y $1.114.470, la aplicación calcula $2.704.590 y
+combina verticalmente las tres celdas correspondientes de TOTAL MENSUAL
+POLIZA. El valor $2.704.590 aparece una sola vez en esa celda combinada,
+no tres veces.
+
+| #POLIZA | CUOTA MENSUAL | TOTAL MENSUAL POLIZA |
+|---|---:|---:|
+| 23147 | $795.060 | (celda combinada: $2.704.590) |
+| 23147 | $795.060 | (misma celda combinada) |
+| 23147 | $1.114.470 | (misma celda combinada) |
+
+La representación de la tabla es ilustrativa: en el archivo Excel debe
+existir una única celda combinada que abarque las tres filas de la última
+columna.
+
+### C.5 Detalles confirmados contra el archivo real (versión 0.16)
+
+Estos puntos se verificaron leyendo los archivos, no por interpretación:
+
+-   **Se combina, no se descombina.** La aplicación nunca deshace una
+    combinación existente. Si encuentra el rango combinado exactamente como
+    lo necesita, lo da por hecho; si está combinado de otra forma, se deja
+    ese grupo sin modificar, se registra el motivo con el archivo, la hoja, la
+    fila y la persona, y la corrida continúa con el siguiente grupo.
+-   **El valor se escribe una sola vez**, en la celda superior izquierda del
+    rango combinado. Las demás celdas del rango quedan vacías.
+-   **Grupo de una sola fila:** no se combina nada y el total es igual a la
+    cuota de esa fila, con su valor exacto.
+-   **Filas que no son póliza:** no se tocan. Ni su cuota, ni su total, y no
+    se combinan aunque tengan valores iguales entre sí.
+-   **Precisión:** se escribe el número exacto del Consolidado 1, con todos
+    sus decimales. El formato de la celda no se modifica, de modo que el
+    analista sigue viendo los valores redondeados igual que hoy.
+-   **Los grupos no se reordenan.** Si las filas de un grupo no son
+    consecutivas, se deja ese grupo sin modificar, se registra el motivo con
+    el archivo, la hoja, la fila y la persona, y la corrida continúa con el
+    siguiente grupo.
+
+### C.6 Cuándo el grupo tiene menos filas en el Consolidado 2
+
+El archivo real muestra un caso en el que el analista juntó dos riesgos de
+la misma póliza en una sola fila y puso la suma en CUOTA MENSUAL: cédula
+`42895311`, póliza `84001001845`, dos filas de `2.730` en el Consolidado 1 y
+una sola fila de `5.460` en el Consolidado 2.
+
+Regla adoptada:
+
+-   Si el Consolidado 2 tiene **una** fila para la póliza y el Consolidado 1
+    tiene varias, en esa fila se escribe **la suma** y el total es esa misma
+    suma.
+-   Si el Consolidado 2 tiene **más** filas que el Consolidado 1, no hay de
+    dónde obtener el valor que sobra: se deja ese grupo sin modificar, se
+    registra el motivo con el archivo, la hoja, la fila y la persona, y la
+    corrida continúa con el siguiente grupo.
+-   El total de un grupo siempre es la suma de todas las cuotas del grupo en
+    el Consolidado 1, sin importar cómo se repartieron en las filas.
+
+
+### C.7 El total es una fórmula, no un valor (versión 0.16)
+
+En el archivo real la columna TOTAL MENSUAL POLIZA **no contiene valores
+sueltos: contiene fórmulas**.
+
+| Celda | Fórmula | Resultado guardado |
+|---|---|---|
+| I2 | `=+H2` | 10.505 |
+| I3 | `=+H3` | 24.513 |
+| I5 | `=(H5+H6+H7)` | 2.704.590 |
+
+Por lo tanto la aplicación **no escribe el total como un número fijo**:
+
+-   Verifica que exista una fórmula en la celda ancla del grupo.
+-   Verifica que su rango cubra exactamente las filas del grupo; si no, lo
+    corrige.
+-   Guarda la fórmula **junto con su resultado en caché**, para que Excel
+    muestre el número al abrir y para que cualquier lector que no calcule
+    también lo vea.
+-   Nunca reemplaza la fórmula por un valor fijo.
+
+Motivo: si la aplicación escribiera un número en lugar de la fórmula, el
+total quedaría viejo la próxima vez que alguien cambie una cuota, y el
+analista perdería la mecánica que ya usa. El valor en caché es necesario
+porque el libro se lee y se verifica con herramientas que no recalculan:
+sin él, esas herramientas ven la celda vacía.
+
+------------------------------------------------------------------------
+
+## Anexo D. Habilitación del botón INICIAR
+
+**Vigencia (versión 0.16):** este anexo reemplaza la regla anterior de "todo
+o nada", que exigía completar todos los campos para habilitar el botón.
+Donde los apartados siguientes digan lo contrario, prevalece este
+encabezado y los apartados D.2 y D.3 reescritos.
+
+La regla vigente: el botón **INICIAR** se habilita cuando la aplicación
+puede producir el entregable principal, es decir el Consolidado 2 completo.
+Los demás datos son opcionales y su ausencia no bloquea; se informa en la
+barra de alerta del apartado 2.24.1.
+
+Esta regla precisa el comportamiento visual y funcional solicitado para
+el inicio del proceso. Complementa los apartados 2.9, 2.10, 2.13 y 2.14.
+En caso de interpretaciones diferentes sobre cuándo habilitar el inicio,
+prevalece esta regla para el botón principal INICIAR.
+
+### D.1 Estado inicial del botón
+
+-   El botón principal **INICIAR** (con icono de reproducción / play)
+    debe mostrarse deshabilitado mientras exista al menos un campo
+    obligatorio de configuración sin completar o con un valor inválido.
+-   El usuario no debe poder ejecutar el flujo principal mediante ese
+    botón mientras la configuración no esté completa.
+-   El botón no debe aparentar estar disponible ni responder a clics
+    cuando se encuentre deshabilitado.
+
+### D.2 Campos obligatorios y campos opcionales
+
+**Obligatorios** para habilitar INICIAR, porque sin ellos no hay
+entregable principal:
+
+1.  Ruta del Consolidado 1 y su hoja.
+2.  Ruta del Consolidado 2 y su hoja.
+3.  Que el archivo del Consolidado 2 se pueda abrir para escritura.
+
+**Opcionales**, no bloquean:
+
+-   Correo: servidor, puerto, seguridad, cuenta, remitente y contraseña.
+-   Carpeta de salida (raíz, con `PDFs`, `Respaldo`, `Logs` y `Descartados` dentro).
+-   Ruta de informes (la carpeta de los reportes de notificaciones).
+-   Proxy e intervalos, que tienen valores del propio sistema. El umbral de
+    conexión lenta y la cantidad de trabajadores se retiraron en la versión
+    0.17 (S35 y S44).
+
+Ningún campo opcional falta se completa con un valor inventado: se informa
+en la barra de alerta y en el indicador de fases (apartado 2.24). No se
+inventan valores por defecto para datos que debe entregar la operación.
+
+La contraseña del correo se considera configurada cuando existe una
+credencial válida guardada de forma segura; nunca se muestra como texto
+plano para indicar que está completa.
+
+### D.3 Habilitación del botón
+
+El botón **INICIAR** se habilita cuando se cumplen estas condiciones:
+
+1.  Las dos rutas de insumo tienen un valor y los dos archivos existen.
+2.  Las dos hojas elegidas existen en su libro y tienen las columnas
+    requeridas, ubicadas por nombre.
+3.  El archivo del Consolidado 2 se puede abrir para escritura y no está
+    bloqueado por otro programa (apartado 2.24.2).
+
+Si falta alguna de esas tres cosas, el botón permanece deshabilitado y se
+indica cuál. Si posteriormente se invalida una de ellas, el botón vuelve a
+quedar deshabilitado automáticamente.
+
+La falta de correo o de carpeta de salida **no** deshabilita el botón: el
+proceso arranca igual y las fases 3 y 4 se omiten informándolo.
+
+La habilitación por completar los campos no reemplaza las validaciones
+operativas de conexión y acceso descritas en los apartados 2.13 y 2.14.
+Si una conexión o recurso requerido no está disponible al iniciar, la
+aplicación debe impedir la ejecución y explicar el motivo.
+
+### D.4 Mensaje de advertencia y presentación visual
+
+-   Mientras el botón esté deshabilitado por configuración incompleta,
+    se debe mostrar un mensaje visible junto al botón o en una zona
+    claramente asociada a él.
+-   Texto sugerido: **"Completa todos los campos obligatorios de
+    Configuración para habilitar el inicio del proceso."**
+-   La advertencia debe usar un tono amarillo o naranja suave, con
+    suficiente contraste para llamar la atención sin resultar chillón.
+-   La apariencia debe respetar la línea visual que ya se está definiendo
+    para la aplicación.
+-   El mensaje debe actualizarse cuando cambie el estado de la
+    configuración. Cuando todo esté completo y válido, la advertencia
+    de configuración incompleta deja de mostrarse y el botón puede
+    habilitarse.
+
+### D.5 Orientación al usuario
+
+La interfaz debe permitir identificar qué campos faltan. Cada campo
+obligatorio incompleto o inválido debe mostrar su estado y, cuando sea
+posible, un mensaje concreto. El usuario debe poder ir directamente a
+Configuración para completar los datos.
+
+Esta regla establece un bloqueo general del botón principal **INICIAR**:
+no se debe habilitar el proceso principal con una configuración parcial.
+
+
+------------------------------------------------------------------------
+
+## Anexo E. Validación real de configuración, monitoreo de recursos, logs y alertas críticas (versión 0.10)
+
+Este anexo complementa los anexos D y las reglas existentes de
+Configuración, ejecución y manejo de errores. No reemplaza ni elimina
+ningún requisito anterior.
+
+### E.1 Validación real después de introducir cada dato
+
+Completar un campo no significa que su contenido sea correcto ni que el
+recurso exista. La aplicación debe comprobar que los datos configurados
+son utilizables.
+
+-   Al introducir o modificar una ruta, correo, servidor, puerto,
+    credencial u otro dato que requiera comprobación, la aplicación debe
+    ejecutar la validación correspondiente.
+-   Mientras la validación esté en curso, debe mostrarse un **spinner de
+    carga junto al input correspondiente**, para indicar visualmente que
+    el dato está siendo comprobado.
+-   El spinner debe desaparecer al terminar la comprobación y dar paso a
+    un estado visual inequívoco: validación exitosa o validación fallida.
+-   No se debe mostrar un campo como validado únicamente porque contiene
+    texto.
+-   Si el usuario modifica un valor que ya había sido validado, su estado
+    de validación anterior debe invalidarse y debe realizarse una nueva
+    comprobación.
+-   Si la validación falla, el campo debe quedar identificado como
+    incorrecto y debe mostrarse un mensaje concreto que explique el
+    motivo, siempre que pueda determinarse.
+
+### E.2 Comprobación de correo y servicio de envío
+
+La configuración del correo debe validarse mediante comprobaciones
+reales, no solo mediante la presencia de valores:
+
+-   Validar el formato de la dirección de correo.
+-   Comprobar que el servidor y el puerto configurados sean alcanzables.
+-   Comprobar la conexión y el mecanismo de seguridad configurado
+    (por ejemplo, TLS/SSL cuando corresponda).
+-   Comprobar la autenticación con las credenciales suministradas.
+-   Cuando sea técnicamente posible y esté habilitado para la cuenta,
+    realizar una prueba controlada de envío o una verificación equivalente
+    que confirme que el servicio puede utilizarse.
+-   Mostrar el spinner junto al campo o conjunto de campos que se esté
+    validando y comunicar el resultado de la comprobación.
+
+No se debe considerar válido el correo solo porque la dirección tenga
+un formato correcto o porque el usuario haya escrito una contraseña.
+
+### E.3 Comprobación de las rutas y los archivos requeridos
+
+Cada una de las rutas configuradas debe verificarse individualmente:
+
+1. Comprobar que la ruta tenga un formato válido.
+2. Comprobar que la ubicación exista y sea accesible desde el contexto
+   en el que se ejecuta la aplicación: una ruta que solo existe en otro
+   equipo no es una ruta válida.
+3. Comprobar los permisos necesarios de lectura y/o escritura según el
+   uso de esa ruta dentro del proceso.
+4. Cuando la ruta corresponda a un archivo requerido, comprobar que el
+   archivo exista, que sea el archivo esperado y que pueda abrirse y
+   leerse.
+5. Cuando corresponda a una carpeta de entrada o salida, comprobar que
+   se pueda acceder y que existan los permisos necesarios para la
+   operación prevista.
+
+La validación debe comprobar el recurso real. No basta con verificar que
+la cadena de texto de la ruta no esté vacía.
+
+Cada ruta debe presentar su propio estado de validación junto al input.
+Si una ruta falla, se debe indicar cuál es y cuál fue la inconsistencia
+detectada; por ejemplo: ruta inexistente, archivo no encontrado, acceso
+denegado, recurso no disponible o permiso insuficiente.
+
+### E.4 Condición definitiva para habilitar INICIAR
+
+El botón principal **▶ INICIAR** solo podrá habilitarse cuando se
+cumplan simultáneamente todas estas condiciones:
+
+1. Todos los campos obligatorios están completos.
+2. Todos los campos que requieren validación han sido comprobados.
+3. Todas las validaciones terminaron satisfactoriamente.
+4. El correo y su servicio de envío superaron las comprobaciones
+   aplicables.
+5. La ruta de la BASE y la ruta de la PLANILLA existen y tienen los
+   permisos necesarios (lectura para la BASE, lectura y escritura para la
+   PLANILLA). La carpeta de salida es opcional y no bloquea el inicio.
+6. No hay validaciones pendientes ni errores de configuración.
+
+Mientras haya un spinner activo, una validación pendiente o un error,
+el botón debe permanecer deshabilitado.
+
+Si un dato cambia después de haber sido validado, se debe invalidar su
+resultado anterior y deshabilitar INICIAR hasta completar nuevamente
+la validación de ese dato y confirmar que toda la configuración sigue
+siendo válida.
+
+La aplicación no debe permitir iniciar el proceso basándose únicamente
+en que todos los inputs contienen algún valor.
+
+### E.5 Monitoreo continuo durante la ejecución
+
+La validación inicial no es suficiente. Los recursos pueden cambiar o
+dejar de estar disponibles después de habilitar el botón y comenzar el
+proceso.
+
+Durante toda la ejecución, la aplicación debe comprobar que los
+archivos, rutas, carpetas, permisos y servicios externos requeridos
+continúen disponibles cuando se necesiten.
+
+Como mínimo, debe detectar estas situaciones:
+
+-   Un archivo configurado fue eliminado.
+-   Un archivo cambió de nombre o fue movido.
+-   Una ruta dejó de existir.
+-   Una carpeta configurada dejó de estar disponible.
+-   La aplicación perdió permisos de lectura o escritura.
+-   El archivo existe, pero ya no puede abrirse o leerse.
+-   El servidor de correo dejó de estar disponible o rechazó la
+    autenticación o el envío.
+-   Cualquier otro recurso indispensable para continuar el flujo dejó
+    de cumplir las condiciones verificadas al inicio.
+
+La aplicación debe volver a comprobar el acceso al recurso en el
+momento de utilizarlo. No debe confiar exclusivamente en el resultado
+de la validación inicial ni en información almacenada en memoria.
+
+### E.6 Detención segura ante una inconsistencia crítica
+
+Si durante la ejecución se detecta que una ruta, archivo, permiso o
+servicio indispensable dejó de estar disponible o ya no cumple las
+condiciones requeridas:
+
+1. Detener el proceso de forma controlada.
+2. No continuar con los siguientes pasos del flujo mientras la
+   inconsistencia no se resuelva.
+3. Evitar continuar generando, modificando o enviando información con
+   datos incompletos o recursos incorrectos.
+4. Registrar el incidente en los logs con la fecha y hora, el recurso
+   afectado, la operación que se intentaba realizar, el error detectado
+   y el estado del proceso.
+5. Mostrar inmediatamente una alerta modal clara y visible al usuario.
+
+La detención debe preservar, en la medida de lo posible, los archivos
+ya procesados y el estado necesario para identificar dónde se detuvo
+la ejecución. No se debe presentar el proceso como exitoso si fue
+interrumpido por una inconsistencia.
+
+### E.7 Modal de alerta crítica
+
+Ante una inconsistencia que impida continuar, se debe mostrar un modal
+de alerta crítica, visible y prioritario, con una identidad visual de
+advertencia de alto impacto, inspirada en una alerta de seguridad o
+emergencia.
+
+La presentación debe utilizar:
+
+-   Rojo para identificar el error crítico y la detención del proceso.
+-   Amarillo o naranja para advertencias y datos que requieren atención.
+-   Contraste suficiente y una jerarquía visual clara, sin sacrificar
+    legibilidad ni convertir la interfaz en una composición estridente.
+-   Un icono de alerta claramente reconocible y un título que indique
+    que el proceso fue detenido.
+
+El modal debe informar, como mínimo:
+
+-   **Qué ocurrió:** descripción concreta de la inconsistencia.
+-   **Dónde ocurrió:** ruta, archivo, carpeta, servidor o recurso
+    afectado.
+-   **Qué estaba haciendo la aplicación:** operación o etapa del flujo.
+-   **Por qué se detuvo:** motivo por el que no es seguro continuar.
+-   **Qué debe hacer el usuario:** acción concreta para corregir el
+    problema, por ejemplo restaurar el archivo, corregir la ruta o
+    recuperar los permisos.
+-   **Estado del proceso:** indicar que la ejecución quedó detenida y
+    que no continuará hasta resolver la inconsistencia.
+
+Ejemplo de mensaje:
+
+**PROCESO DETENIDO — ARCHIVO NO DISPONIBLE**
+
+La aplicación detectó que el archivo configurado en la ruta
+`[ruta del archivo]` ya no existe o no está disponible.
+
+- Recurso afectado: [nombre del archivo].
+- Etapa: [etapa del proceso].
+- Motivo: [detalle del error detectado].
+
+El proceso se detuvo para evitar continuar con información incompleta.
+Verifica que el archivo exista, que conserve su nombre y que la
+aplicación tenga permisos de acceso. Una vez corregida la inconsistencia,
+vuelve a validar la configuración antes de iniciar nuevamente.
+
+Los datos entre corchetes son valores dinámicos que la aplicación debe
+reemplazar por la información real del incidente; no deben mostrarse
+literalmente al usuario.
+
+El modal debe ofrecer una acción para cerrar o reconocer la alerta y,
+cuando corresponda, una acción para abrir la configuración. Cerrar el
+modal no debe reanudar automáticamente el proceso ni borrar el error.
+
+### E.8 Logs y trazabilidad de validaciones e incidentes
+
+La aplicación debe registrar los eventos relevantes de validación y
+ejecución para facilitar el diagnóstico:
+
+-   Inicio y finalización de cada validación.
+-   Resultado de la validación: exitosa o fallida.
+-   Tipo de recurso validado y referencia a la configuración afectada.
+-   Pérdida de acceso, archivo eliminado, cambio de nombre, ruta
+    inexistente o permisos insuficientes.
+-   Fallos de conexión, autenticación o envío del correo.
+-   Momento y etapa en que se detuvo el proceso.
+-   Acción correctiva o revalidación posterior, cuando ocurra.
+
+Cada registro debe incluir fecha y hora, nivel del evento, etapa,
+operación, resultado y detalle técnico suficiente para diagnosticarlo.
+Los niveles deben distinguir al menos información, advertencia y error
+crítico.
+
+Los logs no deben almacenar contraseñas, tokens, secretos ni
+credenciales en texto plano. Los mensajes visibles al usuario deben
+ser claros y accionables; el detalle técnico debe quedar en los logs
+para diagnóstico.
+
+### E.9 Criterio de aceptación
+
+La funcionalidad se considera implementada correctamente solo si se
+verifican, como mínimo, estos escenarios:
+
+1. Se escribe una ruta inexistente: aparece el spinner, la validación
+   falla, se informa el motivo e INICIAR permanece deshabilitado.
+2. Se escribe una ruta válida y accesible: aparece el spinner, la
+   validación termina satisfactoriamente y se refleja el estado válido.
+3. Se completan los campos, pero los datos del correo son incorrectos:
+   INICIAR sigue habilitado, porque el correo es opcional; el envío
+   informará el problema cuando llegue la fase 4.
+4. Todos los campos y recursos superan sus validaciones: INICIAR se
+   habilita.
+5. Después de validar una ruta, se elimina o renombra el archivo:
+   durante la ejecución se detecta la inconsistencia, se detiene el
+   proceso, se registra el evento y se muestra el modal crítico.
+6. Se revocan los permisos de acceso durante la ejecución: la aplicación
+   detecta el fallo al intentar utilizar el recurso, detiene el proceso,
+   registra el incidente y explica el problema en el modal.
+7. Se corrige una ruta o credencial previamente inválida: se ejecuta
+   una nueva validación; no se reutiliza el resultado fallido ni se
+   habilita INICIAR antes de confirmar el nuevo resultado.
+
+------------------------------------------------------------------------
+
+
+# ANEXO F. RECUPERACIÓN Y REANUDACIÓN SEGURA DE EJECUCIONES
+
+## F.1. Objetivo
+
+Definir el comportamiento de la aplicación cuando una ejecución se interrumpe por la pérdida, movimiento, eliminación, modificación o inaccesibilidad de un insumo, así como ante un cierre inesperado o apagado del equipo. La recuperación debe evitar reprocesamientos innecesarios, duplicación de resultados y uso de insumos distintos de los que fueron validados originalmente.
+
+Este anexo complementa las reglas de validación, alertas, monitoreo y detención establecidas en los anexos anteriores. No reemplaza ni modifica su contenido.
+
+## F.2. Decisiones funcionales confirmadas
+
+Se establecen como decisiones definitivas las siguientes:
+
+1. **Reanudación:** cuando se resuelva una inconsistencia, la aplicación deberá reanudar la ejecución desde el último punto confirmado, previa validación satisfactoria de los recursos requeridos.
+2. **Insumos modificados:** si un insumo recuperado presenta modificaciones respecto del archivo utilizado y validado originalmente, la aplicación deberá bloquear la reanudación automática y solicitar revisión.
+3. **Apagado inesperado:** al iniciar nuevamente la aplicación después de un cierre inesperado o apagado del equipo, deberá recuperar el estado persistido de la ejecución y validar los recursos antes de permitir continuar.
+4. **Resultados parciales:** se conservarán los resultados parciales que estén completos, confirmados y sean válidos. La reanudación no deberá duplicarlos. Los elementos incompletos o inconsistentes deberán descartarse o regenerarse de forma controlada.
+
+## F.3. Persistencia del estado y puntos de control
+
+La aplicación deberá guardar el progreso de forma persistente para que una interrupción no obligue a comenzar desde cero.
+
+- Se deberá registrar el estado general de la ejecución y el avance por cada unidad de trabajo procesable.
+- Se deberá guardar un punto de control (*checkpoint*) después de completar y confirmar cada unidad de trabajo.
+- El punto de control deberá permitir identificar qué archivos, jubilados, pólizas, pestañas o documentos ya fueron procesados, según corresponda al flujo real de ejecución.
+- El estado persistido deberá distinguir entre trabajo pendiente, en ejecución, completado, fallido y pendiente de revisión.
+- La confirmación de un resultado y la actualización de su punto de control deberán realizarse de manera consistente, para evitar que un resultado válido quede registrado como pendiente o que un trabajo incompleto figure como terminado.
+- La información persistida deberá permitir identificar la ejecución y los insumos asociados a ella.
+
+## F.4. Validación de identidad e integridad de los insumos
+
+La aplicación no deberá considerar que un archivo recuperado es el mismo insumo únicamente porque conserva el mismo nombre o ubicación.
+
+Para cada insumo utilizado en la ejecución se deberá conservar una huella de identificación e integridad (*fingerprint*), calculada a partir del contenido del archivo con **SHA-256** (familia SHA-2), guardada como 64 caracteres hexadecimales en mayúscula.
+
+Quedan **prohibidos** MD5 y SHA-1. No es una preferencia de estilo: se pueden fabricar dos archivos distintos con la misma huella MD5 o SHA-1 a propósito, y entonces la comprobación deja de significar algo. SHA-256 no tiene ese problema y su costo de cálculo es despreciable frente al de leer el archivo.
+
+El algoritmo se fija en la especificación y no se deja a criterio de la implementación: una huella solo sirve si se calcula siempre igual. Si una versión de la aplicación usa un algoritmo y otra usa otro, todas las reanudaciones fallan como si los archivos hubieran cambiado.
+
+Al detectar nuevamente un insumo después de una interrupción:
+
+- Se comprobará su existencia y accesibilidad.
+- Se comprobarán los permisos y las condiciones necesarias para leerlo o utilizarlo.
+- Se calculará nuevamente su huella y se comparará con la registrada al iniciar o validar la ejecución.
+- Si la huella coincide, y las demás validaciones son satisfactorias, el insumo podrá utilizarse para reanudar.
+- Si la huella no coincide, el insumo se considerará modificado o sustituido. La aplicación bloqueará la reanudación automática y solicitará revisión.
+- Si el insumo no está disponible, la ejecución permanecerá detenida hasta que se restablezca el recurso o se cancele la ejecución.
+
+La revisión de un insumo modificado deberá permitir determinar explícitamente cómo proceder. No se deberá aceptar silenciosamente un archivo distinto ni mezclar resultados de una ejecución anterior con datos nuevos.
+
+## F.5. Comportamiento ante pérdida o inaccesibilidad de un recurso durante la ejecución
+
+Cuando un insumo o recurso necesario desaparezca, sea movido, eliminado o deje de estar accesible durante el procesamiento:
+
+1. La aplicación detendrá de forma controlada las operaciones que dependan del recurso afectado.
+2. No iniciará nuevas unidades de trabajo que dependan de ese recurso.
+3. Guardará el estado y el último punto de control confirmado.
+4. Registrará el incidente en el log, incluyendo fecha y hora, recurso afectado, operación, etapa, resultado y motivo, sin exponer contraseñas ni secretos.
+5. Mostrará el aviso o modal crítico definido en los anexos anteriores, indicando qué recurso falló, dónde se esperaba encontrarlo, en qué etapa ocurrió y qué acción correctiva se requiere.
+6. La ejecución permanecerá detenida. Cerrar el modal no reanudará el proceso.
+7. Una vez restaurado el recurso, la aplicación deberá ejecutar nuevamente las validaciones de existencia, acceso, permisos e integridad antes de habilitar la reanudación.
+
+## F.6. Conservación y tratamiento de resultados parciales
+
+La aplicación deberá diferenciar entre resultados completos y confirmados, archivos temporales e incompletos, y resultados inconsistentes.
+
+- **Resultados completos y válidos:** se conservarán y se registrarán como completados. No deberán generarse nuevamente durante la reanudación.
+- **Archivos o elementos temporales incompletos:** se descartarán de forma controlada y se regenerarán cuando corresponda.
+- **Resultados inconsistentes o cuya validez no pueda comprobarse:** no se considerarán completados. Se deberán poner en revisión o regenerar de forma controlada, evitando sobrescribir silenciosamente un resultado válido.
+- **PDF generados:** un PDF final completo y validado se conservará. La reanudación no deberá crear una segunda copia equivalente para la misma unidad de trabajo.
+- **Libro Excel y pestañas generadas:** se conservarán las pestañas completas y validadas. La reanudación deberá identificar las pestañas ya procesadas y continuar con las pendientes, sin duplicar pestañas ni repetir información.
+- La aplicación deberá utilizar identificadores estables de ejecución y de unidad de trabajo para reconocer resultados existentes y evitar duplicados.
+
+La conservación de resultados parciales no significa que cualquier archivo presente en la carpeta de salida sea válido. Antes de omitir su generación, la aplicación deberá comprobar que corresponde a la ejecución, unidad de trabajo e insumos esperados y que está completo.
+
+## F.7. Recuperación después de un cierre inesperado o apagado del equipo
+
+Al abrir la aplicación, si existe una ejecución que no alcanzó el estado COMPLETADO o CANCELADO:
+
+1. Recuperará el estado persistido de la última ejecución.
+2. Identificará el último punto de control confirmado y las unidades de trabajo pendientes.
+3. Comprobará los insumos y recursos requeridos para continuar.
+4. Comparará las huellas de los insumos con las registradas para esa ejecución.
+5. Verificará los resultados parciales que deban conservarse.
+6. Si todas las comprobaciones son satisfactorias, dejará la ejecución en estado LISTO PARA REANUDAR y permitirá continuar desde el primer punto pendiente.
+7. Si detecta un recurso faltante, inaccesible o modificado, bloqueará la reanudación y mostrará el detalle del problema y la acción requerida.
+
+La recuperación automática del estado al abrir la aplicación no autoriza a iniciar el procesamiento sin validaciones ni implica que la ejecución deba reanudarse sin intervención del usuario. La aplicación recupera y valida; la reanudación del procesamiento se realiza únicamente cuando las condiciones sean satisfactorias y se ejecute la acción correspondiente.
+
+## F.8. Estados de ejecución relacionados con recuperación
+
+Como mínimo, el flujo deberá contemplar los siguientes estados:
+
+- **LISTO:** configuración e insumos validados; todavía no se ha iniciado el procesamiento.
+- **EJECUTANDO:** procesamiento en curso.
+- **PAUSADO POR INCONSISTENCIA:** procesamiento detenido por pérdida, inaccesibilidad o inconsistencia de un recurso.
+- **VALIDANDO RECUPERACIÓN:** comprobación de recursos, huellas y resultados parciales después de una interrupción.
+- **LISTO PARA REANUDAR:** validaciones satisfactorias; existe trabajo pendiente y puede reanudarse desde el último punto de control.
+- **COMPLETADO:** todas las unidades de trabajo finalizaron correctamente.
+- **CANCELADO:** la ejecución fue cancelada explícitamente.
+
+Los cambios de estado deberán quedar registrados. No se deberá pasar a EJECUTANDO si existen validaciones pendientes, errores sin resolver o insumos modificados que estén pendientes de revisión.
+
+## F.9. Reanudación y prevención de duplicados
+
+La reanudación deberá seguir este orden:
+
+1. Recuperar la ejecución y su último punto de control.
+2. Validar todos los recursos necesarios para las unidades pendientes.
+3. Verificar la identidad e integridad de los insumos.
+4. Verificar que los resultados marcados como completados existen y son válidos.
+5. Mantener los resultados válidos y excluirlos del reprocesamiento.
+6. Identificar la primera unidad de trabajo pendiente.
+7. Reanudar desde esa unidad, actualizando los puntos de control a medida que se confirmen nuevos resultados.
+
+La aplicación deberá implementar un comportamiento idempotente: repetir una operación de recuperación o reanudación no deberá duplicar PDFs, pestañas, registros ni otros resultados de una misma unidad de trabajo.
+
+## F.10. Criterios de aceptación
+
+1. **Insumo eliminado durante la ejecución:** la aplicación detiene de forma controlada el procesamiento dependiente, registra el incidente y conserva el último punto de control confirmado.
+2. **Insumo restaurado sin cambios:** después de validar existencia, acceso, permisos y huella coincidente, la aplicación permite reanudar desde el primer punto pendiente.
+3. **Insumo restaurado con modificaciones:** la aplicación detecta la diferencia de huella, bloquea la reanudación automática y solicita revisión.
+4. **Apagado inesperado:** al abrir nuevamente la aplicación, recupera el estado persistido, valida los recursos y determina si puede dejar la ejecución lista para reanudar.
+5. **PDF ya generado:** si está completo, validado y asociado a la ejecución, se conserva y no se genera un duplicado.
+6. **Pestañas Excel ya generadas:** las pestañas completas y válidas se conservan; la reanudación continúa con las pendientes sin duplicarlas.
+7. **Resultado temporal incompleto:** no se marca como completado; se descarta o regenera de forma controlada.
+8. **Reanudación repetida:** ejecutar nuevamente la acción de reanudación no duplica resultados ya confirmados.
+9. **Recurso aún no disponible:** la ejecución permanece detenida y no permite continuar hasta que las validaciones requeridas sean satisfactorias.
+10. **Cancelación:** si el usuario cancela la ejecución interrumpida, el estado queda registrado como CANCELADO y no se reanuda automáticamente en una apertura posterior.
+
+## F.11. Regla general
+
+La aplicación deberá priorizar la integridad de los datos y la trazabilidad sobre la continuidad inmediata del procesamiento. Ante cualquier duda sobre la identidad de un insumo o la validez de un resultado, deberá detener la reanudación automática y solicitar revisión. La regla principal es reanudar desde el último punto confirmado, conservar lo válido y no duplicar resultados.
+
+## Anexo H. Lectura y llenado de los dos consolidados (versión 0.16)
+
+Este anexo define cómo se lee cada archivo, cómo se cruza y cómo se escribe
+el resultado. Es la referencia para implementar las fases 1 y 2.
+
+### H.1 Principio general
+
+La aplicación lee los dos libros **una sola vez**, calcula todo en memoria y
+escribe **una sola vez**. No filtra filas, no reordena, no crea hojas y no
+modifica ninguna celda fuera de las columnas CUOTA MENSUAL y TOTAL MENSUAL
+POLIZA de las filas de póliza.
+
+### H.2 Prueba de fidelidad, obligatoria antes de escribir
+
+Un archivo `.xlsx` no es un archivo: es un paquete con decenas de partes
+internas. Al guardar, la librería reescribe el paquete completo, y lo que
+sobreviva depende de su fidelidad, no de lo que tocamos.
+
+El libro del analista recibido tiene 32 hojas, 11 hojas con comentarios y
+410 bloques de formato condicional. Eso es exactamente lo que se puede
+perder en un guardado.
+
+Antes de implementar la escritura:
+
+1.  Abrir el libro real y guardarlo **sin cambios**.
+2.  Comparar original contra resultado: valores, formatos, combinaciones,
+    cantidad de comentarios, cantidad de bloques de formato condicional, una
+    hoja por una.
+3.  Si no hay diferencias, la librería queda aprobada.
+4.  Si hay diferencias, se cambia la estrategia de escritura a una que
+    modifique solo las celdas necesarias y deje el resto del paquete
+    intacto.
+
+La prueba se hace sobre copias y su resultado se registra. Ninguna versión
+se considera lista sin esa prueba.
+
+### H.3 Ubicación de columnas por nombre
+
+-   Las columnas se buscan por el texto de la cabecera de la fila 1,
+    normalizando espacios, mayúsculas y tildes.
+-   **Nunca por posición**: el archivo real no tiene las mismas columnas en
+    todas las hojas.
+-   Si una columna obligatoria no aparece, el proceso no arranca y el
+    mensaje nombra el archivo, la hoja y la columna faltante.
+-   Las columnas adicionales que existan a la derecha se ignoran.
+
+### H.4 Lectura y armado del índice
+
+-   Se leen todas las filas de la hoja, incluidas las ocultas. Un filtro de
+    Excel no esconde filas del lector: las marca como ocultas y se leen
+    igual. La aplicación **no limpia ni modifica el filtro**.
+-   La cédula puede venir vacía en las filas de continuación, por celdas
+    combinadas. Cuando la celda de cédula está vacía se usa la última cédula
+    leída.
+-   Se arma un índice `(cédula, número de póliza) → lista ordenada de
+    posiciones`, con el valor de CUOTA MENSUAL de cada una.
+-   Se registra aparte la cantidad de filas leídas y se compara con el rango
+    usado de la hoja. Si no coincide, se informa.
+
+### H.5 Reglas del cruce
+
+**H.5.1 Qué es una fila de póliza.** La columna `# PÓLIZA` contiene un
+número. Si contiene texto, la fila es de otro concepto y no se toca.
+
+**H.5.2 Orden de escritura.** Se recorre el Consolidado 2 por bloques de
+cédula y, dentro del bloque, por número de póliza. Los valores de cuota se
+asignan en el orden de aparición de cada grupo en el Consolidado 1.
+
+**H.5.3 Cantidades distintas.** Si el Consolidado 2 tiene una sola fila y el
+Consolidado 1 varias, se escribe la suma (Anexo C.6). Si el Consolidado 2
+tiene más filas, se deja ese grupo sin modificar, se registra el motivo con el
+archivo, la hoja, la fila y la persona, y la corrida continúa con el
+siguiente grupo.
+
+**H.5.4 El riesgo asegurado no es llave.** Se midió sobre los archivos
+reales: de 241 grupos comunes en los meses emparejados correctamente, el
+valor de RIESGO ASEGURADO coincide entre los dos archivos en 213 casos y
+difiere en 28, por truncamientos de texto, orden de nombres o datos
+realmente distintos. Por eso el riesgo no se usa para cruzar ni para
+decidir. Se registra en la bitácora cuando difiere, y nada más.
+
+**H.5.5 Conflictos.** Una celda de póliza vacía o en cero se completa con el
+valor del Consolidado 1, siempre que el grupo tenga la misma cantidad de filas
+en los dos archivos (Fase 2, paso 7). Si la celda ya tiene un valor distinto
+de cero y no coincide con el del Consolidado 1, no se sobrescribe: se deja ese
+grupo sin modificar, se registra el motivo con el archivo, la hoja, la fila,
+la persona, la póliza y los dos valores, y la corrida continúa con el
+siguiente grupo.
+
+**H.5.6 El paquete escrito tiene que seguir siendo un libro válido.** Antes de
+reemplazar el archivo se valida el libro temporal contra el esquema de Excel. La
+validación cubre las hojas: si una hoja queda fuera de esquema —un elemento en el
+orden que no corresponde, un contador que no coincide— la escritura se rechaza, se
+avisa con el nombre de la hoja y el original queda intacto. No se rechaza por avisos
+que el libro ya traía antes de la corrida, como los de los comentarios: un archivo
+que el analista abre sin problemas en Excel no puede quedar bloqueado por ruido del
+validador. Los avisos preexistentes se registran una vez en la bitácora para que se
+sepa que están y que no son de la escritura.
+
+**H.5.6 Filas sin correspondencia.** La planilla define **qué se procesa**:
+las cédulas y pólizas que contiene son las que se van a completar. El
+Consolidado 1 es solo la fuente de los valores.
+
+-   Si una fila de póliza de la planilla no encuentra su dato en el
+    Consolidado 1, **se salta y se registra en la bitácora**: "no se
+    encontró el dato de la fila N (cédula X, póliza Y) en el Consolidado
+    1". No detiene el proceso y no se inventa el valor.
+-   Si el Consolidado 1 contiene pólizas que la planilla no incluye, **no es
+    un error ni un faltante**: la analista decide a quién corresponde. No se
+    reporta y no se agregan filas.
+-   La aplicación **nunca agrega filas, cédulas ni pólizas** a la planilla.
+    Solo completa celdas que ya existen.
+
+### H.6 Escritura
+
+-   Se escribe el valor exacto, con todos sus decimales. No se redondea.
+-   El formato de la celda no se modifica.
+-   El total del grupo se escribe una sola vez, en la celda superior
+    izquierda del rango, y el rango se combina verticalmente. El contenido
+    es una fórmula con su resultado en caché, no un número suelto
+    (Anexo C.7).
+-   Si el rango ya está combinado exactamente como se necesita, se deja como
+    está. No se descombina nunca.
+-   Correr el proceso dos veces sobre la misma hoja no duplica valores ni
+    vuelve a combinar.
+
+### H.7 Verificación después de escribir
+
+Al terminar, la aplicación recorre el resultado y comprueba, por grupo:
+
+1.  Que cada celda de cuota escrita coincida con la del Consolidado 1.
+2.  Que el total del grupo sea la suma de sus cuotas.
+3.  Que el rango combinado abarque exactamente las filas del grupo.
+4.  Que ninguna celda fuera de las dos columnas haya cambiado.
+
+Si alguna comprobación falla, se informa y no se declara el proceso como
+terminado.
+
+### H.8 Criterios de aceptación
+
+1.  **Sin la hoja configurada:** el proceso no arranca y nombra el archivo y
+    la hoja.
+2.  **Hoja con columnas corridas:** el proceso las ubica por nombre y no
+    falla.
+3.  **Hoja con una columna extra a la derecha:** se ignora y el proceso
+    termina bien.
+4.  **Póliza con tres filas en el Consolidado 1:** se llenan las tres cuotas
+    y el total aparece una sola vez, en la celda combinada.
+5.  **Fila que no es póliza:** queda exactamente igual.
+6.  **Póliza con una sola fila:** el total es igual a la cuota.
+7.  **Archivo bloqueado:** el proceso se pausa, y al cerrarlo y dar play
+    continúa sin perder nada.
+8.  **Celda con un valor distinto de cero:** ese grupo queda sin modificar, se
+    registra el motivo con el archivo, la hoja, la fila y la persona, y la
+    corrida continúa con los demás grupos hasta terminar.
+9.  **Segunda ejecución:** no cambia nada respecto de la primera.
+10. **Sin carpeta de salida:** el Consolidado 2 queda completo y el estado
+    dice "terminado sin PDFs".
+

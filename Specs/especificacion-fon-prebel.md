@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.57 -- La bitácora con la misma estructura de carpetas, su ruta a la vista y los logs de cualquier día: se elige el día y se cargan sus logs, con un botón para volver a los de hoy**\
+**Versión 0.58 -- Los anillos y el progreso general se quedan llenos al terminar la corrida: el tablero muestra el resultado de la ejecución hasta que se empieza otra**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.56.\
+**Documento base:** Versión 0.57.\
 **Fecha de actualización:** 21 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1073,7 +1073,9 @@ tres del apartado 2.25.3, aplicada sobre las 25 partes de las cinco
 fases. Con 6 subprocesos cerrados la barra marca 24 % (6 de 25). La
 barra no se reinicia al cambiar de fase, no le importa que varias fases
 corran a la vez, nunca retrocede y sólo llega al 100 % cuando el último
-subproceso de la última fase está cerrado.
+subproceso de la última fase está cerrado; al terminar la corrida **se queda
+en 100 %** («100 % de la corrida») hasta que el analista empieza otra corrida o
+cancela y deshace (regla de la versión 0.58, apartado 2.24).
 
 -   Una fase omitida cuenta como cerrada: sus partes se cierran y la
     barra general avanza.
@@ -1509,25 +1511,30 @@ ejecutaron y las que se omitieron, con su motivo.
     aplicación o usar otras aplicaciones del sistema mientras el proceso
     corre.
 
-#### El avance vuelve a 0 al cancelar o detener
+#### El avance se queda lleno al terminar la corrida y vuelve a cero al empezar otra
 
 Mientras la corrida está en marcha, los anillos, porcentajes y contadores muestran su
-avance. **Cuando la corrida termina —se completa con el informe de notificaciones
-generado, se cancela, se detiene con «Detener aquí» o se cancela y deshace—, los cinco
-anillos vuelven a 0** y la pantalla queda limpia para la siguiente corrida. Lo que se
-conserva en disco y en la base (PLANILLA, PDFs, correos ya enviados, informe) depende de
-la salida elegida, pero **el ciclo de esa corrida en los anillos se limpia siempre**.
+avance.
+
+-   Al **terminar** una corrida (completada, fallida, cancelada o detenida), los **cinco anillos se quedan llenos** —con el color que corresponda a cada fase— y el **progreso general** marca **«100 % de la corrida»**: la pantalla sigue mostrando **el resultado de esa ejecución** (qué fases se completaron y cuáles no). El tablero **no se reinicia solo**: los anillos y el progreso vuelven a cero **únicamente cuando el analista empieza una nueva corrida** («Nueva ejecución» o «Iniciar proceso») o cuando cancela y deshace. Mientras el analista no inicie otra corrida, **debe ver los anillos llenos** y el 100 %; la cabecera sigue mostrando el lote y su estado (por ejemplo «LOT-005 · Completado»).
+
+Lo que se conserva en disco y en la base (PLANILLA, PDFs, correos ya enviados, informe)
+depende de la salida elegida; lo que cambia con la versión 0.58 es lo que se ve en el
+tablero: **el resultado de la corrida terminada se queda a la vista y no se borra solo**.
 Una corrida nueva parte de cero por sí sola. Al **abrir o reintentar un lote cargado**,
 las fases ya `COMPLETADA` muestran su anillo y contadores **llenos** (no en 0) y las
 fases pendientes quedan en 0; una fase en ejecución o esperando confirmación conserva el
 aviso de detalle no guardado. Al abrir la aplicación **sin ninguna corrida en marcha**,
 los cinco anillos quedan en cero de forma uniforme: nunca unos llenos y otros en cero.
-(Reemplaza la regla de la 0.44, que conservaba el avance al terminar la corrida.)
+(Esta regla **sustituye** a la regla S131 de las versiones 0.45/0.46 —«los anillos se
+reinician al terminar cualquier corrida»— y a la de la 0.44, que conservaba el avance al
+terminar la corrida; ninguna otra regla vigente de este documento puede decir que los
+anillos o el progreso general vuelven a 0 al terminar una corrida.)
 
 **El anillo de la Fase 5 se ve llenarse.** Al generar el informe de
 notificaciones, el anillo de la Fase 5 llega al 100 % (sus tres partes: armar
-las tablas, escribir el Excel y cerrar el lote) **antes** de que el ciclo
-termine y los anillos se reinicien.
+las tablas, escribir el Excel y cerrar el lote) y **se queda lleno** al terminar la
+corrida: el tablero no se reinicia solo (regla de la versión 0.58).
 
 **Los pasos de la Fase 5 se ven en vivo y dicen la verdad.** La fase arranca sola al
 terminar el envío de correos (Fase 5, regla 9) y cada paso se marca cuando de verdad
@@ -1535,9 +1542,11 @@ ocurrió: la marca de «armar las tablas del informe» no se pone verde antes de
 tablas, se cede el turno de pintado después de cada marca para que se vean las
 transiciones (rojo, ámbar y verde), y **el paso en curso se muestra junto al indicador de
 la fase** (por ejemplo, «Escribe el Excel del informe»). El anillo de la Fase 5 llega al
-100 % antes de que el tablero se reinicie. Al terminar la corrida y **volver a
-Ejecución**, la fase 5 y el informe siguen siendo coherentes: el estado del lote recién
-terminado no desaparece al navegar.
+100 % y se queda lleno al terminar la corrida, porque el tablero no se reinicia solo:
+los anillos y el progreso general vuelven a cero únicamente cuando el analista empieza
+otra corrida o cancela y deshace (regla de la versión 0.58). Al terminar la corrida y
+**volver a Ejecución**, la fase 5 y el informe siguen siendo coherentes: el estado del
+lote recién terminado no desaparece al navegar.
 
 **El lote mostrado no es el lote actual.** Cuando la pantalla muestra un lote
 cargado, ese lote es sólo el que se está operando: el botón de juego **arranca
@@ -1583,9 +1592,9 @@ se re-evalúa al cambiar las rutas o las hojas en Configuración.
 
 #### El estado de la corrida se relee al terminar y la corrida interrumpida no crea lotes nuevos
 
--   Al **terminar una corrida** (completada, fallida, cancelada o detenida) la pantalla de Ejecución **vuelve a leer el estado**: la cabecera del lote, su estado y la hora de actualización quedan al día, y los anillos vuelven a reflejar el estado persistido (si el lote ya no está activo o está cancelado, los anillos **vuelven a 0**).
+-   Al **terminar una corrida** (completada, fallida, cancelada o detenida) la pantalla de Ejecución **vuelve a leer el estado**: la cabecera del lote, su estado y la hora de actualización quedan al día, y los anillos vuelven a reflejar el estado de la corrida. **Al terminar, los cinco anillos se quedan llenos y el progreso general marca «100 % de la corrida»**; sólo vuelven a cero cuando el analista empieza otra corrida o cancela y deshace (regla de la versión 0.58, apartado anterior: reemplaza el reinicio automático, regla S131 de las versiones 0.45/0.46).
 -   Una **corrida interrumpida** (una ejecución que quedó «en ejecución» sin proceso vivo) **no deja empezar otra**: la pantalla muestra el aviso de corrida interrumpida con sus dos salidas («Reanudar validando huellas» y «Cancelar») y el botón de juego queda **deshabilitado**, en vez de crear un lote nuevo por cada pulsación.
--   Los **lotes huérfanos** que quedaron «en ejecución» por una corrida fallida **se pueden cancelar desde el Historial** y, al volver a Ejecución, la pantalla queda sin lote y con los anillos en cero.
+-   Los **lotes huérfanos** que quedaron «en ejecución» por una corrida fallida **se pueden cancelar desde el Historial** y, al volver a Ejecución, la pantalla queda sin lote activo y el botón ofrece «Iniciar proceso»; el lote cancelado no deja anillos a medias: si en la sesión hubo una corrida terminada, el tablero sigue mostrando su resultado, y si no la hubo, los cinco anillos quedan en cero de forma uniforme (regla de la versión 0.58).
 
 ### 2.25 Indicador de fase: anillo segmentado
 
@@ -2641,7 +2650,9 @@ confirmados.
     de armar las tablas, se cede el turno de pintado después de cada marca para que se vean
     las transiciones, y **el paso en curso se muestra junto al indicador de la fase** (por
     ejemplo, «Escribe el Excel del informe»). El anillo de la Fase 5 llega al **100 %**
-    antes de que el tablero se reinicie.
+    y se queda lleno al terminar la corrida: el tablero no se reinicia solo, y los anillos
+    y el progreso general vuelven a cero únicamente cuando el analista empieza otra
+    corrida o cancela y deshace (regla de la versión 0.58).
 13. Al terminar la corrida y **volver a Ejecución**, la fase 5 y el informe siguen siendo
     coherentes: el estado del lote recién terminado no desaparece al navegar.
 14. **La comprobación previa no bloquea a un lote ya avanzado.** El aviso de que la
@@ -2993,7 +3004,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.54 | **Insumos cruzados: no se deja empezar** (apartado de chequeos previos al iniciar): si el Consolidado 1 y el Consolidado 2 apuntan al mismo archivo y a la misma hoja, o si la hoja del Consolidado 1 no trae ningún importe en `CUOTA MENSUAL`, el botón de juego **queda deshabilitado** y una **leyenda amarilla** explica con claridad qué se puso mal (archivo, hoja y columna) y que se corrige en **Configuración → Insumos**; con las rutas correctas no hay leyenda. La 0.53 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.53.md`. | Congelada |
 | 0.55 | **El estado de Ejecución se recarga y la corrida interrumpida no crea lotes nuevos** (apartados de estado de la corrida y de chequeos previos): al terminar una corrida la pantalla vuelve a leer el lote, su estado y la hora, y los anillos vuelven a 0 si el lote ya no está activo; una ejecución que quedó «en ejecución» sin proceso vivo muestra el aviso de corrida interrumpida y **deshabilita el botón de juego** en vez de crear un lote nuevo por pulsación; y el cruce de rutas se avisa **aunque el archivo esté abierto en Excel**, porque comparar archivo y hoja no requiere leerlo. La 0.54 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.54.md`. | Congelada |
 | 0.56 | **Cada archivo en su carpeta** (apartado de carpetas y archivos): la copia de respaldo del Excel de insumos va en la subcarpeta `Respaldo` de la raíz de salida (`Respaldos <CÓDIGO DEL LOTE>.xlsx`) y cada lote restaura el suyo; los PDF en `PDFs`, los descartados en `Descartados` y la bitácora en `Logs` (oculta), todos con la estructura año/mes en letras/día; el **informe de notificaciones deja de ir en la carpeta del lote** y se guarda en una **carpeta que el analista indica en Configuración** (con la misma estructura), ruta que **se valida** y que, si falta, impide generar el informe con un aviso claro; y el botón «descargar reporte» del Historial queda **inactivo hasta que el informe exista**, sin generarlo bajo demanda. La 0.55 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.55.md`. | Congelada |
-| 0.57 | **La bitácora con la misma estructura de carpetas, su ruta a la vista y los logs de cualquier día** (apartados de bitácora y de la pantalla de Logs): los logs se guardan en `<raíz de salida>\Logs\<AAAA>\<MES EN LETRAS>\<DÍA>\` (por día, **sin** carpeta de lote), en la subcarpeta `Logs` **oculta** que el sistema crea dentro de la raíz de salida (junto a `PDFs`, `Respaldo` y `Descartados`), con sus respaldos en `<raíz de salida>\Logs\Respaldos\…`; su ruta aparece en Configuración como **dato de solo lectura** para poder copiarla; y la pantalla de Logs deja **elegir el día** (cargando los logs de ese día, o diciendo que no hay logs para cargar) con un **botón azul «Volver a los logs de hoy»**; y la bitácora **tiene respaldo** (copia antes de vaciar, con la hora en el nombre y constancia en el log de a qué hora se pidió el borrado). La 0.56 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.56.md`. | Vigente |
+| 0.57 | **La bitácora con la misma estructura de carpetas, su ruta a la vista y los logs de cualquier día** (apartados de bitácora y de la pantalla de Logs): los logs se guardan en `<raíz de salida>\Logs\<AAAA>\<MES EN LETRAS>\<DÍA>\` (por día, **sin** carpeta de lote), en la subcarpeta `Logs` **oculta** que el sistema crea dentro de la raíz de salida (junto a `PDFs`, `Respaldo` y `Descartados`), con sus respaldos en `<raíz de salida>\Logs\Respaldos\…`; su ruta aparece en Configuración como **dato de solo lectura** para poder copiarla; y la pantalla de Logs deja **elegir el día** (cargando los logs de ese día, o diciendo que no hay logs para cargar) con un **botón azul «Volver a los logs de hoy»**; y la bitácora **tiene respaldo** (copia antes de vaciar, con la hora en el nombre y constancia en el log de a qué hora se pidió el borrado). La 0.56 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.56.md`. | Congelada |
+| 0.58 | **Los anillos y el progreso general se quedan llenos al terminar la corrida** (apartado del estado de la corrida): al terminar, los cinco anillos quedan con el color de cada fase y el progreso general marca «100 % de la corrida», y la pantalla sigue mostrando el resultado de esa ejecución (lote, estado, fases completadas) hasta que el analista **empieza otra corrida** o cancela y deshace; antes (regla S131 de las versiones 0.45/0.46) el tablero se reiniciaba solo a cero al terminar. La 0.57 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.57.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

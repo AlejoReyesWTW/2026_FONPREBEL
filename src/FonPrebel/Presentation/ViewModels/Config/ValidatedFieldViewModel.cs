@@ -37,6 +37,13 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
     private readonly Func<string?, ValidationResult> _validate;
     private readonly TimeSpan _minimumIndicatorDuration;
 
+    /// <summary>
+    /// S149 (T96): cuántas veces se limpiaron los indicadores de este campo. Cada limpieza abre una generación
+    /// nueva, y una comprobación que termina después de esa limpieza ya no vuelve a pintar la marca: sigue
+    /// dejando el estado semántico del campo al día, pero no reabre el indicador que la pantalla cerró.
+    /// </summary>
+    private int _indicatorGeneration;
+
     [ObservableProperty]
     private string _value = string.Empty;
 
@@ -211,6 +218,11 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
 
         string current = Value;
 
+        // S149: la generación se toma al arrancar. Si la pantalla limpia los indicadores mientras esta
+        // comprobación está en vuelo —Guardar o Cancelar con la comprobación en curso—, el resultado ya no
+        // pinta la marca (ver ClearIndicator y Apply).
+        int generation = Volatile.Read(ref _indicatorGeneration);
+
         // §2.9.2 r18: el indicador arranca con la comprobación, así una comprobación instantánea también se ve.
         Task minimumIndicator = Task.Delay(_minimumIndicatorDuration);
 
@@ -233,7 +245,7 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
                 Label,
                 result.IsValid ? "correcta" : result.Message);
 
-            Apply(result);
+            Apply(result, generation);
         }
         finally
         {
@@ -245,8 +257,14 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
     }
 
     /// <summary>Limpia el indicador visual sin cambiar el resultado semántico (Anexo E, estado guardado).</summary>
+    /// <remarks>
+    /// S149 (T96): además abre una generación nueva, para que una comprobación que termine después de esta
+    /// limpieza no vuelva a pintar la marca. Lo que el campo necesita saber —si el valor sirve— lo sigue
+    /// actualizando igual: sólo la marca visual queda cancelada.
+    /// </remarks>
     public void ClearIndicator()
     {
+        Interlocked.Increment(ref _indicatorGeneration);
         HasIndicator = false;
         Message = string.Empty;
     }
@@ -332,12 +350,19 @@ public sealed partial class ValidatedFieldViewModel : ObservableObject
             : message;
     }
 
-    private void Apply(ValidationResult result)
+    private void Apply(ValidationResult result, int generation)
     {
         LastResult = result;
         IsValid = result.IsValid;
-        Message = result.Message;
-        HasIndicator = true;
+
+        // S149: si la pantalla limpió los indicadores con esta comprobación en vuelo, el resultado no los
+        // vuelve a pintar. La validez del valor sí se asienta: la comprobación ocurrió y la compuerta de
+        // INICIAR y el estado de la tarjeta cuentan con ella.
+        if (generation == Volatile.Read(ref _indicatorGeneration))
+        {
+            Message = result.Message;
+            HasIndicator = true;
+        }
 
         ValidationCompleted?.Invoke(this, EventArgs.Empty);
     }

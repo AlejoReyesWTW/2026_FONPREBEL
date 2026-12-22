@@ -27,31 +27,17 @@ public sealed class ConfigurationViewSmokeTests
         AssertViewLoads(() => new ExecutionView { DataContext = context.Execution });
     }
 
-    /// <summary>Crea la vista en un hilo STA, la mide y la dispone, como hace WPF al mostrar la sección.</summary>
-    private static void AssertViewLoads(Func<UserControl> create)
-    {
-        Exception? failure = null;
-
-        Thread thread = new(() =>
+    /// <summary>
+    /// Crea la vista en un hilo STA, la mide y la dispone, como hace WPF al mostrar la sección; va por
+    /// <see cref="FonPrebel.Tests.Presentation.StaTest"/> para no cargar BAML a la vez que otra prueba (S149).
+    /// </summary>
+    private static void AssertViewLoads(Func<UserControl> create) =>
+        FonPrebel.Tests.Presentation.StaTest.Run(() =>
         {
-            try
-            {
-                UserControl view = create();
+            UserControl view = create();
 
-                view.Measure(new Size(1280, 900));
-                view.Arrange(new Rect(0, 0, 1280, 900));
-                view.UpdateLayout();
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
+            view.Measure(new Size(1280, 900));
+            view.Arrange(new Rect(0, 0, 1280, 900));
+            view.UpdateLayout();
         });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-
-        Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "El hilo de interfaz no terminó a tiempo.");
-        Assert.Null(failure);
-    }
 }

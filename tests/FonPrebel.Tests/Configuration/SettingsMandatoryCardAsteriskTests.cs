@@ -176,30 +176,5 @@ public sealed class SettingsMandatoryCardAsteriskTests
     }
 
     /// <summary>Ejecuta el cuerpo en un hilo STA, como hace WPF al mostrar la sección.</summary>
-    private static void RunOnUiThread(Action body)
-    {
-        Exception? failure = null;
-
-        Thread thread = new(() =>
-        {
-            try
-            {
-                body();
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-
-        Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "El hilo de interfaz no terminó a tiempo.");
-
-        if (failure is not null)
-        {
-            throw failure;
-        }
-    }
+    private static void RunOnUiThread(Action body) => FonPrebel.Tests.Presentation.StaTest.Run(body);
 }

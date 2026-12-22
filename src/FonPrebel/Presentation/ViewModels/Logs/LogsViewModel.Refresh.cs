@@ -28,10 +28,25 @@ public sealed partial class LogsViewModel
     private LogFilesStamp _lastStamp;
     private int _refreshInFlight;
     private int _refreshTickPending;
-    private bool _isActive;
+
+    /// <summary>
+    /// Verdadero mientras la sección está visible. Lo escribe el hilo de interfaz y lo leen el hilo del
+    /// temporizador y la lectura en segundo plano, así que se declara <c>volatile</c> (S149).
+    /// </summary>
+    private volatile bool _isActive;
 
     /// <summary>Intervalo del refresco automático mientras la sección está visible (S142); inyectable en pruebas.</summary>
     internal TimeSpan RefreshInterval { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Seam de pruebas (S149): se invoca dentro de la lectura en segundo plano de un tick automático, antes de
+    /// mirar los archivos. En producción queda nula; una prueba la usa para retener la vuelta y cerrar la
+    /// sección con la lectura en curso.
+    /// </summary>
+    internal Action? AutomaticReadEntered { get; set; }
+
+    /// <summary>Verdadero mientras un tick automático está en vuelo, pendiente de despachar o ejecutándose.</summary>
+    internal bool IsAutomaticRefreshPending => Volatile.Read(ref _refreshTickPending) != 0;
 
     /// <summary>
     /// Lecturas completas del disco hechas por la pantalla. Permite comprobar que un tick sin cambios en los
@@ -151,6 +166,11 @@ public sealed partial class LogsViewModel
             // preguntarle al disco (§2.29, spec 0.30, regla 1).
             LogReadResult? read = await Task.Run(() =>
             {
+                if (skipWhenUnchanged)
+                {
+                    AutomaticReadEntered?.Invoke();
+                }
+
                 IReadOnlyList<LogFileLocation> files = LogFileCatalog.All(_paths, day);
                 LogFilesStamp stamp = LogFilesStamp.Of(day, files);
 
@@ -161,6 +181,15 @@ public sealed partial class LogsViewModel
 
                 return new LogReadResult(Read(files[0]), Read(files[1]), Read(files[2]), stamp);
             });
+
+            // S149 (T96): un tick automático que termina de leer con la sección ya cerrada no toca la pantalla
+            // —el refresco automático se detuvo en Deactivate— ni da por leída la huella: la lectura de entrada
+            // de la próxima visita relee todo igual. Sin esta guarda, la vuelta que estaba en el aire publicaba
+            // lo que se escribió después de salir y el panel se movía solo estando cerrado.
+            if (skipWhenUnchanged && !_isActive)
+            {
+                return;
+            }
 
             if (read is null)
             {

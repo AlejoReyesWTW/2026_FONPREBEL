@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Input;
+using FonPrebel.Presentation.ViewModels.Config;
 using FonPrebel.Presentation.Views;
 
 namespace FonPrebel.Tests.Configuration;
@@ -95,6 +96,81 @@ public sealed class SettingsCancelTests
 
             Assert.Equal(writes, context.WriteCount);
         });
+    }
+
+    /// <summary>
+    /// S149 (T96): al descartar, las comprobaciones que la propia recarga puso en marcha pueden terminar
+    /// después de que Cancelar ya volvió. La promesa de A99 r4 —después de descartar no queda ninguna marca de
+    /// validación— tiene que cumplirse también cuando la comprobación llega tarde, no sólo cuando el
+    /// temporizador de la prueba alcanzó a correr antes. El indicador de esta prueba dura 200 ms, como el de
+    /// la pantalla real (800 ms): el tiempo que tarda la comprobación es el de la aplicación, no el del reloj
+    /// de la prueba.
+    /// </summary>
+    [Fact]
+    public async Task S149_cancelling_leaves_no_validation_mark_when_the_reload_validations_finish_later()
+    {
+        using ConfigurationTestContext context = new(TimeSpan.FromMilliseconds(200));
+        await context.LoadAsync();
+        await context.FillAndSaveAsync();
+
+        context.Settings.Email.Account.Value = "otro.correo@ejemplo.test";
+        context.Settings.Output.Folder.Value = context.Database.Paths.Root;
+        await context.Settings.Email.Account.PendingValidation;
+        await context.Settings.Output.Folder.PendingValidation;
+
+        Assert.True(context.Settings.CanSave);
+
+        await context.Settings.CancelAsync();
+
+        // Las comprobaciones que la recarga disparó terminan acá, cuando Cancelar ya había vuelto.
+        await Task.WhenAll(context.Settings.AllFields.Select(field => field.PendingValidation));
+
+        Assert.Equal("seguros.fonprebel@ejemplo.test", context.Settings.Email.Account.Value);
+        Assert.Equal(context.OutputFolder, context.Settings.Output.Folder.Value);
+        Assert.False(context.Settings.CanSave);
+        Assert.All(
+            context.Settings.AllFields,
+            field => Assert.False(
+                field.ShowsError || field.ShowsWarning || field.ShowsSuccess || field.ShowsPending,
+                $"el campo «{field.Label}» vuelve a mostrar una marca de validación después de descartar."));
+    }
+
+    /// <summary>
+    /// S149 (T96): la promesa de A99 r4 —después de descartar no queda ninguna marca de validación— también
+    /// vale cuando la comprobación termina de después de la limpieza. El orden no depende del reloj: la
+    /// comprobación se retiene a voluntad de la prueba, se limpian las marcas —lo que hacen Cancelar y
+    /// Guardar— y recién entonces la comprobación termina. El campo no vuelve a pintarse, pero sí queda con su
+    /// estado semántico al día.
+    /// </summary>
+    [Fact]
+    public async Task S149_a_validation_that_finishes_after_the_marks_were_cleared_does_not_paint_them_again()
+    {
+        using ManualResetEventSlim release = new(false);
+        ValidatedFieldViewModel field = new(
+            "Correo",
+            _ =>
+            {
+                release.Wait(TimeSpan.FromSeconds(10));
+                return FonPrebel.Application.Validation.ValidationResult.Valid;
+            },
+            minimumIndicatorDuration: TimeSpan.Zero);
+
+        field.Value = "seguros.fonprebel@ejemplo.test";
+        Task validation = field.PendingValidation;
+
+        Assert.True(field.IsValidating, "La comprobación tiene que estar en vuelo.");
+
+        field.ClearIndicator();
+
+        release.Set();
+        await validation;
+
+        Assert.False(field.HasIndicator);
+        Assert.False(field.ShowsSuccess);
+        Assert.False(field.ShowsError);
+        Assert.False(field.ShowsWarning);
+        Assert.False(field.ShowsPending);
+        Assert.True(field.IsValid, "La comprobación ocurrió y el campo quedó válido.");
     }
 
     /// <summary>Un segundo Cancelar con todo descartado no vuelve a escribir ni habilita Guardar.</summary>
@@ -201,80 +277,17 @@ public sealed class SettingsCancelTests
         }
     }
 
-    /// <summary>Ejecuta el cuerpo en un hilo STA, como hace WPF al mostrar la sección.</summary>
-    private static void RunOnUiThread(Action body)
-    {
-        Exception? failure = null;
-
-        Thread thread = new(() =>
-        {
-            try
-            {
-                body();
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-
-        Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "El hilo de interfaz no terminó a tiempo.");
-
-        if (failure is not null)
-        {
-            throw failure;
-        }
-    }
+    /// <summary>
+    /// Ejecuta el cuerpo en un hilo STA, como hace WPF al mostrar la sección. Va por
+    /// <see cref="FonPrebel.Tests.Presentation.StaTest"/> para no cargar BAML a la vez que otra prueba (S149).
+    /// </summary>
+    private static void RunOnUiThread(Action body) => FonPrebel.Tests.Presentation.StaTest.Run(body);
 
     /// <summary>
     /// Ejecuta el cuerpo en un hilo STA con su bucle de mensajes: así el botón de la pantalla se pulsa donde se
     /// pulsa de verdad, sobre el hilo que es dueño de los controles, y el comando puede avisar de su estado.
+    /// Toma el mismo turno que las demás ejecuciones de interfaz (S149).
     /// </summary>
-    private static async Task RunOnUiThreadAsync(Func<Task> body)
-    {
-        Exception? failure = null;
-        TaskCompletionSource finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        Thread thread = new(() =>
-        {
-            Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
-            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
-
-            try
-            {
-                Task work = body();
-
-                work.ContinueWith(
-                    _ => dispatcher.BeginInvokeShutdown(DispatcherPriority.Normal),
-                    TaskScheduler.Default);
-
-                Dispatcher.Run();
-
-                work.GetAwaiter().GetResult();
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-            finally
-            {
-                finished.TrySetResult();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-
-        Task completed = await Task.WhenAny(finished.Task, Task.Delay(TimeSpan.FromSeconds(30)));
-
-        Assert.Same(finished.Task, completed);
-
-        if (failure is not null)
-        {
-            throw failure;
-        }
-    }
+    private static Task RunOnUiThreadAsync(Func<Task> body) =>
+        FonPrebel.Tests.Presentation.StaTest.RunWithDispatcherAsync(body);
 }

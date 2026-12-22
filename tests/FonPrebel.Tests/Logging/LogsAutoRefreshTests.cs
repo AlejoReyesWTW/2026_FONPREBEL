@@ -220,6 +220,46 @@ public sealed class LogsAutoRefreshTests : IDisposable
     }
 
     /// <summary>
+    /// S149 (T96): un tick que ya entró en su lectura en segundo plano cuando la sección se cierra no toca el
+    /// panel. La vuelta se retiene dentro de la lectura —el punto exacto donde la suite completa disparaba la
+    /// carrera entre el temporizador y <c>Unloaded</c>—, se cierra la sección, se escribe una línea y recién
+    /// entonces la vuelta sigue leyendo: el panel tiene que quedar como estaba, sin la línea nueva.
+    /// </summary>
+    [Fact]
+    public async Task A_tick_that_is_already_reading_when_the_section_closes_does_not_refresh_the_panel()
+    {
+        LogsViewModel viewModel = new(_paths, _writer);
+        viewModel.RefreshInterval = TimeSpan.FromMilliseconds(40);
+        await WaitUntilIdleAsync(viewModel);
+        Assert.Equal(0, viewModel.ExecutionLineCount);
+
+        using ManualResetEventSlim readEntered = new(false);
+        using ManualResetEventSlim releaseRead = new(false);
+        viewModel.AutomaticReadEntered = () =>
+        {
+            readEntered.Set();
+            releaseRead.Wait(TimeSpan.FromSeconds(10));
+        };
+
+        viewModel.Activate();
+        await WaitUntilIdleAsync(viewModel);
+
+        Assert.True(readEntered.Wait(TimeSpan.FromSeconds(4)), "El tick automático no entró a leer a tiempo.");
+
+        viewModel.Deactivate();
+        _logger.Information("{Texto}", "ejecución escrita con la sección ya cerrada");
+        releaseRead.Set();
+
+        await WaitUntilAsync(() => !viewModel.IsAutomaticRefreshPending, 4000);
+
+        Assert.Equal(0, viewModel.ExecutionLineCount);
+        Assert.DoesNotContain(
+            "ejecución escrita con la sección ya cerrada",
+            viewModel.ExecutionLogText,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Un tick automático sin novedades no relee los archivos: si el tamaño y la fecha de los tres no cambiaron,
     /// el panel no vuelve a abrirlos. Cuando uno cambia, la lectura sí se hace.
     /// </summary>

@@ -44,6 +44,10 @@ public sealed class EmailSavedPasswordLogTests
             using ILoggerFactory factory = LoggerFactory.Create(builder => builder.AddSerilog(logger, dispose: false));
             AppConfigurationStore configurationStore = new(database.Factory, factory.CreateLogger<AppConfigurationStore>());
             EmailSettingsStore emailStore = new(database.Factory, provider, factory.CreateLogger<EmailSettingsStore>());
+
+            // S162: el punto único de la ruta de la bitácora; la prueba no lo lee, sólo compila la pantalla.
+            LogPathProvider logPaths = new(paths.Root, paths.SalidaDirectory, configurationStore, TimeSpan.Zero);
+
             SettingsViewModel settings = new(
                 configurationStore,
                 emailStore,
@@ -51,6 +55,7 @@ public sealed class EmailSavedPasswordLogTests
                 new FakeConnectionMonitor(),
                 new FakeConfirmationDialog(),
                 new OpenXmlWorkbookReader(),
+                logPaths,
                 factory.CreateLogger<SettingsViewModel>(),
                 TimeSpan.Zero);
 

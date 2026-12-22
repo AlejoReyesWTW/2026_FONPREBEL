@@ -8,8 +8,9 @@ namespace FonPrebel.Application.Interfaces;
 /// <param name="ExecutionId">Ejecución que se canceló; es la que guarda el respaldo que usó la escritura.</param>
 /// <param name="BatchCode">Código legible del lote: nombra su carpeta y aparece en la bitácora.</param>
 /// <param name="DiscardedFolder">
-/// Raíz de los PDFs descartados (§2.28 regla 12), ya resuelta por <see cref="Services.DiscardedFolderPolicy"/>: la
-/// configurada o su valor por omisión.
+/// Raíz de los PDFs descartados (§2.28 regla 12 y S163, spec 0.59), ya resuelta por
+/// <see cref="Services.BatchFolderResolver.DiscardRoot"/>: la configurada o la subcarpeta «Descartados» dentro de
+/// la carpeta de los PDFs.
 /// </param>
 /// <param name="BatchCreatedAtUtc">
 /// Fecha de creación del lote en UTC: con ella —y no con la hora del descarte— se resuelve la carpeta del lote

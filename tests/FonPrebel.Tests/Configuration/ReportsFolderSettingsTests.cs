@@ -6,13 +6,14 @@ using FonPrebel.Presentation.ViewModels.Config;
 namespace FonPrebel.Tests.Configuration;
 
 /// <summary>
-/// S158 (spec 0.56, §2.9.1 y §2.12.2): la <b>ruta de informes</b> es un campo nuevo de la sección «Carpetas de
+/// S158 y S163 (spec 0.59, §2.9.1): la <b>ruta de reportes</b> es un campo opcional de la sección «Carpetas de
 /// PDFs y Reportes de salida», junto a la carpeta de los PDFs; se valida como las demás rutas —la carpeta tiene
-/// que existir y poder escribirse— y su ausencia se avisa porque el informe de notificaciones no se genera.
+/// que existir y poder escribirse— y vacía no avisa ni bloquea: los reportes van a la subcarpeta «Reportes» de
+/// la carpeta raíz.
 /// </summary>
 public sealed class ReportsFolderSettingsTests
 {
-    private const string ReportsLabel = "Carpeta de informes (Excel de notificaciones)";
+    private const string ReportsLabel = "Carpeta de reportes (Excel de notificaciones)";
 
     /// <summary>S158: la clave está registrada y nace vacía: ningún valor por defecto inventado (§2.9.1).</summary>
     [Fact]
@@ -119,21 +120,27 @@ public sealed class ReportsFolderSettingsTests
     }
 
     /// <summary>
-    /// S29 y S158: vacío no es inválido. Sin ruta de informes la configuración se puede guardar (las fases 1 a 4
-    /// corren igual) y la tarjeta lo avisa: el informe de notificaciones no se genera.
+    /// S163 (spec 0.59): vacío no es inválido y no avisa: los reportes van a la subcarpeta «Reportes» de la
+    /// carpeta raíz, y la ayuda del campo lo dice. El guardado nunca se bloquea por estar vacía.
     /// </summary>
     [Fact]
-    public async Task An_empty_reports_folder_is_valid_and_the_card_warns_that_no_report_is_generated()
+    public async Task An_empty_reports_folder_is_valid_gets_no_amber_warning_and_never_blocks_the_save()
     {
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
 
+        context.FillValidValues();
+        context.Settings.Output.Reports.Value = string.Empty;
+        await context.Settings.Output.Reports.PendingValidation;
+
         Assert.True(context.Settings.Output.Reports.IsValid);
-        Assert.True(context.Settings.Output.ShowsReportsFolderWarning);
-        Assert.Contains(
-            "no se genera el informe de notificaciones",
-            context.Settings.Output.ReportsFolderWarning,
-            StringComparison.OrdinalIgnoreCase);
+
+        // La ayuda lo dice: vacía, los informes se guardan en «Reportes», dentro de la carpeta raíz.
+        Assert.Contains("Si la dejas vacía", context.Settings.Output.Reports.Hint, StringComparison.Ordinal);
+        Assert.Contains("Reportes", context.Settings.Output.Reports.Hint, StringComparison.Ordinal);
+        Assert.Contains("carpeta raíz", context.Settings.Output.Reports.Hint, StringComparison.Ordinal);
+
+        Assert.True(await context.Settings.SaveAsync());
     }
 
     /// <summary>S158: una carpeta de informes que existe y se puede escribir queda válida, se guarda y se relee.</summary>
@@ -150,8 +157,7 @@ public sealed class ReportsFolderSettingsTests
         await reports.PendingValidation;
 
         Assert.True(reports.IsValid);
-        Assert.DoesNotContain(FileRouteValidation.ReportsFolderParameter, reports.Message, StringComparison.Ordinal);
-        Assert.False(context.Settings.Output.ShowsReportsFolderWarning);
+        Assert.False(reports.ShowsWarning);
 
         Assert.True(await context.Settings.SaveAsync());
         Assert.Equal(
@@ -164,7 +170,6 @@ public sealed class ReportsFolderSettingsTests
         await reloaded.LoadAsync();
 
         Assert.Equal(context.ReportsFolder, reloaded.Settings.Output.Reports.Value);
-        Assert.False(reloaded.Settings.Output.ShowsReportsFolderWarning);
     }
 
     /// <summary>

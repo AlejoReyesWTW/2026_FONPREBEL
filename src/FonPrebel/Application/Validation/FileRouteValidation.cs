@@ -37,10 +37,11 @@ public static class FileRouteValidation
     public const string DiscardedFolderParameter = "Carpeta de PDFs descartados";
 
     /// <summary>
-    /// Nombre del parámetro de la ruta de informes (S158): la carpeta que el analista indica para los informes de
-    /// la fase 5, en la sección «Carpetas de PDFs y Reportes de salida».
+    /// Nombre del parámetro de la ruta de reportes (S158 y S163, spec 0.59): la carpeta que el analista indica
+    /// para los reportes de notificaciones de la fase 5, en la sección «Carpetas de PDFs y Reportes de salida».
+    /// Opcional: vacía, los reportes van a la subcarpeta «Reportes» de la carpeta raíz.
     /// </summary>
-    public const string ReportsFolderParameter = "Carpeta de informes (Excel de notificaciones)";
+    public const string ReportsFolderParameter = "Carpeta de reportes (Excel de notificaciones)";
 
     /// <summary>Comprueba que la ruta del Consolidado 1 sea un archivo que existe. No exige permiso de escritura: ese libro sólo se lee.</summary>
     public static ValidationResult ValidateConsolidadoInput(string? path) =>
@@ -110,9 +111,10 @@ public static class FileRouteValidation
     }
 
     /// <summary>
-    /// Comprueba la ruta de informes (S158, §2.12.2): es opcional para las fases 1 a 4, así que vacía es
-    /// aceptable; cuando tiene un valor debe existir y poder escribirse, con el mismo aviso que las demás rutas,
-    /// porque ahí se escribe el Excel de la fase 5.
+    /// Comprueba la ruta de reportes (S158 y S163, spec 0.59): es opcional para las fases 1 a 4 —vacía, los
+    /// reportes van a la subcarpeta «Reportes» de la raíz—, así que vacía es aceptable; cuando tiene un valor
+    /// debe existir y poder escribirse, con el mismo aviso que las demás rutas, porque ahí se escribe el Excel
+    /// de la fase 5.
     /// </summary>
     public static ValidationResult ValidateReportsFolder(string? path)
     {

@@ -45,7 +45,7 @@ public sealed class SettingsCardPresentationTests
 
     private const string OutputCardSentence =
         "Acá se configuran las rutas de salida de la app: la carpeta de los PDF de cada jubilado, la de los "
-        + "descartados y la carpeta de los informes de notificaciones.";
+        + "descartados, la carpeta de los reportes de notificaciones y la carpeta de la bitácora, que es de sólo lectura.";
 
     [Fact]
     public async Task Every_card_exposes_its_own_collapse_state()

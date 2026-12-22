@@ -1,3 +1,4 @@
+using System.IO;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Application.Validation;
@@ -256,6 +257,14 @@ public sealed class SettingsViewModelTests
         ThrowingContextFactory factory = new();
         ConfigurationReadinessGate gate = new();
 
+        // S162: la pantalla necesita el punto único de la ruta de la bitácora; esta prueba no lo lee, así que
+        // basta un proveedor sobre rutas de prueba (el constructor no crea carpetas ni toca la base).
+        LogPathProvider logPaths = new(
+            Path.GetTempPath(),
+            Path.Combine(Path.GetTempPath(), "FonPrebel"),
+            new AppConfigurationStore(factory, NullLogger<AppConfigurationStore>.Instance),
+            TimeSpan.Zero);
+
         SettingsViewModel settings = new(
             new AppConfigurationStore(factory, NullLogger<AppConfigurationStore>.Instance),
             new EmailSettingsStore(factory, new DpapiCredentialProvider(), NullLogger<EmailSettingsStore>.Instance),
@@ -263,6 +272,7 @@ public sealed class SettingsViewModelTests
             new FakeConnectionMonitor(),
             new FakeConfirmationDialog(),
             new FonPrebel.Infrastructure.Excel.OpenXmlWorkbookReader(),
+            logPaths,
             NullLogger<SettingsViewModel>.Instance);
 
         await settings.LoadAsync();

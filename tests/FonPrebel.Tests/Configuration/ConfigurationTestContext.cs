@@ -40,6 +40,17 @@ internal sealed class ConfigurationTestContext : IDisposable
         ConfigurationWrites = new CountingConfigurationStore(ConfigurationStore);
         EmailWrites = new CountingEmailSettingsStore(EmailStore);
 
+        // S162 (spec 0.57, §2.29): el punto único de la ruta de la bitácora, cableado como lo hace la aplicación
+        // (AddFonPrebelLogging): lee la carpeta de salida configurada del almacén —la vuelve a leer en cada consulta,
+        // sin caché de prueba— y queda conectado como fuente de AppPaths, de modo que la ruta mostrada en pantalla
+        // es exactamente la que la bitácora usa de verdad.
+        LogPaths = new LogPathProvider(
+            Database.Paths.Root,
+            Database.Paths.SalidaDirectory,
+            ConfigurationWrites,
+            TimeSpan.Zero);
+        Database.Paths.OutputFolderSource = LogPaths.ConfiguredOutputFolder;
+
         Settings = new SettingsViewModel(
             ConfigurationWrites,
             EmailWrites,
@@ -47,6 +58,7 @@ internal sealed class ConfigurationTestContext : IDisposable
             Monitor,
             ConfirmationDialog,
             new FonPrebel.Infrastructure.Excel.OpenXmlWorkbookReader(),
+            LogPaths,
             NullLogger<SettingsViewModel>.Instance,
             minimumIndicatorDuration ?? TimeSpan.Zero);
 
@@ -92,6 +104,12 @@ internal sealed class ConfigurationTestContext : IDisposable
     public int WriteCount => ConfigurationWrites.WriteCount + EmailWrites.WriteCount;
 
     public SettingsViewModel Settings { get; }
+
+    /// <summary>
+    /// S162: el proveedor de la ruta de la bitácora de este contexto —la misma instancia que recibe la pantalla—,
+    /// para que la prueba compare contra el punto único y no contra una regla reimplementada.
+    /// </summary>
+    public LogPathProvider LogPaths { get; }
 
     public ExecutionViewModel Execution { get; }
 

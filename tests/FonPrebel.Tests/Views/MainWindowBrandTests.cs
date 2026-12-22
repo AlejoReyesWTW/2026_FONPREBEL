@@ -49,12 +49,17 @@ public sealed class MainWindowBrandTests
                 icon.PixelWidth == 256,
                 $"El icono de la ventana salió del cuadro de {icon.PixelWidth} px; se esperaba el de 256 px.");
 
-            // Y es el icono de la aplicación (fondo opaco), no el logo con texto (fondo transparente).
+            // Y es el icono de la aplicación (el dibujo de FonPrebel), no el logo con texto: el fondo
+            // queda transparente y el dibujo, opaco.
             byte[] pixels = ReadPixels(icon);
 
             Assert.True(
-                pixels[3] == 255,
-                $"El icono de la ventana salió del logo con texto: el píxel (0,0) tiene alfa {pixels[3]}.");
+                pixels[3] == 0,
+                $"El fondo del icono debería ser transparente: el píxel (0,0) tiene alfa {pixels[3]}.");
+
+            Assert.True(
+                OpaquePixelRatio(icon) > 0.05,
+                $"El icono parece vacío: sólo el {OpaquePixelRatio(icon):P1} de los píxeles es opaco.");
         });
     }
 
@@ -82,12 +87,16 @@ public sealed class MainWindowBrandTests
             Assert.Equal(AppIconSide, appIcon.PixelWidth);
             Assert.Equal(AppIconSide, appIcon.PixelHeight);
 
-            // El original viene con el fondo blanco opaco (no trae las esquinas transparentes): se conserva
-            // tal cual, sin recortes ni fondos inventados.
+            // El icono viene **sin fondo**: las esquinas son transparentes (para que en Windows no se vea
+            // un cuadrado blanco) y el dibujo de FonPrebel queda opaco.
             byte[] pixels = ReadPixels(appIcon);
             Assert.True(
-                pixels[3] == 255,
-                $"El icono original cambió de fondo: el píxel (0,0) tiene alfa {pixels[3]} y el original es opaco.");
+                pixels[3] == 0,
+                $"Las esquinas del icono deberían ser transparentes: el píxel (0,0) tiene alfa {pixels[3]}.");
+
+            Assert.True(
+                OpaquePixelRatio(appIcon) > 0.05,
+                $"El icono parece vacío: sólo el {OpaquePixelRatio(appIcon):P1} de los píxeles es opaco.");
         });
     }
 
@@ -270,6 +279,32 @@ public sealed class MainWindowBrandTests
     }
 
     /// <summary>Primer píxel de la imagen en BGRA: el alfa dice si el fondo es transparente.</summary>
+    /// <summary>Proporción de píxeles con dibujo (alfa 255) en un fotograma: un icono «vacío» sería 0.</summary>
+    private static double OpaquePixelRatio(BitmapFrame frame)
+    {
+        FormatConvertedBitmap converted = new(frame, PixelFormats.Bgra32, null, 0);
+        int width = converted.PixelWidth;
+        int height = converted.PixelHeight;
+        int stride = width * 4;
+        byte[] pixels = new byte[stride * height];
+
+        converted.CopyPixels(new Int32Rect(0, 0, width, height), pixels, stride, 0);
+
+        int opaque = 0;
+
+        for (int index = 3; index < pixels.Length; index += 4)
+        {
+            if (pixels[index] == 255)
+            {
+                opaque++;
+            }
+        }
+
+        int total = width * height;
+
+        return total == 0 ? 0 : (double)opaque / total;
+    }
+
     private static byte[] ReadPixels(BitmapFrame frame)
     {
         FormatConvertedBitmap converted = new(frame, PixelFormats.Bgra32, null, 0);

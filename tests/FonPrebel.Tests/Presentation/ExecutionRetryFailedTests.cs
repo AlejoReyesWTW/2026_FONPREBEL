@@ -235,8 +235,9 @@ public sealed class ExecutionRetryFailedTests
 
         ExecutionViewModel screen = fixture.Execution;
 
-        // S131: tras el informe el tablero quedó en cero para la corrida siguiente.
-        Assert.Equal(0, screen.RunProgress.ClosedCount);
+        // S161 (spec 0.58): el informe cierra la corrida y el tablero conserva el avance (25 de 25);
+        // el reinicio a cero ocurre al empezar otra corrida, no al terminar ésta.
+        Assert.Equal(25, screen.RunProgress.ClosedCount);
 
         string planillaBefore = ExecutionPdfFixture.Hash(fixture.PlanillaPath);
         bool phaseFourWorking = false;

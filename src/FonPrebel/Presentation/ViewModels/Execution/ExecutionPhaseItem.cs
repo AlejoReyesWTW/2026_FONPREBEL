@@ -147,7 +147,11 @@ public sealed partial class ExecutionPhaseItem : ObservableObject, IDisposable
     /// la fase que corrió en esta sesión conserva además el estado con el que la dejó la corrida, así que una foto
     /// del lote —o su ausencia— no la reescribe ni la devuelve a «Sin lote».
     /// </summary>
-    public void Update(ExecutionSnapshot? execution)
+    /// <param name="finishedRunOnScreen">
+    /// S161: el tablero está mostrando el resultado de la corrida que terminó en esta sesión y la base ya no trae
+    /// el lote como activo. La fase que no llegó a correr está pendiente de ese lote, no «Sin lote».
+    /// </param>
+    public void Update(ExecutionSnapshot? execution, bool finishedRunOnScreen = false)
     {
         if (Progress.HasRun)
         {
@@ -158,7 +162,14 @@ public sealed partial class ExecutionPhaseItem : ObservableObject, IDisposable
 
         if (execution is null)
         {
-            ApplyNoBatch();
+            if (finishedRunOnScreen)
+            {
+                ApplyStatus(PhaseStatus.PENDIENTE);
+            }
+            else
+            {
+                ApplyNoBatch();
+            }
 
             return;
         }

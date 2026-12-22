@@ -39,7 +39,7 @@ public sealed class ExecutionStopCleansEmailListTests
         fixture.Dialog.Response = true;
         await screen.CancelCommand.ExecuteAsync(null);
 
-        AssertStoppedAndClean(screen);
+        AssertCancelledAndClean(screen);
 
         using AppDbContext context = fixture.Context();
         Batch batch = await context.Batches.SingleAsync();
@@ -59,7 +59,7 @@ public sealed class ExecutionStopCleansEmailListTests
     }
 
     [Fact]
-    public async Task Stopping_here_a_loaded_lot_with_the_list_visible_clears_it_and_leaves_the_rings_at_zero()
+    public async Task Stopping_here_a_loaded_lot_with_the_list_visible_clears_it_and_keeps_the_progress()
     {
         using ExecutionPdfFixture fixture = await LoadedLotWithListAsync();
 
@@ -99,7 +99,7 @@ public sealed class ExecutionStopCleansEmailListTests
         bool sent = await fixture.Execution.SendEmailsAsync();
 
         Assert.False(sent);
-        AssertStoppedAndClean(fixture.Execution);
+        AssertCancelledAndClean(fixture.Execution);
 
         // S98(3): el lote y sus estados siguen en la base: lo enviado quedó ENVIADO y lo que faltaba PENDIENTE.
         using AppDbContext context = fixture.Context();
@@ -122,7 +122,7 @@ public sealed class ExecutionStopCleansEmailListTests
     }
 
     [Fact]
-    public async Task Stopping_here_while_sending_with_the_list_visible_clears_it_and_leaves_the_rings_at_zero()
+    public async Task Stopping_here_while_sending_with_the_list_visible_clears_it_and_keeps_the_progress()
     {
         using ExecutionPdfFixture fixture = await LoadedLotWithListAsync();
         fixture.Dialog.StopResponse = true;
@@ -166,9 +166,50 @@ public sealed class ExecutionStopCleansEmailListTests
         return fixture;
     }
 
+    /// <summary>
+    /// S161 (spec 0.58): «Detener aquí» NO reinicia el tablero: conserva el avance alcanzado con la
+    /// fase detenida marcada. Sólo «Cancelar y deshacer» y una corrida nueva lo ponen a cero.
+    /// </summary>
     private static void AssertStoppedAndClean(ExecutionViewModel screen)
     {
-        // S98(2): los anillos y contadores de fases quedan en 0.
+        RunProgress general = screen.RunProgress;
+
+        Assert.Equal(18, general.ClosedCount);
+        Assert.Equal(72, general.Percent);
+        Assert.Equal("72", general.PercentText);
+
+        // Las fases 1 a 3 quedaron completas; la 4 (y la 5) siguen en curso o pendientes.
+        Assert.All(screen.Phases.Take(3), phase =>
+        {
+            Assert.Equal(phase.Total, phase.ClosedCount);
+            Assert.Equal(100, phase.Progress.Percent);
+            Assert.Equal("100", phase.Progress.PercentText);
+            Assert.All(phase.Steps, row =>
+            {
+                Assert.Equal(100, row.Percent);
+                Assert.True(row.IsBarFull);
+            });
+        });
+
+        Assert.All(screen.Phases.Skip(3), phase =>
+        {
+            Assert.Equal(0, phase.ClosedCount);
+            Assert.Equal(0, phase.Progress.Percent);
+            Assert.Equal("0", phase.PercentText);
+            Assert.All(phase.Steps, row =>
+            {
+                Assert.Equal(0, row.Percent);
+                Assert.False(row.IsBarFull);
+                Assert.Equal(PhaseStepState.Pending, row.State);
+            });
+        });
+    }
+
+    /// <summary>
+    /// S161 (spec 0.58): «Cancelar y deshacer» **sí** reinicia el tablero a cero, porque descarta lo hecho.
+    /// </summary>
+    private static void AssertCancelledAndClean(ExecutionViewModel screen)
+    {
         RunProgress general = screen.RunProgress;
 
         Assert.Equal(0, general.ClosedCount);

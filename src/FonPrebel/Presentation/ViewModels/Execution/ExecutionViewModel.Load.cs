@@ -70,25 +70,23 @@ public sealed partial class ExecutionViewModel
                     || last?.Status == BatchStatus.EJECUTANDO);
         }
 
-        // S155 (spec 0.55): si el lote de la sesión ya no está activo o se canceló, los anillos vuelven a 0 y no
-        // sobrevive el avance congelado de la corrida anterior. Si quedó interrumpido, los anillos se leen de la
-        // foto persistida en vez de la marcas de la sesión.
+        // S161 (spec 0.58): el tablero no se reinicia solo al terminar la corrida. Sólo «Cancelar y deshacer», que
+        // descarta lo hecho, devuelve los anillos a cero; la corrida completada, la fallida y la detenida conservan
+        // a la vista su resultado aunque la base ya no devuelva el lote como activo.
         bool hadSessionLot = _batch?.BatchId is not null || _finishedLot?.BatchId is not null || BatchCode.Length > 0;
-        bool dropSessionRun = hadSessionLot
-            && (_cancelHonoured || batch is null || BatchStatusRules.IsTerminal(batch.Status));
-        bool reconcileSessionRun = hadSessionLot && !_cancelHonoured && result.Interrupted is not null && batch is not null;
+        bool dropSessionRun = hadSessionLot && TheRunDiscardedItsWork();
 
         if (dropSessionRun)
         {
             RunProgress.ResetSessionRun();
         }
-        else if (reconcileSessionRun)
-        {
-            RunProgress.ForgetSessionRun();
-        }
 
-        // S131 (spec 0.46): un solo punto decide qué ejecución pintan los cinco anillos.
-        BuildPhases(dropSessionRun ? null : ShownExecution(batch));
+        // S131 y S161: un solo punto decide qué ejecución pintan los cinco anillos. Terminada la corrida en esta
+        // sesión, el tablero sigue mostrando su resultado: la foto del lote o, si la base ya no lo trae activo, el
+        // resultado que la corrida dejó en sus fases.
+        BuildPhases(
+            dropSessionRun ? null : ShownExecution(batch),
+            finishedRunOnScreen: hadSessionLot && !dropSessionRun);
 
         // T14: la fase 3 COMPLETADA del lote cargado se recuerda para el botón «Enviar correos» y el registro de la
         // corrida en memoria se ata al lote abierto, para que el envío funcione al reabrir la aplicación.
@@ -120,8 +118,8 @@ public sealed partial class ExecutionViewModel
     /// <summary>
     /// S131 (spec 0.46): el único punto que decide qué ejecución pintan los cinco anillos. Sin un lote que la
     /// pantalla pueda operar no hay corrida que mostrar: las cinco fases quedan por igual en el estado neutro —0 %
-    /// y «Sin lote»—, porque los anillos se reinician siempre que una corrida termina y el avance de un ciclo ya
-    /// cerrado no se repinta. El lote que se mostró no es el actual: el play abre uno nuevo.
+    /// y «Sin lote»—. El lote que se mostró no es el actual: el play abre uno nuevo. S161: terminada la corrida en
+    /// esta sesión el tablero conserva su resultado, y la fase que no llegó a correr se lee pendiente de ese lote.
     /// </summary>
     private static ExecutionSnapshot? ShownExecution(BatchStateSnapshot? batch) => batch?.LastExecution;
 
@@ -130,7 +128,7 @@ public sealed partial class ExecutionViewModel
     /// y desde ahí sólo se relee la fila persistida. Recrearlos en cada refresco reiniciaría la animación del
     /// anillo de un paso que ya estaba lleno. Sin ejecución se leen "Sin lote".
     /// </summary>
-    private void BuildPhases(ExecutionSnapshot? execution)
+    private void BuildPhases(ExecutionSnapshot? execution, bool finishedRunOnScreen = false)
     {
         _lastExecution = execution;
 
@@ -157,7 +155,7 @@ public sealed partial class ExecutionViewModel
 
         foreach (ExecutionPhaseItem item in Phases)
         {
-            item.Update(execution);
+            item.Update(execution, finishedRunOnScreen);
         }
 
         NotifyCurrentStepChanged();

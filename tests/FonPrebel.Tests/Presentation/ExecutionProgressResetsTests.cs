@@ -14,10 +14,10 @@ using Microsoft.EntityFrameworkCore;
 namespace FonPrebel.Tests.Presentation;
 
 /// <summary>
-/// S91 (corrección de S89): los anillos, porcentajes y contadores conservan el avance logrado al completar las
-/// fases 1-3 y al cerrar la fase 4 en COMPLETADO; sólo «Cancelar y deshacer» y «Detener aquí» —corrida en curso
-/// o lote cargado, con éxito o fallo— los dejan en 0. Una corrida nueva parte de cero y la base conserva el
-/// resultado real del lote.
+/// S91 y S161 (spec 0.58): los anillos, porcentajes y contadores conservan el avance logrado al terminar la
+/// corrida —completada, fallida o detenida con «Detener aquí», en curso o con el lote cargado, con éxito o
+/// fallo—; sólo «Cancelar y deshacer», que descarta lo hecho, los deja en 0. Una corrida nueva parte de cero y la
+/// base conserva el resultado real del lote.
 /// </summary>
 [Collection(LogCollection.Name)]
 public sealed class ExecutionProgressResetsTests
@@ -117,7 +117,7 @@ public sealed class ExecutionProgressResetsTests
     }
 
     [Fact]
-    public async Task Stopping_here_in_a_running_corrida_returns_the_rings_to_zero_even_when_the_batch_cannot_be_closed()
+    public async Task Stopping_here_in_a_running_corrida_keeps_the_progress_even_when_the_batch_cannot_be_closed()
     {
         CancelAfterPdfReports reports = new();
         using ExecutionPdfFixture fixture = new(
@@ -135,12 +135,22 @@ public sealed class ExecutionProgressResetsTests
         await fixture.RunAsync();
 
         Assert.True(closedBeforeStop > 0, "la corrida debía llevar avance logrado antes de detenerse.");
-        AssertAllRingsAtZero(fixture.Execution);
+
+        // S161: «Detener aquí» no reinicia el tablero; queda el avance alcanzado y la fase detenida marcada.
+        RunProgress general = fixture.Execution.RunProgress;
+
+        Assert.Equal(5, general.For(1).ClosedCount);
+        Assert.Equal(8, general.For(2).ClosedCount);
+        Assert.Equal(1, general.For(3).ClosedCount);
+        Assert.Equal(14, general.ClosedCount);
+        Assert.Equal(56, general.Percent);
+        Assert.Equal("56", general.PercentText);
+        Assert.Equal("Cancelada", fixture.Execution.Phases[2].StatusLabel);
         Assert.Contains("no se pudo dejar el lote", fixture.Execution.RunResultText, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Stopping_here_returns_the_rings_to_zero_and_the_batch_keeps_its_real_result()
+    public async Task Stopping_here_keeps_the_progress_and_the_batch_keeps_its_real_result()
     {
         using ExecutionPdfFixture fixture = new();
         await fixture.RunAsync();
@@ -150,7 +160,14 @@ public sealed class ExecutionProgressResetsTests
         fixture.Dialog.StopResponse = true;
         await InvokeAsync(fixture.Execution.StopHereCommand);
 
-        AssertAllRingsAtZero(fixture.Execution);
+        // S161: el tablero se queda con el avance hasta donde llegó, con las fases 1 a 3 completas.
+        RunProgress general = fixture.Execution.RunProgress;
+
+        Assert.Equal(18, general.ClosedCount);
+        Assert.Equal(72, general.Percent);
+        Assert.Equal("72", general.PercentText);
+        Assert.All(fixture.Execution.Phases.Take(3), phase => Assert.Equal(phase.Total, phase.ClosedCount));
+        Assert.All(fixture.Execution.Phases.Skip(3), phase => Assert.Equal(0, phase.ClosedCount));
 
         using AppDbContext context = fixture.Context();
         Batch batch = await context.Batches.SingleAsync();
@@ -166,7 +183,7 @@ public sealed class ExecutionProgressResetsTests
     }
 
     [Fact]
-    public async Task Stopping_here_on_a_loaded_lot_returns_the_rings_to_zero_even_when_the_batch_cannot_be_closed()
+    public async Task Stopping_here_on_a_loaded_lot_keeps_the_progress_even_when_the_batch_cannot_be_closed()
     {
         using ExecutionPdfFixture fixture = new(wrapBatches: real => new FailingCloseBatchService(real));
         await fixture.RunAsync();
@@ -176,7 +193,8 @@ public sealed class ExecutionProgressResetsTests
         fixture.Dialog.StopResponse = true;
         await InvokeAsync(fixture.Execution.StopHereCommand);
 
-        AssertAllRingsAtZero(fixture.Execution);
+        Assert.Equal(18, fixture.Execution.RunProgress.ClosedCount);
+        Assert.Equal("72", fixture.Execution.RunProgress.PercentText);
         Assert.Contains("no se pudo dejar el lote", fixture.Execution.RunResultText, StringComparison.Ordinal);
     }
 

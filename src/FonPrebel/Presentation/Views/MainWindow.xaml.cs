@@ -4,6 +4,8 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Resources;
 using FonPrebel.Presentation.Navigation;
 using FonPrebel.Presentation.ViewModels;
 using Serilog;
@@ -34,6 +36,9 @@ public partial class MainWindow : FluentWindow
     /// <summary>Texto del botón de modo compacto cuando está encendido.</summary>
     internal const string CompactModeOffToolTip = "Salir del modo compacto";
 
+    /// <summary>Recurso del icono de la aplicación; el mismo que declara <c>Fonprebel.csproj</c>.</summary>
+    internal const string IconUri = "/FonPrebel;component/Assets/logoFonprebel.ico";
+
     private readonly MainWindowViewModel _viewModel;
     private readonly SectionNavigationBinder _navigationBinder;
 
@@ -48,6 +53,11 @@ public partial class MainWindow : FluentWindow
 
         InitializeComponent();
 
+        if (LargestIconFrame() is ImageSource icon)
+        {
+            Icon = icon;
+        }
+
         DataContext = viewModel;
 
         SectionNavigationBinder.Build(
@@ -61,6 +71,29 @@ public partial class MainWindow : FluentWindow
 
         UpdateThemeToggle();
         UpdateCompactModeToggle();
+    }
+
+    /// <summary>
+    /// S146: el .ico de la marca lleva varios tamaños (16 a 256 px) para que Windows elija en el ejecutable,
+    /// pero WPF se queda con el primer cuadro del archivo, que es el de 16: la barra de tareas y la vista de
+    /// tareas saldrían pixeladas. Aquí se toma el cuadro de 256 del mismo recurso y Windows lo reduce solo.
+    /// </summary>
+    private static ImageSource? LargestIconFrame()
+    {
+        StreamResourceInfo? resource = System.Windows.Application.GetResourceStream(
+            new Uri(IconUri, UriKind.Relative));
+
+        if (resource is null)
+        {
+            return null;
+        }
+
+        IconBitmapDecoder decoder = new(
+            resource.Stream,
+            BitmapCreateOptions.None,
+            BitmapCacheOption.OnLoad);
+
+        return decoder.Frames.MaxBy(frame => frame.PixelWidth);
     }
 
     /// <summary>Icono siguiente al actual. Sólo hay dos temas reales.</summary>

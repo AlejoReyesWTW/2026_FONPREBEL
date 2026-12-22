@@ -3,6 +3,7 @@
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  Title="Fon Prebel"
+                 Icon="/FonPrebel;component/Assets/logoFonprebel.ico"
                  Width="1180"
                  Height="760"
                  MinWidth="980"
@@ -25,7 +26,8 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <ui:TitleBar Grid.Row="0"
+        <ui:TitleBar x:Name="WindowTitleBar"
+                     Grid.Row="0"
                      Grid.Column="0"
                      Grid.ColumnSpan="2"
                      Title="Fon Prebel"
@@ -33,6 +35,16 @@
                      ShowMaximize="True"
                      ShowClose="True"
                      CanMaximize="True">
+            <!-- S146: el logo de FONPREBEL, pequeño, justo al lado del rótulo «Fon Prebel» que ya está
+                 arriba del panel lateral. Es el mismo logo del icono de la aplicación, en PNG con fondo
+                 transparente para que se vea igual en tema claro y oscuro. -->
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon x:Name="BrandIcon"
+                              Source="/FonPrebel;component/Assets/LogoFonprebel.png"
+                              Height="22"
+                              VerticalAlignment="Center" />
+            </ui:TitleBar.Icon>
+
             <ui:TitleBar.TrailingContent>
                 <StackPanel Orientation="Horizontal">
                     <ui:Button x:Name="CompactModeButton"

@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.55 -- El estado de Ejecución se recarga al terminar la corrida, una corrida interrumpida no deja crear lotes nuevos, y el cruce de rutas se avisa aunque el archivo esté abierto en Excel**\
+**Versión 0.56 -- Cada archivo en su carpeta: la copia de respaldo junto a los PDF del lote, el informe de notificaciones en la carpeta que el analista indique y el botón de descargar informe sólo cuando esté listo**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.54.\
+**Documento base:** Versión 0.55.\
 **Fecha de actualización:** 21 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -491,7 +491,8 @@ definen al diseñar el modelo de datos.
 | Insumos | Hoja del Consolidado 1 | `AppConfiguration` | Obligatoria; se elige de un desplegable después de validar la ruta |
 | Insumos | Ruta del Consolidado 2 | `AppConfiguration` | Obligatoria; archivo completo con nombre y extensión. En la 1.0.0 la ruta es local |
 | Insumos | Hoja del Consolidado 2 | `AppConfiguration` | Obligatoria; se elige de un desplegable después de validar la ruta |
-| Salida | Carpeta de PDFs e informe | `AppConfiguration` | Opcional; sin ella el proceso termina en la fase 2 (apartado 2.24) |
+| Salida | Carpeta de PDFs de salida (sección «Carpetas de PDFs y Reportes de salida») | `AppConfiguration` | Opcional; sin ella el proceso termina en la fase 2 (apartado 2.24) |
+| Salida | Ruta de informes (sección «Carpetas de PDFs y Reportes de salida») | `AppConfiguration` | Opcional para las fases 1 a 4; se valida como las demás rutas (la carpeta debe existir y ser escribible); si no está configurada, el informe de la Fase 5 no se genera y la app lo dice (§2.12.2) |
 | Salida | Carpeta de PDFs descartados (§2.28 r10) | `AppConfiguration` | Opcional; por omisión `Descartados` dentro de la carpeta de salida |
 | Servidor de archivos | — | — | **Descartado en la versión 0.15** |
 | SharePoint | — | — | **Retirado en la versión 0.32:** TI no entregó Tenant ID ni Client ID y la 1.0.0 trabaja con rutas locales (apartado 2.12) |
@@ -783,8 +784,14 @@ es local (apartado 2.6).
     aplicación completa los valores en la fase 2. Se llama
     `FINAL PLANILLA REPORTE MENSUAL NÓMINA JUBILADOS FONPREBEL`. Sus
     columnas están en el Anexo B. Se configura su ruta local completa.
--   **Salida:** la carpeta local que recibe los PDFs de la fase 3, el
-    informe de la fase 5 y la carpeta de descartados (apartado 2.28).
+-   **Salida:** la carpeta local que recibe los PDFs de la fase 3 y la
+    carpeta de descartados (apartado 2.28). El informe de la fase 5 no va
+    ahí: va en la **ruta de informes** (apartado 2.12.2).
+-   **Carpetas de PDFs y Reportes de salida:** es la sección de la pantalla
+    Configuración que reúne las **rutas de salida de la aplicación** —la
+    carpeta de los PDFs de salida, la carpeta de descartados y la **ruta de
+    informes**—, de modo que el analista ve de un vistazo las dos rutas de
+    salida: la de los PDF y la de los informes.
 
 La carpeta de los archivos de pólizas **ya no existe en el alcance**: la
 aplicación no los lee (apartados 1.1 y 1.2).
@@ -797,13 +804,14 @@ aplicación no los lee (apartados 1.1 y 1.2).
 -   La escritura de la PLANILLA reemplaza el archivo en un solo paso, previa
     verificación del paquete escrito y con respaldo verificado (Anexo H.5.6
     y apartado 2.28 r9).
--   Los respaldos del libro, el informe de la fase 5 y los PDFs de una ejecución se
-    guardan en la **misma carpeta del lote**, la de esa ejecución (apartado 2.12.2); el
-    formato y el nombre del respaldo no cambian.
+-   Los respaldos del libro y los PDFs de una ejecución se
+    guardan en la **misma carpeta del lote**, la de esa ejecución (apartado 2.12.2); la
+    copia de respaldo se llama `Respaldos.xlsx` y conserva el formato Excel del libro.
 -   La aplicación **no borra archivos**: al cancelar mueve los PDFs a la
     carpeta de descartados y restaura la PLANILLA (apartado 2.28).
--   El informe en Excel de la fase 5 se escribe en la carpeta de salida
-    configurada, igual que los PDFs.
+-   El informe en Excel de la fase 5 **no** se escribe en la carpeta del lote:
+    se escribe en la **ruta de informes** que el analista indica en
+    Configuración (apartado 2.12.2).
 
 #### 2.12.2 Nombre y carpetas de los PDFs
 
@@ -827,9 +835,12 @@ vistazo y para que se sepa a qué lote pertenecen.
 
 **Carpetas**
 
--   Todo lo que produce una ejecución (los **PDF**, el **Excel de respaldo** del archivo original y el **informe de notificaciones**) se guarda en **una sola carpeta**, la de esa ejecución: `<raíz>\<AAAA>\<MES>\<DÍA>\<CÓDIGO DEL LOTE>\`. El año, el mes y el día son los de la **fecha en que empezó la ejecución**, de modo que todos sus archivos van siempre juntos, aunque la corrida cruce la medianoche. El **mes** se escribe con su **nombre en español y en mayúsculas** (ENERO, FEBRERO, … NOVIEMBRE, DICIEMBRE) y el **día** es su **número sin ceros** (7, 22).
+-   Los **PDF** y la **copia de respaldo** del Excel de insumos se guardan en **una sola carpeta**, la del lote de esa ejecución: `<raíz>\<AAAA>\<MES>\<DÍA>\<CÓDIGO DEL LOTE>\`. El año, el mes y el día son los de la **fecha en que empezó la ejecución**, de modo que todos sus archivos van siempre juntos, aunque la corrida cruce la medianoche. El **mes** se escribe con su **nombre en español y en mayúsculas** (ENERO, FEBRERO, … NOVIEMBRE, DICIEMBRE) y el **día** es su **número sin ceros** (7, 22).
+-   La **copia de respaldo** del Excel de insumos (la que se hace antes de editarlo) se guarda en la **misma carpeta del lote** que los PDF, con el nombre `Respaldos.xlsx`: `<raíz de salida>\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\Respaldos.xlsx`. Cada lote tiene **su** respaldo, de modo que «Cancelar y deshacer» restaura el archivo original de **esa** ejecución y no el de otra del mismo día.
 -   La **carpeta del lote** se nombra con el **código del lote**, que es el **número consecutivo único del lote con el prefijo `LOT-`**: `LOT-048` (tres dígitos con ceros), **sin año ni mes**, por ejemplo `LOT-048` dentro de `2026\NOVIEMBRE\22\`. El **contador consecutivo no cambia** (mismo alcance, mismo reinicio y mismos tres dígitos): sólo se le quita el prefijo de fecha y se le añade `LOT-`. El código identifica el lote con un **número único y consecutivo**, sin fechas, para que la etiqueta del lote no se confunda con el periodo ni con la fecha de ejecución, que aparecen en su propio campo. Como el código no lleva el periodo procesado, el **periodo** sigue visible en la fila del **Historial** («Periodo»), en el **informe** y en el **PDF**.
--   Los **PDF descartados** van en la misma estructura, bajo la raíz de **Descartados**: `<Descartados>\<AAAA>\<MES>\<DÍA>\<CÓDIGO DEL LOTE>\`.
+-   Los **PDF descartados** usan la **misma estructura**: `<Descartados>\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`.
+-   El **informe de notificaciones** (el Excel de la Fase 5) **no** va en la carpeta del lote: se guarda en una **carpeta que el analista indica en Configuración**, con la **misma estructura**: `<ruta de informes>\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\Informe de notificaciones <CÓDIGO>.xlsx`. Esa ruta **se valida** como las demás (la carpeta debe existir y ser escribible) y, **si no está configurada, el informe no se genera y la app lo dice**, en lugar de fallar en silencio. La **ruta de informes** se configura en Configuración, en la **misma sección que la carpeta de salida de los PDF** —la sección **«Carpetas de PDFs y Reportes de salida»**, que reúne las rutas de salida de la aplicación—, para que el analista vea de un vistazo las dos rutas de salida: la de los PDF y la de los informes.
+-   El botón **«descargar reporte»** del Historial está **inactivo mientras el informe no esté listo** y **sólo se habilita cuando el informe existe y está terminado**; **no genera** el informe bajo demanda.
 -   Los archivos **que ya están en disco no se mueven ni se renombran**: la estructura nueva aplica a partir de su entrada en vigor.
 -   La base de datos guarda la ruta completa de cada PDF, así que el cambio de
     nombre y de carpeta no altera el historial de los lotes ya cerrados.
@@ -1072,9 +1083,10 @@ estas secciones:
     lotes, la búsqueda y el detalle expandible del apartado 2.31.
 -   **Logs:** log de ejecución, log de errores y log de inconsistencias,
     cada uno en su propio panel (apartado 2.17).
--   **Configuración:** correo y credenciales, rutas de los insumos y de la
-    carpeta de salida, intervalos y demás parámetros editables (apartado
-    2.9).
+-   **Configuración:** correo y credenciales, rutas de los insumos y las
+    rutas de salida (sección **Carpetas de PDFs y Reportes de salida**: la
+    carpeta de los PDFs, la de descartados y la ruta de informes),
+    intervalos y demás parámetros editables (apartado 2.9).
 -   **Métricas:** sección aparte, porque su contenido es distinto al de
     la operación diaria (ver apartado 2.22).
 -   **Conexiones:** pruebas de los archivos y del correo (ver apartado
@@ -1333,7 +1345,9 @@ configuración. No es un modal y no bloquea nada.
     correo no está configurado. No se procesará el envío de correos, en
     caso de existir documentos por enviar."
 -   Si no hay carpeta de salida configurada, agrega: "No hay carpeta de
-    salida configurada. No se generarán PDFs ni informe."
+    salida configurada. No se generarán PDFs."
+-   Si no hay ruta de informes configurada, la aplicación lo avisa y el
+    informe de notificaciones no se genera (apartado 2.12.2).
 -   Cuando todo está configurado, la barra **desaparece**. Una advertencia
     que nunca se apaga deja de leerse.
 -   La barra no impide iniciar el proceso: informa qué va a dejar de
@@ -1570,8 +1584,8 @@ o incierto.
 
 1.  Arma las dos tablas del informe: notificados y no notificados con su
 motivo, con el lote y las fases omitidas.
-2.  Escribe el Excel en la carpeta de salida; si no hay carpeta, lo
-muestra en pantalla y queda en el historial.
+2.  Escribe el Excel en la ruta de informes configurada; si no hay ruta de
+informes configurada, el informe no se genera y la aplicación lo dice.
 3.  Cierra el lote como terminado con este informe.
 
 Hoy las fases 1 y 2 llegan al 100 %: sus trece subprocesos existen y se
@@ -1902,8 +1916,8 @@ botones de acción aparte para cada paso.
     la restauración es una adivinanza entre varios respaldos del mismo archivo.
 11. **Cancelar durante el envío** se dice sin adornos: los correos ya confirmados quedan
     enviados y no se deshacen; los que faltaban no salen.
-12. **La carpeta de PDFs descartados se configura** en la misma sección de PDFs de la
-    pantalla Configuración, como un campo de texto más. Si queda vacía se usa una
+12. **La carpeta de PDFs descartados se configura** en la sección **Carpetas de PDFs
+y Reportes de salida** de la pantalla Configuración, como un campo de texto más. Si queda vacía se usa una
     subcarpeta `Descartados` dentro de la carpeta de salida; si tampoco hay carpeta de
     salida, dentro de la carpeta local de la aplicación. Nunca se dejan los descartados
     mezclados con los válidos.
@@ -2216,15 +2230,16 @@ reemplaza al servidor SMTP.
 La sección **Historial y reportes** (antes «Historial») consulta los lotes guardados en la
 base local, del más reciente al más antiguo. Consultar es **sólo lectura**: consultar no
 modifica, no borra, no reanuda y no envía nada. La sección tiene **dos acciones** sobre un
-lote, y sólo esas dos: generar su informe y cerrar un lote que quedó con la corrida
-abierta.
+lote, y sólo esas dos: descargar su informe cuando está listo y cerrar un lote que quedó
+con la corrida abierta.
 
 -   **Informe del lote.** En la fila de cada lote, antes del botón que despliega el
     detalle, hay un botón con el ícono de Excel y una flecha, con el texto
-    emergente «Descargar reporte del lote <código>». Al pulsarlo se **genera el
-    informe de ese lote** (apartado «Fase 5») en la carpeta de salida, dentro de la
-    subcarpeta del lote, y se abre esa carpeta para que el analista vea el archivo.
-    Si el informe ya existe, se abre su carpeta sin volver a escribirlo. No hay
+    emergente «Descargar reporte del lote <código>». El botón está **inactivo mientras
+    el informe no esté listo** y **sólo se habilita cuando el informe existe y está
+    terminado**; **no genera** el informe bajo demanda. Habilitado, al pulsarlo se abre
+    la carpeta donde está el informe ya escrito (la **ruta de informes** con la
+    estructura del apartado 2.12.2) para que el analista vea el archivo. No hay
     una sección nueva de reportes: el botón vive en la fila del lote.
 -   **Cancelar un lote con la corrida abierta.** Un lote cuya ejecución quedó
     `EJECUTANDO` porque la aplicación se cerró a mitad de una corrida no se
@@ -2483,9 +2498,9 @@ confirmados.
 2.  Una tabla lista las cédulas de los jubilados que sí fueron
     notificados por correo y otra las de quienes no fueron notificados,
     por ejemplo por no tener correo o por un error de envío.
-3.  El Excel se genera en la carpeta de salida configurada. Si no hay
-    carpeta configurada, el informe se muestra en pantalla y se registra
-    en el historial, pero no se escribe ningún archivo. El informe tiene
+3.  El Excel se genera en la **ruta de informes** configurada en Configuración.
+    Si esa ruta no está configurada, el informe no se genera y la aplicación
+    lo dice. El informe tiene
     **exactamente dos hojas**, «Notificados» y «No notificados»; no lleva
     una hoja de fases: el estado de cada fase se consulta en la pantalla de
     Ejecución y en el Historial.
@@ -2503,8 +2518,9 @@ confirmados.
         Omitido) y el motivo es su explicación, o «—» si no la tiene.
 8.  **Nombre y ubicación del archivo.** El informe se llama
     `Informe de notificaciones <código del lote>.xlsx` (por ejemplo
-    `Informe de notificaciones LOT-048.xlsx`) y se escribe en la **carpeta de salida
-    configurada**, en la subcarpeta del lote junto con sus PDFs (apartado 2.12.2).
+    `Informe de notificaciones LOT-048.xlsx`) y se escribe en la **ruta de informes
+    configurada**, en la subcarpeta del lote (apartado 2.12.2): no en la carpeta del
+    lote junto con sus PDFs.
 9.  **Al terminar el envío de correos, la Fase 5 arranca sola**: no hace falta que el
     analista pulse nada. Primero se hace el **segundo intento** de los destinatarios que
     quedaron `FALLIDO` o `INCIERTO` (los inciertos también, porque puede que ya salieron y
@@ -2559,8 +2575,8 @@ Reglas de negocio conocidas hasta ahora; se irán afinando.
 -   La notificación es solo por correo electrónico y de forma
     individual. Los jubilados con únicamente WhatsApp no se notifican.
 -   Al cierre se entrega un Excel con quiénes fueron notificados y
-    quiénes no, escrito en la carpeta de salida configurada (apartado
-    2.24.4). Es un informe de resultado en tablas, no un log.
+    quiénes no, escrito en la ruta de informes configurada (apartado
+    2.12.2). Es un informe de resultado en tablas, no un log.
 -   El proceso se organiza en lotes identificables.
 -   Una reanudación continúa el mismo lote cuando corresponda; un
     procesamiento nuevo con información corregida genera un lote nuevo.
@@ -2715,8 +2731,8 @@ los dos consolidados y todo lo que depende de ellos.
 -   Duda funcional pendiente de aclarar con el funcional; se incorporará
     cuando se resuelva.
 -   Confirmar la lista final de parámetros editables (apartado 2.9.1).
--   Confirmar la carpeta de salida de PDFs e informe. Sin ella el proceso
-    termina en la fase 2 (apartado 2.24.1).
+-   Confirmar la carpeta de salida de PDFs y la ruta de informes. Sin la de
+    PDFs el proceso termina en la fase 2 (apartado 2.24.1).
 -   Nombre y estructura del Excel de salida.
 -   Definir si un cambio de configuración aplica de inmediato o desde la
     siguiente operación o lote.
@@ -2875,7 +2891,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.52 | **La Fase 5 arranca sola al terminar el envío** (apartados de envío y Fase 5): al terminar el envío de correos se hace el **segundo intento** automático de los `FALLIDO` e `INCIERTO` (los inciertos incluidos, con el riesgo de duplicado que el analista acepta) y **después se genera el informe** del lote, sin que el analista pulse nada; lo que no se pudo enviar tras ese segundo intento se reporta como **«no se pudo enviar después del segundo intento»**, con su motivo, **en la bitácora** (sin direcciones, asuntos ni cuerpos) y **en la hoja «No notificados»** del reporte; el **reintento manual** se conserva en un botón propio con flecha circular debajo del play (tercer intento) y regenera el informe; los **pasos de la fase** dicen la verdad y se ven en vivo (con el paso en curso junto al indicador) y el anillo llega al 100 % antes del reinicio; y al volver a Ejecución el estado del lote recién terminado no desaparece. La 0.51 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.51.md`. | Congelada |
 | 0.53 | **La sesión de Outlook es la del correo configurado** (apartado de conexión y envío): la app lee con qué cuenta está iniciada la sesión de su propio perfil y, si no es la cuenta configurada, la descarta y vuelve a entrar con la configurada (contraseña y verificación en dos pasos si hace falta); además, antes de enviar comprueba el «De» del mensaje compuesto y no envía si no es la cuenta configurada; y «Comprobar conexión» nombra la cuenta con la que la sesión responde, de modo que ya no puede engañar. La 0.52 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.52.md`. | Congelada |
 | 0.54 | **Insumos cruzados: no se deja empezar** (apartado de chequeos previos al iniciar): si el Consolidado 1 y el Consolidado 2 apuntan al mismo archivo y a la misma hoja, o si la hoja del Consolidado 1 no trae ningún importe en `CUOTA MENSUAL`, el botón de juego **queda deshabilitado** y una **leyenda amarilla** explica con claridad qué se puso mal (archivo, hoja y columna) y que se corrige en **Configuración → Insumos**; con las rutas correctas no hay leyenda. La 0.53 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.53.md`. | Congelada |
-| 0.55 | **El estado de Ejecución se recarga y la corrida interrumpida no crea lotes nuevos** (apartados de estado de la corrida y de chequeos previos): al terminar una corrida la pantalla vuelve a leer el lote, su estado y la hora, y los anillos vuelven a 0 si el lote ya no está activo; una ejecución que quedó «en ejecución» sin proceso vivo muestra el aviso de corrida interrumpida y **deshabilita el botón de juego** en vez de crear un lote nuevo por pulsación; y el cruce de rutas se avisa **aunque el archivo esté abierto en Excel**, porque comparar archivo y hoja no requiere leerlo. La 0.54 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.54.md`. | Vigente |
+| 0.55 | **El estado de Ejecución se recarga y la corrida interrumpida no crea lotes nuevos** (apartados de estado de la corrida y de chequeos previos): al terminar una corrida la pantalla vuelve a leer el lote, su estado y la hora, y los anillos vuelven a 0 si el lote ya no está activo; una ejecución que quedó «en ejecución» sin proceso vivo muestra el aviso de corrida interrumpida y **deshabilita el botón de juego** en vez de crear un lote nuevo por pulsación; y el cruce de rutas se avisa **aunque el archivo esté abierto en Excel**, porque comparar archivo y hoja no requiere leerlo. La 0.54 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.54.md`. | Congelada |
+| 0.56 | **Cada archivo en su carpeta** (apartado de carpetas y archivos): la copia de respaldo del Excel de insumos va en la **carpeta del lote** con los PDF (`Respaldos.xlsx`) y cada lote restaura el suyo; los descartados usan la misma estructura año/mes/día/lote; el **informe de notificaciones deja de ir en la carpeta del lote** y se guarda en una **carpeta que el analista indica en Configuración** (con la misma estructura), ruta que **se valida** y que, si falta, impide generar el informe con un aviso claro; y el botón «descargar reporte» del Historial queda **inactivo hasta que el informe exista**, sin generarlo bajo demanda. La 0.55 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.55.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar
@@ -3202,7 +3219,8 @@ entregable principal:
 **Opcionales**, no bloquean:
 
 -   Correo: servidor, puerto, seguridad, cuenta, remitente y contraseña.
--   Carpeta de salida de PDFs e informe.
+-   Carpeta de salida de PDFs.
+-   Ruta de informes (la carpeta de los reportes de notificaciones).
 -   Proxy e intervalos, que tienen valores del propio sistema. El umbral de
     conexión lenta y la cantidad de trabajadores se retiraron en la versión
     0.17 (S35 y S44).

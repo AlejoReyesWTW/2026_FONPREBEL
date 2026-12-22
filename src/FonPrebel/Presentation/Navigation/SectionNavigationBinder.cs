@@ -52,7 +52,7 @@ internal sealed class SectionNavigationBinder
     }
 
     /// <summary>
-    /// S141: el pie de la barra lateral muestra «Fon Prebel &lt;versión&gt;», leída del ensamblado. No es un
+    /// S141: el pie de la barra lateral muestra «Versión &lt;versión&gt;», leída del ensamblado. No es un
     /// elemento navegable: no tiene clave en <c>Tag</c>, no lleva manejadores y queda deshabilitado, así que ni
     /// el mouse ni el teclado pueden abrir ninguna sección desde él.
     /// </summary>

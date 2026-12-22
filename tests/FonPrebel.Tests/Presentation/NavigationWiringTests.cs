@@ -259,6 +259,6 @@ public sealed class NavigationWiringTests
 
         string suffix = version!.Revision > 0 ? $".{version.Revision}" : string.Empty;
 
-        return $"Fon Prebel {version.Major}.{version.Minor}.{version.Build}{suffix}";
+        return $"Versión {version.Major}.{version.Minor}.{version.Build}{suffix}";
     }
 }

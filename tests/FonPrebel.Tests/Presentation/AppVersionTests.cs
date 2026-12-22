@@ -20,7 +20,7 @@ public sealed class AppVersionTests
             : $"{version.Major}.{version.Minor}.{version.Build}";
 
         Assert.Equal(expected, AppVersion.Current);
-        Assert.Equal($"Fon Prebel {expected}", AppVersion.Label);
+        Assert.Equal($"Versión {expected}", AppVersion.Label);
     }
 
     [Fact]

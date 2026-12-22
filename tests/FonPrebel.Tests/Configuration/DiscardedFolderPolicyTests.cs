@@ -4,9 +4,10 @@ using FonPrebel.Application.Services;
 namespace FonPrebel.Tests.Configuration;
 
 /// <summary>
-/// S12 y §2.28 regla 12: la carpeta de PDFs descartados. Vacía significa una subcarpeta <c>Descartados</c> dentro
-/// de la carpeta de salida y, si tampoco hay carpeta de salida, dentro de la carpeta local de la aplicación. Nunca
-/// se dejan los descartados mezclados con los válidos.
+/// S12, §2.28 regla 12 y S143: la carpeta de PDFs descartados. Vacía significa una subcarpeta <c>Descartados</c>
+/// dentro de la carpeta de salida y, si tampoco hay carpeta de salida, dentro de la carpeta local de la aplicación.
+/// Nunca se dejan los descartados mezclados con los válidos. La estructura de cada lote —año, mes en letras, día y
+/// código— la calcula <see cref="BatchFolderResolver"/>, igual que la de salida.
 /// </summary>
 public sealed class DiscardedFolderPolicyTests
 {
@@ -46,57 +47,40 @@ public sealed class DiscardedFolderPolicyTests
         Assert.Equal(configured, resolved);
     }
 
-    /// <summary>§2.28 reglas 9 y 15: los descartados van en dos carpetas, año y mes en dos dígitos.</summary>
+    /// <summary>
+    /// S143 (§2.28 r9): los descartados de un lote van en <c>&lt;Descartados&gt;\AAAA\MES\DÍA\CÓDIGO DEL LOTE</c>,
+    /// la misma estructura que la salida, con el mes en letras y el día sin ceros de la fecha de creación del lote.
+    /// </summary>
     [Fact]
-    public void The_period_folder_is_year_then_two_digit_month()
+    public void The_discarded_batch_folder_is_year_month_in_letters_day_and_code()
     {
         string root = Path.Combine(Path.GetTempPath(), "descartados");
 
         Assert.Equal(
-            Path.Combine(root, "2026", "12"),
-            DiscardedFolderPolicy.PeriodFolder(root, 2026, 12));
+            Path.Combine(root, "2026", "NOVIEMBRE", "22", "LOT-048"),
+            BatchFolderResolver.DiscardedBatchFolder(root, new DateTime(2026, 11, 22, 9, 30, 0), "LOT-048"));
         Assert.Equal(
-            Path.Combine(root, "2026", "08"),
-            DiscardedFolderPolicy.PeriodFolder(root, 2026, 8));
-    }
-
-    /// <summary>S112: los PDFs descartados van en la subcarpeta del código del lote dentro del período.</summary>
-    [Fact]
-    public void The_batch_subfolder_lives_inside_the_period_folder()
-    {
-        string period = Path.Combine(Path.GetTempPath(), "descartados", "2026", "12");
-
-        Assert.Equal(
-            Path.Combine(period, "2026-12-043"),
-            DiscardedFolderPolicy.BatchFolder(period, "2026-12-043"));
-    }
-
-    /// <summary>Sin una carpeta previa del mes, el descarte usa la del año y el mes.</summary>
-    [Fact]
-    public void The_first_discard_of_a_month_uses_the_month_folder()
-    {
-        using TempDirectory temp = new();
-        string root = Path.Combine(temp.Path, "descartados");
-
-        Assert.Equal(Path.Combine(root, "2026", "12"), DiscardedFolderPolicy.NextPeriodFolder(root, 2026, 12));
+            Path.Combine(root, "2026", "ENERO", "7", "LOT-002"),
+            BatchFolderResolver.DiscardedBatchFolder(root, new DateTime(2026, 1, 7, 0, 5, 0), "LOT-002"));
     }
 
     /// <summary>
-    /// §2.28 regla 9: si la carpeta del mes ya existe se usa la siguiente enumerada, empezando por <c>(1)</c>.
+    /// §2.28 r9: la carpeta del día ya no se enumera con <c> (1)</c>, <c> (2)</c>… Cada lote tiene su código y su
+    /// día, así que dos descartes distintos caen en carpetas distintas y el mismo lote cae siempre en la suya.
     /// </summary>
     [Fact]
-    public void An_existing_month_folder_is_enumerated_starting_at_one()
+    public void Two_discarded_batches_have_their_own_folder_without_enumerating_the_day()
     {
-        using TempDirectory temp = new();
-        string root = Path.Combine(temp.Path, "descartados");
-        string month = Path.Combine(root, "2026", "12");
+        string root = Path.Combine(Path.GetTempPath(), "descartados");
+        DateTime created = new(2026, 11, 22, 9, 30, 0);
 
-        Directory.CreateDirectory(month);
+        string first = BatchFolderResolver.DiscardedBatchFolder(root, created, "LOT-048");
+        string second = BatchFolderResolver.DiscardedBatchFolder(root, created, "LOT-049");
+        string again = BatchFolderResolver.DiscardedBatchFolder(root, created, "LOT-048");
 
-        Assert.Equal(month + " (1)", DiscardedFolderPolicy.NextPeriodFolder(root, 2026, 12));
-
-        Directory.CreateDirectory(month + " (1)");
-
-        Assert.Equal(month + " (2)", DiscardedFolderPolicy.NextPeriodFolder(root, 2026, 12));
+        Assert.NotEqual(first, second);
+        Assert.Equal(first, again);
+        Assert.DoesNotContain("(1)", first, StringComparison.Ordinal);
+        Assert.DoesNotContain("(2)", second, StringComparison.Ordinal);
     }
 }

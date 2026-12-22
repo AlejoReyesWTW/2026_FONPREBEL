@@ -6,22 +6,22 @@ namespace FonPrebel.Application.Interfaces;
 /// Copia de seguridad del libro que se va a escribir, verificada byte a byte antes de tocar el original.
 ///
 /// Es una obligación, no una comodidad: el archivo del analista son datos de dinero y no se escribe nada
-/// sin un respaldo comprobado. La copia va entera, tal cual está el archivo, a una carpeta <c>Respaldo</c>
-/// junto al original y, dentro, a las carpetas del año y el mes del período (§2.28 r15).
+/// sin un respaldo comprobado. La copia va entera, tal cual está el archivo, a la carpeta que le indica quien
+/// llama: la carpeta del lote de esa ejecución —la misma de sus PDFs y de su informe— resuelta por
+/// <see cref="Services.BatchFolderResolver"/> (S143, §2.12.1 y §2.28 r15).
 /// </summary>
 public interface IWorkbookBackup
 {
     /// <summary>
-    /// Copia el libro a <c>Respaldo\{año}\{MM}</c> junto a su ubicación y verifica que la copia tenga el
-    /// mismo tamaño y el mismo sha256 que el original.
+    /// Copia el libro a la carpeta indicada y verifica que la copia tenga el mismo tamaño y el mismo sha256 que
+    /// el original.
     ///
     /// Nunca pisa un respaldo anterior. Lanza <see cref="WorkbookBackupException"/> si la carpeta no se
     /// puede crear, si la copia falla o si la verificación no coincide; en ese caso el original no se tocó.
     /// </summary>
     /// <param name="path">Libro que se va a respaldar.</param>
-    /// <param name="periodYear">Año del período de la PLANILLA (§2.28 r15).</param>
-    /// <param name="periodMonth">Mes del período, de 1 a 12 (§2.28 r15).</param>
-    WorkbookBackupResult Create(string path, int periodYear, int periodMonth);
+    /// <param name="folder">Carpeta del lote donde queda el respaldo, ya resuelta.</param>
+    WorkbookBackupResult Create(string path, string folder);
 }
 
 /// <summary>Respaldo creado y verificado: dónde quedó, cuánto ocupa y su huella.</summary>

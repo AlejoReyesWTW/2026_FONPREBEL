@@ -147,7 +147,7 @@ public sealed class ExecutionRunPdfTests
 
         await fixture.RunAsync();
 
-        string[] files = Directory.GetFiles(fixture.PeriodFolder, "*.pdf", SearchOption.AllDirectories);
+        string[] files = Directory.GetFiles(fixture.BatchFolder, "*.pdf", SearchOption.AllDirectories);
 
         Assert.Single(files);
         Assert.Equal($"{files.Length} de 1 PDFs", fixture.Execution.PdfProgressText);
@@ -190,15 +190,11 @@ public sealed class ExecutionRunPdfTests
 
         // Regla 9: el archivo generado se movió al lote dentro de la carpeta de descartados y se abre con la cédula.
         string path = Path.Combine(
-            fixture.OutputFolder,
-            DiscardedFolderPolicy.DefaultFolderName,
-            ExecutionPdfFixture.PeriodYearFolder,
-            ExecutionPdfFixture.PeriodMonthFolder,
-            batchCode,
+            fixture.DiscardedBatchFolder,
             ExecutionPdfFixture.CompleteFullName + ".pdf");
 
         Assert.True(File.Exists(path), $"La cancelación no dejó el PDF en la carpeta de descartados: {path}");
-        Assert.Empty(Directory.GetFiles(fixture.PeriodFolder, "*.pdf", SearchOption.AllDirectories));
+        Assert.Empty(Directory.GetFiles(fixture.BatchFolder, "*.pdf", SearchOption.AllDirectories));
 
         using (PdfDocument pdf = PdfReader.Open(
             new MemoryStream(File.ReadAllBytes(path)),

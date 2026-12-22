@@ -12,22 +12,6 @@ namespace FonPrebel.Presentation.ViewModels;
 /// <summary>El contexto de la corrida: piezas, rutas y hojas guardadas, confirmación y lectura de claves.</summary>
 public sealed partial class ExecutionViewModel
 {
-    /// <summary>La escritura nunca arranca sola: el analista ve la ruta y los conteos antes de confirmar.</summary>
-    private static bool ConfirmWrite(IConfirmationDialog dialog, string planillaPath, PlanillaFillPlan plan, EmailSendPeriod period)
-    {
-        string message =
-            $"Se va a escribir en este archivo:\n\n{planillaPath}\n\n" +
-            ExecutionNotices.ConfirmationGroups(plan) +
-            $"Cuotas a completar: {plan.Values.Count}.\n" +
-            $"Totales por grupo: {plan.Totals.Count}.\n" +
-            $"Celdas a combinar: {RunTrace.Combinations(plan)}.\n\n" +
-            "Antes de escribir se guarda una copia de respaldo del archivo, junto a él, en la carpeta " +
-            $"Respaldo\\{period.Year:0000}\\{period.MonthNumber:00}. Si algo falla, el archivo original no se toca.\n\n" +
-            "El archivo se sobrescribe en el lugar y no se puede deshacer. ¿Escribir?";
-
-        return dialog.Confirm("Escribir la PLANILLA", message);
-    }
-
     /// <summary>Las piezas del proceso; sin todas ellas la pantalla no lee ni escribe nada.</summary>
     private RunTools? ResolveTools() =>
         _configuration is null || _workbooks is null || _calculator is null || _writer is null || _confirmationDialog is null

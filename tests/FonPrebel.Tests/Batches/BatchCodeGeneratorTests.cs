@@ -1,62 +1,68 @@
-using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
-using Microsoft.Extensions.Logging;
 
 namespace FonPrebel.Tests.Batches;
 
 /// <summary>
-/// §2.8 reglas 1 a 3: el identificador de lote es único y legible, y su formato definitivo está pendiente.
-/// El patrón <c>2026-11-002</c> es sólo el ejemplo ilustrativo del spec, así que la prueba fija ese valor
-/// provisional y el aviso en el log que lo declara pendiente.
+/// S143 (§2.8 reglas 1 a 3): el identificador de lote es el prefijo <c>LOT-</c> y el número consecutivo de tres
+/// dígitos con ceros —<c>LOT-048</c>—, sin año ni mes. El formato se arma sólo en el generador, que también sabe
+/// leer el número de los códigos viejos con año y mes.
 /// </summary>
 public sealed class BatchCodeGeneratorTests
 {
     [Fact]
-    public void Generate_uses_the_provisional_pattern_of_the_spec_example()
+    public void Generate_uses_the_lot_prefix_and_three_digits_with_leading_zeros()
     {
-        RecordingLogger<BatchCodeGenerator> logger = new();
-        BatchCodeGenerator generator = new(logger);
+        BatchCodeGenerator generator = new();
 
-        Assert.Equal("2026-11-002", generator.Generate(2026, 11, 2));
-        Assert.Equal("2027-01-001", generator.Generate(2027, 1, 1));
+        Assert.Equal("LOT-001", generator.Generate(1));
+        Assert.Equal("LOT-048", generator.Generate(48));
+        Assert.Equal("LOT-999", generator.Generate(999));
     }
 
     [Fact]
-    public void TryReadSequence_reads_the_sequence_back_for_the_same_period()
+    public void Generate_does_not_truncate_a_number_above_the_width()
     {
-        RecordingLogger<BatchCodeGenerator> logger = new();
-        BatchCodeGenerator generator = new(logger);
+        BatchCodeGenerator generator = new();
 
-        Assert.True(generator.TryReadSequence("2026-11-002", 2026, 11, out int sequence));
+        Assert.Equal("LOT-1000", generator.Generate(1000));
+    }
+
+    [Fact]
+    public void Generate_rejects_a_sequence_below_one()
+    {
+        BatchCodeGenerator generator = new();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => generator.Generate(0));
+    }
+
+    [Fact]
+    public void TryReadSequence_reads_the_number_of_the_new_code()
+    {
+        BatchCodeGenerator generator = new();
+
+        Assert.True(generator.TryReadSequence("LOT-002", out int sequence));
         Assert.Equal(2, sequence);
-
-        Assert.False(generator.TryReadSequence("2026-11-002", 2026, 12, out _));
-        Assert.False(generator.TryReadSequence("otro-formato", 2026, 11, out _));
     }
 
     [Fact]
-    public void Generate_warns_once_that_the_format_is_pending_confirmation()
+    public void TryReadSequence_reads_the_number_of_a_legacy_code_with_year_and_month()
     {
-        RecordingLogger<BatchCodeGenerator> logger = new();
-        BatchCodeGenerator generator = new(logger);
+        BatchCodeGenerator generator = new();
 
-        generator.Generate(2026, 11, 1);
-        generator.Generate(2026, 11, 2);
+        Assert.True(generator.TryReadSequence("2026-11-045", out int numeric));
+        Assert.Equal(45, numeric);
 
-        RecordingLogger<BatchCodeGenerator>.Entry warning = Assert.Single(
-            logger.Entries,
-            entry => entry.Level == LogLevel.Warning);
-
-        Assert.Contains("provisional", warning.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("pendiente de confirmación", warning.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.True(generator.TryReadSequence("2026-NOV-047", out int letters));
+        Assert.Equal(47, letters);
     }
 
     [Fact]
-    public void Generate_rejects_an_invalid_period()
+    public void TryReadSequence_rejects_a_code_without_a_number()
     {
-        BatchCodeGenerator generator = new(new RecordingLogger<BatchCodeGenerator>());
+        BatchCodeGenerator generator = new();
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => generator.Generate(2026, 13, 1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => generator.Generate(2026, 11, 0));
+        Assert.False(generator.TryReadSequence("otro-formato", out _));
+        Assert.False(generator.TryReadSequence("LOT-", out _));
+        Assert.False(generator.TryReadSequence("   ", out _));
     }
 }

@@ -47,6 +47,7 @@ internal sealed class RunBatchRecorder
         int executionId,
         string code,
         DateTime period,
+        DateTime createdAtUtc,
         DateTime startedAtUtc)
     {
         _batches = batches;
@@ -56,6 +57,7 @@ internal sealed class RunBatchRecorder
         ExecutionId = executionId;
         Code = code;
         Period = period;
+        CreatedAtUtc = createdAtUtc;
         StartedAtUtc = startedAtUtc;
     }
 
@@ -71,8 +73,9 @@ internal sealed class RunBatchRecorder
         int executionId,
         string code,
         DateTime period,
+        DateTime createdAtUtc,
         DateTime startedAtUtc) =>
-        new(batches, fingerprints, phases, batchId, executionId, code, period, startedAtUtc);
+        new(batches, fingerprints, phases, batchId, executionId, code, period, createdAtUtc, startedAtUtc);
 
     /// <summary>Ejecución del lote de esta corrida; nula mientras no se haya podido abrir el lote.</summary>
     internal int? ExecutionId { get; private set; }
@@ -89,6 +92,12 @@ internal sealed class RunBatchRecorder
     /// <summary>Periodo con el que se abrió el lote: el mes de la corrida.</summary>
     internal DateTime Period { get; private set; }
 
+    /// <summary>
+    /// Fecha de creación del lote en UTC: es la del inicio de su ejecución. Con ella —y no con la hora en que se
+    /// escribe cada archivo— se resuelve la carpeta del lote (S143).
+    /// </summary>
+    internal DateTime CreatedAtUtc { get; private set; }
+
     /// <summary>Hora a la que se abrió el lote, que es el inicio de la ejecución.</summary>
     internal DateTime StartedAtUtc { get; private set; }
 
@@ -103,7 +112,8 @@ internal sealed class RunBatchRecorder
         CancellationToken cancellationToken = default)
     {
         Period = DateTime.Now;
-        StartedAtUtc = DateTime.UtcNow;
+        CreatedAtUtc = DateTime.UtcNow;
+        StartedAtUtc = CreatedAtUtc;
 
         BatchOperationResult<BatchCreated> created = await _batches
             .CreateAsync(

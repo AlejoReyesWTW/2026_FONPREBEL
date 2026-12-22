@@ -38,8 +38,9 @@ public sealed class OpenXmlWorkbookWriter : IWorkbookWriter
     }
 
     /// <summary>
-    /// Aplica el plan tomando el período de la hoja destino: se conserva para las herramientas que no reciben el
-    /// período por separado. La corrida de la aplicación usa la sobrecarga con el período ya resuelto de la hoja.
+    /// Aplica el plan sin lote registrado —herramientas de ensayo que no reciben la carpeta del lote—: el respaldo
+    /// queda en el lugar de siempre, <c>Respaldo\{año}\{MM}</c> junto a la PLANILLA, con el período de la hoja
+    /// destino. La corrida de la aplicación usa la sobrecarga con la carpeta del lote ya resuelta (S143).
     /// </summary>
     public WorkbookWriteResult Apply(string path, WorkbookSheet target, PlanillaFillPlan plan)
     {
@@ -47,7 +48,17 @@ public sealed class OpenXmlWorkbookWriter : IWorkbookWriter
 
         EmailSendPeriod period = EmailSendText.PeriodFromSheet(target.SheetName, DateTime.Now);
 
-        return Apply(path, target, plan, period.Year, period.MonthNumber);
+        return Apply(
+            path,
+            target,
+            plan,
+            BatchFolderResolver.BackupFolder(
+                outputFolder: null,
+                batchCode: null,
+                createdAtLocal: null,
+                path,
+                period.Year,
+                period.MonthNumber));
     }
 
     /// <inheritdoc />
@@ -55,8 +66,7 @@ public sealed class OpenXmlWorkbookWriter : IWorkbookWriter
         string path,
         WorkbookSheet target,
         PlanillaFillPlan plan,
-        int periodYear,
-        int periodMonth)
+        string backupFolder)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(plan);
@@ -65,9 +75,9 @@ public sealed class OpenXmlWorkbookWriter : IWorkbookWriter
 
         string fileName = System.IO.Path.GetFileName(path);
 
-        // 1. Respaldo obligatorio y verificado. Si no se puede crear, la corrida se detiene acá y el original
-        //    no se tocó.
-        WorkbookBackupResult backup = _backup.Create(path, periodYear, periodMonth);
+        // 1. Respaldo obligatorio y verificado, en la carpeta del lote de esa ejecución (S143). Si no se puede
+        //    crear, la corrida se detiene acá y el original no se tocó.
+        WorkbookBackupResult backup = _backup.Create(path, backupFolder);
 
         // 2. El trabajo se hace sobre un temporal en la misma carpeta: el original no se abre para escribir y
         //    nunca se puede observar a medio escribir. Antes de crear el temporal se recogen los que pudo dejar

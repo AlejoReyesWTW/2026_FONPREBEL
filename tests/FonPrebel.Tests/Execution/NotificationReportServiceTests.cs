@@ -70,36 +70,72 @@ public sealed class NotificationReportServiceTests
         Assert.Contains("confirmación", row.Motivo, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// S143 (§2.12.2): el informe va en la carpeta del lote —año, mes en letras y día de la fecha de creación del
+    /// lote, y su código—, la misma de los PDFs y del respaldo.
+    /// </summary>
     [Fact]
-    public void The_file_name_and_path_use_the_batch_folder_in_the_configured_output_folder()
+    public void The_file_name_and_path_use_the_batch_folder_of_the_creation_date()
     {
         using TempDirectory folder = new();
         RecordingWriter writer = new();
         NotificationReportService service = new(writer);
+        DateTime createdAt = new(2026, 11, 22, 9, 30, 0, DateTimeKind.Local);
 
         NotificationReportResult result = service.Generate(new NotificationReportRequest(
-            "2026-08-001",
+            "LOT-048",
             2026,
-            8,
+            11,
             folder.Path,
-            [Recipient("1", "ANA PEREZ", "ana@ejemplo.test", SendStatus.ENVIADO, confirmedAt: Confirmed)]));
+            [Recipient("1", "ANA PEREZ", "ana@ejemplo.test", SendStatus.ENVIADO, confirmedAt: Confirmed)],
+            createdAt));
 
-        Assert.Equal("Informe de notificaciones 2026-08-001.xlsx", service.FileName("2026-08-001"));
+        Assert.Equal("Informe de notificaciones LOT-048.xlsx", service.FileName("LOT-048"));
         Assert.True(result.Written);
-        Assert.Equal("Informe de notificaciones 2026-08-001.xlsx", result.FileName);
+        Assert.Equal("Informe de notificaciones LOT-048.xlsx", result.FileName);
 
         string expected = Path.Combine(
             folder.Path,
             "2026",
-            "08",
-            "2026-08-001",
-            "Informe de notificaciones 2026-08-001.xlsx");
+            "NOVIEMBRE",
+            "22",
+            "LOT-048",
+            "Informe de notificaciones LOT-048.xlsx");
 
         Assert.Equal(expected, result.Path);
         Assert.Equal(expected, writer.Path);
         Assert.True(Directory.Exists(Path.GetDirectoryName(expected)));
         Assert.NotNull(writer.Report);
         Assert.Single(writer.Report!.Notified);
+    }
+
+    /// <summary>
+    /// S143: el informe se guarda en la carpeta del día en que se creó el lote aunque se escriba en enero del año
+    /// siguiente; el período que muestra sigue siendo el del lote.
+    /// </summary>
+    [Fact]
+    public void The_report_written_in_january_stays_in_the_december_folder_of_the_batch()
+    {
+        using TempDirectory folder = new();
+        RecordingWriter writer = new();
+        NotificationReportService service = new(writer);
+        DateTime createdAt = new(2026, 12, 31, 23, 50, 0, DateTimeKind.Local);
+        DateTime writtenAt = new(2027, 1, 1, 0, 15, 0, DateTimeKind.Local);
+
+        NotificationReportResult result = service.Generate(new NotificationReportRequest(
+            "LOT-007",
+            2026,
+            12,
+            folder.Path,
+            [Recipient("1", "ANA PEREZ", "ana@ejemplo.test", SendStatus.ENVIADO, confirmedAt: Confirmed)],
+            createdAt,
+            writtenAt));
+
+        Assert.Equal(
+            Path.Combine(folder.Path, "2026", "DICIEMBRE", "31", "LOT-007", "Informe de notificaciones LOT-007.xlsx"),
+            result.Path);
+        Assert.Equal("diciembre de 2026", result.Report.PeriodLabel);
+        Assert.Equal("01/01/2027 00:15", result.Report.GeneratedAt);
     }
 
     [Fact]
@@ -113,7 +149,8 @@ public sealed class NotificationReportServiceTests
             2026,
             8,
             OutputFolder: null,
-            [Recipient("1", "ANA PEREZ", "ana@ejemplo.test", SendStatus.ENVIADO, confirmedAt: Confirmed)]));
+            [Recipient("1", "ANA PEREZ", "ana@ejemplo.test", SendStatus.ENVIADO, confirmedAt: Confirmed)],
+            new DateTime(2026, 8, 15, 12, 0, 0, DateTimeKind.Local)));
 
         Assert.False(result.Written);
         Assert.Null(result.Path);
@@ -150,6 +187,7 @@ public sealed class NotificationReportServiceTests
             8,
             folder.Path,
             [Recipient("1", "ANA PEREZ", "ana@ejemplo.test", SendStatus.ENVIADO, confirmedAt: Confirmed)],
+            new DateTime(2026, 8, 15, 12, 0, 0, DateTimeKind.Local),
             GeneratedAt: Generated));
 
         Assert.Equal("agosto de 2026", result.Report.PeriodLabel);

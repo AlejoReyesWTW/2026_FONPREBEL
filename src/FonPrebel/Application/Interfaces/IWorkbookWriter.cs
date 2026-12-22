@@ -24,9 +24,11 @@ public interface IWorkbookWriter
     /// <param name="path">Libro que se va a escribir.</param>
     /// <param name="target">Hoja destino de la PLANILLA.</param>
     /// <param name="plan">Plan calculado que se aplica.</param>
-    /// <param name="periodYear">Año del período de la PLANILLA: nombra la carpeta del respaldo.</param>
-    /// <param name="periodMonth">Mes del período, de 1 a 12: nombra la carpeta del respaldo en dos dígitos.</param>
-    WorkbookWriteResult Apply(string path, WorkbookSheet target, PlanillaFillPlan plan, int periodYear, int periodMonth);
+    /// <param name="backupFolder">
+    /// Carpeta donde queda el respaldo verificado: la del lote de esa ejecución, resuelta por
+    /// <see cref="Services.BatchFolderResolver"/> (S143).
+    /// </param>
+    WorkbookWriteResult Apply(string path, WorkbookSheet target, PlanillaFillPlan plan, string backupFolder);
 }
 
 /// <summary>

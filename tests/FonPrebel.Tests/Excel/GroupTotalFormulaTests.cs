@@ -28,6 +28,9 @@ public sealed class GroupTotalFormulaTests : IDisposable
     private const string GroupTotal = "2704590";
 
     private readonly string _folder;
+
+    /// <summary>Carpeta del lote de la prueba, resuelta por el resolvedor del producto (S143).</summary>
+    private string BatchFolder => BatchFolderResolver.BatchFolder(_folder, new DateTime(2026, 8, 8, 10, 0, 0), "LOT-001");
     private readonly string _base;
     private readonly OpenXmlWorkbookReader _reader = new();
     private readonly OpenXmlWorkbookWriter _writer = new();
@@ -204,7 +207,7 @@ public sealed class GroupTotalFormulaTests : IDisposable
         WorkbookSheet source = _reader.ReadSheet(_base, BaseSheet);
         WorkbookSheet target = _reader.ReadSheet(path, PlanillaSheet);
         PlanillaFillPlan plan = _calculator.Build(source, target);
-        result = _writer.Apply(path, target, plan, 2026, 8);
+        result = _writer.Apply(path, target, plan, BatchFolder);
 
         return plan;
     }

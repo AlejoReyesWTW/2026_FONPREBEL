@@ -56,11 +56,11 @@ public sealed partial class HistoryViewModel
                 return;
             }
 
-            string? existing = _notificationReport.FindExistingPath(
-                row.Code,
-                row.PeriodYear,
-                row.PeriodMonth,
-                outputFolder);
+            // S143: la carpeta del lote la resuelve el resolvedor con la fecha de creación del lote, no con su código
+            // ni con el mes del período: el código ya no lleva el periodo.
+            DateTime createdAtUtc = await ReadBatchCreatedAtUtcAsync(row.BatchId).ConfigureAwait(true)
+                ?? DateTime.UtcNow;
+            string? existing = _notificationReport.FindExistingPath(row.Code, createdAtUtc, outputFolder);
 
             if (existing is not null)
             {
@@ -78,7 +78,12 @@ public sealed partial class HistoryViewModel
                 return;
             }
 
-            NotificationReportResult? result = await GenerateReportAsync(row, outputFolder, _recipients, _notificationReport)
+            NotificationReportResult? result = await GenerateReportAsync(
+                    row,
+                    outputFolder,
+                    createdAtUtc,
+                    _recipients,
+                    _notificationReport)
                 .ConfigureAwait(true);
 
             if (result is not null)
@@ -173,6 +178,7 @@ public sealed partial class HistoryViewModel
     private async Task<NotificationReportResult?> GenerateReportAsync(
         HistoryBatchRow row,
         string outputFolder,
+        DateTime batchCreatedAtUtc,
         IBatchRecipientService recipients,
         INotificationReportService service)
     {
@@ -194,7 +200,8 @@ public sealed partial class HistoryViewModel
             row.PeriodYear,
             row.PeriodMonth,
             outputFolder,
-            listed.Value);
+            listed.Value,
+            batchCreatedAtUtc);
 
         NotificationReportResult result = await Task
             .Run(() => service.Generate(request))
@@ -221,6 +228,22 @@ public sealed partial class HistoryViewModel
                 ReportTitle,
                 $"El informe del lote {batchCode} está en {folder}, pero no se pudo abrir la carpeta.");
         }
+    }
+
+    /// <summary>
+    /// S143: la fecha de creación del lote, leída de la base. Es la que resuelve la carpeta del lote —año, mes en
+    /// letras y día de la ejecución—, no el mes del período ni la hora de la descarga.
+    /// </summary>
+    private async Task<DateTime?> ReadBatchCreatedAtUtcAsync(int batchId)
+    {
+        if (_stateQuery is null)
+        {
+            return null;
+        }
+
+        BatchStateSnapshot? snapshot = await _stateQuery.GetBatchAsync(batchId).ConfigureAwait(true);
+
+        return snapshot?.CreatedAtUtc;
     }
 
     private async Task<string?> ReadOutputFolderAsync()

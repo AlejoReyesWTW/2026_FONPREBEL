@@ -24,6 +24,9 @@ public sealed class MergeCellsSchemaOrderTests : IDisposable
     private static readonly string[] Expected = ["I5:I8", "I9:I10"];
 
     private readonly string _folder;
+
+    /// <summary>Carpeta del lote de la prueba, resuelta por el resolvedor del producto (S143).</summary>
+    private string BatchFolder => BatchFolderResolver.BatchFolder(_folder, new DateTime(2026, 8, 8, 10, 0, 0), "LOT-001");
     private readonly string _base;
     private readonly OpenXmlWorkbookReader _reader = new();
     private readonly OpenXmlWorkbookWriter _writer = new();
@@ -169,7 +172,7 @@ public sealed class MergeCellsSchemaOrderTests : IDisposable
         WorkbookSheet target = _reader.ReadSheet(path, SchemaFixtures.PlanillaSheet);
         PlanillaFillPlan plan = _calculator.Build(_reader.ReadSheet(_base, SchemaFixtures.BaseSheet), target);
 
-        return _writer.Apply(path, target, plan, 2026, 8);
+        return _writer.Apply(path, target, plan, BatchFolder);
     }
 
     /// <summary>El <c>count</c> declarado y el número de hijos que tiene el contenedor en el archivo escrito.</summary>

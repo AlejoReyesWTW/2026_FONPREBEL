@@ -20,6 +20,12 @@ public sealed class HistoryReportActionsTests
     private const string BatchCode = "FP-2026-11-003";
     private const string OutputFolder = @"C:\Salida";
 
+    /// <summary>
+    /// Fecha de creación del lote en la base: con ella —y no con el mes del período— se resuelve su carpeta (S143).
+    /// Va en hora local para que la prueba no dependa de la zona horaria del equipo.
+    /// </summary>
+    private static readonly DateTime CreatedAt = new(2026, 11, 22, 9, 30, 0, DateTimeKind.Local);
+
     [Fact]
     public async Task Each_row_exposes_the_excel_action_with_the_tooltip_of_its_batch()
     {
@@ -69,6 +75,7 @@ public sealed class HistoryReportActionsTests
         Assert.Equal(BatchCode, request.BatchCode);
         Assert.Equal(2026, request.PeriodYear);
         Assert.Equal(11, request.PeriodMonth);
+        Assert.Equal(CreatedAt, request.BatchCreatedAtUtc);
         Assert.Equal(OutputFolder, request.OutputFolder);
         Assert.Single(request.Recipients);
         Assert.Equal(new[] { 7 }, recipients.Batches);
@@ -179,19 +186,23 @@ public sealed class HistoryReportActionsTests
         CountingNotificationReportWriter writer = new();
         NotificationReportService service = new(writer);
 
-        Assert.Null(service.FindExistingPath(BatchCode, 2026, 11, folder.Path));
-        Assert.Null(service.FindExistingPath(BatchCode, 2026, 11, outputFolder: null));
+        Assert.Null(service.FindExistingPath(BatchCode, CreatedAt, folder.Path));
+        Assert.Null(service.FindExistingPath(BatchCode, CreatedAt, outputFolder: null));
 
         NotificationReportResult result = service.Generate(new NotificationReportRequest(
             BatchCode,
             2026,
             11,
             folder.Path,
-            new[] { Recipient() }));
+            new[] { Recipient() },
+            CreatedAt));
 
         Assert.True(result.Written);
+        Assert.Equal(
+            Path.Combine(folder.Path, "2026", "NOVIEMBRE", "22", BatchCode, $"Informe de notificaciones {BatchCode}.xlsx"),
+            result.Path);
 
-        string? found = service.FindExistingPath(BatchCode, 2026, 11, folder.Path);
+        string? found = service.FindExistingPath(BatchCode, CreatedAt, folder.Path);
 
         Assert.Equal(result.Path, found);
         Assert.True(File.Exists(found));
@@ -274,7 +285,8 @@ public sealed class HistoryReportActionsTests
             notificationReport: report,
             folderOpener: opener,
             recipients: recipients ?? new StubRecipientList(),
-            confirmation: confirmation);
+            confirmation: confirmation,
+            stateQuery: new StubBatchStateQuery(CreatedAt));
 
     private static StubConfigurationStore ConfiguredOutputFolder()
     {
@@ -284,8 +296,12 @@ public sealed class HistoryReportActionsTests
         return store;
     }
 
+    /// <summary>
+    /// S143: la carpeta del lote del Historial sale de su fecha de creación —año, mes en letras y día— y de su
+    /// código, no del mes del período.
+    /// </summary>
     private static string ExpectedBatchFolder() =>
-        Path.Combine(OutputFolder, "2026", "11", BatchCode);
+        Path.Combine(OutputFolder, "2026", "NOVIEMBRE", "22", BatchCode);
 
     private static BatchRecipient Recipient() => new()
     {
@@ -319,7 +335,7 @@ internal sealed class StubNotificationReportService : INotificationReportService
 
     public string FileName(string batchCode) => $"Informe de notificaciones {batchCode}.xlsx";
 
-    public string? FindExistingPath(string batchCode, int periodYear, int periodMonth, string? outputFolder)
+    public string? FindExistingPath(string batchCode, DateTime batchCreatedAtUtc, string? outputFolder)
     {
         Lookups.Add(outputFolder);
 
@@ -349,14 +365,45 @@ internal sealed class StubNotificationReportService : INotificationReportService
             return new NotificationReportResult(report, fileName, Path: null, Written: false);
         }
 
-        string folder = PdfReportFiles.BatchFolder(
+        string folder = BatchFolderResolver.BatchFolder(
             request.OutputFolder.Trim(),
-            request.PeriodYear,
-            request.PeriodMonth,
+            request.BatchCreatedAtUtc.ToLocalTime(),
             request.BatchCode);
 
         return new NotificationReportResult(report, fileName, Path.Combine(folder, fileName), Written: true);
     }
+}
+
+/// <summary>
+/// Consulta de estado de mentira: devuelve el lote con la fecha de creación que la prueba indique, que es la que
+/// resuelve la carpeta del lote (S143), sin abrir ninguna base.
+/// </summary>
+internal sealed class StubBatchStateQuery(DateTime createdAtUtc) : IBatchStateQuery
+{
+    public Task<BatchStateSnapshot?> GetBatchAsync(int batchId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<BatchStateSnapshot?>(new BatchStateSnapshot(
+            batchId,
+            "LOT-000",
+            2026,
+            11,
+            BatchStatus.COMPLETADO,
+            createdAtUtc,
+            "analista",
+            []));
+
+    public Task<BatchStateSnapshot?> GetActiveBatchAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<BatchStateSnapshot?>(null);
+
+    public Task<IReadOnlyList<BatchSummary>> ListBatchesAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<BatchSummary>>([]);
+
+    public Task<RecoverableExecution?> FindResumableAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<RecoverableExecution?>(null);
+
+    public Task<PlanillaRestorePoint?> FindPlanillaRestoreAsync(
+        int executionId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<PlanillaRestorePoint?>(null);
 }
 
 /// <summary>Escritor del informe que sólo cuenta las escrituras y anota la ruta pedida.</summary>

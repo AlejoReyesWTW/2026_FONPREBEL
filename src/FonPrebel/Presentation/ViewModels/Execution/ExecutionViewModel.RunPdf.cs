@@ -11,9 +11,10 @@ using Serilog;
 namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
-/// Fase 3 desde la pantalla Ejecución (T1, S12): con la PLANILLA que la fase 2 acaba de escribir, arma un
-/// documento por cédula, lo genera cifrado con la cédula, lo guarda con el nombre del jubilado en
-/// <c>&lt;salida&gt;\AAAA\MM\&lt;código del lote&gt;</c> y deja el resultado de cada jubilado en el lote.
+/// Fase 3 desde la pantalla Ejecución (T1, S12, S143): con la PLANILLA que la fase 2 acaba de escribir, arma un
+/// documento por cédula, lo genera cifrado con la cédula, lo guarda con el nombre del jubilado en la carpeta del
+/// lote —<c>&lt;raíz&gt;\AAAA\MES\DÍA\&lt;código del lote&gt;</c>, la misma del respaldo y del informe— y deja el
+/// resultado de cada jubilado en el lote.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -138,7 +139,11 @@ public sealed partial class ExecutionViewModel
                 .ConfigureAwait(true);
         }
 
-        string batchFolder = PdfReportFiles.BatchFolder(folder, period.Year, period.MonthNumber, batchCode);
+        // S143: la carpeta se resuelve UNA vez, con la fecha de creación del lote y no con la hora de cada archivo.
+        string batchFolder = BatchFolderResolver.BatchFolder(
+            folder,
+            _batch!.CreatedAtUtc.ToLocalTime(),
+            batchCode);
 
         try
         {
@@ -185,7 +190,7 @@ public sealed partial class ExecutionViewModel
             InconsistencyLog.Write(Log.Logger, PdfNotices.WithoutDocumentLine(written.SheetName, skipped));
         }
 
-        int? writtenPdfs = await WritePdfsAsync(pdfTools, batch, batchCode, documents, folder, period)
+        int? writtenPdfs = await WritePdfsAsync(pdfTools, batch, documents, batchFolder, period)
             .ConfigureAwait(true);
 
         if (writtenPdfs is null)

@@ -1,4 +1,5 @@
 using System.IO;
+using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
@@ -47,13 +48,11 @@ public sealed class InterruptedCancelRestoreTests
         // El respaldo se queda donde estaba: no se renombra ni se mueve.
         Assert.Equal(fixture.OriginalPlanillaBytes, await File.ReadAllBytesAsync(fixture.BackupPath));
 
-        // El PDF sale de la carpeta de salida y aparece en la carpeta del período dentro de los descartados.
+        // S143: el PDF sale de la carpeta de salida y aparece en la carpeta del lote dentro de los descartados,
+        // <Descartados>\AAAA\MES\DÍA\CÓDIGO, con la fecha de creación del lote.
+        BatchStateSnapshot snapshot = (await fixture.State.GetBatchAsync(run.BatchId))!;
         string discarded = Path.Combine(
-            fixture.OutputFolder,
-            DiscardedFolderPolicy.DefaultFolderName,
-            ExecutionPdfFixture.PeriodYearFolder,
-            ExecutionPdfFixture.PeriodMonthFolder,
-            run.Code,
+            fixture.DiscardedBatchFolder(run.Code, snapshot.CreatedAtUtc),
             "JUBILADO CON PDF.pdf");
 
         Assert.True(File.Exists(discarded), $"el PDF no quedó en la carpeta de descartados: {discarded}");

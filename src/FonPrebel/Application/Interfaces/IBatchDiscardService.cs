@@ -2,24 +2,25 @@ namespace FonPrebel.Application.Interfaces;
 
 /// <summary>
 /// Lo que hace falta para descartar una corrida cancelada (§2.28 regla 9): el lote, su ejecución, el código del lote
-/// para la bitácora, la carpeta de descartados ya resuelta y el período de la PLANILLA que nombra las carpetas.
+/// y la raíz de la carpeta de descartados ya resuelta.
 /// </summary>
 /// <param name="BatchId">Lote de la corrida cancelada.</param>
 /// <param name="ExecutionId">Ejecución que se canceló; es la que guarda el respaldo que usó la escritura.</param>
-/// <param name="BatchCode">Código legible del lote, para la bitácora.</param>
+/// <param name="BatchCode">Código legible del lote: nombra su carpeta y aparece en la bitácora.</param>
 /// <param name="DiscardedFolder">
-/// Carpeta de PDFs descartados (§2.28 regla 12), ya resuelta por <see cref="Services.DiscardedFolderPolicy"/>: la
+/// Raíz de los PDFs descartados (§2.28 regla 12), ya resuelta por <see cref="Services.DiscardedFolderPolicy"/>: la
 /// configurada o su valor por omisión.
 /// </param>
-/// <param name="PeriodYear">Año del período de la PLANILLA (§2.28 r15).</param>
-/// <param name="PeriodMonth">Mes del período de la PLANILLA, de 1 a 12 (§2.28 r15).</param>
+/// <param name="BatchCreatedAtUtc">
+/// Fecha de creación del lote en UTC: con ella —y no con la hora del descarte— se resuelve la carpeta del lote
+/// descartado, <c>&lt;Descartados&gt;\AAAA\MES\DÍA\CÓDIGO</c> (S143).
+/// </param>
 public sealed record BatchDiscardRequest(
     int BatchId,
     int ExecutionId,
     string BatchCode,
     string DiscardedFolder,
-    int PeriodYear,
-    int PeriodMonth);
+    DateTime BatchCreatedAtUtc);
 
 /// <summary>Cómo terminó la restauración de la PLANILLA (§2.28 regla 9).</summary>
 public enum BatchDiscardRestore

@@ -65,10 +65,9 @@ public sealed class BatchService : IBatchService
 
         for (int attempt = 1; attempt <= MaxCodeAttempts; attempt++)
         {
-            int sequence = await NextSequenceAsync(request.PeriodYear, request.PeriodMonth, cancellationToken)
-                .ConfigureAwait(false);
+            int sequence = await NextSequenceAsync(cancellationToken).ConfigureAwait(false);
 
-            string code = _codeGenerator.Generate(request.PeriodYear, request.PeriodMonth, sequence);
+            string code = _codeGenerator.Generate(sequence);
             BatchOperationResult<BatchCreated> stored = await _store
                 .AddBatchAsync(BuildBatch(code, request), cancellationToken)
                 .ConfigureAwait(false);
@@ -90,7 +89,7 @@ public sealed class BatchService : IBatchService
 
         return BatchOperationResult<BatchCreated>.Failed(
             BatchOutcome.DuplicateCode,
-            "No se pudo generar un identificador de lote libre para el periodo: no se creó ningún lote.");
+            "No se pudo generar un identificador de lote libre: no se creó ningún lote.");
     }
 
     /// <inheritdoc />
@@ -237,20 +236,23 @@ public sealed class BatchService : IBatchService
         BatchOperationResult<ExecutionAppended>.Failed(BatchOutcome.InvalidExecutionState, detail);
 
     /// <summary>
-    /// Siguiente secuencia del periodo: el mayor identificador ya usado más uno. El formato lo lee el
-    /// generador, así que acá no hay ninguna suposición sobre cómo se escribe el código.
+    /// S143: siguiente número consecutivo. El número es <b>global</b> —no se reinicia al cambiar de mes— porque el
+    /// código ya no lleva el periodo: si se reiniciara, dos lotes de meses distintos recibirían el mismo
+    /// identificador. Se parte del mayor número ya usado entre <b>todos</b> los lotes guardados, incluidos los
+    /// códigos viejos con año y mes (<c>2026-12-047</c> → 47), de modo que un número nunca se repite. Qué número
+    /// lleva cada código lo sabe leer el generador: acá no hay ninguna suposición sobre su formato.
     /// </summary>
-    private async Task<int> NextSequenceAsync(int periodYear, int periodMonth, CancellationToken cancellationToken)
+    private async Task<int> NextSequenceAsync(CancellationToken cancellationToken)
     {
-        IReadOnlyList<string> codes = await _store
-            .ListBatchCodesAsync(periodYear, periodMonth, cancellationToken)
+        IReadOnlyList<BatchSummary> batches = await _stateQuery
+            .ListBatchesAsync(cancellationToken)
             .ConfigureAwait(false);
 
         int next = 1;
 
-        foreach (string code in codes)
+        foreach (BatchSummary batch in batches)
         {
-            if (_codeGenerator.TryReadSequence(code, periodYear, periodMonth, out int sequence) && sequence >= next)
+            if (_codeGenerator.TryReadSequence(batch.Code, out int sequence) && sequence >= next)
             {
                 next = sequence + 1;
             }

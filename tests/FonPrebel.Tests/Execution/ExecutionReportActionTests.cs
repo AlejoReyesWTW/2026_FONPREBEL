@@ -50,8 +50,7 @@ public sealed class ExecutionReportActionTests
         Assert.Equal(ExecutionViewModel.ReportActionLegend, fixture.Execution.PlayAutomationName);
 
         string reportPath = Path.Combine(
-            fixture.PeriodFolder,
-            fixture.BatchCode,
+            fixture.BatchFolder,
             $"Informe de notificaciones {fixture.BatchCode}.xlsx");
 
         Assert.False(File.Exists(reportPath));
@@ -143,8 +142,7 @@ public sealed class ExecutionReportActionTests
         Assert.False(fixture.Execution.IsReportAvailable);
 
         string reportPath = Path.Combine(
-            fixture.PeriodFolder,
-            fixture.BatchCode,
+            fixture.BatchFolder,
             $"Informe de notificaciones {fixture.BatchCode}.xlsx");
 
         Assert.False(File.Exists(reportPath));

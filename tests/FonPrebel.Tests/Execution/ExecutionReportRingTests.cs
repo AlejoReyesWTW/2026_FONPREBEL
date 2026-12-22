@@ -161,8 +161,7 @@ public sealed class ExecutionReportRingTests
         Assert.Equal(RunPhaseItem.DoneState, fixture.Execution.ReportPhase.StateLabel);
 
         string reportPath = Path.Combine(
-            fixture.PeriodFolder,
-            fixture.BatchCode,
+            fixture.BatchFolder,
             $"Informe de notificaciones {fixture.BatchCode}.xlsx");
 
         Assert.True(File.Exists(reportPath), $"El informe debía quedar escrito en {reportPath}.");

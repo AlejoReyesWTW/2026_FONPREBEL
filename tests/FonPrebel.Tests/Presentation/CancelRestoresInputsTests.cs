@@ -51,13 +51,9 @@ public sealed class CancelRestoresInputsTests
         // El consolidado BASE no se toca nunca: la aplicación sólo abre para escribir la PLANILLA.
         Assert.Equal(baseBefore, await File.ReadAllBytesAsync(fixture.BasePath));
 
-        // El respaldo queda donde estaba: no se renombra ni se mueve (§2.28 regla 9), dentro de Respaldo\año\MM.
-        string backupFolder = Path.Combine(
-            Path.GetDirectoryName(fixture.PlanillaPath)!,
-            "Respaldo",
-            ExecutionPdfFixture.PeriodYearFolder,
-            ExecutionPdfFixture.PeriodMonthFolder);
-        string[] backups = Directory.GetFiles(backupFolder, "*.xlsx");
+        // S143: el respaldo queda en la carpeta del lote —la misma de los PDFs y del informe— y no se mueve ni se
+        // renombra al restaurar (§2.28 regla 9).
+        string[] backups = Directory.GetFiles(fixture.BatchFolder, "*.xlsx");
 
         Assert.Single(backups);
         Assert.Equal(fixture.OriginalPlanillaHash, ExecutionPdfFixture.Hash(backups[0]));
@@ -80,12 +76,9 @@ public sealed class CancelRestoresInputsTests
 
         await fixture.RunAsync();
 
-        string batchFolder = Path.Combine(
-            fixture.OutputFolder,
-            DiscardedFolderPolicy.DefaultFolderName,
-            ExecutionPdfFixture.PeriodYearFolder,
-            ExecutionPdfFixture.PeriodMonthFolder);
-        string[] evidence = Directory.GetFiles(batchFolder);
+        // S143: la evidencia va en la misma carpeta del lote descartado que sus PDFs,
+        // <Descartados>\AAAA\MES\DÍA\CÓDIGO.
+        string[] evidence = Directory.GetFiles(fixture.DiscardedBatchFolder);
 
         // El archivo de evidencia es la PLANILLA escrita, y su nombre dice cuándo se guardó.
         string planilla = Assert.Single(
@@ -115,17 +108,13 @@ public sealed class CancelRestoresInputsTests
         await fixture.RunAsync();
 
         string discarded = Path.Combine(
-            fixture.OutputFolder,
-            DiscardedFolderPolicy.DefaultFolderName,
-            ExecutionPdfFixture.PeriodYearFolder,
-            ExecutionPdfFixture.PeriodMonthFolder,
-            fixture.BatchCode,
+            fixture.DiscardedBatchFolder,
             ExecutionPdfFixture.CompleteFullName + ".pdf");
 
         Assert.True(File.Exists(discarded), $"el PDF del lote no quedó en la carpeta de descartados: {discarded}");
 
-        // La carpeta de salida significa «PDFs de una corrida que terminó»: ya no hay PDFs en la del período.
-        Assert.Empty(Directory.GetFiles(fixture.PeriodFolder, "*.pdf", SearchOption.AllDirectories));
+        // La carpeta de salida significa «PDFs de una corrida que terminó»: ya no hay PDFs en la del lote.
+        Assert.Empty(Directory.GetFiles(fixture.BatchFolder, "*.pdf", SearchOption.AllDirectories));
 
         // El archivo se movió, no se reescribió: se sigue abriendo con la cédula del jubilado.
         using PdfDocument pdf = PdfReader.Open(
@@ -151,11 +140,7 @@ public sealed class CancelRestoresInputsTests
         await fixture.RunAsync();
 
         string expected = Path.Combine(
-            fixture.OutputFolder,
-            DiscardedFolderPolicy.DefaultFolderName,
-            ExecutionPdfFixture.PeriodYearFolder,
-            ExecutionPdfFixture.PeriodMonthFolder,
-            fixture.BatchCode,
+            fixture.DiscardedBatchFolder,
             ExecutionPdfFixture.CompleteFullName + ".pdf");
 
         using AppDbContext context = fixture.Context();
@@ -223,12 +208,11 @@ public sealed class CancelRestoresInputsTests
 
         Assert.True(
             File.Exists(Path.Combine(
-                configured,
-                ExecutionPdfFixture.PeriodYearFolder,
-                ExecutionPdfFixture.PeriodMonthFolder,
-                fixture.BatchCode,
+                fixture.DiscardedBatchFolder,
                 ExecutionPdfFixture.CompleteFullName + ".pdf")),
             "el PDF tiene que quedar en la carpeta de descartados configurada.");
+
+        Assert.StartsWith(configured, fixture.DiscardedBatchFolder, StringComparison.OrdinalIgnoreCase);
 
         Assert.False(
             Directory.Exists(Path.Combine(fixture.OutputFolder, DiscardedFolderPolicy.DefaultFolderName)),

@@ -8,8 +8,9 @@ namespace FonPrebel.Infrastructure.Excel;
 /// <summary>
 /// Copia de respaldo obligatoria del libro antes de escribirlo (A32).
 ///
-/// Copia el archivo entero, byte a byte, a <c>Respaldo\{año}\{MM}</c> junto al original (§2.28 r15), y verifica la
-/// copia contra el original: mismo tamaño y mismo sha256. Si algo no coincide, la escritura no empieza.
+/// Copia el archivo entero, byte a byte, a la carpeta del lote que le indica quien llama —la misma de los PDFs y
+/// del informe de esa ejecución (S143, §2.12.1)— y verifica la copia contra el original: mismo tamaño y mismo
+/// sha256. Si algo no coincide, la escritura no empieza.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -23,9 +24,6 @@ namespace FonPrebel.Infrastructure.Excel;
 /// </remarks>
 public sealed class WorkbookBackup : IWorkbookBackup
 {
-    /// <summary>Nombre de la carpeta de respaldo que se crea junto al archivo original.</summary>
-    public const string FolderName = "Respaldo";
-
     private const string StampFormat = "yyyy-MM-dd HH-mm-ss";
 
     private readonly Func<DateTime> _clock;
@@ -39,19 +37,8 @@ public sealed class WorkbookBackup : IWorkbookBackup
     /// <summary>Respaldo con un reloj propio, para que la prueba del nombre sea determinista.</summary>
     public WorkbookBackup(Func<DateTime>? clock) => _clock = clock ?? (() => DateTime.Now);
 
-    /// <summary>
-    /// Ruta de la carpeta de respaldo que corresponde a un libro: <c>Respaldo\{año}\{MM}</c> junto a él, con el
-    /// año y el mes del período de la PLANILLA (§2.28 r15).
-    /// </summary>
-    public static string FolderFor(string path, int periodYear, int periodMonth) =>
-        System.IO.Path.Combine(
-            System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)) ?? ".",
-            FolderName,
-            periodYear.ToString("0000", CultureInfo.InvariantCulture),
-            periodMonth.ToString("00", CultureInfo.InvariantCulture));
-
     /// <inheritdoc />
-    public WorkbookBackupResult Create(string path, int periodYear, int periodMonth)
+    public WorkbookBackupResult Create(string path, string folder)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -64,8 +51,13 @@ public sealed class WorkbookBackup : IWorkbookBackup
                 $"El archivo {path} no existe: no hay nada que respaldar ni que escribir. No se escribió nada.");
         }
 
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            throw new WorkbookBackupException(
+                "No se indicó la carpeta del lote donde va el respaldo: no se escribió nada.");
+        }
+
         string fileName = System.IO.Path.GetFileName(path);
-        string folder = FolderFor(path, periodYear, periodMonth);
 
         try
         {
@@ -74,7 +66,7 @@ public sealed class WorkbookBackup : IWorkbookBackup
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             throw new WorkbookBackupException(
-                $"No se pudo crear la carpeta de respaldo «{FolderName}» junto a {fileName}: " +
+                $"No se pudo crear la carpeta de respaldo de {fileName}: " +
                 $"{Reason(exception)}. No se escribió nada y el archivo original quedó como estaba.",
                 exception);
         }

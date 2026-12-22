@@ -191,12 +191,15 @@ public sealed partial class ExecutionViewModel
 
             try
             {
+                // S143: la carpeta del lote sale de la fecha de creación del lote —la misma de los PDFs y del
+                // respaldo—, no de la hora en que se escribe el informe. El período sigue saliendo de la hoja.
                 NotificationReportRequest request = new(
                     batchCode,
                     period.Year,
                     period.MonthNumber,
                     outputFolder,
                     recipients,
+                    recorder.CreatedAtUtc,
                     DateTime.Now);
 
                 result = await Task

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.IO;
 using FonPrebel.Application.Interfaces;
 
@@ -24,10 +23,11 @@ public sealed record PdfReportFileResult(string Cedula, string? Path, string? Re
 /// </summary>
 /// <remarks>
 /// <para>
-/// S111 y S112 (spec 0.41): el archivo se llama como el jubilado —<see cref="PdfFileName"/>, saneado y con
-/// contador si el nombre ya existe— y vive en la subcarpeta del código del lote dentro del período:
-/// <c>&lt;salida&gt;\AAAA\MM\&lt;código del lote&gt;\nombre.pdf</c>. La contraseña del PDF no cambia: sigue
-/// siendo la cédula.
+/// S143 (§2.12.2): el archivo se llama como el jubilado —<see cref="PdfFileName"/>, saneado y con contador si el
+/// nombre ya existe— y vive en la <b>carpeta del lote</b> que resuelve <see cref="BatchFolderResolver"/>
+/// —<c>&lt;raíz&gt;\AAAA\MES\DÍA\&lt;código del lote&gt;\nombre.pdf</c>—, la misma del respaldo y del informe.
+/// Acá la carpeta llega ya calculada: no se vuelve a armar ninguna ruta de lote. La contraseña del PDF no cambia:
+/// sigue siendo la cédula.
 /// </para>
 /// <para>
 /// Un jubilado que falla no detiene a los demás: el resultado vuelve como
@@ -38,33 +38,6 @@ public static class PdfReportFiles
 {
     /// <summary>Extensión de los documentos de la fase 3.</summary>
     public const string Extension = PdfFileName.Extension;
-
-    /// <summary>
-    /// §3 Fase 3 paso 4 y §2.28 r15: la carpeta de salida del período, con dos carpetas —año y mes en número de
-    /// dos dígitos—, por ejemplo <c>2026\12</c>.
-    /// </summary>
-    public static string PeriodFolder(string folder, int periodYear, int periodMonth)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
-
-        return Path.Combine(
-            folder,
-            periodYear.ToString("0000", CultureInfo.InvariantCulture),
-            periodMonth.ToString("00", CultureInfo.InvariantCulture));
-    }
-
-    /// <summary>
-    /// S112 (§3 Fase 3): la subcarpeta del lote dentro del período, con su código legible:
-    /// <c>&lt;salida&gt;\AAAA\MM\AAAA-MM-NNN</c>.
-    /// </summary>
-    public static string BatchFolder(string folder, int periodYear, int periodMonth, string batchCode)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(batchCode);
-
-        return Path.Combine(
-            PeriodFolder(folder, periodYear, periodMonth),
-            batchCode.Trim());
-    }
 
     /// <summary>
     /// La carpeta de salida configurada, creada si falta. Lanza <see cref="IOException"/> o
@@ -78,22 +51,25 @@ public static class PdfReportFiles
     }
 
     /// <summary>
-    /// Genera el PDF cifrado del jubilado y lo guarda en la subcarpeta de su lote. Nunca lanza por el jubilado:
-    /// un fallo vuelve en el resultado con su motivo.
+    /// Genera el PDF cifrado del jubilado y lo guarda en la carpeta del lote que llega resuelta por
+    /// <see cref="BatchFolderResolver"/>. Nunca lanza por el jubilado: un fallo vuelve en el resultado con su motivo.
     /// </summary>
+    /// <param name="builder">Generador del documento ya cifrado.</param>
+    /// <param name="retiree">Jubilado al que pertenece el PDF.</param>
+    /// <param name="periodYear">Año del período que se imprime en el documento.</param>
+    /// <param name="periodMonth">Mes del período que se imprime en el documento.</param>
+    /// <param name="batchFolder">Carpeta del lote ya resuelta, donde se guarda el archivo.</param>
     /// <exception cref="ArgumentNullException">El generador o el jubilado son nulos.</exception>
     public static PdfReportFileResult Write(
         IPdfReportBuilder builder,
         PdfReportRetiree retiree,
         int periodYear,
         int periodMonth,
-        string folder,
-        string batchCode)
+        string batchFolder)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(retiree);
-
-        string batchFolder = BatchFolder(folder, periodYear, periodMonth, batchCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(batchFolder);
 
         try
         {

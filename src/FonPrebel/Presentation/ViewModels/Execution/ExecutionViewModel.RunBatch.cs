@@ -275,6 +275,7 @@ public sealed partial class ExecutionViewModel
             last.ExecutionId,
             batch.Code,
             new DateTime(batch.PeriodYear, batch.PeriodMonth, 1),
+            batch.CreatedAtUtc,
             last.StartedAtUtc);
     }
 

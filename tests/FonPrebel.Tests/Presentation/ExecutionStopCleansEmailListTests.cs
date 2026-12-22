@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
@@ -52,11 +52,7 @@ public sealed class ExecutionStopCleansEmailListTests
 
         // S98(4): el PDF se movió a descartados; no se borró ningún archivo del disco.
         string discarded = Path.Combine(
-            fixture.OutputFolder,
-            DiscardedFolderPolicy.DefaultFolderName,
-            ExecutionPdfFixture.PeriodYearFolder,
-            ExecutionPdfFixture.PeriodMonthFolder,
-            fixture.BatchCode,
+            fixture.DiscardedBatchFolder,
             ExecutionPdfFixture.CompleteFullName + ".pdf");
 
         Assert.True(File.Exists(discarded), $"El PDF descartado debe seguir en el disco: {discarded}");
@@ -119,11 +115,7 @@ public sealed class ExecutionStopCleansEmailListTests
 
         // S98(4): el PDF se movió a descartados y no se borró del disco.
         string discarded = Path.Combine(
-            fixture.OutputFolder,
-            DiscardedFolderPolicy.DefaultFolderName,
-            ExecutionPdfFixture.PeriodYearFolder,
-            ExecutionPdfFixture.PeriodMonthFolder,
-            fixture.BatchCode,
+            fixture.DiscardedBatchFolder,
             ExecutionPdfFixture.CompleteFullName + ".pdf");
 
         Assert.True(File.Exists(discarded), $"El PDF descartado debe seguir en el disco: {discarded}");

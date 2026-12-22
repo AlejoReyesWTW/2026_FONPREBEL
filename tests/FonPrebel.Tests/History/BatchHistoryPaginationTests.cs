@@ -82,7 +82,8 @@ public sealed class BatchHistoryPaginationTests
         await context.RegisterAsync(first.BatchId, "1001", email: "Carlos@Otro.test");
         await context.RegisterAsync(second.BatchId, "1002", email: "ana@EJEMPLO.test");
 
-        BatchHistoryPage byCode = await context.History.QueryPageAsync(1, "2026-10");
+        // S143: el código del lote es LOT-NNN; la búsqueda lo encuentra sin distinguir mayúsculas.
+        BatchHistoryPage byCode = await context.History.QueryPageAsync(1, "lot-001");
         BatchHistoryPage byEmail = await context.History.QueryPageAsync(1, "ANA@ejemplo");
         BatchHistoryPage byCodeNoMatch = await context.History.QueryPageAsync(1, "no-existe");
 

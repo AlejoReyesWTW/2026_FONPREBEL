@@ -188,6 +188,9 @@ internal sealed class FakeWorkbookWriter : IWorkbookWriter
 
     internal string? LastPath { get; private set; }
 
+    /// <summary>Carpeta del lote que recibió el escritor para dejar el respaldo verificado (S143).</summary>
+    internal string? LastBackupFolder { get; private set; }
+
     /// <summary>Falla a pedido: cubre el rechazo del escritor y el respaldo que no se pudo crear.</summary>
     internal WorkbookWriteException? Failure { get; set; }
 
@@ -198,11 +201,11 @@ internal sealed class FakeWorkbookWriter : IWorkbookWriter
         string path,
         WorkbookSheet target,
         PlanillaFillPlan plan,
-        int periodYear,
-        int periodMonth)
+        string backupFolder)
     {
         ApplyCalls++;
         LastPath = path;
+        LastBackupFolder = backupFolder;
         WhileWriting?.Invoke();
 
         if (Failure is not null)

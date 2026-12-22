@@ -73,14 +73,17 @@ public sealed partial class HistoryBatchRow : ObservableObject
     /// <summary>Código legible del lote.</summary>
     public string Code { get; }
 
-    /// <summary>Año del período del lote, el que nombra su carpeta de salida.</summary>
+    /// <summary>
+    /// Año del período procesado. Ya no nombra la carpeta del lote —esa sale de su fecha de creación y de su
+    /// código (S143)—, pero el período sigue a la vista en la fila y en el informe.
+    /// </summary>
     public int PeriodYear
     {
         get => _periodYear;
         private set => SetProperty(ref _periodYear, value);
     }
 
-    /// <summary>Mes del período del lote, el que nombra su carpeta de salida.</summary>
+    /// <summary>Mes del período procesado, el que se muestra en la fila y en el informe.</summary>
     public int PeriodMonth
     {
         get => _periodMonth;

@@ -4,9 +4,10 @@ using FonPrebel.Application.Interfaces;
 namespace FonPrebel.Application.Services;
 
 /// <summary>
-/// Servicio del informe de notificaciones de la fase 5 (T67, S119; T79): arma las dos tablas —notificados y no
-/// notificados— y, con carpeta de salida configurada, escribe el Excel en la subcarpeta del lote —la misma de sus
-/// PDFs— con el nombre acordado.
+/// Servicio del informe de notificaciones de la fase 5 (T67, S119; T79; S143): arma las dos tablas —notificados y
+/// no notificados— y, con carpeta de salida configurada, escribe el Excel en la carpeta del lote —la misma de sus
+/// PDFs y de su respaldo, resuelta por <see cref="BatchFolderResolver"/> con la fecha de creación del lote— con el
+/// nombre acordado.
 /// </summary>
 public sealed class NotificationReportService : INotificationReportService
 {
@@ -31,7 +32,7 @@ public sealed class NotificationReportService : INotificationReportService
     }
 
     /// <inheritdoc />
-    public string? FindExistingPath(string batchCode, int periodYear, int periodMonth, string? outputFolder)
+    public string? FindExistingPath(string batchCode, DateTime batchCreatedAtUtc, string? outputFolder)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(batchCode);
 
@@ -41,7 +42,10 @@ public sealed class NotificationReportService : INotificationReportService
             return null;
         }
 
-        string folder = PdfReportFiles.BatchFolder(outputFolder.Trim(), periodYear, periodMonth, batchCode);
+        string folder = BatchFolderResolver.BatchFolder(
+            outputFolder.Trim(),
+            batchCreatedAtUtc.ToLocalTime(),
+            batchCode);
         string path = Path.Combine(folder, FileName(batchCode));
 
         return File.Exists(path) ? path : null;
@@ -66,10 +70,10 @@ public sealed class NotificationReportService : INotificationReportService
             return new NotificationReportResult(report, fileName, Path: null, Written: false);
         }
 
-        string folder = PdfReportFiles.BatchFolder(
+        // S143: la carpeta sale de la fecha de creación del lote, no de la hora en que se escribe el informe.
+        string folder = BatchFolderResolver.BatchFolder(
             request.OutputFolder.Trim(),
-            request.PeriodYear,
-            request.PeriodMonth,
+            request.BatchCreatedAtUtc.ToLocalTime(),
             request.BatchCode);
 
         Directory.CreateDirectory(folder);

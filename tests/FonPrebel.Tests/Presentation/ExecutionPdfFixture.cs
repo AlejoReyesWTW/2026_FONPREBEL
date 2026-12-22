@@ -46,12 +46,6 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
     /// <summary>Hoja de la PLANILLA que la fase 2 escribe y la fase 3 vuelve a leer.</summary>
     internal const string PlanillaSheet = "AGOSTO 2026";
 
-    /// <summary>Carpeta del año que corresponde al período de la hoja de la PLANILLA por omisión.</summary>
-    internal const string PeriodYearFolder = "2026";
-
-    /// <summary>Carpeta del mes en dos dígitos que corresponde al período de la hoja por omisión.</summary>
-    internal const string PeriodMonthFolder = "08";
-
     /// <summary>Jubilado con todas sus filas completas: tiene documento.</summary>
     internal const string CompleteCedula = "8123456";
 
@@ -174,10 +168,47 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
     /// <summary>Carpeta de salida configurada; la fase 3 la crea si no existe.</summary>
     internal string OutputFolder { get; }
 
-    /// <summary>Carpeta del período de la hoja por omisión: <c><salida>\2026\08</c>.</summary>
-    internal string PeriodFolder => Path.Combine(OutputFolder, PeriodYearFolder, PeriodMonthFolder);
+    /// <summary>
+    /// S143: carpeta del lote más reciente —<c>&lt;salida&gt;\AAAA\MES\DÍA\CÓDIGO</c>—, la misma de sus PDFs, su
+    /// respaldo y su informe. La resuelve el resolvedor del producto con la fecha de creación del lote.
+    /// </summary>
+    internal string BatchFolder
+    {
+        get
+        {
+            using AppDbContext context = Context();
+            return BatchFolderFor(context.Batches.OrderBy(batch => batch.Id).Last());
+        }
+    }
 
-    /// <summary>Código del lote más reciente: la subcarpeta donde quedan sus PDFs.</summary>
+    /// <summary>Carpeta del lote de un lote guardado, con su fecha de creación y su código.</summary>
+    internal string BatchFolderFor(FonPrebel.Domain.Entities.Batch batch)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+
+        return BatchFolderResolver.BatchFolder(OutputFolder, batch.CreatedAtUtc.ToLocalTime(), batch.Code);
+    }
+
+    /// <summary>Raíz de la carpeta de descartados de la corrida: la configurada o la subcarpeta por omisión.</summary>
+    internal string DiscardedRoot => DiscardedFolderPolicy.Resolve(DiscardedFolder, OutputFolder, Paths.Root);
+
+    /// <summary>
+    /// S143: carpeta del lote más reciente dentro de los descartados,
+    /// <c>&lt;Descartados&gt;\AAAA\MES\DÍA\CÓDIGO</c>, con la fecha de creación del lote.
+    /// </summary>
+    internal string DiscardedBatchFolder
+    {
+        get
+        {
+            using AppDbContext context = Context();
+            return BatchFolderResolver.DiscardedBatchFolder(
+                DiscardedRoot,
+                context.Batches.OrderBy(item => item.Id).Last().CreatedAtUtc.ToLocalTime(),
+                BatchCode);
+        }
+    }
+
+    /// <summary>Código del lote más reciente: el que nombra su carpeta.</summary>
     internal string BatchCode
     {
         get
@@ -195,9 +226,8 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
         _ => "JUBILADO " + cedula + ".pdf",
     };
 
-    /// <summary>Ruta del PDF de un jubilado dentro del período y del lote por omisión.</summary>
-    internal string PdfPathFor(string cedula) =>
-        Path.Combine(PeriodFolder, BatchCode, PdfFileNameFor(cedula));
+    /// <summary>Ruta del PDF de un jubilado dentro de la carpeta del lote.</summary>
+    internal string PdfPathFor(string cedula) => Path.Combine(BatchFolder, PdfFileNameFor(cedula));
 
     /// <summary>Rutas de las bitácoras de la corrida.</summary>
     internal AppPaths Paths { get; }

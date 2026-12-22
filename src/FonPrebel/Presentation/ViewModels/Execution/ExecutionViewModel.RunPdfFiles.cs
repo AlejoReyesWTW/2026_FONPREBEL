@@ -8,9 +8,9 @@ using Serilog;
 namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
-/// La escritura de los PDFs de la fase 3 desde la pantalla Ejecución (T1, S12, S111, S112): un archivo por
-/// jubilado con su nombre en la subcarpeta del lote, uno por uno, con su estado en el lote y sin detenerse por un
-/// archivo que falla.
+/// La escritura de los PDFs de la fase 3 desde la pantalla Ejecución (T1, S12, S111, S112, S143): un archivo por
+/// jubilado con su nombre en la carpeta del lote —la misma del respaldo y del informe—, uno por uno, con su estado
+/// en el lote y sin detenerse por un archivo que falla.
 /// </summary>
 /// <remarks>
 /// Vive aparte de <c>ExecutionViewModel.RunPdf.cs</c> para que el archivo de la fase quede corto, como pide S2.
@@ -27,9 +27,8 @@ public sealed partial class ExecutionViewModel
     private async Task<int?> WritePdfsAsync(
         PdfTools pdfTools,
         int batchId,
-        string batchCode,
         PdfReportDocumentSet documents,
-        string folder,
+        string batchFolder,
         EmailSendPeriod period)
     {
         int year = period.Year;
@@ -42,8 +41,9 @@ public sealed partial class ExecutionViewModel
             PdfReportRetiree document = retiree;
 
             // La generación y el cifrado corren fuera del hilo de la pantalla: la interfaz no se congela (§3).
+            // La carpeta del lote llegó resuelta: todos los PDFs, el respaldo y el informe caen en la misma.
             PdfReportFileResult file = await Task
-                .Run(() => PdfReportFiles.Write(pdfTools.Reports, document, year, month, folder, batchCode))
+                .Run(() => PdfReportFiles.Write(pdfTools.Reports, document, year, month, batchFolder))
                 .ConfigureAwait(true);
 
             if (file.Saved)

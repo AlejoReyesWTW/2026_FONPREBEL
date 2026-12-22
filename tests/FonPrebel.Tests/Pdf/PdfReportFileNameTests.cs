@@ -81,15 +81,17 @@ public sealed class PdfReportFileNameTests
         using TempDirectory temp = new();
         PdfReportRetiree retiree = new(Cedula, "JUBILADO COMPLETO", []);
 
+        // S143: la carpeta del lote sale del resolvedor con la fecha de creación, el mes en letras y el día sin ceros.
+        string batchFolder = BatchFolderResolver.BatchFolder(temp.Path, new DateTime(2026, 11, 22, 9, 0, 0), "LOT-043");
+
         PdfReportFileResult result = PdfReportFiles.Write(
             new FakePdfReportBuilder([0x25, 0x50, 0x44, 0x46]),
             retiree,
             2026,
             11,
-            temp.Path,
-            "2026-11-043");
+            batchFolder);
 
-        string expected = Path.Combine(temp.Path, "2026", "11", "2026-11-043", "JUBILADO COMPLETO.pdf");
+        string expected = Path.Combine(temp.Path, "2026", "NOVIEMBRE", "22", "LOT-043", "JUBILADO COMPLETO.pdf");
 
         Assert.True(result.Saved);
         Assert.Equal(expected, result.Path);
@@ -101,24 +103,23 @@ public sealed class PdfReportFileNameTests
     public void Two_retirees_with_the_same_name_get_enumerated_files_without_overwriting()
     {
         using TempDirectory temp = new();
+        string batchFolder = BatchFolderResolver.BatchFolder(temp.Path, new DateTime(2026, 11, 22, 9, 0, 0), "LOT-043");
 
         PdfReportFileResult first = PdfReportFiles.Write(
             new FakePdfReportBuilder([0x25, 0x50, 0x44, 0x46, 0x01]),
             new PdfReportRetiree("1111111", "JUBILADO COMPLETO", []),
             2026,
             11,
-            temp.Path,
-            "2026-11-043");
+            batchFolder);
 
         PdfReportFileResult second = PdfReportFiles.Write(
             new FakePdfReportBuilder([0x25, 0x50, 0x44, 0x46, 0x02]),
             new PdfReportRetiree("2222222", "JUBILADO COMPLETO", []),
             2026,
             11,
-            temp.Path,
-            "2026-11-043");
+            batchFolder);
 
-        string folder = Path.Combine(temp.Path, "2026", "11", "2026-11-043");
+        string folder = Path.Combine(temp.Path, "2026", "NOVIEMBRE", "22", "LOT-043");
 
         Assert.Equal(Path.Combine(folder, "JUBILADO COMPLETO.pdf"), first.Path);
         Assert.Equal(Path.Combine(folder, "JUBILADO COMPLETO (2).pdf"), second.Path);

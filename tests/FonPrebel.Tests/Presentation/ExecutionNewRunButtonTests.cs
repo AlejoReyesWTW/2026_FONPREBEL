@@ -146,11 +146,10 @@ public sealed class ExecutionNewRunButtonTests
         Assert.True(fixture.Execution.IsNewRunOffered);
         assertNewRunUi(fixture.Execution);
 
-        // El lote anterior sigue intacto en la base y su informe sigue escrito.
+        // El lote anterior sigue intacto en la base y su informe sigue escrito en la carpeta de ese lote (S143).
         string code = fixture.BatchCode;
         string reportPath = Path.Combine(
-            fixture.PeriodFolder,
-            code,
+            fixture.BatchFolder,
             $"Informe de notificaciones {code}.xlsx");
 
         using FonPrebel.Infrastructure.Database.AppDbContext context = fixture.Context();

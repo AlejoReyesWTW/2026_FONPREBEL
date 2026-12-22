@@ -137,11 +137,8 @@ public sealed class TerminatedByAnalystTests
         Assert.True(File.Exists(recipient.PdfPath));
         Assert.False(File.Exists(fixture.PdfPathFor(ExecutionPdfFixture.CompleteCedula)));
 
-        string batchFolder = Path.Combine(
-            fixture.OutputFolder,
-            DiscardedFolderPolicy.DefaultFolderName,
-            ExecutionPdfFixture.PeriodYearFolder,
-            ExecutionPdfFixture.PeriodMonthFolder);
+        // S143: la copia de evidencia de la PLANILLA va en la carpeta del lote descartado, la misma de sus PDFs.
+        string batchFolder = fixture.DiscardedBatchFolder;
 
         Assert.Contains(Directory.GetFiles(batchFolder), path =>
             Path.GetExtension(path).Equals(".xlsx", StringComparison.OrdinalIgnoreCase));

@@ -42,14 +42,19 @@ public sealed partial class ExecutionViewModel
             return null;
         }
 
-        return await DiscardCancelledRunAsync(batchId, executionId, recorder.Code).ConfigureAwait(true);
+        return await DiscardCancelledRunAsync(batchId, executionId, recorder.Code, recorder.CreatedAtUtc)
+            .ConfigureAwait(true);
     }
 
     /// <summary>
     /// §2.28 regla 9 sobre un lote concreto: el de la corrida viva y también el que se interrumpió sin ningún proceso
     /// que lo estuviera haciendo (Anexo F.10). Cancelar significa lo mismo en los dos casos: no deja rastro usable.
     /// </summary>
-    private async Task<string?> DiscardCancelledRunAsync(int batchId, int executionId, string batchCode)
+    private async Task<string?> DiscardCancelledRunAsync(
+        int batchId,
+        int executionId,
+        string batchCode,
+        DateTime? batchCreatedAtUtc = null)
     {
         if (_discard is null)
         {
@@ -59,8 +64,9 @@ public sealed partial class ExecutionViewModel
         try
         {
             string folder = await ResolveDiscardedFolderAsync().ConfigureAwait(true);
-            string? planillaSheet = await ReadSettingAsync(AppConfigurationKeys.PlanillaSheet).ConfigureAwait(true);
-            EmailSendPeriod period = EmailSendText.PeriodFromSheet(planillaSheet, DateTime.Now);
+            DateTime createdAtUtc = batchCreatedAtUtc
+                ?? await ReadBatchCreatedAtUtcAsync(batchId).ConfigureAwait(true)
+                ?? DateTime.UtcNow;
 
             BatchDiscardResult result = await _discard
                 .DiscardAsync(new BatchDiscardRequest(
@@ -68,8 +74,7 @@ public sealed partial class ExecutionViewModel
                     executionId,
                     batchCode,
                     folder,
-                    period.Year,
-                    period.MonthNumber))
+                    createdAtUtc))
                 .ConfigureAwait(true);
 
             Log.Information(
@@ -84,6 +89,22 @@ public sealed partial class ExecutionViewModel
 
             return DiscardNotices.NotDiscarded(exception.Message);
         }
+    }
+
+    /// <summary>
+    /// S143: la fecha de creación del lote, leída de la base. Es la que resuelve la carpeta del lote descartado —su
+    /// año, su mes en letras y su día—, también cuando el lote se canceló después de una corrida interrumpida.
+    /// </summary>
+    private async Task<DateTime?> ReadBatchCreatedAtUtcAsync(int batchId)
+    {
+        if (_stateQuery is null)
+        {
+            return null;
+        }
+
+        BatchStateSnapshot? snapshot = await _stateQuery.GetBatchAsync(batchId).ConfigureAwait(true);
+
+        return snapshot?.CreatedAtUtc;
     }
 
     /// <summary>

@@ -25,6 +25,9 @@ public sealed class PlanillaPartialWriteTests : IDisposable
     private static readonly string[] PlannedReferences = ["H5", "H6", "H7", "I5", "H10", "H11", "I10"];
 
     private readonly string _folder;
+
+    /// <summary>Carpeta del lote de la prueba, resuelta por el resolvedor del producto (S143).</summary>
+    private string BatchFolder => BatchFolderResolver.BatchFolder(_folder, new DateTime(2026, 8, 8, 10, 0, 0), "LOT-001");
     private readonly OpenXmlWorkbookReader _reader = new();
     private readonly OpenXmlWorkbookWriter _writer = new();
     private readonly PlanillaFillCalculator _calculator = new();
@@ -66,7 +69,7 @@ public sealed class PlanillaPartialWriteTests : IDisposable
 
         IReadOnlyDictionary<string, string> before = WorkbookSnapshot.Cells(planillaPath, PlanillaSheet);
 
-        WorkbookWriteResult result = _writer.Apply(planillaPath, target, plan, 2026, 8);
+        WorkbookWriteResult result = _writer.Apply(planillaPath, target, plan, BatchFolder);
 
         Assert.NotNull(result.Backup);
         Assert.NotNull(result.Verification);
@@ -123,11 +126,11 @@ public sealed class PlanillaPartialWriteTests : IDisposable
         string hashBefore = WorkbookSnapshot.Sha256(planillaPath);
 
         WorkbookWriteException error = Assert.Throws<WorkbookWriteException>(
-            () => _writer.Apply(planillaPath, target, blocked, 2026, 8));
+            () => _writer.Apply(planillaPath, target, blocked, BatchFolder));
 
         Assert.Contains("columnas", error.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(hashBefore, WorkbookSnapshot.Sha256(planillaPath));
-        Assert.False(Directory.Exists(Path.Combine(_folder, "Respaldo")));
+        Assert.False(Directory.Exists(BatchFolder));
     }
 
     /// <summary>La BASE y la PLANILLA en la carpeta de trabajo: dos archivos, como en la corrida real.</summary>

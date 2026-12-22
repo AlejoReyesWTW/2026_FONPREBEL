@@ -1,6 +1,7 @@
 using System.IO;
 using FonPrebel.Application.Execution;
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Services;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Logging;
 using FonPrebel.Presentation.ViewModels.Execution;
@@ -99,7 +100,24 @@ public sealed partial class ExecutionViewModel
             return false;
         }
 
-        if (!ConfirmWrite(tools.ConfirmationDialog, settings.PlanillaPath, plan, settings.Period))
+        // S143: la carpeta del respaldo es la del lote de esta ejecución —la misma de sus PDFs y de su informe—.
+        // Sin carpeta de salida configurada se conserva el lugar de siempre, junto a la PLANILLA.
+        string? outputFolder = await ReadSettingAsync(AppConfigurationKeys.OutputFolder).ConfigureAwait(true);
+        string backupFolder = BatchFolderResolver.BackupFolder(
+            outputFolder,
+            _batch?.Code,
+            _batch?.CreatedAtUtc.ToLocalTime(),
+            settings.PlanillaPath,
+            settings.Period.Year,
+            settings.Period.MonthNumber);
+        string backupDestination = BatchFolderResolver.UsesBatchFolder(
+            outputFolder,
+            _batch?.Code,
+            _batch?.CreatedAtUtc.ToLocalTime())
+            ? $"la carpeta del lote {backupFolder}"
+            : $"la carpeta {BatchFolderResolver.LegacyBackupFolderName}\\{settings.Period.Year:0000}\\{settings.Period.MonthNumber:00}";
+
+        if (!ConfirmWrite(tools.ConfirmationDialog, settings.PlanillaPath, plan, backupDestination))
         {
             // Decir «no» a la escritura no completa la fase: la deja cancelada. Marcarla completada pintaba el
             // anillo al 100 % y todos los subprocesos llenos, sobre un archivo que no se tocó.
@@ -134,8 +152,7 @@ public sealed partial class ExecutionViewModel
                     settings.PlanillaPath,
                     target,
                     plan,
-                    settings.Period.Year,
-                    settings.Period.MonthNumber))
+                    backupFolder))
                 .ConfigureAwait(true);
         }
         catch (WorkbookWriteException error)

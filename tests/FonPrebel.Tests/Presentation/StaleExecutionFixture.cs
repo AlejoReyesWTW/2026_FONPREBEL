@@ -167,15 +167,17 @@ internal sealed class StaleExecutionFixture : IDisposable
         // El respaldo tiene el contenido original; la PLANILLA quedó con el que la fase 2 escribió.
         OriginalPlanillaBytes = await File.ReadAllBytesAsync(PlanillaPath);
 
-        string backupFolder = Path.Combine(
-            Path.GetDirectoryName(PlanillaPath)!,
-            "Respaldo",
-            ExecutionPdfFixture.PeriodYearFolder,
-            ExecutionPdfFixture.PeriodMonthFolder);
+        // S143: la carpeta del lote sale de su fecha de creación y de su código; el respaldo y el PDF que la
+        // corrida dejó van en ella.
+        BatchStateSnapshot snapshot = (await State.GetBatchAsync(run.BatchId))!;
+        string batchFolder = BatchFolderResolver.BatchFolder(
+            OutputFolder,
+            snapshot.CreatedAtUtc.ToLocalTime(),
+            run.Code);
 
-        Directory.CreateDirectory(backupFolder);
+        Directory.CreateDirectory(batchFolder);
 
-        BackupPath = Path.Combine(backupFolder, "PLANILLA DE COBROS 2026 - 2026-12-01 10-00-00.xlsx");
+        BackupPath = Path.Combine(batchFolder, "PLANILLA DE COBROS 2026 - 2026-12-01 10-00-00.xlsx");
         File.WriteAllBytes(BackupPath, OriginalPlanillaBytes);
         File.WriteAllBytes(PlanillaPath, [0x50, 0x4B, 0x03, 0x04, 0x77, 0x88]);
 
@@ -183,14 +185,6 @@ internal sealed class StaleExecutionFixture : IDisposable
             .SetPlanillaRestorePointAsync(run.ExecutionId, PlanillaPath, BackupPath);
 
         Assert.True(recorded.Succeeded, $"La restauración tiene que quedar registrada: {recorded.Outcome} {recorded.Detail}");
-
-        string periodFolder = Path.Combine(
-            OutputFolder,
-            ExecutionPdfFixture.PeriodYearFolder,
-            ExecutionPdfFixture.PeriodMonthFolder);
-
-        string batchFolder = Path.Combine(periodFolder, run.Code);
-        Directory.CreateDirectory(batchFolder);
 
         PdfPath = Path.Combine(batchFolder, "JUBILADO CON PDF.pdf");
         File.WriteAllBytes(PdfPath, PdfBytes);
@@ -217,6 +211,16 @@ internal sealed class StaleExecutionFixture : IDisposable
 
     /// <summary>Ruta del PDF que la corrida dejó en la carpeta de salida.</summary>
     internal string PdfPath { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// S143: carpeta del lote descartado —<c>&lt;Descartados&gt;\AAAA\MES\DÍA\CÓDIGO</c>—, con la fecha de
+    /// creación del lote y su código.
+    /// </summary>
+    internal string DiscardedBatchFolder(string batchCode, DateTime createdAtUtc) =>
+        BatchFolderResolver.DiscardedBatchFolder(
+            Path.Combine(OutputFolder, DiscardedFolderPolicy.DefaultFolderName),
+            createdAtUtc.ToLocalTime(),
+            batchCode);
 
     /// <summary>Una corrida completa desde el botón, con la configuración mínima ya válida.</summary>
     internal async Task RunAsync()

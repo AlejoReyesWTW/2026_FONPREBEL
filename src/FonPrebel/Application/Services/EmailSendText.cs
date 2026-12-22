@@ -73,12 +73,11 @@ public static class EmailSendText
     /// <summary>R4-001: tope de intentos cuando Outlook repite el modal «Please wait to send».</summary>
     public const string SendRetryLimitReason = "Outlook no confirmó el envío tras varios intentos.";
 
-    /// <summary>Los meses en español y en mayúsculas, en el orden de <see cref="DateTime.Month"/>.</summary>
-    private static readonly string[] MonthNames =
-    [
-        "ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO",
-        "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE",
-    ];
+    /// <summary>
+    /// Los meses en español y en mayúsculas, los mismos que nombran la carpeta del lote: la lista vive en
+    /// <see cref="BatchFolderResolver"/> y no se repite acá (S143).
+    /// </summary>
+    private static IReadOnlyList<string> MonthNames => BatchFolderResolver.MonthFolders;
 
     /// <summary>
     /// S79/T27 y S83/T31: el mes sale de la pestaña de la PLANILLA que se procesa (por ejemplo «NOVIEMBRE» o
@@ -99,8 +98,7 @@ public static class EmailSendText
     }
 
     /// <summary>Número del mes en español, de 1 a 12; 0 si el nombre no es uno de los doce meses.</summary>
-    internal static int MonthNumber(string monthName) =>
-        Array.FindIndex(MonthNames, name => string.Equals(name, monthName, StringComparison.OrdinalIgnoreCase)) + 1;
+    internal static int MonthNumber(string monthName) => BatchFolderResolver.MonthNumber(monthName);
 
     /// <summary>
     /// S79/T27: asunto del correo, con el mes, el año y el nombre completo del jubilado en mayúsculas, como lo

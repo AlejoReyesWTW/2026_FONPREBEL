@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.50 -- Sin inicio de sesión en esta versión y con la versión a la vista: el menú lateral deja de mostrar «Inicio de sesión» y en ese mismo lugar, al pie a la izquierda, aparece la versión de la aplicación (0.1.0)**\
+**Versión 0.51 -- Una sola carpeta por ejecución: los archivos de cada lote se guardan siempre bajo la carpeta de su día, con el mes en letras y la carpeta del lote nombrada con el mes de esa misma ruta**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.49.\
+**Documento base:** Versión 0.50.\
 **Fecha de actualización:** 21 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -793,9 +793,9 @@ aplicación no los lee (apartados 1.1 y 1.2).
 -   La escritura de la PLANILLA reemplaza el archivo en un solo paso, previa
     verificación del paquete escrito y con respaldo verificado (Anexo H.5.6
     y apartado 2.28 r9).
--   Los respaldos del libro (`Respaldo`, junto a la PLANILLA) se guardan con el mismo
-    orden de año y mes: `Respaldo\<AÑO>\<MM>\<archivo>` (apartado 2.28 r15); el formato y
-    el nombre del respaldo no cambian.
+-   Los respaldos del libro, el informe de la fase 5 y los PDFs de una ejecución se
+    guardan en la **misma carpeta del lote**, la de esa ejecución (apartado 2.12.2); el
+    formato y el nombre del respaldo no cambian.
 -   La aplicación **no borra archivos**: al cancelar mueve los PDFs a la
     carpeta de descartados y restaura la PLANILLA (apartado 2.28).
 -   El informe en Excel de la fase 5 se escribe en la carpeta de salida
@@ -823,14 +823,10 @@ vistazo y para que se sepa a qué lote pertenecen.
 
 **Carpetas**
 
--   Los PDFs generados se guardan en la carpeta de salida configurada, con el
-    año y el mes (apartado 2.28 r15) y **una subcarpeta por lote**:
-    `2026\12\2026-12-043\NOMBRE DEL JUBILADO.pdf`. El nombre de la subcarpeta
-    es el código del lote.
--   Los PDFs descartados se mueven a la carpeta de descartados con la misma
-    regla: año, mes y subcarpeta del lote
-    (`Descartados\2026\12\2026-12-043\NOMBRE DEL JUBILADO.pdf`), de modo que
-    los PDFs de un lote se reconocerán aunque se mezclen con los de otro.
+-   Todo lo que produce una ejecución (los **PDF**, el **Excel de respaldo** del archivo original y el **informe de notificaciones**) se guarda en **una sola carpeta**, la de esa ejecución: `<raíz>\<AAAA>\<MES>\<DÍA>\<CÓDIGO DEL LOTE>\`. El año, el mes y el día son los de la **fecha en que empezó la ejecución**, de modo que todos sus archivos van siempre juntos, aunque la corrida cruce la medianoche. El **mes** se escribe con su **nombre en español y en mayúsculas** (ENERO, FEBRERO, … NOVIEMBRE, DICIEMBRE) y el **día** es su **número sin ceros** (7, 22).
+-   La **carpeta del lote** se nombra con el **código del lote**, y ese código lleva el **mes de la misma ruta** en **tres letras** (ENE, FEB, MAR, ABR, MAY, JUN, JUL, AGO, SEP, OCT, NOV, DIC): `<AAAA>-<MES>-<SECUENCIA>`, por ejemplo `2026-NOV-047` dentro de `2026\NOVIEMBRE\22\`. Como el código ya no lleva el periodo procesado, el **periodo** sigue visible en la fila del **Historial** («Periodo»), en el **informe** y en el **PDF**.
+-   Los **PDF descartados** van en la misma estructura, bajo la raíz de **Descartados**: `<Descartados>\<AAAA>\<MES>\<DÍA>\<CÓDIGO DEL LOTE>\`.
+-   Los archivos **que ya están en disco no se mueven ni se renombran**: la estructura nueva aplica a partir de su entrada en vigor.
 -   La base de datos guarda la ruta completa de cada PDF, así que el cambio de
     nombre y de carpeta no altera el historial de los lotes ya cerrados.
 
@@ -1512,8 +1508,8 @@ cédula y póliza, grupos, cuota mensual y total del grupo.
 con archivo, hoja, fila, cédula, póliza y motivo.
 3.  Pide confirmación antes de escribir: ruta, grupos, cuotas, totales
 y combinaciones.
-4.  Guarda un respaldo del libro, verificado por tamaño y hash, dentro de
-    `Respaldo\<AÑO>\<MM>\` (apartados 2.12.1 y 2.28 r15).
+4.  Guarda un respaldo del libro, verificado por tamaño y hash, en la
+    carpeta de esa ejecución (apartados 2.12.2 y 2.28 r15).
 5.  Escribe las cuotas, los totales y las combinaciones sobre una copia
 temporal.
 6.  Comprueba lo que quedó escrito: valores, totales, combinaciones y
@@ -1838,13 +1834,10 @@ botones de acción aparte para cada paso.
     no queda ningún botón de proceso activo: el lote terminó.
 9.  **Cancelar antes de terminar no deja rastro usable.** La aplicación no borra: mueve y
     restaura.
-    - **Los PDFs ya generados se mueven** a la **carpeta de PDFs descartados**, en una
-      subcarpeta por año y mes: dos carpetas, el año y dentro el mes en número de dos
-      dígitos (por ejemplo `2026\12`). Si esa carpeta del mes ya existe en la carpeta de
-      descartados, se usa la siguiente enumerada: `12 (1)`, `12 (2)`… Dentro de esa
-      carpeta hay **una subcarpeta por lote** con el código del lote (por ejemplo
-      `2026-12-043`) y los PDFs de ese lote van ahí, con el nombre del jubilado
-      (apartado 2.12.2). Sólo se mueven los
+    - **Los PDFs ya generados se mueven** a la **carpeta de PDFs descartados**, con la
+      misma estructura de la salida —el año, el mes en letras, el día y la carpeta del
+      lote, con la fecha en que empezó la ejecución— (apartado 2.12.2): los PDFs de ese
+      lote van juntos ahí, con el nombre del jubilado. Sólo se mueven los
       PDFs generados por esa corrida: los de otras corridas no se tocan. Dejan de estar en
       la carpeta de salida, para que esa carpeta signifique «PDFs de una corrida que
       terminó».
@@ -1871,12 +1864,14 @@ botones de acción aparte para cada paso.
     subcarpeta `Descartados` dentro de la carpeta de salida; si tampoco hay carpeta de
     salida, dentro de la carpeta local de la aplicación. Nunca se dejan los descartados
     mezclados con los válidos.
-15. **Año y mes de las carpetas.** El año y el mes de las carpetas de salida, de respaldo y
-    de descartados salen de la pestaña de la PLANILLA que se procesa: si la pestaña trae
-    un mes reconocible en español (por ejemplo «NOVIEMBRE» o «NOVIEMBRE 2026») se usan ese
-    mes y su año, o el año de la corrida si la pestaña no lo trae; si la pestaña no trae
-    un mes reconocible, se usan el mes y el año de la corrida. Es la misma regla del
-    asunto y el cuerpo del correo. El mes de la carpeta es el número de dos dígitos.
+15. **Año, mes y día de las carpetas.** El año, el mes y el día de las carpetas de salida,
+    de respaldo, de informe y de descartados son los de la **fecha en que empezó la
+    ejecución**, de modo que todos los archivos de un lote van siempre juntos aunque la
+    corrida cruce la medianoche; el mes se escribe con su nombre en español y en
+    mayúsculas y el día sin ceros (apartado 2.12.2). El código del lote lleva el mes de
+    esa misma ruta en tres letras (por ejemplo `2026-NOV-047`). El asunto y el cuerpo del
+    correo, y el período del PDF, siguen saliendo de la pestaña de la PLANILLA que se
+    procesa.
 13. **Las fases 4 y 5 todavía no están construidas** (B5, B6, B7). Mientras no lo estén,
 15. **El objetivo de esta entrega es que un lote nunca deje la pantalla trabada y que la lectura, el copiado, el llenado, el cálculo de totales y la generación de PDFs queden sin errores.** Las fases 4 y 5 quedan fuera de alcance hasta que se construyan.
 14. **Mientras las fases 4 y 5 no estén construidas, el lote se cierra `COMPLETADO` al
@@ -2314,13 +2309,14 @@ y la columna TOTAL MENSUAL POLIZA es la que calcula la aplicación.
     contraseña es la cédula del jubilado asociado a las pólizas.
 3.  Hoy son 70 jubilados, es decir, 70 PDFs, pero la cantidad es
     variable.
-4.  Los PDFs se guardan en la carpeta de salida configurada, dentro de dos carpetas: la
-    del año y, dentro, la del mes en número de dos dígitos (por ejemplo `2026\12`), con
-    el año y el mes de la pestaña de la PLANILLA (apartado 2.28 r15). El título del PDF
-    usa ese mismo período. Dentro de esa carpeta hay **una subcarpeta por lote** con el
-    código del lote (por ejemplo `2026-12-043`), y cada PDF se llama con el **nombre del
-    jubilado** (apartado 2.12.2). **Si no hay carpeta configurada, la fase 3 y la fase 4 se
-    omiten** y el proceso termina después de la fase 2 informándolo (apartado 2.24.1).
+4.  Los PDFs se guardan en la carpeta de salida configurada, en la carpeta del día de la
+    ejecución y del lote: `<raíz>\<AAAA>\<MES>\<DÍA>\<CÓDIGO DEL LOTE>\`, con el año, el
+    mes en letras y el día sin ceros de la fecha en que empezó la ejecución (apartado
+    2.12.2), de modo que los PDFs, el respaldo y el informe de una ejecución van juntos.
+    El título del PDF sigue usando el período del lote, y cada PDF se llama con el
+    **nombre del jubilado** (apartado 2.12.2). **Si no hay carpeta configurada, la fase 3
+    y la fase 4 se omiten** y el proceso termina después de la fase 2 informándolo
+    (apartado 2.24.1).
 5.  La generación corre en segundo plano y su barra de progreso muestra
     los PDFs generados sobre el total.
 6.  El resultado por jubilado y el estado de la fase se registran en
@@ -2787,7 +2783,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.47 | **Informe con dos hojas, anillo de la Fase 5 visible y botón «Nueva ejecución»** (apartados 2.24, 2.30 y Fase 5): el informe de notificaciones tiene **exactamente dos hojas** («Notificados» y «No notificados») y **la hoja de fases se elimina**; el anillo de la Fase 5 **llega al 100 % antes** de que el ciclo termine y los anillos se reinicien; y terminada la corrida el botón de juego queda **azul** con el rótulo «Nueva ejecución», que al pulsarse **vuelve a validar la PLANILLA** y pasa a **verde** si el archivo está limpio, o queda **inactivo** con el mensaje de que el archivo está lleno y que por favor lo limpie, sin borrar ni modificar nada. La 0.46 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.46.md`. | Congelada |
 | 0.48 | **Los datos de las tablas del Historial y reportes se pueden copiar** (apartado 2.31): el texto de las celdas de datos del lote y de cada persona es **seleccionable** y se copia con `Ctrl+C`, para que el analista lo pegue en Excel y lo busque; los encabezados no se copian y la sección sigue siendo de sólo lectura. La 0.47 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.47.md`. | Congelada |
 | 0.49 | **Copiar de verdad en el Historial y carga perezosa** (apartado 2.31): el menú contextual con **«Copiar»** y **«Copiar fila»** (tabuladores) sobre cualquier celda de datos, el **doble clic** para la palabra, el **triple clic** para todo el texto de la celda y `Ctrl+C` que **sí deja el dato en el portapapeles**, con aviso honesto si otra aplicación lo tiene tomado; el refresco de dos segundos **reutiliza las filas** y conserva la selección y el foco; y la **tabla de personas se carga sólo del lote abierto**, con los contadores de la página calculados en la base de datos. La 0.48 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.48.md`. | Congelada |
-| 0.50 | **Sin inicio de sesión en esta versión y con la versión a la vista** (apartado del menú lateral): la entrada «Inicio de sesión» se retira del menú lateral (la vista y su lógica se conservan en el código por si más adelante se activan) y en ese mismo lugar, al pie del menú a la izquierda, se muestra **«Versión 0.1.0»**, leída del ensamblado. La 0.49 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.49.md`. | Vigente |
+| 0.50 | **Sin inicio de sesión en esta versión y con la versión a la vista** (apartado del menú lateral): la entrada «Inicio de sesión» se retira del menú lateral (la vista y su lógica se conservan en el código por si más adelante se activan) y en ese mismo lugar, al pie del menú a la izquierda, se muestra **«Versión 0.1.0»**, leída del ensamblado. La 0.49 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.49.md`. | Congelada |
+| 0.51 | **Una sola carpeta por ejecución** (apartado de carpetas de archivos): los PDF, el Excel de respaldo y el informe de cada lote se guardan bajo `<raíz>\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`, con el año, el mes y el día de la **fecha de inicio de la ejecución** (antes la carpeta se calculaba al escribir el archivo y un mismo lote quedaba repartido entre dos meses); el mes se escribe con su nombre en español en mayúsculas y el día sin ceros; el código del lote pasa a `<AAAA>-<MES DE TRES LETRAS>-<SECUENCIA>` (por ejemplo `2026-NOV-047`) y, como ya no lleva el periodo, el periodo sigue visible en el Historial, el informe y el PDF; los descartados usan la misma estructura bajo su propia raíz; y los archivos ya existentes no se mueven. La 0.50 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.50.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

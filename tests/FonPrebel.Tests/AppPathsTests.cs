@@ -4,10 +4,16 @@ using FonPrebel.Infrastructure.FileStorage;
 namespace FonPrebel.Tests;
 
 /// <summary>
-/// Fija el requisito S5: los datos locales viven en una raíz única con <c>Database</c>,
-/// <c>Logs\YYYY-MM-DD\{ejecucion.log,errores.log}</c> y <c>Salida</c>, y las carpetas se crean al
-/// consultarlas, sin rutas absolutas quemadas.
+/// Fija el requisito S5: los datos locales viven en una raíz única con <c>Database</c>, <c>Logs</c> y
+/// <c>Salida</c>, y las carpetas se crean al consultarlas, sin rutas absolutas quemadas.
 /// </summary>
+/// <remarks>
+/// S159 (spec 0.57): la bitácora vive en la subcarpeta <c>Logs</c> de la raíz de las salidas —la carpeta
+/// configurada o, sin ella, <c>Salida</c> local—, con las bitácoras del día en
+/// <c>Logs\AAAA\MES EN LETRAS\DÍA</c> y las copias de lo vaciado en <c>Logs\Respaldos\AAAA\MES EN
+/// LETRAS\DÍA</c>; la carpeta <c>Logs</c> queda oculta. Los días ya escritos se siguen buscando en
+/// <c>%LOCALAPPDATA%\FonPrebel\Logs\AAAA-MM-DD</c>.
+/// </remarks>
 public sealed class AppPathsTests : IDisposable
 {
     private readonly TempDirectory _temp = new();
@@ -29,20 +35,36 @@ public sealed class AppPathsTests : IDisposable
         AppPaths paths = new(_temp.Path);
 
         Assert.Equal(Path.Combine(paths.Root, "Database"), paths.DatabaseDirectory);
-        Assert.Equal(Path.Combine(paths.Root, "Logs"), paths.LogsDirectory);
         Assert.Equal(Path.Combine(paths.Root, "Salida"), paths.SalidaDirectory);
+
+        // S159 (spec 0.57): sin carpeta de salida configurada, la bitácora va en <Salida>\Logs; la carpeta
+        // <datos locales>\Logs es la raíz antigua, la de los días ya escritos.
+        Assert.Equal(Path.Combine(paths.Root, "Salida", "Logs"), paths.LogsDirectory);
+        Assert.Equal(Path.Combine(paths.Root, "Logs"), paths.LegacyLogsDirectory);
     }
 
+    /// <summary>
+    /// S159 (spec 0.57, regla 4): la carpeta del día tiene la misma estructura que el resto de las salidas, sin
+    /// la carpeta del lote: año, mes en letras y día sin ceros (<c>Logs\2026\NOVIEMBRE\6</c>).
+    /// </summary>
     [Theory]
-    [InlineData(2026, 11, 6, "2026-11-06")]
-    [InlineData(2026, 1, 5, "2026-01-05")]
-    [InlineData(2025, 12, 31, "2025-12-31")]
-    public void The_logs_folder_of_a_day_uses_the_year_month_day_format(int year, int month, int day, string expected)
+    [InlineData(2026, 11, 6, "2026", "NOVIEMBRE", "6")]
+    [InlineData(2026, 1, 5, "2026", "ENERO", "5")]
+    [InlineData(2025, 12, 31, "2025", "DICIEMBRE", "31")]
+    public void The_logs_folder_of_a_day_uses_the_year_month_name_day_format(
+        int year,
+        int month,
+        int day,
+        string yearFolder,
+        string monthFolder,
+        string dayFolder)
     {
         AppPaths paths = new(_temp.Path);
         DateOnly date = new(year, month, day);
 
-        Assert.Equal(Path.Combine(paths.LogsDirectory, expected), paths.LogsDirectoryFor(date));
+        Assert.Equal(
+            Path.Combine(paths.LogsDirectory, yearFolder, monthFolder, dayFolder),
+            paths.LogsDayDirectory(date));
     }
 
     /// <summary>
@@ -54,8 +76,10 @@ public sealed class AppPathsTests : IDisposable
     {
         AppPaths paths = new(_temp.Path);
         DateOnly date = new(2026, 11, 6);
-        string folder = paths.LogsDirectoryFor(date);
+        string folder = Path.Combine(paths.Root, "Salida", "Logs", "2026", "NOVIEMBRE", "6");
+        string oldFolder = Path.Combine(paths.Root, "Logs", "2026-11-06");
 
+        // S159 (spec 0.57, regla 4): los nombres vigentes van en la carpeta nueva del día.
         Assert.Equal(Path.Combine(folder, "ejecucion.log"), paths.ExecutionLogPath(date));
         Assert.Equal(Path.Combine(folder, "errores.log"), paths.ErrorLogPath(date));
         Assert.Equal(Path.Combine(folder, "inconsistencias.log"), paths.InconsistencyLogPath(date));
@@ -63,9 +87,16 @@ public sealed class AppPathsTests : IDisposable
         Assert.Equal("errores.log", Path.GetFileName(paths.ErrorLogPath(date)));
         Assert.Equal("inconsistencias.log", Path.GetFileName(paths.InconsistencyLogPath(date)));
 
-        // Los días anteriores conservan su nombre: se siguen nombrando igual y no se renombran al consultarlos.
-        Assert.Equal(Path.Combine(folder, "execution.log"), paths.LegacyExecutionLogPath(date));
-        Assert.Equal(Path.Combine(folder, "errors.log"), paths.LegacyErrorLogPath(date));
+        // Los días anteriores conservan su nombre en la carpeta antigua: se siguen nombrando igual, no se
+        // renombran ni se mueven al consultarlos.
+        Directory.CreateDirectory(oldFolder);
+        string oldFile = Path.Combine(oldFolder, "execution.log");
+        File.WriteAllLines(oldFile, ["ejecución del día anterior"]);
+
+        Assert.Equal(Path.Combine(oldFolder, "execution.log"), paths.LegacyExecutionLogPath(date));
+        Assert.Equal(Path.Combine(oldFolder, "errors.log"), paths.LegacyErrorLogPath(date));
+        Assert.True(Directory.Exists(oldFolder), "La carpeta antigua del día sigue siendo la de antes.");
+        Assert.Equal("ejecución del día anterior", File.ReadAllLines(oldFile).Single());
     }
 
     [Fact]
@@ -78,12 +109,92 @@ public sealed class AppPathsTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(paths.Root, "Salida")));
 
         string database = paths.DatabaseDirectory;
-        string logs = paths.LogsDirectoryFor(new DateOnly(2026, 11, 6));
+        string logs = paths.LogsDayDirectory(new DateOnly(2026, 11, 6));
         string salida = paths.SalidaDirectory;
 
         Assert.True(Directory.Exists(database), "Database debe crearse al consultarla.");
-        Assert.True(Directory.Exists(logs), "Logs\\YYYY-MM-DD debe crearse al consultarla.");
+        Assert.True(Directory.Exists(logs), "Logs\\AAAA\\MES\\DÍA debe crearse al consultarla.");
         Assert.True(Directory.Exists(salida), "Salida debe crearse al consultarla.");
+
+        // S159 (regla 5): la raíz antigua de la bitácora no se crea; sólo se lee lo que ya está.
+        Assert.False(
+            Directory.Exists(Path.Combine(paths.Root, "Logs")),
+            "La carpeta antigua de la bitácora no puede crearse al consultar la nueva.");
+    }
+
+    /// <summary>
+    /// S159 (spec 0.57, reglas 4 y 7): la raíz de la bitácora es la subcarpeta <c>Logs</c> de la carpeta de salida
+    /// configurada —la raíz de las salidas—, y sin carpeta configurada es la salida local.
+    /// </summary>
+    [Fact]
+    public void The_logs_folder_hangs_inside_the_configured_output_root()
+    {
+        AppPaths paths = new(_temp.Path);
+        string configured = Path.Combine(_temp.Path, "Pruebas");
+
+        Assert.Equal(Path.Combine(paths.Root, "Salida", "Logs"), paths.LogsDirectory);
+
+        paths.OutputFolderSource = () => configured;
+
+        DateOnly date = new(2026, 12, 22);
+
+        Assert.Equal(Path.Combine(configured, "Logs"), paths.LogsDirectory);
+        Assert.False(
+            Directory.Exists(configured),
+            "Consultar la carpeta de la bitácora no crea la carpeta configurada.");
+
+        Assert.Equal(
+            Path.Combine(configured, "Logs", "2026", "DICIEMBRE", "22"),
+            paths.LogsDayDirectory(date));
+        Assert.Equal(
+            Path.Combine(configured, "Logs", "2026", "DICIEMBRE", "22", "ejecucion.log"),
+            paths.ExecutionLogPath(date));
+
+        string dayFolder = paths.LogsDayDirectory(date);
+
+        Assert.True(Directory.Exists(dayFolder), "La carpeta del día se crea al consultarla.");
+    }
+
+    /// <summary>
+    /// S159 (spec 0.57, regla 4): la carpeta <c>Logs</c> la crea el sistema y queda oculta para que no se mezcle
+    /// con los PDFs en el Explorador del analista.
+    /// </summary>
+    [Fact]
+    public void The_logs_folder_is_created_and_left_hidden()
+    {
+        AppPaths paths = new(_temp.Path);
+        string configured = Path.Combine(_temp.Path, "Pruebas");
+        paths.OutputFolderSource = () => configured;
+
+        string dayFolder = paths.LogsDayDirectory(new DateOnly(2026, 12, 22));
+
+        Assert.True(Directory.Exists(paths.LogsDirectory), "La carpeta Logs debe crearla el sistema.");
+        Assert.True(
+            File.GetAttributes(paths.LogsDirectory).HasFlag(FileAttributes.Hidden),
+            "La carpeta Logs tiene que quedar oculta para el analista.");
+        Assert.Equal(Path.Combine(configured, "Logs", "2026", "DICIEMBRE", "22"), dayFolder);
+        Assert.True(Directory.Exists(dayFolder));
+    }
+
+    /// <summary>
+    /// S159 (spec 0.57, regla 4): las copias de las bitácoras vaciadas van en <c>Logs\Respaldos</c>, al mismo nivel
+    /// que la carpeta del año.
+    /// </summary>
+    [Fact]
+    public void The_logs_backup_folder_hangs_inside_the_logs_folder()
+    {
+        AppPaths paths = new(_temp.Path);
+        paths.OutputFolderSource = () => Path.Combine(_temp.Path, "Pruebas");
+
+        DateOnly date = new(2026, 12, 22);
+
+        Assert.Equal(
+            Path.Combine(paths.LogsDirectory, "Respaldos", "2026", "DICIEMBRE", "22"),
+            paths.LogsBackupDirectory(date));
+        Assert.True(Directory.Exists(paths.LogsBackupDirectory(date)));
+        Assert.True(
+            File.GetAttributes(paths.LogsDirectory).HasFlag(FileAttributes.Hidden),
+            "La carpeta Logs sigue oculta al crear la de respaldos.");
     }
 
     [Fact]

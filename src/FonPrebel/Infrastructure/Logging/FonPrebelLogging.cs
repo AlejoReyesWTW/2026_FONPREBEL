@@ -1,6 +1,9 @@
 using System.IO;
+using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Services;
 using FonPrebel.Infrastructure.FileStorage;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Core;
@@ -11,8 +14,10 @@ namespace FonPrebel.Infrastructure.Logging;
 /// <summary>
 /// Composición única de las bitácoras (S17 y S57): todo va a <c>ejecucion.log</c>, sólo los errores y los
 /// fatales van a <c>errores.log</c> y sólo las incongruencias de datos van a <c>inconsistencias.log</c>, las tres
-/// por día en <c>Logs\YYYY-MM-DD\</c>. Los días anteriores se escribieron con los nombres <c>execution.log</c> y
-/// <c>errores.log</c> y se conservan así (§2.29, spec 0.30, regla 1).
+/// por día en la carpeta del día <c>Logs\AAAA\MES EN LETRAS\DÍA\</c> (S159, spec 0.57, regla 1), la misma
+/// estructura de carpetas del resto de las salidas pero sin la carpeta del lote. Los días anteriores se escribieron
+/// en <c>Logs\AAAA-MM-DD\</c> y con los nombres <c>execution.log</c> y <c>errores.log</c>: se conservan así
+/// (§2.29, spec 0.30, regla 1) y se pueden seguir vaciando desde su panel.
 /// </summary>
 /// <remarks>
 /// Nunca se registran contraseñas, credenciales ni datos sensibles (S7, S17): la bitácora recibe
@@ -42,9 +47,23 @@ public static class FonPrebelLogging
 
         FonPrebelLogLineFormatter formatter = new();
 
-        DailyFileSink execution = new(paths.ExecutionLogPath, formatter);
-        DailyFileSink errors = new(paths.ErrorLogPath, formatter);
-        DailyFileSink inconsistencies = new(paths.InconsistencyLogPath, formatter);
+        // Se escribe siempre en la carpeta nueva del día; el vaciado vacía el archivo que la pantalla muestra para
+        // ese día —que en un día anterior puede estar en la carpeta antigua, o con el nombre anterior—, así los dos
+        // apuntan siempre al mismo archivo (S159, spec 0.57, regla 3).
+        DailyFileSink execution = new(
+            paths.ExecutionLogPath,
+            formatter,
+            day => LogFileCatalog.Execution(paths, day).Path);
+
+        DailyFileSink errors = new(
+            paths.ErrorLogPath,
+            formatter,
+            day => LogFileCatalog.Errors(paths, day).Path);
+
+        DailyFileSink inconsistencies = new(
+            paths.InconsistencyLogPath,
+            formatter,
+            day => LogFileCatalog.Inconsistencies(paths, day).Path);
 
         writer = new LogFileWriter(new Dictionary<string, DailyFileSink>(StringComparer.OrdinalIgnoreCase)
         {
@@ -95,6 +114,49 @@ public static class FonPrebelLogging
         services.AddSingleton(writer);
         services.AddLogging(builder => builder.AddSerilog(logger, dispose: false));
 
+        // S159 (spec 0.57): la raíz de la bitácora es la subcarpeta «Logs» de la carpeta de salida configurada, y esa
+        // carpeta vive en la base. El proveedor la lee del almacén de configuración —y la relee cada tanto, para
+        // seguir un cambio hecho en Configuración— y deja conectado el punto único de las rutas de la bitácora.
+        services.AddSingleton<ILogPathProvider>(provider =>
+        {
+            LogPathProvider logPaths = new(
+                paths.Root,
+                paths.SalidaDirectory,
+                provider.GetRequiredService<IAppConfigurationStore>());
+
+            paths.OutputFolderSource = logPaths.ConfiguredOutputFolder;
+
+            return logPaths;
+        });
+
+        // Se resuelve al empezar el host para que la carpeta configurada esté conectada antes de la primera línea
+        // del día: así esa línea ya cae en el «Logs» que corresponde y no en la salida local.
+        services.AddSingleton<IHostedService>(provider =>
+            new LogPathWarmup(provider.GetRequiredService<ILogPathProvider>()));
+
         return services;
+    }
+
+    /// <summary>
+    /// S159: enciende el resolvedor de rutas de la bitácora al arrancar el host, de modo que la carpeta de salida
+    /// configurada quede conectada antes de la primera línea que se escribe.
+    /// </summary>
+    private sealed class LogPathWarmup : IHostedService
+    {
+        private readonly ILogPathProvider _paths;
+
+        public LogPathWarmup(ILogPathProvider paths)
+        {
+            _paths = paths;
+        }
+
+        public Task StartAsync(CancellationToken cancellationToken)
+        {
+            _ = _paths.LogsDirectory;
+
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

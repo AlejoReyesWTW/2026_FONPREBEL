@@ -16,9 +16,18 @@ public sealed record LogFileLocation(string Name, string Path);
 /// </summary>
 /// <remarks>
 /// <para>
-/// La resolución es de sólo lectura: mira qué archivo existe y devuelve ese, sin renombrar, mover ni borrar nada.
-/// Un día que tiene las dos cosas —el nombre anterior y el nuevo, porque se escribió en los dos— se lee del
-/// nombre vigente, que es el que la aplicación sigue usando.
+/// S159 (spec 0.57, reglas 1 y 2): cada bitácora se busca en este orden —la estructura nueva primero— y se
+/// devuelve la primera que existe:
+/// </para>
+/// <list type="number">
+/// <item><description>la carpeta nueva del día, <c>Logs\AAAA\MES EN LETRAS\DÍA\</c>, con el nombre vigente;</description></item>
+/// <item><description>la carpeta antigua del día, <c>Logs\AAAA-MM-DD\</c>, con el nombre vigente;</description></item>
+/// <item><description>la carpeta antigua del día con el nombre anterior (<c>execution.log</c>, <c>errors.log</c>).</description></item>
+/// </list>
+/// <para>
+/// La resolución es de sólo lectura: mira qué archivo existe y devuelve ese, sin renombrar, mover, copiar ni borrar
+/// nada. Un día sin bitácoras en ninguna de las dos estructuras se resuelve contra la carpeta nueva, así se lee
+/// vacío y la pantalla lo informa como «no hay nada para ese día» (<see cref="FonPrebel.Infrastructure.Logging.LogFileLocator"/>).
 /// </para>
 /// <para>
 /// Vive acá y no en la pantalla para que la lectura del panel y el vaciado de su botón pregunten lo mismo y no
@@ -28,24 +37,36 @@ public sealed record LogFileLocation(string Name, string Path);
 public static class LogFileCatalog
 {
     /// <summary>La bitácora de ejecución del día: la vigente o, si el día es anterior, la del nombre anterior.</summary>
-    public static LogFileLocation Execution(AppPaths paths, DateOnly day) =>
-        Locate(
-            paths.ExecutionLogPath(day),
-            AppPaths.ExecutionLogFileName,
-            paths.LegacyExecutionLogPath(day),
-            AppPaths.LegacyExecutionLogFileName);
+    public static LogFileLocation Execution(AppPaths paths, DateOnly day)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+
+        return Locate(
+            (AppPaths.ExecutionLogFileName, paths.ExecutionLogPath(day)),
+            (AppPaths.ExecutionLogFileName, LegacyDayFile(paths, day, AppPaths.ExecutionLogFileName)),
+            (AppPaths.LegacyExecutionLogFileName, paths.LegacyExecutionLogPath(day)));
+    }
 
     /// <summary>La bitácora de errores del día, con la misma regla del nombre anterior.</summary>
-    public static LogFileLocation Errors(AppPaths paths, DateOnly day) =>
-        Locate(
-            paths.ErrorLogPath(day),
-            AppPaths.ErrorLogFileName,
-            paths.LegacyErrorLogPath(day),
-            AppPaths.LegacyErrorLogFileName);
+    public static LogFileLocation Errors(AppPaths paths, DateOnly day)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
 
-    /// <summary>La bitácora de incongruencias del día. Nunca cambió de nombre: es la vigente.</summary>
-    public static LogFileLocation Inconsistencies(AppPaths paths, DateOnly day) =>
-        new(AppPaths.InconsistencyLogFileName, paths.InconsistencyLogPath(day));
+        return Locate(
+            (AppPaths.ErrorLogFileName, paths.ErrorLogPath(day)),
+            (AppPaths.ErrorLogFileName, LegacyDayFile(paths, day, AppPaths.ErrorLogFileName)),
+            (AppPaths.LegacyErrorLogFileName, paths.LegacyErrorLogPath(day)));
+    }
+
+    /// <summary>La bitácora de incongruencias del día. Nunca cambió de nombre: tiene la carpeta nueva y la antigua.</summary>
+    public static LogFileLocation Inconsistencies(AppPaths paths, DateOnly day)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+
+        return Locate(
+            (AppPaths.InconsistencyLogFileName, paths.InconsistencyLogPath(day)),
+            (AppPaths.InconsistencyLogFileName, LegacyDayFile(paths, day, AppPaths.InconsistencyLogFileName)));
+    }
 
     /// <summary>Las tres bitácoras del día, en el orden de la pantalla: ejecución, errores, incongruencias.</summary>
     public static IReadOnlyList<LogFileLocation> All(AppPaths paths, DateOnly day) =>
@@ -55,16 +76,24 @@ public static class LogFileCatalog
         Inconsistencies(paths, day),
     ];
 
+    /// <summary>Ruta de un archivo con su nombre vigente dentro de la carpeta antigua del día.</summary>
+    private static string LegacyDayFile(AppPaths paths, DateOnly day, string fileName) =>
+        Path.Combine(paths.LogsLegacyDayDirectory(day), fileName);
+
     /// <summary>
-    /// Elige el archivo del día: el vigente cuando existe o cuando tampoco existe el anterior —así un día sin
-    /// bitácoras se lee igual de vacío— y el anterior cuando es el único que está.
+    /// Devuelve el primer archivo que existe, en el orden recibido —el nuevo primero, después la carpeta antigua—;
+    /// si no existe ninguno, el primero, que es el de la estructura nueva.
     /// </summary>
-    private static LogFileLocation Locate(
-        string currentPath,
-        string currentName,
-        string legacyPath,
-        string legacyName) =>
-        File.Exists(currentPath) || !File.Exists(legacyPath)
-            ? new LogFileLocation(currentName, currentPath)
-            : new LogFileLocation(legacyName, legacyPath);
+    private static LogFileLocation Locate(params (string Name, string Path)[] candidates)
+    {
+        foreach ((string name, string path) in candidates)
+        {
+            if (File.Exists(path))
+            {
+                return new LogFileLocation(name, path);
+            }
+        }
+
+        return new LogFileLocation(candidates[0].Name, candidates[0].Path);
+    }
 }

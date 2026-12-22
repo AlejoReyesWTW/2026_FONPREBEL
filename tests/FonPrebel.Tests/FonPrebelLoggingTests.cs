@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.IO;
+using FonPrebel.Application.Services;
 using FonPrebel.Infrastructure.FileStorage;
 using FonPrebel.Infrastructure.Logging;
 using Serilog.Core;
@@ -6,7 +8,7 @@ using Serilog.Core;
 namespace FonPrebel.Tests;
 
 /// <summary>
-/// Fija el requisito S17: dos bitácoras por día en la carpeta <c>YYYY-MM-DD</c>, con todo en
+/// Fija el requisito S17: dos bitácoras por día en la carpeta <c>AAAA\MES\DÍA</c> (S159), con todo en
 /// <c>ejecucion.log</c> y sólo los errores en <c>errores.log</c>, y con las propiedades del log
 /// (lote, ejecución, fase, resultado) cuando existen.
 /// </summary>
@@ -98,14 +100,20 @@ public sealed class FonPrebelLoggingTests : IDisposable
             logger.Information("mensaje del día");
         }
 
-        string folder = Path.Combine(paths.Root, "Logs", today.ToString("yyyy-MM-dd"));
+        string folder = Path.Combine(
+            paths.Root,
+            "Salida",
+            "Logs",
+            today.Year.ToString("0000", CultureInfo.InvariantCulture),
+            BatchFolderResolver.MonthFolder(today.Month),
+            today.Day.ToString(CultureInfo.InvariantCulture));
 
         Assert.True(Directory.Exists(folder), $"La carpeta del día debe existir en '{folder}'.");
 
         // §2.29 (spec 0.30, regla 1): el archivo del día se llama en español; el nombre anterior no se crea.
         Assert.True(File.Exists(Path.Combine(folder, "ejecucion.log")));
         Assert.False(File.Exists(Path.Combine(folder, "execution.log")));
-        Assert.Single(Directory.GetFiles(Path.Combine(paths.Root, "Logs"), "*", SearchOption.AllDirectories));
+        Assert.Single(Directory.GetFiles(paths.LogsDirectory, "*", SearchOption.AllDirectories));
     }
 
     [Fact]

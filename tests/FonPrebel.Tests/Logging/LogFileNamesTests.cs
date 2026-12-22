@@ -76,7 +76,9 @@ public sealed class LogFileNamesTests : IDisposable
     public async Task A_day_written_with_the_old_names_is_still_read_and_the_files_are_not_moved()
     {
         DateOnly oldDay = Today.AddDays(-3);
-        string folder = _paths.LogsDirectoryFor(oldDay);
+        // S159 (spec 0.57, regla 2): el día ya escrito vive en la carpeta antigua, Logs\AAAA-MM-DD\.
+        string folder = _paths.LogsLegacyDayDirectory(oldDay);
+        Directory.CreateDirectory(folder);
         string oldExecution = Path.Combine(folder, LegacyExecution);
         string oldErrors = Path.Combine(folder, LegacyErrors);
 
@@ -110,7 +112,8 @@ public sealed class LogFileNamesTests : IDisposable
     public async Task A_day_with_the_old_names_can_still_be_cleared_from_its_panel()
     {
         DateOnly oldDay = Today.AddDays(-2);
-        string folder = _paths.LogsDirectoryFor(oldDay);
+        string folder = _paths.LogsLegacyDayDirectory(oldDay);
+        Directory.CreateDirectory(folder);
         string oldExecution = Path.Combine(folder, LegacyExecution);
 
         await File.WriteAllLinesAsync(oldExecution, ["línea uno", "línea dos", "línea tres"]);

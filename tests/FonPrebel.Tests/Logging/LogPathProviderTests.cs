@@ -39,11 +39,30 @@ public sealed class LogPathProviderTests : IDisposable
             Path.Combine(Configured, "Logs", "2026", "DICIEMBRE", "22", "ejecucion.log"),
             provider.DayFile(Day, "ejecucion.log"));
         Assert.Equal(
-            Path.Combine(Configured, "Logs", "Respaldos", "2026", "DICIEMBRE", "22"),
+            Path.Combine(Configured, "Logs", "Descartados", "2026", "DICIEMBRE", "22"),
             provider.BackupDirectory(Day));
 
         // Los días ya escritos se siguen buscando en la raíz antigua de los datos locales (regla 5).
         Assert.Equal(Path.Combine(DataRoot, "Logs", "2026-12-22"), provider.LegacyDayDirectory(Day));
+    }
+
+    /// <summary>
+    /// S163 (spec 0.59, regla 4): con la raíz bien puesta —la carpeta que contiene los PDFs y no los PDFs mismos—
+    /// la bitácora queda en la subcarpeta <c>Logs</c> de la raíz, al lado de <c>PDFs</c>, y nunca dentro de la
+    /// carpeta de los PDFs.
+    /// </summary>
+    [Fact]
+    public void The_logs_live_next_to_the_pdfs_folder_and_never_inside_it()
+    {
+        Directory.CreateDirectory(Path.Combine(Configured, "PDFs"));
+
+        FakeRunConfigurationStore store = new() { [AppConfigurationKeys.OutputFolder] = Configured };
+
+        LogPathProvider provider = new(DataRoot, LocalOutput, store);
+
+        Assert.Equal(Path.Combine(Configured, "Logs"), provider.LogsDirectory);
+        Assert.Equal(Path.Combine(Configured, "Logs", "2026", "DICIEMBRE", "22"), provider.DayDirectory(Day));
+        Assert.DoesNotContain("PDFs", provider.DayDirectory(Day), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -56,7 +75,7 @@ public sealed class LogPathProviderTests : IDisposable
         Assert.Equal(Path.Combine(LocalOutput, "Logs"), provider.LogsDirectory);
         Assert.Equal(Path.Combine(LocalOutput, "Logs", "2026", "DICIEMBRE", "22"), provider.DayDirectory(Day));
         Assert.Equal(
-            Path.Combine(LocalOutput, "Logs", "Respaldos", "2026", "DICIEMBRE", "22"),
+            Path.Combine(LocalOutput, "Logs", "Descartados", "2026", "DICIEMBRE", "22"),
             provider.BackupDirectory(Day));
     }
 

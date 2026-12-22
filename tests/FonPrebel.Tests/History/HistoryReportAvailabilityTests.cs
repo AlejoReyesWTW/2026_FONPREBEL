@@ -77,6 +77,47 @@ public sealed class HistoryReportAvailabilityTests
         Assert.Equal(Path.GetDirectoryName(written.Path!), Assert.Single(opener.Opened));
     }
 
+    /// <summary>
+    /// S163 (spec 0.59, reglas 1 y 3): sin ruta de reportes configurada, la fila busca el informe en la subcarpeta
+    /// <c>Reportes</c> de la carpeta de salida configurada; cuando el informe existe ahí, el botón queda activo.
+    /// </summary>
+    [Fact]
+    public async Task Without_a_reports_folder_the_row_looks_the_report_up_in_the_outputs_Reportes_folder()
+    {
+        StubConfigurationStore configuration = new();
+        configuration.Text[AppConfigurationKeys.OutputFolder] = @"C:\Salida";
+
+        StubNotificationReportService report = new()
+        {
+            ExistingPath = Path.Combine(
+                @"C:\Salida",
+                "Reportes",
+                "2026",
+                "NOVIEMBRE",
+                "22",
+                BatchCode,
+                $"Informe de notificaciones {BatchCode}.xlsx"),
+        };
+
+        using HistoryViewModel viewModel = new(
+            new StubHistoryQuery(() => [Entry(7, BatchCode)]),
+            configuration: configuration,
+            notificationReport: report,
+            folderOpener: new RecordingFolderOpener(),
+            confirmation: new RecordingConfirmationDialog(),
+            stateQuery: new StubBatchStateQuery(CreatedAt));
+
+        await RefreshAsync(viewModel);
+
+        HistoryBatchRow row = Assert.Single(viewModel.Batches);
+
+        // La fila consultó la subcarpeta «Reportes» de la raíz de salida y ahí encontró el informe.
+        Assert.Contains(Path.Combine(@"C:\Salida", "Reportes"), report.Lookups);
+        Assert.True(row.HasReport);
+        Assert.True(row.DownloadReportCommand!.CanExecute(null));
+        Assert.Equal($"Descargar reporte del lote {BatchCode}", row.ReportToolTip);
+    }
+
     private static BatchRecipient Recipient() => new()
     {
         BatchId = 7,

@@ -1,3 +1,4 @@
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FonPrebel.Application.Execution;
 using FonPrebel.Application.Interfaces;
@@ -40,12 +41,6 @@ public sealed partial class ExecutionViewModel
     /// <summary>Resultado de la fase 5 en su propia línea.</summary>
     [ObservableProperty]
     private string _reportOutcomeText = string.Empty;
-
-    /// <summary>S158: lo que la pantalla dice cuando falta la ruta de informes: el informe no se genera y se dice
-    /// qué falta y dónde se configura, sin datos del negocio.</summary>
-    internal const string MissingReportsFolderOutcome =
-        "No se generó el informe de notificaciones: falta la carpeta de informes configurada en Configuración. " +
-        "Configúrala en la sección «Carpetas de PDFs y Reportes de salida».";
 
     /// <summary>La fase 5 dejó algo que decir: el archivo escrito o el motivo por el que no se generó.</summary>
     [ObservableProperty]
@@ -111,17 +106,24 @@ public sealed partial class ExecutionViewModel
             await RecordPhaseStartedAsync(5, total).ConfigureAwait(true);
 
             string? reportsFolder = await ReadSettingAsync(AppConfigurationKeys.ReportsFolder).ConfigureAwait(true);
+            string? outputFolder = await ReadSettingAsync(AppConfigurationKeys.OutputFolder).ConfigureAwait(true);
             string? planillaSheet = await ReadSettingAsync(AppConfigurationKeys.PlanillaSheet).ConfigureAwait(true);
             EmailSendPeriod period = EmailSendText.PeriodFromSheet(planillaSheet, DateTime.Now);
             INotificationReportService service = ResolveNotificationReportService();
 
+            // S163: la ruta configurada manda; sin ella el informe se genera igual en «Reportes» de la raíz de salida (o de la salida local) y la fase 5 no se bloquea.
+            string? reportsRoot = BatchFolderResolver.ReportsRoot(
+                reportsFolder,
+                outputFolder,
+                _paths is null ? null : Path.Combine(_paths.Root, FonPrebel.Infrastructure.FileStorage.AppPaths.SalidaFolderName));
+
             // S158: la carpeta del lote sale de la fecha de creación del lote, no de la hora en que se escribe el
-            // informe. El período sigue saliendo de la hoja. El informe va en la ruta de informes configurada.
+            // informe. El período sigue saliendo de la hoja.
             NotificationReportRequest request = new(
                 batchCode,
                 period.Year,
                 period.MonthNumber,
-                reportsFolder,
+                reportsRoot,
                 recipients,
                 recorder.CreatedAtUtc,
                 DateTime.Now);
@@ -157,7 +159,7 @@ public sealed partial class ExecutionViewModel
 
             string outcome = result.Written && result.Path is not null
                 ? $"Informe de notificaciones generado: {result.FileName}."
-                : MissingReportsFolderOutcome;
+                : result.Reason ?? "No se generó el informe de notificaciones.";
 
             ReportPhase.Complete(outcome);
             ShowReportOutcome(outcome);
@@ -168,7 +170,7 @@ public sealed partial class ExecutionViewModel
             Log.Information(
                 "Proceso desde Ejecución: fase 5 completada para el lote {Codigo} — {Resultado:l}",
                 batchCode,
-                result.Written ? "archivo escrito" : "no se generó el informe: falta la carpeta de informes");
+                result.Written ? "archivo escrito" : "no se generó el informe");
 
             // S131 (spec 0.46) y T77: el informe cierra el ciclo del lote, así que la pantalla lo suelta como las
             // dos paradas —el play vuelve a ofrecer una ejecución nueva— y los anillos vuelven a 0. El lote queda

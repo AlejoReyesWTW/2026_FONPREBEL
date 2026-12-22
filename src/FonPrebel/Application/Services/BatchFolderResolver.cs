@@ -18,12 +18,14 @@ namespace FonPrebel.Application.Services;
 /// aunque la corrida cruce la medianoche.
 /// </para>
 /// <para>
-/// <c>&lt;raíz&gt;\PDFs\AAAA\MES\DÍA\CÓDIGO</c> los PDFs; <c>&lt;raíz&gt;\Respaldo\AAAA\MES\DÍA\Respaldos
-/// CÓDIGO.xlsx</c> la copia del Excel de insumos, con el código del lote en el nombre, de modo que dos corridas del
-/// mismo día no se pisen y cada lote restaura el respaldo de su propia ejecución; <c>&lt;raíz&gt;\Descartados\AAAA\
-/// MES\DÍA\CÓDIGO</c> los PDFs descartados; y los informes de notificaciones van en la <b>ruta de informes</b>
-/// configurada, con esta misma estructura. La carpeta <c>Logs</c> de la bitácora comparte la raíz y la resuelve
-/// <c>AppPaths</c> (T106), no este resolvedor.
+/// <c>&lt;raíz&gt;\PDFs\AAAA\MES\DÍA\CÓDIGO</c> los PDFs y <c>&lt;raíz&gt;\PDFs\Descartados\AAAA\MES\DÍA\CÓDIGO</c>
+/// los descartados, dentro de la carpeta de los PDFs (S163, estructura corregida del analista); <c>&lt;raíz&gt;\Respaldo\
+/// AAAA\MES\DÍA\Respaldos CÓDIGO.xlsx</c> la copia del Excel de insumos, con el código del lote en el nombre, de modo
+/// que dos corridas del mismo día no se pisen y cada lote restaura el respaldo de su propia ejecución; <c>&lt;raíz&gt;\
+/// Reportes\AAAA\MES\DÍA\CÓDIGO</c> el informe de notificaciones (S163), sin carpeta de descartados porque un informe
+/// sólo existe si el proceso terminó. Si el analista configuró una ruta de reportes propia, esa manda como raíz de los
+/// informes con esta misma estructura (<see cref="ReportsRoot"/>). La carpeta <c>Logs</c> de la bitácora comparte la
+/// raíz y la resuelve <c>AppPaths</c> (T106), no este resolvedor.
 /// </para>
 /// <para>
 /// Los archivos que ya están en disco <b>no se mueven ni se renombran</b>: esta estructura aplica a partir de su
@@ -37,6 +39,15 @@ public static class BatchFolderResolver
 
     /// <summary>Nombre de la subcarpeta del respaldo dentro de la raíz de salida.</summary>
     public const string BackupFolderName = "Respaldo";
+
+    /// <summary>S163: nombre de la subcarpeta de los reportes dentro de la raíz de salida.</summary>
+    public const string ReportsFolderName = "Reportes";
+
+    /// <summary>
+    /// S163 (estructura corregida del analista): nombre de la subcarpeta de los descartados, dentro de la carpeta de
+    /// los PDFs y ya no al lado: <c>&lt;raíz&gt;\PDFs\Descartados\…</c>.
+    /// </summary>
+    public const string DiscardedFolderName = "Descartados";
 
     /// <summary>Prefijo del nombre del archivo de respaldo; el código del lote completa el nombre.</summary>
     public const string BackupFilePrefix = "Respaldos";
@@ -109,8 +120,11 @@ public static class BatchFolderResolver
     }
 
     /// <summary>
-    /// S143 (§2.28 r9): la carpeta de un lote descartado, con la misma estructura bajo la raíz de descartados:
-    /// <c>&lt;Descartados&gt;\AAAA\MES\DÍA\CÓDIGO DEL LOTE</c>.
+    /// S143 y S163 (estructura corregida del analista): la carpeta de un lote descartado, con la misma estructura
+    /// bajo la subcarpeta de descartados <b>dentro de la carpeta de los PDFs</b> de la raíz de salida:
+    /// <c>&lt;raíz de salida&gt;\PDFs\Descartados\AAAA\MES\DÍA\CÓDIGO DEL LOTE</c>. La carpeta de descartados de
+    /// primer nivel, al lado de <c>PDFs</c>, ya no existe. Es la que usan el descarte de la corrida y las pruebas;
+    /// con una carpeta de descartados configurada, la vista le pasa esa como raíz.
     /// </summary>
     public static string DiscardedBatchFolder(string discardedRoot, DateTime createdAtLocal, string batchCode) =>
         ReportBatchFolder(discardedRoot, createdAtLocal, batchCode);
@@ -147,11 +161,46 @@ public static class BatchFolderResolver
     /// </summary>
     /// <exception cref="ArgumentException">Ni la carpeta de salida ni la local tienen valor.</exception>
     public static string BackupRoot(string? outputFolder, string? localOutputFolder) =>
+        Root(outputFolder, localOutputFolder)
+        ?? throw new ArgumentException(
+            "Hace falta la carpeta de salida configurada o la carpeta local de la aplicación.",
+            nameof(localOutputFolder));
+
+    /// <summary>
+    /// S163: la raíz donde va el informe de notificaciones de un lote. La ruta de reportes configurada por el
+    /// analista manda —se usa tal como está, validada en Configuración—; sin ella el informe se genera igual en la
+    /// subcarpeta <see cref="ReportsFolderName"/> de la raíz de salida, o de la salida local si no hay carpeta de
+    /// salida, y la fase 5 ya no se bloquea por falta de ruta. Nula cuando no hay ningún lugar donde resolverla.
+    /// </summary>
+    public static string? ReportsRoot(string? configuredReportsFolder, string? outputFolder, string? localOutputFolder)
+    {
+        if (!string.IsNullOrWhiteSpace(configuredReportsFolder))
+        {
+            return configuredReportsFolder.Trim();
+        }
+
+        string? root = Root(outputFolder, localOutputFolder);
+
+        return root is null ? null : Path.Combine(root, ReportsFolderName);
+    }
+
+    /// <summary>La raíz de las salidas: la carpeta configurada o, sin ella, la salida local; nula si faltan las dos.</summary>
+    private static string? Root(string? outputFolder, string? localOutputFolder) =>
         !string.IsNullOrWhiteSpace(outputFolder)
             ? outputFolder.Trim()
             : !string.IsNullOrWhiteSpace(localOutputFolder)
                 ? localOutputFolder.Trim()
-                : throw new ArgumentException(
-                    "Hace falta la carpeta de salida configurada o la carpeta local de la aplicación.",
-                    nameof(localOutputFolder));
+                : null;
+
+    /// <summary>
+    /// S163 (estructura corregida del analista): la raíz de los descartados por omisión, <b>dentro de la carpeta de
+    /// los PDFs</b>: <c>&lt;raíz de salida&gt;\PDFs\Descartados</c>, o la misma subcarpeta bajo la salida local si no
+    /// hay carpeta de salida. La carpeta de descartados de primer nivel, al lado de <c>PDFs</c>, ya no existe.
+    /// </summary>
+    public static string? DiscardRoot(string? outputFolder, string? localOutputFolder)
+    {
+        string? root = Root(outputFolder, localOutputFolder);
+
+        return root is null ? null : Path.Combine(root, PdfFolderName, DiscardedFolderName);
+    }
 }

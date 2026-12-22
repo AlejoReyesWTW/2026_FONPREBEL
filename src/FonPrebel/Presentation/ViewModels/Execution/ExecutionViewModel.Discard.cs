@@ -108,15 +108,19 @@ public sealed partial class ExecutionViewModel
     }
 
     /// <summary>
-    /// §2.28 regla 12: la carpeta de descartados es la configurada en la sección de PDFs y, vacía, la subcarpeta por
-    /// omisión dentro de la carpeta de salida o, si tampoco hay, dentro de la carpeta local de la aplicación.
+    /// S163 (estructura corregida del analista): la carpeta de descartados es la configurada en la sección de PDFs
+    /// y, vacía, la subcarpeta <c>Descartados</c> <b>dentro de la carpeta de los PDFs</b> de la raíz de salida o, si
+    /// tampoco hay, dentro de la salida local de la aplicación: <c>&lt;raíz&gt;\PDFs\Descartados</c>. La carpeta de
+    /// descartados de primer nivel, al lado de <c>PDFs</c>, ya no existe.
     /// </summary>
     private async Task<string> ResolveDiscardedFolderAsync()
     {
         string? configured = await ReadSettingAsync(AppConfigurationKeys.DiscardedFolder).ConfigureAwait(true);
         string? output = await ReadSettingAsync(AppConfigurationKeys.OutputFolder).ConfigureAwait(true);
 
-        return DiscardedFolderPolicy.Resolve(configured, output, _paths?.SalidaDirectory);
+        return !string.IsNullOrWhiteSpace(configured)
+            ? configured.Trim()
+            : BatchFolderResolver.DiscardRoot(output, _paths?.SalidaDirectory) ?? string.Empty;
     }
 
     /// <summary>Una clave de configuración de texto; nula si no hay almacén o si la clave no se puede leer.</summary>

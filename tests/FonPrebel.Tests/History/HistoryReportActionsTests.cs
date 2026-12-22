@@ -123,14 +123,15 @@ public sealed class HistoryReportActionsTests
     }
 
     /// <summary>
-    /// S158: sin ruta de informes configurada no hay informe que ofrecer: el botón queda inactivo y su motivo lo
-    /// dice, sin intentar escribir nada.
+    /// S163: sin ruta de reportes ni carpeta de salida configuradas, el informe del lote se busca en la subcarpeta
+    /// <c>Reportes</c> de la salida local de la aplicación; como no hay informe escrito, el botón queda inactivo y
+    /// su motivo lo dice, sin intentar escribir nada y sin avisar de que falta una carpeta de configuración.
     /// </summary>
     [Fact]
     public async Task Without_the_reports_folder_the_excel_button_stays_disabled_and_explains_it()
     {
         StubHistoryQuery query = new(() => [Entry(7, BatchCode)]);
-        StubNotificationReportService report = new() { ExistingPath = ExpectedReportPath() };
+        StubNotificationReportService report = new();
         RecordingFolderOpener opener = new();
         RecordingConfirmationDialog confirmation = new();
 
@@ -142,17 +143,29 @@ public sealed class HistoryReportActionsTests
         Assert.False(row.HasReport);
         Assert.False(row.DownloadReportCommand!.CanExecute(null));
         Assert.Contains("todavía no está listo", row.ReportToolTip, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(LocalReportesFolder(), report.Lookups);
 
         await row.DownloadReportCommand.ExecuteAsync(null);
 
         (string title, string message) = Assert.Single(confirmation.Acknowledged);
 
-        Assert.Contains("carpeta de informes", message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Configuración", message, StringComparison.Ordinal);
+        Assert.Contains("todavía no está listo", message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("carpeta de informes", message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("falta", message, StringComparison.OrdinalIgnoreCase);
         Assert.False(string.IsNullOrWhiteSpace(title));
         Assert.Empty(report.Requests);
         Assert.Empty(opener.Opened);
     }
+
+    /// <summary>
+    /// S163: la salida local de la aplicación es la raíz cuando no hay carpeta de salida configurada; los reportes
+    /// van en su subcarpeta <c>Reportes</c>.
+    /// </summary>
+    private static string LocalReportesFolder() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "FonPrebel",
+        "Salida",
+        "Reportes");
 
     /// <summary>
     /// S158: si el informe no llegó a existir, pulsar el botón no lo genera: avisa que todavía no está listo y no

@@ -1,5 +1,6 @@
 using System.IO;
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.FileStorage;
@@ -9,7 +10,7 @@ namespace FonPrebel.Presentation.ViewModels;
 
 /// <summary>
 /// S121, S130 y S158 (spec 0.56, §2.12.2 y §2.31): las dos únicas acciones de la fila del Historial. Descargar el
-/// informe del lote <b>abre la carpeta de la ruta de informes donde el informe ya está escrito</b> —nunca lo genera
+/// informe del lote <b>abre la carpeta de reportes donde el informe ya está escrito</b> —nunca lo genera
 /// bajo demanda—; el botón está inactivo mientras el informe no exista y la pantalla lo comprueba en el disco en
 /// cada carga y cada refresco. Cancelar un lote no terminal cierra su última ejecución y el lote como
 /// <see cref="BatchStatus.CANCELADO_POR_ANALISTA"/> sin borrar ni mover la PLANILLA ni los PDFs.
@@ -43,20 +44,12 @@ public sealed partial class HistoryViewModel
 
         try
         {
-            string? reportsFolder = await ReadReportsFolderAsync().ConfigureAwait(true);
-
-            if (string.IsNullOrWhiteSpace(reportsFolder))
-            {
-                Notify(
-                    ReportTitle,
-                    $"El informe del lote {row.Code} todavía no está listo: falta la carpeta de informes. " +
-                    "Configúrala en Configuración, en la sección «Carpetas de PDFs y Reportes de salida».");
-
-                return;
-            }
+            // S163: la ruta de reportes configurada manda; sin ella el informe vive en la subcarpeta «Reportes» de
+            // la raíz de salida —o de la salida local—, así que siempre hay una carpeta donde buscarlo.
+            string reportsFolder = await ReadReportsFolderAsync().ConfigureAwait(true);
 
             // S143 y S158: la carpeta del informe sale de la fecha de creación del lote, dentro de la ruta de
-            // informes y no de la carpeta del lote.
+            // reportes y no de la carpeta del lote.
             DateTime createdAtUtc = await ReadBatchCreatedAtUtcAsync(row.BatchId).ConfigureAwait(true)
                 ?? DateTime.UtcNow;
             string? existing = _notificationReport.FindExistingPath(row.Code, createdAtUtc, reportsFolder);
@@ -66,7 +59,7 @@ public sealed partial class HistoryViewModel
                 Notify(
                     ReportTitle,
                     $"El informe del lote {row.Code} todavía no está listo: no hay un informe escrito en la " +
-                    "carpeta de informes. No se generó nada.");
+                    "carpeta de reportes. No se generó nada.");
 
                 return;
             }
@@ -94,7 +87,7 @@ public sealed partial class HistoryViewModel
             return;
         }
 
-        string? reportsFolder = null;
+        string reportsFolder;
 
         try
         {
@@ -102,14 +95,16 @@ public sealed partial class HistoryViewModel
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
+            // Sin ruta no se promete nada: se consulta la subcarpeta local, donde el informe no suele estar.
             _ = exception;
+            reportsFolder = LocalReportesFolder();
         }
 
         foreach (HistoryBatchRow row in Batches)
         {
             bool ready = false;
 
-            if (_notificationReport is not null && !string.IsNullOrWhiteSpace(reportsFolder) && !_disposed)
+            if (_notificationReport is not null && !_disposed)
             {
                 try
                 {
@@ -231,20 +226,44 @@ public sealed partial class HistoryViewModel
         return snapshot?.CreatedAtUtc;
     }
 
-    /// <summary>S158: la ruta de informes configurada por el analista; nula cuando no está configurada.</summary>
-    private async Task<string?> ReadReportsFolderAsync()
+    /// <summary>
+    /// S163 (spec 0.59, reglas 1, 3 y 5): la raíz de los reportes, resuelta en un solo lugar por
+    /// <see cref="BatchFolderResolver.ReportsRoot"/>: la ruta configurada por el analista y, sin ella, la subcarpeta
+    /// <c>Reportes</c> de la carpeta de salida o, si tampoco hay, de la salida local de la aplicación
+    /// (<c>%LOCALAPPDATA%\FonPrebel\Salida</c>). Nunca vuelve vacía: con la regla de la raíz siempre hay un lugar
+    /// donde quedó el informe.
+    /// </summary>
+    private async Task<string> ReadReportsFolderAsync()
     {
-        if (_configuration is null)
+        string? configured = null;
+        string? outputFolder = null;
+
+        if (_configuration is not null)
         {
-            return null;
+            ConfigurationReadResult<string> configuredResult = await _configuration
+                .ReadTextAsync(AppConfigurationKeys.ReportsFolder)
+                .ConfigureAwait(true);
+            ConfigurationReadResult<string> outputResult = await _configuration
+                .ReadTextAsync(AppConfigurationKeys.OutputFolder)
+                .ConfigureAwait(true);
+
+            configured = configuredResult.Succeeded ? configuredResult.Value : null;
+            outputFolder = outputResult.Succeeded ? outputResult.Value : null;
         }
 
-        ConfigurationReadResult<string> result = await _configuration
-            .ReadTextAsync(AppConfigurationKeys.ReportsFolder)
-            .ConfigureAwait(true);
-
-        return result.Succeeded ? result.Value : null;
+        return BatchFolderResolver.ReportsRoot(configured, outputFolder, LocalOutputRoot())
+            ?? LocalReportesFolder();
     }
+
+    /// <summary>La salida local de la aplicación: la misma raíz por omisión de <see cref="AppPaths"/> (S163).</summary>
+    private static string LocalOutputRoot() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        AppPaths.ApplicationFolderName,
+        AppPaths.SalidaFolderName);
+
+    /// <summary>La subcarpeta de los reportes de la salida local, último lugar donde buscar el informe (S163).</summary>
+    private static string LocalReportesFolder() =>
+        Path.Combine(LocalOutputRoot(), BatchFolderResolver.ReportsFolderName);
 
     /// <summary>
     /// R3-001: vuelve a consultar la página después de una acción. Si la vista ya se liberó no se recarga nada y,

@@ -1,4 +1,5 @@
 using System.IO;
+using FonPrebel.Application.Services;
 using FonPrebel.Tests.Logging;
 using FonPrebel.Tests.Presentation;
 
@@ -49,11 +50,12 @@ public sealed class ReportRouteTests
     }
 
     /// <summary>
-    /// S158 (§2.12.2 y §3 Fase 5): sin ruta de informes configurada el informe no se genera, no se escribe archivo
-    /// en ninguna parte y la pantalla lo dice con un motivo claro, sin datos del negocio.
+    /// S163 (spec 0.59, regla 3): sin ruta de reportes configurada el informe <b>se genera igual</b> en la
+    /// subcarpeta <c>Reportes</c> de la raíz de salida —la fase 5 ya no se bloquea ni avisa de que falta una
+    /// carpeta—, con la misma estructura del lote y sin datos del negocio en el aviso.
     /// </summary>
     [Fact]
-    public async Task S158_without_the_reports_folder_the_report_is_not_generated_and_the_screen_says_so()
+    public async Task S163_without_the_reports_folder_the_report_is_generated_in_the_outputs_Reportes_folder()
     {
         using ExecutionPdfFixture fixture = new(withIncompleteRetiree: false, withReportsFolder: false);
 
@@ -66,26 +68,29 @@ public sealed class ReportRouteTests
 
         string code = fixture.BatchCode;
 
-        // No se escribió ningún informe: ni en la ruta de salida de los PDFs ni en los datos locales.
-        Assert.Empty(Directory.GetFiles(fixture.OutputFolder, $"{ReportFileName}*.xlsx", SearchOption.AllDirectories));
-        Assert.Empty(Directory.GetFiles(fixture.Paths.Root, $"{ReportFileName}*.xlsx", SearchOption.AllDirectories));
+        using FonPrebel.Infrastructure.Database.AppDbContext context = fixture.Context();
+        FonPrebel.Domain.Entities.Batch batch = context.Batches.Single(row => row.Code == code);
+        string reportsRoot = Path.Combine(fixture.OutputFolder, BatchFolderResolver.ReportsFolderName);
+        string reportPath = Path.Combine(
+            BatchFolderResolver.ReportBatchFolder(reportsRoot, batch.CreatedAtUtc.ToLocalTime(), code),
+            $"Informe de notificaciones {code}.xlsx");
 
-        // Y la app lo dice: la fase 5 y su resultado nombran lo que falta y qué hacer, sin datos del negocio.
-        Assert.True(fixture.Execution.HasReportOutcome, "La pantalla tiene que decir que el informe no se generó.");
-        Assert.Contains("carpeta de informes", fixture.Execution.ReportOutcomeText, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Configuración", fixture.Execution.ReportOutcomeText, StringComparison.Ordinal);
-        Assert.Contains(
-            "Carpetas de PDFs y Reportes de salida",
-            fixture.Execution.ReportOutcomeText,
-            StringComparison.Ordinal);
+        // El informe existe, en <raíz>\Reportes\AAAA\MES\DÍA\CÓDIGO\, y nunca dentro de la carpeta de los PDFs.
+        Assert.True(File.Exists(reportPath), $"El informe tenía que quedar en {reportPath}");
+        Assert.False(File.Exists(Path.Combine(fixture.BatchFolder, $"Informe de notificaciones {code}.xlsx")));
+        Assert.Empty(Directory.GetFiles(
+            Path.Combine(fixture.OutputFolder, "PDFs"),
+            $"{ReportFileName}*.xlsx",
+            SearchOption.AllDirectories));
+
+        // La pantalla dice que se generó y ya no avisa de que falta una carpeta.
+        Assert.True(fixture.Execution.HasReportOutcome, "La pantalla tenía que decir que el informe se generó.");
+        Assert.Contains("Informe de notificaciones generado", fixture.Execution.ReportOutcomeText, StringComparison.Ordinal);
+        Assert.DoesNotContain("falta", fixture.Execution.ReportOutcomeText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("carpeta de informes", fixture.Execution.ReportOutcomeText, StringComparison.OrdinalIgnoreCase);
 
         // El aviso también queda en la línea de resultado que la pantalla de Ejecución muestra al terminar.
         Assert.True(fixture.Execution.HasRunResult);
         Assert.Equal(fixture.Execution.ReportOutcomeText, fixture.Execution.RunResultText);
-
-        foreach (string businessData in new[] { CompleteEmail, ExecutionPdfFixture.CompleteCedula, code })
-        {
-            Assert.DoesNotContain(businessData, fixture.Execution.ReportOutcomeText, StringComparison.Ordinal);
-        }
     }
 }

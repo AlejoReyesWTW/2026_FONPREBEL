@@ -12,9 +12,10 @@ namespace FonPrebel.Application.Interfaces;
 /// <param name="PeriodYear">Año del período que se escribe en el informe.</param>
 /// <param name="PeriodMonth">Mes del período que se escribe en el informe.</param>
 /// <param name="ReportsFolder">
-/// Ruta de informes configurada (S158): fuera de la carpeta del lote se escribe
-/// <c>&lt;ruta&gt;\AAAA\MES\DÍA\CÓDIGO\Informe de notificaciones CÓDIGO.xlsx</c>. Vacía deja el informe sin archivo y
-/// con su motivo.
+/// Ruta de reportes efectiva (S163): la configurada por el analista o la subcarpeta «Reportes» de la raíz de salida,
+/// resuelta por <see cref="BatchFolderResolver.ReportsRoot"/>. Ahí se escribe
+/// <c>&lt;ruta&gt;\AAAA\MES\DÍA\CÓDIGO\Informe de notificaciones CÓDIGO.xlsx</c>. Nula deja el informe sin archivo
+/// y con su motivo: la aplicación nunca falla en silencio.
 /// </param>
 /// <param name="Recipients">Personas del lote con su estado de envío.</param>
 /// <param name="BatchCreatedAtUtc">

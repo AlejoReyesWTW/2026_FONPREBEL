@@ -98,7 +98,7 @@ public sealed class AppPaths
     /// <summary>Carpeta de la base SQLite local.</summary>
     public string DatabaseDirectory => Create(Path.Combine(Root, DatabaseFolderName));
 
-    /// <summary>Carpeta de informes y PDFs generados.</summary>
+    /// <summary>Carpeta de reportes y PDF generados.</summary>
     public string SalidaDirectory => Create(Path.Combine(Root, SalidaFolderName));
 
     /// <summary>

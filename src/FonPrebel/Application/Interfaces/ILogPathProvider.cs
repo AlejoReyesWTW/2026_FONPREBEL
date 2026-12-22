@@ -17,7 +17,7 @@ public interface ILogPathProvider
     /// <summary>Ruta de un archivo de la bitácora del día.</summary>
     string DayFile(DateOnly day, string fileName);
 
-    /// <summary>La carpeta de las copias de lo vaciado: <c>Logs\Respaldos\AAAA\MES EN LETRAS\DÍA</c>.</summary>
+    /// <summary>S163: la carpeta de las copias de las bitácoras borradas: <c>Logs\Descartados\AAAA\MES EN LETRAS\DÍA</c>.</summary>
     string BackupDirectory(DateOnly day);
 
     /// <summary>La carpeta de un día ya escrito, en la raíz antigua: <c>%LOCALAPPDATA%\FonPrebel\Logs\AAAA-MM-DD</c>.</summary>

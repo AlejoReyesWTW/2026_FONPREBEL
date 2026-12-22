@@ -18,7 +18,7 @@ namespace FonPrebel.Application.Services;
 /// <para>
 /// Dentro de <c>Logs\</c>: las bitácoras del día van en <c>&lt;AAAA&gt;\&lt;MES EN LETRAS&gt;\&lt;DÍA&gt;\</c>
 /// —la misma estructura que la carpeta del día de las salidas, pero sin la carpeta del lote— y las copias de lo que
-/// se vacía, en <c>Respaldos\&lt;AAAA&gt;\&lt;MES EN LETRAS&gt;\&lt;DÍA&gt;\</c>, al mismo nivel que la carpeta
+/// se vacía, en <c>Descartados\&lt;AAAA&gt;\&lt;MES EN LETRAS&gt;\&lt;DÍA&gt;\</c>, al mismo nivel que la carpeta
 /// del año. Los días ya escritos se siguen buscando donde estaban:
 /// <c>%LOCALAPPDATA%\FonPrebel\Logs\&lt;AAAA-MM-DD&gt;</c>.
 /// </para>
@@ -28,8 +28,8 @@ public sealed class LogPathProvider : ILogPathProvider
     /// <summary>Nombre fijo de la subcarpeta de la bitácora dentro de la raíz de las salidas.</summary>
     public const string LogsFolderName = "Logs";
 
-    /// <summary>Subcarpeta de las copias de las bitácoras vaciadas, dentro de <see cref="LogsFolderName"/>.</summary>
-    public const string BackupFolderName = "Respaldos";
+    /// <summary>S163: subcarpeta de las copias de las bitácoras borradas, dentro de <see cref="LogsFolderName"/>.</summary>
+    public const string BackupFolderName = "Descartados";
 
     /// <summary>Formato de la carpeta diaria de los días ya escritos: <c>AAAA-MM-DD</c>.</summary>
     public const string LegacyDayFolderFormat = "yyyy-MM-dd";

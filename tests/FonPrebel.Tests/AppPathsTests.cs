@@ -10,7 +10,7 @@ namespace FonPrebel.Tests;
 /// <remarks>
 /// S159 (spec 0.57): la bitácora vive en la subcarpeta <c>Logs</c> de la raíz de las salidas —la carpeta
 /// configurada o, sin ella, <c>Salida</c> local—, con las bitácoras del día en
-/// <c>Logs\AAAA\MES EN LETRAS\DÍA</c> y las copias de lo vaciado en <c>Logs\Respaldos\AAAA\MES EN
+/// <c>Logs\AAAA\MES EN LETRAS\DÍA</c> y las copias de lo vaciado en <c>Logs\Descartados\AAAA\MES EN
 /// LETRAS\DÍA</c>; la carpeta <c>Logs</c> queda oculta. Los días ya escritos se siguen buscando en
 /// <c>%LOCALAPPDATA%\FonPrebel\Logs\AAAA-MM-DD</c>.
 /// </remarks>
@@ -177,7 +177,7 @@ public sealed class AppPathsTests : IDisposable
     }
 
     /// <summary>
-    /// S159 (spec 0.57, regla 4): las copias de las bitácoras vaciadas van en <c>Logs\Respaldos</c>, al mismo nivel
+    /// S159 (spec 0.57, regla 4): las copias de las bitácoras vaciadas van en <c>Logs\Descartados</c>, al mismo nivel
     /// que la carpeta del año.
     /// </summary>
     [Fact]
@@ -189,7 +189,7 @@ public sealed class AppPathsTests : IDisposable
         DateOnly date = new(2026, 12, 22);
 
         Assert.Equal(
-            Path.Combine(paths.LogsDirectory, "Respaldos", "2026", "DICIEMBRE", "22"),
+            Path.Combine(paths.LogsDirectory, "Descartados", "2026", "DICIEMBRE", "22"),
             paths.LogsBackupDirectory(date));
         Assert.True(Directory.Exists(paths.LogsBackupDirectory(date)));
         Assert.True(

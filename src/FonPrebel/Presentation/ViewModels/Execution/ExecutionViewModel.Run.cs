@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FonPrebel.Application.Execution;
@@ -89,10 +89,10 @@ public sealed partial class ExecutionViewModel
     /// INICIAR: corre las fases 1 y 2 sobre lo configurado. No arranca con el gate cerrado ni con el proceso
     /// ya en curso, así que pulsarlo dos veces no lee ni escribe dos veces.
     /// </summary>
-    [RelayCommand(CanExecute = nameof(CanStart))]
+    [RelayCommand(CanExecute = nameof(CanRunStart))]
     private async Task StartAsync()
     {
-        if (!CanStart || _disposed)
+        if (!CanRunStart || _disposed)
         {
             return;
         }
@@ -183,6 +183,67 @@ public sealed partial class ExecutionViewModel
             // cualquiera de las dos paradas del analista—.
             MarkRunStopped();
             IsRunning = false;
+
+            // S155 (spec 0.55): al terminar la corrida —bien, fallida, cancelada o detenida— la pantalla vuelve a
+            // leer el estado: cabecera, estado, hora y banderas del play al día. Una parada conserva su cabecera
+            // terminal ya puesta por HonourCancel.
+            await ReloadStateAfterRunAsync(keepTerminalHeader: _cancelHonoured).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>
+    /// S155: el arranque exige también que el chequeo de rutas no esté bloqueando. El botón ya lo consulta, pero
+    /// la acción tiene que respetarlo igual que <see cref="CanStart"/>.
+    /// </summary>
+    private bool CanRunStart => CanStart && !HasBlockingInputRoutes;
+
+    /// <summary>
+    /// S155: relee el estado persistido al terminar una corrida. Conserva el aviso del resultado y, en las dos
+    /// paradas del analista, la cabecera terminal que HonourCancel dejó a la vista. Sin lector ni sonda no hace
+    /// nada, así las pantallas sin estado persistido siguen como estaban.
+    /// </summary>
+    private async Task ReloadStateAfterRunAsync(bool keepTerminalHeader)
+    {
+        if (_disposed || (_reader is null && _startProbe is null))
+        {
+            return;
+        }
+
+        bool hadNotice = HasNotice;
+        string noticeText = NoticeText;
+        InfoBarSeverity noticeSeverity = NoticeSeverity;
+        string code = BatchCode;
+        string period = PeriodText;
+        string status = BatchStatusText;
+        string color = BatchStatusColor;
+        string started = StartedAtText;
+        string execution = ExecutionText;
+        bool hasBatch = HasBatch;
+
+        try
+        {
+            await RefreshAsync().ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // Otro refresco o el cierre de la vista canceló la lectura: no se pisa lo que ya se mostró.
+        }
+
+        if (keepTerminalHeader)
+        {
+            BatchCode = code;
+            PeriodText = period;
+            BatchStatusText = status;
+            BatchStatusColor = color;
+            StartedAtText = started;
+            ExecutionText = execution;
+            HasBatch = hasBatch;
+            OnPropertyChanged(nameof(ShowsEmptyState));
+        }
+
+        if (hadNotice && !HasNotice)
+        {
+            ShowNotice((noticeText, noticeSeverity));
         }
     }
 

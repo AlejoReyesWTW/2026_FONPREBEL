@@ -1,4 +1,4 @@
-using FonPrebel.Domain.Enums;
+﻿using FonPrebel.Domain.Enums;
 
 namespace FonPrebel.Presentation.ViewModels.Execution;
 
@@ -63,6 +63,36 @@ public sealed partial class PhaseProgress
         _ranInSession = true;
         OnPropertyChanged(nameof(HasRun));
         OnPropertyChanged(nameof(RunOutcome));
+    }
+
+    /// <summary>
+    /// S155: la corrida terminó y su foto persistida vuelve a mandar. No borra el conteo —lo reconstruye
+    /// <see cref="Reset"/> desde el estado guardado—; sólo suelta las marcas de esta sesión.
+    /// </summary>
+    internal void ForgetSessionRun()
+    {
+        bool hadRun = _ranInSession;
+        bool hadOutcome = _outcome is not null;
+        bool wasWorking = _isWorking;
+
+        _ranInSession = false;
+        _outcome = null;
+        _isWorking = false;
+
+        if (hadRun)
+        {
+            OnPropertyChanged(nameof(HasRun));
+        }
+
+        if (hadRun || hadOutcome)
+        {
+            OnPropertyChanged(nameof(RunOutcome));
+        }
+
+        if (wasWorking)
+        {
+            OnPropertyChanged(nameof(IsWorking));
+        }
     }
 
     /// <summary>

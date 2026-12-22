@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Infrastructure.Logging;
@@ -142,6 +142,7 @@ public sealed partial class ExecutionViewModel
         {
             WatchInputs(null);
             ApplyReadiness(StartReadiness.Clear);
+            _reportedInputRoutesLog = string.Empty;
             ShowInputRoutes(InputRoutesFinding.None);
 
             return;
@@ -257,105 +258,6 @@ public sealed partial class ExecutionViewModel
         string? planillaSheet = await ReadSettingAsync(AppConfigurationKeys.PlanillaSheet).ConfigureAwait(true);
 
         return new StartReadinessRequest(basePath, planillaPath, planillaSheet);
-    }
-
-    /// <summary>S152 y S154: el chequeo de rutas de los insumos, que corre después de la sonda. Las rutas cruzadas,
-    /// los papeles invertidos o una hoja de la BASE sin importes en <c>CUOTA MENSUAL</c> dejan el play inactivo con
-    /// su leyenda; lo que no se puede leer no bloquea: se avisa.</summary>
-    private async Task ApplyInputRoutesAsync(StartReadiness readiness, CancellationToken token)
-    {
-        // El archivo tomado por otro programa ya tiene su aviso propio: mientras esté, no se lee la hoja de la BASE.
-        if (readiness.LockedInputs.Count > 0)
-        {
-            ShowInputRoutes(InputRoutesFinding.None);
-            return;
-        }
-
-        string? basePath = await ReadSettingAsync(AppConfigurationKeys.ConsolidadoPath).ConfigureAwait(true);
-        string? baseSheet = await ReadSettingAsync(AppConfigurationKeys.ConsolidatedSheet).ConfigureAwait(true);
-        string? planillaPath = await ReadSettingAsync(AppConfigurationKeys.PlanillaPath).ConfigureAwait(true);
-        string? planillaSheet = await ReadSettingAsync(AppConfigurationKeys.PlanillaSheet).ConfigureAwait(true);
-        InputRoutesFinding finding = await InspectInputRoutesAsync(basePath, baseSheet, planillaPath, planillaSheet, token).ConfigureAwait(true);
-
-        if (!token.IsCancellationRequested)
-        {
-            ShowInputRoutes(finding);
-        }
-    }
-
-    /// <summary>
-    /// S152 y S154: primero las rutas cruzadas —mismo archivo y misma hoja— y después el CONTENIDO: qué libro es
-    /// cada uno, con los papeles al derecho (<c>Consolidado 1</c> = el Excel anual con los importes;
-    /// <c>Consolidado 2</c> = la planilla que se rellena).
-    /// </summary>
-    private async Task<InputRoutesFinding> InspectInputRoutesAsync(string? basePath, string? baseSheet, string? planillaPath, string? planillaSheet, CancellationToken token)
-    {
-        // Sin alguna de las cuatro claves no hay nada que comparar: el aviso del Anexo D ya dice que falta configurar.
-        if (string.IsNullOrWhiteSpace(basePath) || string.IsNullOrWhiteSpace(baseSheet)
-            || string.IsNullOrWhiteSpace(planillaPath) || string.IsNullOrWhiteSpace(planillaSheet))
-        {
-            return InputRoutesFinding.None;
-        }
-
-        string baseName = basePath.Trim();
-        string sheetName = baseSheet.Trim();
-        string planillaName = planillaPath.Trim();
-        string planillaSheetName = planillaSheet.Trim();
-
-        bool sameFile = string.Equals(NormalizePath(baseName), NormalizePath(planillaName), StringComparison.OrdinalIgnoreCase);
-
-        if (sameFile && string.Equals(sheetName, planillaSheetName, StringComparison.OrdinalIgnoreCase))
-        {
-            return new(true, ExecutionNotices.CrossedInputRoutes);
-        }
-
-        if (_workbooks is not { } workbooks)
-        {
-            return UnverifiedBaseQuota(Path.GetFileName(baseName), sheetName);
-        }
-
-        InputRolesCheck check = await Task
-            .Run(() => InputSheetRoles.Inspect(workbooks, baseName, sheetName, planillaName, planillaSheetName), token)
-            .ConfigureAwait(true);
-
-        return FindingFor(check, Path.GetFileName(baseName), sheetName, Path.GetFileName(planillaName), planillaSheetName);
-    }
-
-    /// <summary>S152 y S154: el veredicto del contenido en la leyenda de Ejecución; lo no comprobable no bloquea (T99).</summary>
-    private static InputRoutesFinding FindingFor(
-        InputRolesCheck check,
-        string baseFile,
-        string baseSheet,
-        string planillaFile,
-        string planillaSheet) =>
-        check.Verdict switch
-        {
-            InputRolesVerdict.Swapped => new(true, InputRolesNotices.SwappedRoutesLegend(baseFile, baseSheet, planillaFile, planillaSheet)),
-            InputRolesVerdict.PlanillaAsConsolidated1 => new(true, InputRolesNotices.PlanillaInBaseSlotLegend(baseFile, baseSheet)),
-            InputRolesVerdict.BaseAsConsolidated2 => new(true, InputRolesNotices.BaseInPlanillaSlotLegend(planillaFile, planillaSheet)),
-            InputRolesVerdict.BaseWithoutAmounts => new(true, ExecutionNotices.BaseWithoutAmounts(baseFile, baseSheet)),
-            InputRolesVerdict.Unverified when check.Consolidated1 is null || !check.Consolidated1.HasBaseColumns
-                => UnverifiedBaseQuota(baseFile, baseSheet),
-            InputRolesVerdict.Unverified => new(false, InputRolesNotices.PlanillaUnverifiedLegend(planillaFile, planillaSheet)),
-            _ => InputRoutesFinding.None,
-        };
-
-    /// <summary>La hoja de la BASE no se pudo leer: no se inventa un problema, pero la pantalla no calla (S152).</summary>
-    private static InputRoutesFinding UnverifiedBaseQuota(string fileName, string sheetName) =>
-        new(false, ExecutionNotices.BaseQuotaUnverified(fileName, sheetName));
-
-    /// <summary>Publica el hallazgo en un solo paso: la leyenda y, si bloquea, el play inactivo (S152).</summary>
-    private void ShowInputRoutes(InputRoutesFinding finding)
-    {
-        HasInputRoutesAlert = finding.Text.Length > 0;
-        InputRoutesAlertText = finding.Text;
-        HasBlockingInputRoutes = finding.BlocksStart;
-    }
-
-    /// <summary>S152: lo que encontró el chequeo de rutas —si bloquea el play— y la leyenda que lo explica.</summary>
-    private sealed record InputRoutesFinding(bool BlocksStart, string Text)
-    {
-        internal static InputRoutesFinding None { get; } = new(false, string.Empty);
     }
 
     /// <summary>

@@ -86,6 +86,7 @@ public sealed partial class ExecutionViewModel
             IsRunning = false;
             NotifyCurrentStepChanged();
             await RefreshReportAvailabilityAsync().ConfigureAwait(true);
+            await ReloadStateAfterRunAsync(keepTerminalHeader: false).ConfigureAwait(true);
         }
     }
 

@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FonPrebel.Application.Execution;
 using FonPrebel.Application.Interfaces;
@@ -77,6 +77,38 @@ public sealed class RunProgress : ObservableObject
         if (_omitted.Add(phase))
         {
             OnPropertyChanged(nameof(OmittedPhases));
+        }
+    }
+
+    /// <summary>
+    /// S155: el lote de la sesión ya no está activo o se canceló. Los cinco anillos, contadores y marcas de la
+    /// corrida vuelven a cero, para que no quede congelado el avance de una corrida anterior.
+    /// </summary>
+    public void ResetSessionRun()
+    {
+        _omitted.Clear();
+        OnPropertyChanged(nameof(OmittedPhases));
+
+        foreach (PhaseProgress phase in _phases)
+        {
+            phase.Reset();
+        }
+
+        OnPropertyChanged(nameof(ClosedCount));
+        OnPropertyChanged(nameof(Fraction));
+        OnPropertyChanged(nameof(Percent));
+        OnPropertyChanged(nameof(PercentText));
+    }
+
+    /// <summary>
+    /// S155: deja que la foto persistida decida el avance de las fases que corrieron en esta sesión. La siguiente
+    /// llamada a <see cref="ApplyPersistedRun"/> las reconstruye desde el estado guardado.
+    /// </summary>
+    public void ForgetSessionRun()
+    {
+        foreach (PhaseProgress phase in _phases)
+        {
+            phase.ForgetSessionRun();
         }
     }
 

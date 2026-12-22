@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FonPrebel.Application.Execution;
 using FonPrebel.Application.Interfaces;
@@ -70,8 +70,25 @@ public sealed partial class ExecutionViewModel
                     || last?.Status == BatchStatus.EJECUTANDO);
         }
 
+        // S155 (spec 0.55): si el lote de la sesión ya no está activo o se canceló, los anillos vuelven a 0 y no
+        // sobrevive el avance congelado de la corrida anterior. Si quedó interrumpido, los anillos se leen de la
+        // foto persistida en vez de la marcas de la sesión.
+        bool hadSessionLot = _batch?.BatchId is not null || _finishedLot?.BatchId is not null || BatchCode.Length > 0;
+        bool dropSessionRun = hadSessionLot
+            && (_cancelHonoured || batch is null || BatchStatusRules.IsTerminal(batch.Status));
+        bool reconcileSessionRun = hadSessionLot && !_cancelHonoured && result.Interrupted is not null && batch is not null;
+
+        if (dropSessionRun)
+        {
+            RunProgress.ResetSessionRun();
+        }
+        else if (reconcileSessionRun)
+        {
+            RunProgress.ForgetSessionRun();
+        }
+
         // S131 (spec 0.46): un solo punto decide qué ejecución pintan los cinco anillos.
-        BuildPhases(ShownExecution(batch));
+        BuildPhases(dropSessionRun ? null : ShownExecution(batch));
 
         // T14: la fase 3 COMPLETADA del lote cargado se recuerda para el botón «Enviar correos» y el registro de la
         // corrida en memoria se ata al lote abierto, para que el envío funcione al reabrir la aplicación.

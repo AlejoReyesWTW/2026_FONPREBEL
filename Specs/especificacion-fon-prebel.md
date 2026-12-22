@@ -1,6 +1,6 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.51 -- Una sola carpeta por ejecución: los archivos de cada lote se guardan siempre bajo la carpeta de su día, con el mes en letras y la carpeta del lote nombrada con el mes de esa misma ruta**\
+**Versión 0.51 -- Una sola carpeta por ejecución: los archivos de cada lote se guardan siempre bajo la carpeta de su día, con el mes en letras y la carpeta del lote nombrada con su código consecutivo `LOT-`**\
 **Estado:** Borrador en construcción.\
 **Documento base:** Versión 0.50.\
 **Fecha de actualización:** 21 de diciembre de 2026.
@@ -412,10 +412,14 @@ Reglas acordadas:
 
 1.  Cada lote debe tener un identificador único y legible.
 2.  El identificador debe permitir reconocer el lote y relacionarlo con
-    su fecha/periodo.
-3.  El formato definitivo del identificador está pendiente de
-    confirmación. Como ejemplo ilustrativo se mencionó `2026-11-002`; no
-    debe considerarse todavía un formato obligatorio.
+    su fecha/periodo: esa relación viaja en la **carpeta** donde se
+    guardan sus archivos (con la fecha de la ejecución), en la ficha del
+    lote (columna «Periodo») y en el **periodo** que muestran el informe y
+    el PDF, no en el código.
+3.  El identificador del lote es su **código**: el prefijo `LOT-` con su
+    número consecutivo único de tres dígitos (`LOT-048`), sin año ni mes
+    (apartado 2.12.2). El ejemplo `2026-11-002`, con año y mes, que se
+    mencionó al principio, no se usa.
 4.  Si la aplicación se cierra, el equipo se apaga o el proceso se
     interrumpe, al volver a abrirla debe consultar el estado persistido
     y ofrecer continuar el mismo lote cuando sea seguro hacerlo.
@@ -824,7 +828,7 @@ vistazo y para que se sepa a qué lote pertenecen.
 **Carpetas**
 
 -   Todo lo que produce una ejecución (los **PDF**, el **Excel de respaldo** del archivo original y el **informe de notificaciones**) se guarda en **una sola carpeta**, la de esa ejecución: `<raíz>\<AAAA>\<MES>\<DÍA>\<CÓDIGO DEL LOTE>\`. El año, el mes y el día son los de la **fecha en que empezó la ejecución**, de modo que todos sus archivos van siempre juntos, aunque la corrida cruce la medianoche. El **mes** se escribe con su **nombre en español y en mayúsculas** (ENERO, FEBRERO, … NOVIEMBRE, DICIEMBRE) y el **día** es su **número sin ceros** (7, 22).
--   La **carpeta del lote** se nombra con el **código del lote**, y ese código lleva el **mes de la misma ruta** en **tres letras** (ENE, FEB, MAR, ABR, MAY, JUN, JUL, AGO, SEP, OCT, NOV, DIC): `<AAAA>-<MES>-<SECUENCIA>`, por ejemplo `2026-NOV-047` dentro de `2026\NOVIEMBRE\22\`. Como el código ya no lleva el periodo procesado, el **periodo** sigue visible en la fila del **Historial** («Periodo»), en el **informe** y en el **PDF**.
+-   La **carpeta del lote** se nombra con el **código del lote**, que es el **número consecutivo único del lote con el prefijo `LOT-`**: `LOT-048` (tres dígitos con ceros), **sin año ni mes**, por ejemplo `LOT-048` dentro de `2026\NOVIEMBRE\22\`. El **contador consecutivo no cambia** (mismo alcance, mismo reinicio y mismos tres dígitos): sólo se le quita el prefijo de fecha y se le añade `LOT-`. El código identifica el lote con un **número único y consecutivo**, sin fechas, para que la etiqueta del lote no se confunda con el periodo ni con la fecha de ejecución, que aparecen en su propio campo. Como el código no lleva el periodo procesado, el **periodo** sigue visible en la fila del **Historial** («Periodo»), en el **informe** y en el **PDF**.
 -   Los **PDF descartados** van en la misma estructura, bajo la raíz de **Descartados**: `<Descartados>\<AAAA>\<MES>\<DÍA>\<CÓDIGO DEL LOTE>\`.
 -   Los archivos **que ya están en disco no se mueven ni se renombran**: la estructura nueva aplica a partir de su entrada en vigor.
 -   La base de datos guarda la ruta completa de cada PDF, así que el cambio de
@@ -1868,8 +1872,8 @@ botones de acción aparte para cada paso.
     de respaldo, de informe y de descartados son los de la **fecha en que empezó la
     ejecución**, de modo que todos los archivos de un lote van siempre juntos aunque la
     corrida cruce la medianoche; el mes se escribe con su nombre en español y en
-    mayúsculas y el día sin ceros (apartado 2.12.2). El código del lote lleva el mes de
-    esa misma ruta en tres letras (por ejemplo `2026-NOV-047`). El asunto y el cuerpo del
+    mayúsculas y el día sin ceros (apartado 2.12.2). El código del lote es su número
+    consecutivo único con el prefijo `LOT-` (por ejemplo `LOT-048`), sin año ni mes. El asunto y el cuerpo del
     correo, y el período del PDF, siguen saliendo de la pestaña de la PLANILLA que se
     procesa.
 13. **Las fases 4 y 5 todavía no están construidas** (B5, B6, B7). Mientras no lo estén,
@@ -2438,7 +2442,7 @@ confirmados.
         Omitido) y el motivo es su explicación, o «—» si no la tiene.
 8.  **Nombre y ubicación del archivo.** El informe se llama
     `Informe de notificaciones <código del lote>.xlsx` (por ejemplo
-    `Informe de notificaciones 2026-12-044.xlsx`) y se escribe en la **carpeta de salida
+    `Informe de notificaciones LOT-048.xlsx`) y se escribe en la **carpeta de salida
     configurada**, en la subcarpeta del lote junto con sus PDFs (apartado 2.12.2).
 9.  **Cómo se llega a la Fase 5.** Terminada la Fase 4, el botón de juego ofrece
     **«Generar informe de notificaciones»**. La comprobación previa que avisa de que la
@@ -2784,7 +2788,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.48 | **Los datos de las tablas del Historial y reportes se pueden copiar** (apartado 2.31): el texto de las celdas de datos del lote y de cada persona es **seleccionable** y se copia con `Ctrl+C`, para que el analista lo pegue en Excel y lo busque; los encabezados no se copian y la sección sigue siendo de sólo lectura. La 0.47 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.47.md`. | Congelada |
 | 0.49 | **Copiar de verdad en el Historial y carga perezosa** (apartado 2.31): el menú contextual con **«Copiar»** y **«Copiar fila»** (tabuladores) sobre cualquier celda de datos, el **doble clic** para la palabra, el **triple clic** para todo el texto de la celda y `Ctrl+C` que **sí deja el dato en el portapapeles**, con aviso honesto si otra aplicación lo tiene tomado; el refresco de dos segundos **reutiliza las filas** y conserva la selección y el foco; y la **tabla de personas se carga sólo del lote abierto**, con los contadores de la página calculados en la base de datos. La 0.48 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.48.md`. | Congelada |
 | 0.50 | **Sin inicio de sesión en esta versión y con la versión a la vista** (apartado del menú lateral): la entrada «Inicio de sesión» se retira del menú lateral (la vista y su lógica se conservan en el código por si más adelante se activan) y en ese mismo lugar, al pie del menú a la izquierda, se muestra **«Versión 0.1.0»**, leída del ensamblado. La 0.49 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.49.md`. | Congelada |
-| 0.51 | **Una sola carpeta por ejecución** (apartado de carpetas de archivos): los PDF, el Excel de respaldo y el informe de cada lote se guardan bajo `<raíz>\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`, con el año, el mes y el día de la **fecha de inicio de la ejecución** (antes la carpeta se calculaba al escribir el archivo y un mismo lote quedaba repartido entre dos meses); el mes se escribe con su nombre en español en mayúsculas y el día sin ceros; el código del lote pasa a `<AAAA>-<MES DE TRES LETRAS>-<SECUENCIA>` (por ejemplo `2026-NOV-047`) y, como ya no lleva el periodo, el periodo sigue visible en el Historial, el informe y el PDF; los descartados usan la misma estructura bajo su propia raíz; y los archivos ya existentes no se mueven. La 0.50 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.50.md`. | Vigente |
+| 0.51 | **Una sola carpeta por ejecución** (apartado de carpetas de archivos): los PDF, el Excel de respaldo y el informe de cada lote se guardan bajo `<raíz>\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`, con el año, el mes y el día de la **fecha de inicio de la ejecución** (antes la carpeta se calculaba al escribir el archivo y un mismo lote quedaba repartido entre dos meses); el mes se escribe con su nombre en español en mayúsculas y el día sin ceros; el código del lote queda como `LOT-` más su número consecutivo de tres dígitos (por ejemplo `LOT-048`), sin año ni mes, para que la etiqueta del lote no se confunda con el periodo ni con la fecha de ejecución, y, como el código no lleva el periodo, el periodo sigue visible en el Historial, el informe y el PDF; los descartados usan la misma estructura bajo su propia raíz; y los archivos ya existentes no se mueven. La 0.50 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.50.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.53 -- La sesión de Outlook es siempre la del correo configurado: si el perfil de la app tiene iniciada la sesión de otra cuenta, se descarta y se entra con la configurada, y antes de enviar se comprueba el «De»**\
+**Versión 0.54 -- Insumos cruzados: si el Consolidado 1 y el Consolidado 2 apuntan al mismo archivo y hoja, o si el Consolidado 1 no trae importes, la aplicación no deja empezar y lo dice con una leyenda amarilla**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.52.\
+**Documento base:** Versión 0.53.\
 **Fecha de actualización:** 21 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1469,10 +1469,15 @@ empezar** que esas celdas tienen que estar vacías: **el sistema no reemplaza lo
 valores que ya están establecidos** y, con las celdas llenas, no puede calcular los
 totales.
 
-Los chequeos previos —archivo abierto y celdas llenas— se **vuelven a evaluar solos**: si
+#### Las rutas de los insumos no pueden estar cruzadas
+
+-   **Las rutas de los insumos no pueden estar cruzadas.** Antes de dejar jugar, la aplicación comprueba que el **Consolidado 1** (de donde saca las cuotas) y el **Consolidado 2** (la planilla que rellena el analista) **no apunten al mismo archivo y a la misma hoja**: si lo hacen, el botón de juego **queda deshabilitado** y aparece una **leyenda amarilla** que lo dice con claridad y señala **Configuración → Insumos** para corregirlo. Comprueba también que la hoja del Consolidado 1 **traiga algún importe en `CUOTA MENSUAL`**: si no trae ninguno, la Fase 2 no podría completar ningún grupo, así que el botón de juego **queda deshabilitado** y la leyenda **nombra el archivo, la hoja y la columna** que falta. Con las rutas correctas, el botón se habilita y **no hay leyenda**. El aviso de «el archivo está abierto» sigue siendo un aviso, no un bloqueo nuevo.
+
+Los chequeos previos —archivo abierto, celdas llenas y rutas cruzadas— se **vuelven a evaluar solos**: si
 el analista limpia las celdas o cierra el archivo, la aplicación lo detecta sin reiniciar,
 la leyenda desaparece y el play se habilita; si el archivo vuelve a quedar lleno o
-abierto, la leyenda aparece y el play se inactiva.
+abierto, la leyenda aparece y el play se inactiva. El chequeo de las rutas de los insumos
+se re-evalúa al cambiar las rutas o las hojas en Configuración.
 
 ### 2.25 Indicador de fase: anillo segmentado
 
@@ -2861,7 +2866,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.50 | **Sin inicio de sesión en esta versión y con la versión a la vista** (apartado del menú lateral): la entrada «Inicio de sesión» se retira del menú lateral (la vista y su lógica se conservan en el código por si más adelante se activan) y en ese mismo lugar, al pie del menú a la izquierda, se muestra **«Versión 0.1.0»**, leída del ensamblado. La 0.49 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.49.md`. | Congelada |
 | 0.51 | **Una sola carpeta por ejecución** (apartado de carpetas de archivos): los PDF, el Excel de respaldo y el informe de cada lote se guardan bajo `<raíz>\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`, con el año, el mes y el día de la **fecha de inicio de la ejecución** (antes la carpeta se calculaba al escribir el archivo y un mismo lote quedaba repartido entre dos meses); el mes se escribe con su nombre en español en mayúsculas y el día sin ceros; el código del lote queda como `LOT-` más su número consecutivo de tres dígitos (por ejemplo `LOT-048`), sin año ni mes, para que la etiqueta del lote no se confunda con el periodo ni con la fecha de ejecución, y, como el código no lleva el periodo, el periodo sigue visible en el Historial, el informe y el PDF; los descartados usan la misma estructura bajo su propia raíz; y los archivos ya existentes no se mueven. La 0.50 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.50.md`. | Congelada |
 | 0.52 | **La Fase 5 arranca sola al terminar el envío** (apartados de envío y Fase 5): al terminar el envío de correos se hace el **segundo intento** automático de los `FALLIDO` e `INCIERTO` (los inciertos incluidos, con el riesgo de duplicado que el analista acepta) y **después se genera el informe** del lote, sin que el analista pulse nada; lo que no se pudo enviar tras ese segundo intento se reporta como **«no se pudo enviar después del segundo intento»**, con su motivo, **en la bitácora** (sin direcciones, asuntos ni cuerpos) y **en la hoja «No notificados»** del reporte; el **reintento manual** se conserva en un botón propio con flecha circular debajo del play (tercer intento) y regenera el informe; los **pasos de la fase** dicen la verdad y se ven en vivo (con el paso en curso junto al indicador) y el anillo llega al 100 % antes del reinicio; y al volver a Ejecución el estado del lote recién terminado no desaparece. La 0.51 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.51.md`. | Congelada |
-| 0.53 | **La sesión de Outlook es la del correo configurado** (apartado de conexión y envío): la app lee con qué cuenta está iniciada la sesión de su propio perfil y, si no es la cuenta configurada, la descarta y vuelve a entrar con la configurada (contraseña y verificación en dos pasos si hace falta); además, antes de enviar comprueba el «De» del mensaje compuesto y no envía si no es la cuenta configurada; y «Comprobar conexión» nombra la cuenta con la que la sesión responde, de modo que ya no puede engañar. La 0.52 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.52.md`. | Vigente |
+| 0.53 | **La sesión de Outlook es la del correo configurado** (apartado de conexión y envío): la app lee con qué cuenta está iniciada la sesión de su propio perfil y, si no es la cuenta configurada, la descarta y vuelve a entrar con la configurada (contraseña y verificación en dos pasos si hace falta); además, antes de enviar comprueba el «De» del mensaje compuesto y no envía si no es la cuenta configurada; y «Comprobar conexión» nombra la cuenta con la que la sesión responde, de modo que ya no puede engañar. La 0.52 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.52.md`. | Congelada |
+| 0.54 | **Insumos cruzados: no se deja empezar** (apartado de chequeos previos al iniciar): si el Consolidado 1 y el Consolidado 2 apuntan al mismo archivo y a la misma hoja, o si la hoja del Consolidado 1 no trae ningún importe en `CUOTA MENSUAL`, el botón de juego **queda deshabilitado** y una **leyenda amarilla** explica con claridad qué se puso mal (archivo, hoja y columna) y que se corrige en **Configuración → Insumos**; con las rutas correctas no hay leyenda. La 0.53 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.53.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

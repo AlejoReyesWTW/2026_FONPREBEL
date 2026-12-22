@@ -145,7 +145,8 @@ public sealed class ExecutionPeriodFoldersTests
         DateTime local = createdAtUtc.ToLocalTime();
         string discarded = Path.Combine(
             fixture.OutputFolder,
-            DiscardedFolderPolicy.DefaultFolderName,
+            BatchFolderResolver.PdfFolderName,
+            BatchFolderResolver.DiscardedFolderName,
             local.Year.ToString("0000"),
             MonthFolders[local.Month - 1],
             local.Day.ToString(),
@@ -174,7 +175,8 @@ public sealed class ExecutionPeriodFoldersTests
             ExecutionPdfFixture.CompleteFullName + ".pdf");
         string discardedFolder = Path.Combine(
             fixture.OutputFolder,
-            DiscardedFolderPolicy.DefaultFolderName,
+            BatchFolderResolver.PdfFolderName,
+            BatchFolderResolver.DiscardedFolderName,
             YearFolder(createdAtUtc),
             MonthFolder(createdAtUtc),
             DayFolder(createdAtUtc),

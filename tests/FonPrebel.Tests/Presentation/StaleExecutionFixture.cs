@@ -225,7 +225,7 @@ internal sealed class StaleExecutionFixture : IDisposable
     /// </summary>
     internal string DiscardedBatchFolder(string batchCode, DateTime createdAtUtc) =>
         BatchFolderResolver.DiscardedBatchFolder(
-            Path.Combine(OutputFolder, DiscardedFolderPolicy.DefaultFolderName),
+            Path.Combine(OutputFolder, BatchFolderResolver.PdfFolderName, BatchFolderResolver.DiscardedFolderName),
             createdAtUtc.ToLocalTime(),
             batchCode);
 

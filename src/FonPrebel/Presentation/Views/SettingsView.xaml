@@ -260,17 +260,31 @@
                 </StackPanel>
             </shared:SettingsCard>
 
-            <!-- S41 y S158: la tarjeta dice que ahí van las dos rutas de salida de la app: los PDF y los informes. -->
+            <!-- S41, S158 y S163: la tarjeta dice que ahí van las rutas de salida de la app: los PDF, los reportes y la bitácora. -->
             <shared:SettingsCard Section="{Binding Output}"
                                  IsMandatory="{Binding Output.IsMandatoryCard}"
                                  IsComplete="{Binding Output.IsComplete}">
                 <StackPanel>
                     <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
-                               Text="Acá se configuran las rutas de salida de la app: la carpeta de los PDF de cada jubilado, la de los descartados y la carpeta de los informes de notificaciones." />
+                               Text="Acá se configuran las rutas de salida de la app: la carpeta de los PDF de cada jubilado, la de los descartados, la carpeta de los reportes de notificaciones y la carpeta de la bitácora, que es de sólo lectura." />
+                    <!-- S162: recomendación cuando la carpeta configurada es una ruta vieja terminada en «\PDFs».
+                         No bloquea el guardado: es una recomendación, no un error. -->
                     <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#9D5D00"
-                               Text="{Binding Output.ReportsFolderWarning, Mode=OneWay}"
-                               Visibility="{Binding Output.ShowsReportsFolderWarning, Converter={StaticResource FieldStateToVisibility}}" />
+                               Text="{Binding Output.PdfRootWarning, Mode=OneWay}"
+                               Visibility="{Binding Output.ShowsPdfRootWarning, Converter={StaticResource FieldStateToVisibility}}" />
                     <ItemsControl ItemsSource="{Binding Output.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
+                    <!-- S162 (spec 0.57, §2.29): la ruta de la bitácora, de sólo lectura y copiable: la app la crea
+                         y la mantiene, así que no se escribe ni se cambia. -->
+                    <layout:ResponsiveColumnsPanel Style="{StaticResource PageFormRow}" Margin="0,12,0,0">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource PageFormLabel}" Text="{Binding Output.LogsFolderLabel}" />
+                            <TextBlock Style="{StaticResource PageFormHint}" Text="{Binding Output.LogsFolderHint}" />
+                        </StackPanel>
+                        <StackPanel>
+                            <ui:TextBox Focusable="True" IsTabStop="True" IsReadOnly="True"
+                                        Text="{Binding Output.LogsFolderPath, Mode=OneWay}" />
+                        </StackPanel>
+                    </layout:ResponsiveColumnsPanel>
                 </StackPanel>
             </shared:SettingsCard>
 

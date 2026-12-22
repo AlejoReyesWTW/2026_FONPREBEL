@@ -57,6 +57,7 @@ public sealed partial class SettingsViewModel : SectionViewModel
         IConnectionMonitor connectionMonitor,
         IConfirmationDialog confirmationDialog,
         IWorkbookReader workbookReader,
+        ILogPathProvider logPaths,
         ILogger<SettingsViewModel> logger,
         TimeSpan? minimumIndicatorDuration = null)
         : base("settings", "Configuración",
@@ -83,7 +84,7 @@ public sealed partial class SettingsViewModel : SectionViewModel
             configurationStore,
             workbookReader,
             minimumIndicatorDuration);
-        Output = new OutputSettingsViewModel(configurationStore, minimumIndicatorDuration);
+        Output = new OutputSettingsViewModel(configurationStore, logPaths, minimumIndicatorDuration);
         Intervals = new IntervalsSettingsViewModel(configurationStore, minimumIndicatorDuration);
 
         foreach (SettingsSectionViewModel section in Sections)

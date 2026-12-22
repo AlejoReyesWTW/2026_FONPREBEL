@@ -239,8 +239,13 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
         return BatchFolderResolver.BatchFolder(OutputFolder, batch.CreatedAtUtc.ToLocalTime(), batch.Code);
     }
 
-    /// <summary>Raíz de la carpeta de descartados de la corrida: la configurada o la subcarpeta por omisión.</summary>
-    internal string DiscardedRoot => DiscardedFolderPolicy.Resolve(DiscardedFolder, OutputFolder, Paths.Root);
+    /// <summary>Raíz de la carpeta de descartados de la corrida: la configurada o la subcarpeta de descartados
+    /// dentro de la carpeta de los PDFs (S163, estructura corregida del analista).</summary>
+    internal string DiscardedRoot =>
+        !string.IsNullOrWhiteSpace(DiscardedFolder)
+            ? DiscardedFolder
+            : BatchFolderResolver.DiscardRoot(OutputFolder, Path.Combine(Paths.Root, AppPaths.SalidaFolderName))
+                ?? Path.Combine(OutputFolder, BatchFolderResolver.PdfFolderName, BatchFolderResolver.DiscardedFolderName);
 
     /// <summary>
     /// S143: carpeta del lote más reciente dentro de los descartados,

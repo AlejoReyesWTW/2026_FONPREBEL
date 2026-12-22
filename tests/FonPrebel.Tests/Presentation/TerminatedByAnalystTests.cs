@@ -65,7 +65,7 @@ public sealed class TerminatedByAnalystTests
         Assert.NotEqual(fixture.OriginalPlanillaHash, ExecutionPdfFixture.Hash(fixture.PlanillaPath));
         Assert.True(File.Exists(fixture.PdfPathFor(ExecutionPdfFixture.CompleteCedula)));
         Assert.False(
-            Directory.Exists(Path.Combine(fixture.OutputFolder, DiscardedFolderPolicy.DefaultFolderName)));
+            Directory.Exists(Path.Combine(fixture.OutputFolder, BatchFolderResolver.PdfFolderName, BatchFolderResolver.DiscardedFolderName)));
         Assert.Equal(PdfStatus.GENERADO, recipient.PdfStatus);
         Assert.Equal(fixture.PdfPathFor(ExecutionPdfFixture.CompleteCedula), recipient.PdfPath);
         Assert.Equal(TerminatedLabel, fixture.Execution.BatchStatusText);
@@ -107,7 +107,7 @@ public sealed class TerminatedByAnalystTests
         Assert.Equal(writtenHash, ExecutionPdfFixture.Hash(fixture.PlanillaPath));
         Assert.True(File.Exists(fixture.PdfPathFor(ExecutionPdfFixture.CompleteCedula)));
         Assert.False(
-            Directory.Exists(Path.Combine(fixture.OutputFolder, DiscardedFolderPolicy.DefaultFolderName)));
+            Directory.Exists(Path.Combine(fixture.OutputFolder, BatchFolderResolver.PdfFolderName, BatchFolderResolver.DiscardedFolderName)));
         Assert.Equal(TerminatedLabel, fixture.Execution.BatchStatusText);
 
         await AssertTerminalAndPlayOffersNewRunAsync(fixture, batch.Id, execution.Id);

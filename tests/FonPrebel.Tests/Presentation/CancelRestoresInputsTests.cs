@@ -184,7 +184,7 @@ public sealed class CancelRestoresInputsTests
         Assert.Contains("no hay nada que restaurar", fixture.Execution.RunResultText, StringComparison.Ordinal);
 
         // Sin nada que descartar no se crea la carpeta de descartados: no se inventan archivos vacíos.
-        Assert.False(Directory.Exists(Path.Combine(fixture.LocalFolder, DiscardedFolderPolicy.DefaultFolderName)));
+        Assert.False(Directory.Exists(Path.Combine(fixture.LocalFolder, "Salida", BatchFolderResolver.PdfFolderName, BatchFolderResolver.DiscardedFolderName)));
     }
 
     /// <summary>
@@ -215,7 +215,7 @@ public sealed class CancelRestoresInputsTests
         Assert.StartsWith(configured, fixture.DiscardedBatchFolder, StringComparison.OrdinalIgnoreCase);
 
         Assert.False(
-            Directory.Exists(Path.Combine(fixture.OutputFolder, DiscardedFolderPolicy.DefaultFolderName)),
+            Directory.Exists(Path.Combine(fixture.OutputFolder, BatchFolderResolver.PdfFolderName, BatchFolderResolver.DiscardedFolderName)),
             "con carpeta configurada no se usa la subcarpeta por omisión.");
     }
 

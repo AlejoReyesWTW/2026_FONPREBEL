@@ -78,7 +78,7 @@ public sealed class StopHereTests
         }
 
         Assert.False(
-            Directory.Exists(Path.Combine(fixture.OutputFolder, DiscardedFolderPolicy.DefaultFolderName)),
+            Directory.Exists(Path.Combine(fixture.OutputFolder, BatchFolderResolver.PdfFolderName, BatchFolderResolver.DiscardedFolderName)),
             "«Detener aquí» no puede crear la carpeta de descartados ni la copia de evidencia.");
 
         // La PLANILLA no se restaura: queda como la dejó escrita la fase 2.
@@ -158,7 +158,7 @@ public sealed class StopHereTests
 
         Assert.True(File.Exists(generatedPdf), "el PDF generado tiene que quedarse en la carpeta de salida.");
         Assert.False(
-            Directory.Exists(Path.Combine(fixture.OutputFolder, DiscardedFolderPolicy.DefaultFolderName)),
+            Directory.Exists(Path.Combine(fixture.OutputFolder, BatchFolderResolver.PdfFolderName, BatchFolderResolver.DiscardedFolderName)),
             "«Detener aquí» no mueve PDFs ni guarda la copia de evidencia.");
 
         // La PLANILLA queda como la dejó la fase 2: no vuelve al respaldo.

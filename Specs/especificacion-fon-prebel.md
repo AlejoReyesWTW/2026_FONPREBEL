@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.51 -- Una sola carpeta por ejecución: los archivos de cada lote se guardan siempre bajo la carpeta de su día, con el mes en letras y la carpeta del lote nombrada con su código consecutivo `LOT-`**\
+**Versión 0.52 -- La Fase 5 arranca sola al terminar el envío, con un segundo intento automático y el reporte siempre generado: el analista no tiene que pulsar nada**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.50.\
+**Documento base:** Versión 0.51.\
 **Fecha de actualización:** 21 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -1423,6 +1423,16 @@ notificaciones, el anillo de la Fase 5 llega al 100 % (sus tres partes: armar
 las tablas, escribir el Excel y cerrar el lote) **antes** de que el ciclo
 termine y los anillos se reinicien.
 
+**Los pasos de la Fase 5 se ven en vivo y dicen la verdad.** La fase arranca sola al
+terminar el envío de correos (Fase 5, regla 9) y cada paso se marca cuando de verdad
+ocurrió: la marca de «armar las tablas del informe» no se pone verde antes de armar las
+tablas, se cede el turno de pintado después de cada marca para que se vean las
+transiciones (rojo, ámbar y verde), y **el paso en curso se muestra junto al indicador de
+la fase** (por ejemplo, «Escribe el Excel del informe»). El anillo de la Fase 5 llega al
+100 % antes de que el tablero se reinicie. Al terminar la corrida y **volver a
+Ejecución**, la fase 5 y el informe siguen siendo coherentes: el estado del lote recién
+terminado no desaparece al navegar.
+
 **El lote mostrado no es el lote actual.** Cuando la pantalla muestra un lote
 cargado, ese lote es sólo el que se está operando: el botón de juego **arranca
 un lote nuevo** con la PLANILLA del momento cuando corresponde y nunca reinicia
@@ -1814,10 +1824,14 @@ botones de acción aparte para cada paso.
 2.  **«Enviar correos» es el mismo play.** Cuando la fase 3 del lote cargado quedó
     COMPLETADA y el lote espera el envío, el play sigue activo, su leyenda y su nombre
     accesible dicen «Enviar correos» y al pulsarlo ejecuta la **fase 4**. No existe un
-    botón aparte de «Enviar correos». Cuando la fase 4 termina con correos `FALLIDO`, el
-    play pasa a decir «Reintentar envíos fallidos» y al pulsarlo ejecuta una tanda nueva
-    sólo con esos destinatarios fallidos; los `ENVIADO` no se reenvían y los omitidos
-    (sin correo o sin PDF) no entran. Si no quedan correos `FALLIDO`, el play deja de
+    botón aparte de «Enviar correos». Cuando la fase 4 termina con correos `FALLIDO` o
+    `INCIERTO`, la aplicación hace primero el **segundo intento** automático de esos
+    destinatarios y después genera el informe (Fase 5, reglas 9 y 10); el play pasa a
+    decir «Reintentar envíos fallidos» como **tercer intento**: al pulsarlo ejecuta una
+    tanda nueva sólo con esos destinatarios fallidos o inciertos —con el aviso de que
+    puede duplicar un correo— y al terminar **regenera el informe** para que no quede
+    viejo (Fase 5, regla 11); los `ENVIADO` no se reenvían y los omitidos (sin correo o
+    sin PDF) no entran. Si no quedan correos `FALLIDO` ni `INCIERTO`, el play deja de
     ofrecer el reintento.
 3.  Para que el play envíe se requiere la fase 3 COMPLETADA, **al menos un jubilado con
     su PDF en estado `GENERADO`** y correo, y **un correo activo configurado** (apartado
@@ -1827,12 +1841,18 @@ botones de acción aparte para cada paso.
     que corresponde: «Para enviar correos, debe configurar un correo» cuando falta el
     correo. No se muestra un botón que al pulsarlo solo puede negarse: eso es un botón
     que miente.
-5.  **«Generar reporte»** ejecuta la **fase 5**. Requiere la fase 4 terminada o sin envíos
-    pendientes.
+5.  **La fase 5 no se pulsa: arranca sola al terminar el envío.** Con la fase 4 terminada
+    o sin envíos pendientes, la aplicación hace primero el **segundo intento** de los
+    destinatarios `FALLIDO` o `INCIERTO` y **después** genera el **informe de
+    notificaciones** de ese lote, haya fallos o no, sin esperar ningún clic (Fase 5,
+    reglas 9 a 14). El botón de juego ya no ofrece «Generar informe de notificaciones» ni
+    hay un «Generar reporte» aparte.
 6.  **Ninguna fase arranca si la anterior no está COMPLETADA.** La cadena es estricta: se
     prefiere más tiempo a que un paso avance sobre una base que no terminó.
 7.  Cada paso, al terminar, **devuelve el botón al analista** con la leyenda del paso
-    siguiente. Nada encadena solo.
+    siguiente. La única cadena que corre sola es la del cierre del envío: al terminar la
+    fase 4 se hace el segundo intento automático y se genera el informe de notificaciones
+    (regla 5 y Fase 5, reglas 9 a 11).
 8.  **El botón de cancelar la ejecución existe sólo mientras hay un paso en curso.**
     Terminado el último paso del lote —o cancelado—, el botón de cancelar **desaparece** y
     no queda ningún botón de proceso activo: el lote terminó.
@@ -1915,8 +1935,9 @@ botones de acción aparte para cada paso.
     analista sepa en qué fase y en qué subproceso quedó.
 3.  **Un subproceso sigue siendo atómico**: su barra se llena cuando cierra, no a
     medias. No se inventa un porcentaje dentro de un paso que no lo tiene.
-4.  **Una fase que corre en milisegundos se verá llenarse de golpe.** Es la velocidad
-    real del proceso y no se frena de forma artificial.
+4.  **Una fase que corre en milisegundos se ve pasar por sus pasos.** El trabajo no se
+    ralentiza de forma artificial: lo que se hace es **ceder el turno de pintado**
+    después de cada marca para que las transiciones se vean en vivo (Fase 5, regla 12).
 
 #### Abrir el detalle y ver las divisiones
 
@@ -1976,7 +1997,10 @@ botones de acción aparte para cada paso.
     hora.
 2.  **Cada correo.** El envío de cada correo deja su línea: a quién se envió o que
     falló y por qué. La parada por sesión vencida deja su línea con el lote y el
-    resultado de los dos intentos.
+    resultado de los dos intentos. En la bitácora **nunca** se escribe la dirección de
+    correo, el asunto ni el cuerpo del mensaje: lo que no se pudo enviar tras el segundo
+    intento queda dicho **«no se pudo enviar después del segundo intento»**, con su
+    motivo (Fase 5, regla 10).
 3.  **Sin secretos.** La contraseña, el código de verificación y el contenido del
     correo no se registran nunca.
 
@@ -2444,12 +2468,31 @@ confirmados.
     `Informe de notificaciones <código del lote>.xlsx` (por ejemplo
     `Informe de notificaciones LOT-048.xlsx`) y se escribe en la **carpeta de salida
     configurada**, en la subcarpeta del lote junto con sus PDFs (apartado 2.12.2).
-9.  **Cómo se llega a la Fase 5.** Terminada la Fase 4, el botón de juego ofrece
-    **«Generar informe de notificaciones»**. La comprobación previa que avisa de que la
-    PLANILLA trae importes escritos en `CUOTA MENSUAL` o `TOTAL MENSUAL POLIZA` **no
-    bloquea a un lote ya avanzado**: esas celdas las llena la propia Fase 2, así que el
-    aviso sólo aplica a una corrida que empieza de cero. Con el informe generado, la
-    Fase 5 queda `COMPLETADA` y el lote se cierra.
+9.  **Al terminar el envío de correos, la Fase 5 arranca sola**: no hace falta que el
+    analista pulse nada. Primero se hace el **segundo intento** de los destinatarios que
+    quedaron `FALLIDO` o `INCIERTO` (los inciertos también, porque puede que ya salieron y
+    ese es el riesgo que el analista acepta); después se genera el **informe de
+    notificaciones** de ese lote, haya fallos o no. La hoja «No notificados» lista lo que
+    no salió.
+10. Lo que **no se pudo enviar tras el segundo intento** queda dicho **«no se pudo enviar
+    después del segundo intento»**, con su motivo, **en la bitácora** y **en el archivo de
+    reporte**; en la bitácora **nunca** se escribe la dirección de correo, el asunto ni el
+    cuerpo del mensaje. Los que sí salieron se reportan igual, en la hoja «Notificados».
+11. El **reintento manual** «Reintentar envíos fallidos» se conserva como **tercer
+    intento**, con su aviso de que puede duplicar un correo, y al terminar **regenera el
+    informe** para que no quede viejo.
+12. Los **pasos de la fase** (los que se pintan en rojo, ámbar y verde) **dicen la verdad**
+    y **se ven en vivo**: la marca de «armar las tablas del informe» no se pone verde antes
+    de armar las tablas, se cede el turno de pintado después de cada marca para que se vean
+    las transiciones, y **el paso en curso se muestra junto al indicador de la fase** (por
+    ejemplo, «Escribe el Excel del informe»). El anillo de la Fase 5 llega al **100 %**
+    antes de que el tablero se reinicie.
+13. Al terminar la corrida y **volver a Ejecución**, la fase 5 y el informe siguen siendo
+    coherentes: el estado del lote recién terminado no desaparece al navegar.
+14. **La comprobación previa no bloquea a un lote ya avanzado.** El aviso de que la
+    PLANILLA trae importes escritos en `CUOTA MENSUAL` o `TOTAL MENSUAL POLIZA` aplica sólo
+    a una corrida que empieza de cero: esas celdas las llena la propia Fase 2. Con el
+    informe generado, la Fase 5 queda `COMPLETADA` y el lote se cierra.
 
 Los datos de cada jubilado disponibles están en el Anexo B.
 
@@ -2788,7 +2831,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.48 | **Los datos de las tablas del Historial y reportes se pueden copiar** (apartado 2.31): el texto de las celdas de datos del lote y de cada persona es **seleccionable** y se copia con `Ctrl+C`, para que el analista lo pegue en Excel y lo busque; los encabezados no se copian y la sección sigue siendo de sólo lectura. La 0.47 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.47.md`. | Congelada |
 | 0.49 | **Copiar de verdad en el Historial y carga perezosa** (apartado 2.31): el menú contextual con **«Copiar»** y **«Copiar fila»** (tabuladores) sobre cualquier celda de datos, el **doble clic** para la palabra, el **triple clic** para todo el texto de la celda y `Ctrl+C` que **sí deja el dato en el portapapeles**, con aviso honesto si otra aplicación lo tiene tomado; el refresco de dos segundos **reutiliza las filas** y conserva la selección y el foco; y la **tabla de personas se carga sólo del lote abierto**, con los contadores de la página calculados en la base de datos. La 0.48 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.48.md`. | Congelada |
 | 0.50 | **Sin inicio de sesión en esta versión y con la versión a la vista** (apartado del menú lateral): la entrada «Inicio de sesión» se retira del menú lateral (la vista y su lógica se conservan en el código por si más adelante se activan) y en ese mismo lugar, al pie del menú a la izquierda, se muestra **«Versión 0.1.0»**, leída del ensamblado. La 0.49 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.49.md`. | Congelada |
-| 0.51 | **Una sola carpeta por ejecución** (apartado de carpetas de archivos): los PDF, el Excel de respaldo y el informe de cada lote se guardan bajo `<raíz>\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`, con el año, el mes y el día de la **fecha de inicio de la ejecución** (antes la carpeta se calculaba al escribir el archivo y un mismo lote quedaba repartido entre dos meses); el mes se escribe con su nombre en español en mayúsculas y el día sin ceros; el código del lote queda como `LOT-` más su número consecutivo de tres dígitos (por ejemplo `LOT-048`), sin año ni mes, para que la etiqueta del lote no se confunda con el periodo ni con la fecha de ejecución, y, como el código no lleva el periodo, el periodo sigue visible en el Historial, el informe y el PDF; los descartados usan la misma estructura bajo su propia raíz; y los archivos ya existentes no se mueven. La 0.50 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.50.md`. | Vigente |
+| 0.51 | **Una sola carpeta por ejecución** (apartado de carpetas de archivos): los PDF, el Excel de respaldo y el informe de cada lote se guardan bajo `<raíz>\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`, con el año, el mes y el día de la **fecha de inicio de la ejecución** (antes la carpeta se calculaba al escribir el archivo y un mismo lote quedaba repartido entre dos meses); el mes se escribe con su nombre en español en mayúsculas y el día sin ceros; el código del lote queda como `LOT-` más su número consecutivo de tres dígitos (por ejemplo `LOT-048`), sin año ni mes, para que la etiqueta del lote no se confunda con el periodo ni con la fecha de ejecución, y, como el código no lleva el periodo, el periodo sigue visible en el Historial, el informe y el PDF; los descartados usan la misma estructura bajo su propia raíz; y los archivos ya existentes no se mueven. La 0.50 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.50.md`. | Congelada |
+| 0.52 | **La Fase 5 arranca sola al terminar el envío** (apartados de envío y Fase 5): al terminar el envío de correos se hace el **segundo intento** automático de los `FALLIDO` e `INCIERTO` (los inciertos incluidos, con el riesgo de duplicado que el analista acepta) y **después se genera el informe** del lote, sin que el analista pulse nada; lo que no se pudo enviar tras ese segundo intento se reporta como **«no se pudo enviar después del segundo intento»**, con su motivo, **en la bitácora** (sin direcciones, asuntos ni cuerpos) y **en la hoja «No notificados»** del reporte; el **reintento manual** se conserva como tercer intento y regenera el informe; los **pasos de la fase** dicen la verdad y se ven en vivo (con el paso en curso junto al indicador) y el anillo llega al 100 % antes del reinicio; y al volver a Ejecución el estado del lote recién terminado no desaparece. La 0.51 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.51.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

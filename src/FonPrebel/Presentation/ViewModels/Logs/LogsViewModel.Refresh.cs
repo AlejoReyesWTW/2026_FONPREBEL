@@ -202,8 +202,14 @@ public sealed partial class LogsViewModel
             ExecutionLineCount = read.Execution.Count;
             ErrorLineCount = read.Errors.Count;
             InconsistencyLineCount = read.Inconsistencies.Count;
-            ReadErrorText = string.Empty;
-            HasReadError = false;
+
+            // S160: el aviso de un respaldo que no se pudo hacer no lo borra una lectura correcta; se va cuando la
+            // bitácora se vacía bien o cuando otra lectura falla y lo reemplaza.
+            if (!_clearFailureNotice)
+            {
+                ReadErrorText = string.Empty;
+                HasReadError = false;
+            }
             FileReads++;
             _lastStamp = read.Stamp;
         }
@@ -215,6 +221,7 @@ public sealed partial class LogsViewModel
             ExecutionLineCount = 0;
             ErrorLineCount = 0;
             InconsistencyLineCount = 0;
+            _clearFailureNotice = false;
             ReadErrorText = $"No se pudo leer la bitácora del día: {exception.Message}";
             HasReadError = true;
             _lastStamp = default;

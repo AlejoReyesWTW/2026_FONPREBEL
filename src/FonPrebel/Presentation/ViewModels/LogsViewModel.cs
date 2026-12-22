@@ -13,6 +13,11 @@ namespace FonPrebel.Presentation.ViewModels;
 /// aplicación. La lectura ocurre en segundo plano, tolera archivos que todavía no existen y nunca
 /// toca la base de datos (S17, S57).
 /// </summary>
+/// <remarks>
+/// S160 (spec 0.57): la pantalla deja <b>elegir el día</b> —el selector de fecha carga los tres logs de ese día y,
+/// si no tiene ninguno, la pantalla dice que no hay logs para cargar— y el botón azul «Volver a los logs de hoy»
+/// devuelve la pantalla al día en curso. Antes de vaciar una bitácora se copia a la carpeta de respaldos del día.
+/// </remarks>
 public sealed partial class LogsViewModel : SectionViewModel
 {
     /// <summary>Cantidad máxima de líneas que se leen de cada bitácora.</summary>
@@ -29,6 +34,15 @@ public sealed partial class LogsViewModel : SectionViewModel
 
     /// <summary>La confirmación modal del vaciado (§2.29, spec 0.30, regla 4); nula cuando no se puede preguntar.</summary>
     private readonly IConfirmationDialog? _dialog;
+
+    /// <summary>La copia de respaldo antes de vaciar (S160); nula cuando la pantalla no puede copiar.</summary>
+    private readonly ILogBackupService? _backup;
+
+    /// <summary>
+    /// S160: verdadero mientras el aviso en pantalla es el del respaldo que no se pudo hacer. El refresco no lo
+    /// borra: el analista tiene que alcanzar a leer que su bitácora no se vació.
+    /// </summary>
+    private bool _clearFailureNotice;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedDayText))]
@@ -68,7 +82,11 @@ public sealed partial class LogsViewModel : SectionViewModel
     [ObservableProperty]
     private string _readErrorText = string.Empty;
 
-    public LogsViewModel(AppPaths paths, ILogFileWriter? writer = null, IConfirmationDialog? dialog = null)
+    public LogsViewModel(
+        AppPaths paths,
+        ILogFileWriter? writer = null,
+        IConfirmationDialog? dialog = null,
+        ILogBackupService? backup = null)
         : base("logs", "Logs",
                "Tres paneles, ejecucion.log, errores.log e inconsistencias.log, con fecha, hora, nivel, lote, " +
                "ejecución, fase y resultado. Los logs van a archivo, nunca a la base.")
@@ -78,6 +96,7 @@ public sealed partial class LogsViewModel : SectionViewModel
         _paths = paths;
         _writer = writer;
         _dialog = dialog;
+        _backup = backup;
         _selectedDay = DateOnly.FromDateTime(DateTime.Today);
 
         RefreshCommand.Execute(null);
@@ -86,7 +105,26 @@ public sealed partial class LogsViewModel : SectionViewModel
     /// <summary>Día seleccionado en el formato de la carpeta de bitácoras.</summary>
     public string SelectedDayText => SelectedDay.ToString(AppPaths.DayFolderFormat, CultureInfo.InvariantCulture);
 
-    /// <summary>Verdadero cuando el día no tiene actividad en ninguna de las tres bitácoras y no hubo error de lectura.</summary>
+    /// <summary>
+    /// S160: el día que muestra el selector de fecha de la pantalla. El selector de WPF trabaja con
+    /// <see cref="DateTime"/> y el día de verdad es <see cref="SelectedDay"/>: esto es su cara para la vista.
+    /// </summary>
+    public DateTime? SelectedDate
+    {
+        get => SelectedDay.ToDateTime(TimeOnly.MinValue);
+        set
+        {
+            if (value is DateTime picked)
+            {
+                SelectedDay = DateOnly.FromDateTime(picked);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verdadero cuando el día elegido no tiene ninguna línea en las tres bitácoras y no hubo error de lectura: es
+    /// cuando la pantalla dice «No hay logs para cargar» (S160).
+    /// </summary>
     public bool IsEmpty =>
         !HasReadError && !IsBusy && ExecutionLineCount == 0 && ErrorLineCount == 0 && InconsistencyLineCount == 0;
 
@@ -104,7 +142,27 @@ public sealed partial class LogsViewModel : SectionViewModel
 
     partial void OnSelectedDayChanged(DateOnly value)
     {
+        OnPropertyChanged(nameof(SelectedDate));
         RefreshCommand.Execute(null);
+    }
+
+    /// <summary>
+    /// S160: el botón azul «Volver a los logs de hoy» devuelve la pantalla a las bitácoras del día en curso. Si ya
+    /// está en hoy, relee igual, para que el botón siempre haga lo que dice.
+    /// </summary>
+    [RelayCommand]
+    private void GoToToday()
+    {
+        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+
+        if (SelectedDay == today)
+        {
+            RefreshCommand.Execute(null);
+
+            return;
+        }
+
+        SelectedDay = today;
     }
 
     /// <summary>Vacía sólo la bitácora de ejecución del día (§2.29, reglas 4 y 5).</summary>
@@ -138,10 +196,10 @@ public sealed partial class LogsViewModel : SectionViewModel
 
         DateOnly day = SelectedDay;
         LogFileLocation file = locate(_paths, day);
+        int lines = await Task.Run(() => LogFileReader.CountLines(file.Path));
 
         if (_dialog is not null)
         {
-            int lines = await Task.Run(() => LogFileReader.CountLines(file.Path));
             bool confirmed = _dialog.Confirm(
                 LogsClearNotice.Title,
                 LogsClearNotice.Message(file, day, lines),
@@ -157,10 +215,17 @@ public sealed partial class LogsViewModel : SectionViewModel
             }
         }
 
+        // S160: antes de vaciar se respalda, y si el respaldo no se pudo hacer no se borra nada.
+        if (lines > 0 && !await BackUpBeforeClearingAsync(file, day))
+        {
+            return;
+        }
+
         try
         {
             await Task.Run(() => _writer.Clear(day, file.Name));
 
+            _clearFailureNotice = false;
             HasReadError = false;
             ReadErrorText = string.Empty;
         }
@@ -173,5 +238,47 @@ public sealed partial class LogsViewModel : SectionViewModel
         }
 
         await RefreshAsync();
+    }
+
+    /// <summary>
+    /// S160 (spec 0.57, §2.29 regla 3): el respaldo que va antes de vaciar, igual que el del Excel de insumos. La
+    /// bitácora deja primero la constancia de a qué hora se pidió el borrado —para que la copia la contenga— y
+    /// después el archivo se copia a la carpeta de respaldos del día con la hora en el nombre.
+    /// </summary>
+    /// <returns>
+    /// Verdadero cuando ya se puede vaciar. Falso cuando algo falló: la pantalla ya muestra el motivo y el archivo
+    /// quedó sin vaciar, porque es mejor un aviso que perder la evidencia.
+    /// </returns>
+    private async Task<bool> BackUpBeforeClearingAsync(LogFileLocation file, DateOnly day)
+    {
+        DateTime requestedAt = DateTime.Now;
+
+        try
+        {
+            await Task.Run(() =>
+            {
+                // 1) La constancia de la hora, dentro del propio log y antes de copiar.
+                LogClearTrace.Write(file.Path, file.Name, requestedAt);
+
+                // 2) La copia, ya con el rastro adentro. Sin servicio de respaldo registrado —la pantalla armada
+                // sin interfaz, como en las verificaciones de la vista— el vaciado sigue como siempre.
+                if (_backup is not null)
+                {
+                    _backup.Backup(file.Path, day, requestedAt);
+                }
+            });
+        }
+        catch (Exception exception) when (
+            exception is LogBackupException or IOException or UnauthorizedAccessException
+                or ArgumentException or NotSupportedException)
+        {
+            _clearFailureNotice = true;
+            ReadErrorText = $"No se pudo respaldar la bitácora del día: {exception.Message} No se borró nada.";
+            HasReadError = true;
+
+            return false;
+        }
+
+        return true;
     }
 }

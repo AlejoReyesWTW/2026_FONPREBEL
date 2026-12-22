@@ -9,6 +9,44 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/FonPrebel;component/Presentation/Views/Layout/PageLayout.xaml" />
             </ResourceDictionary.MergedDictionaries>
+
+            <!--
+                S160 (spec 0.57): el botón azul «Volver a los logs de hoy». Plantilla propia, como la acción
+                principal de Configuración: WPF-UI pinta "Primary" con el acento de Windows —rojo en el equipo del
+                analista— y acá el azul es parte del pedido. Mismo azul, mismo hover y mismo radio que el resto de
+                la aplicación para que no se vea improvisado.
+            -->
+            <Style x:Key="LogsTodayButton" TargetType="ui:Button">
+                <Setter Property="Foreground" Value="#FFFFFF" />
+                <Setter Property="Padding" Value="16,7" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ui:Button">
+                            <Border x:Name="Surface" Padding="{TemplateBinding Padding}" Background="#0078D4" CornerRadius="4">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#106EBE" /></Trigger>
+                                <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="#005A9E" /></Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ControlFillColorDisabledBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- El selector de fecha usa los colores de la superficie de la aplicación, no el gris del sistema. -->
+            <Style x:Key="LogsDayPicker" TargetType="DatePicker">
+                <Setter Property="Width" Value="150" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource ControlElevationBorderBrush}" />
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -36,15 +74,30 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- Barra superior centrada: día en curso, botón de actualización y contadores de cada bitácora. -->
+            <!--
+                Barra superior centrada: el botón azul para volver a los logs de hoy, el selector de fecha, el botón
+                de actualización y los contadores de cada bitácora. S160 (spec 0.57): el analista elige el día acá y
+                ve los logs de ese día, no sólo los del día en ejecución.
+            -->
             <WrapPanel Grid.Row="0" HorizontalAlignment="Center" Orientation="Horizontal">
+                <ui:Button x:Name="BackToTodayButton"
+                           Content="Volver a los logs de hoy"
+                           Style="{StaticResource LogsTodayButton}"
+                           Command="{Binding GoToTodayCommand}"
+                           VerticalAlignment="Center"
+                           Margin="0,0,16,0"
+                           ToolTip="Vuelve a mostrar las tres bitácoras del día de hoy."
+                           AutomationProperties.Name="Volver a los logs de hoy" />
                 <TextBlock Text="Día:"
                            VerticalAlignment="Center"
                            Opacity="0.7" />
-                <TextBlock Text="{Binding SelectedDayText}"
-                           Margin="6,0,16,0"
-                           VerticalAlignment="Center"
-                           FontWeight="SemiBold" />
+                <DatePicker x:Name="DayPicker"
+                            Style="{StaticResource LogsDayPicker}"
+                            Margin="6,0,16,0"
+                            SelectedDateFormat="Short"
+                            SelectedDate="{Binding SelectedDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            ToolTip="Elige el día de las bitácoras que quieres ver."
+                            AutomationProperties.Name="Día de las bitácoras" />
                 <ui:Button Content="Actualizar"
                            Command="{Binding RefreshCommand}"
                            Appearance="Secondary" />
@@ -103,7 +156,7 @@
 
             <TextBlock Grid.Row="2"
                        Margin="0,8,0,0"
-                       Text="Sin actividad para este día"
+                       Text="No hay logs para cargar"
                        HorizontalAlignment="Center"
                        Opacity="0.6">
                 <TextBlock.Style>

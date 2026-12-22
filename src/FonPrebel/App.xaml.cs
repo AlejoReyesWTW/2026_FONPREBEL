@@ -33,6 +33,12 @@ public partial class App : System.Windows.Application
 {
     private readonly IHost _host;
 
+    /// <summary>
+    /// S160 (spec 0.57, §2.29 regla 3): escucha el arranque de cada corrida para copiar la bitácora del día a la
+    /// carpeta de respaldos. Vive mientras viva la aplicación y se suelta al salir.
+    /// </summary>
+    private RunStartLogBackup? _runStartLogBackup;
+
     public App()
     {
         // S5: la raíz de datos locales se resuelve una vez y se comparte con las bitácoras y las
@@ -44,6 +50,11 @@ public partial class App : System.Windows.Application
             {
                 services.AddFonPrebelLogging(paths);
                 services.AddFonPrebelDatabase(paths);
+
+                // S160 (spec 0.57, §2.29 regla 3): el respaldo de la bitácora —la copia antes de vaciarla y la copia
+                // al empezar cada corrida— usa la misma carpeta «Logs» que la escritura y la lectura.
+                services.AddSingleton<ILogBackupService>(provider =>
+                    new LogBackupService(provider.GetRequiredService<ILogPathProvider>()));
 
                 // §2.28 regla 12: las rutas locales son el último lugar donde viven los PDFs descartados cuando
                 // no hay carpeta de salida, así que la pantalla recibe la misma instancia que las bitácoras.
@@ -161,11 +172,23 @@ public partial class App : System.Windows.Application
         MainWindow window = _host.Services.GetRequiredService<MainWindow>();
         window.Show();
 
+        // S160 (spec 0.57, §2.29 regla 3): cada corrida respalda la bitácora del día antes de escribir su primera
+        // línea, de modo que la carpeta de respaldos acumula una copia por cada vez que se borra o se ejecuta.
+        ExecutionViewModel execution = _host.Services.GetRequiredService<ExecutionViewModel>();
+        _runStartLogBackup = new RunStartLogBackup(
+            _host.Services.GetRequiredService<ILogBackupService>(),
+            execution,
+            nameof(ExecutionViewModel.IsRunning),
+            () => execution.IsRunning);
+
         base.OnStartup(e);
     }
 
     protected override async void OnExit(ExitEventArgs e)
     {
+        _runStartLogBackup?.Dispose();
+        _runStartLogBackup = null;
+
         Log.Information("Aplicación cerrada");
 
         await _host.StopAsync(TimeSpan.FromSeconds(5));

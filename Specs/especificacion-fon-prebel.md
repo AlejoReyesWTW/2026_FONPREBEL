@@ -290,10 +290,15 @@ Ubicación propuesta para los datos locales:
     │   └── FonPrebel.db
     └── Salida/
         ├── PDFs/
-        │   └── AAAA/
-        │       └── MES EN LETRAS/
-        │           └── DÍA/
-        │               └── LOT-NNN/
+        │   ├── AAAA/
+        │   │   └── MES EN LETRAS/
+        │   │       └── DÍA/
+        │   │           └── LOT-NNN/
+        │   └── Descartados/
+        │       └── AAAA/
+        │           └── MES EN LETRAS/
+        │               └── DÍA/
+        │                   └── LOT-NNN/
         ├── Respaldo/
         │   └── AAAA/
         │       └── MES EN LETRAS/
@@ -312,21 +317,17 @@ Ubicación propuesta para los datos locales:
         │   │           ├── ejecucion.log
         │   │           ├── errores.log
         │   │           └── inconsistencias.log
-        │   └── Respaldos/
+        │   └── Descartados/
         │       └── AAAA/
         │           └── MES EN LETRAS/
         │               └── DÍA/
-        └── Descartados/
-            └── AAAA/
-                └── MES EN LETRAS/
-                    └── DÍA/
-                        └── LOT-NNN/
 ```
 
 La carpeta `Salida/` es la **raíz de salida** que se usa cuando el analista
 no configura una carpeta de salida: allí la aplicación crea las mismas
-cinco subcarpetas (`PDFs`, `Respaldo`, `Reportes`, `Logs` oculta y
-`Descartados`), con la estructura año/mes en letras/día. El informe de la
+cuatro subcarpetas (`PDFs` con sus `Descartados` dentro, `Respaldo`,
+`Reportes` y `Logs` oculta, con sus `Descartados` dentro), con la estructura
+año/mes en letras/día. El informe de la
 fase 5, si el analista no configura una **ruta de reportes** aparte, va en
 `Reportes/` dentro de la raíz (apartado 2.12.2). Se propone ubicarla en la
 carpeta de datos del usuario y no junto al ejecutable, porque una carpeta
@@ -521,9 +522,9 @@ definen al diseñar el modelo de datos.
 | Insumos | Hoja del Consolidado 1 | `AppConfiguration` | Obligatoria; se elige de un desplegable después de validar la ruta |
 | Insumos | Ruta del Consolidado 2 | `AppConfiguration` | Obligatoria; archivo completo con nombre y extensión. En la 1.0.0 la ruta es local |
 | Insumos | Hoja del Consolidado 2 | `AppConfiguration` | Obligatoria; se elige de un desplegable después de validar la ruta |
-| Salida | Carpeta de salida (raíz) (sección «Carpetas de PDFs y Reportes de salida») | `AppConfiguration` | Opcional; sin ella el proceso termina en la fase 2 (apartado 2.24); la app crea dentro `PDFs`, `Respaldo`, `Reportes`, `Logs` (oculta) y `Descartados`; si falta, la raíz es `%LOCALAPPDATA%\FonPrebel\Salida\`; si la ruta configurada termina en `PDFs`, la app avisa de que la raíz debe ser la carpeta que la contiene (aviso, no bloqueo) (§2.12.2) |
+| Salida | Carpeta de salida (raíz) (sección «Carpetas de PDFs y Reportes de salida») | `AppConfiguration` | Opcional; sin ella el proceso termina en la fase 2 (apartado 2.24); la app crea dentro `PDFs` (con `Descartados` dentro, para los PDF descartados), `Respaldo`, `Reportes` y `Logs` (oculta, con `Descartados` dentro, para las copias de los logs vaciados); si falta, la raíz es `%LOCALAPPDATA%\FonPrebel\Salida\`; si la ruta configurada termina en `PDFs`, la app avisa de que la raíz debe ser la carpeta que la contiene (aviso, no bloqueo) (§2.12.2) |
 | Salida | Ruta de reportes (sección «Carpetas de PDFs y Reportes de salida») | `AppConfiguration` | **Opcional** y sin bloqueo: si no se configura, el informe de la Fase 5 se genera en `<raíz de salida>\Reportes\…`; si se configura, se usa esa y se valida como las demás rutas (la carpeta debe existir y ser escribible) (§2.12.2) |
-| Salida | Carpeta de PDFs descartados (§2.28 r12) | — | **Fija**: subcarpeta `Descartados` dentro de la raíz de salida, con la estructura año/mes en letras/día/lote; ya no se configura aparte (§2.12.2) |
+| Salida | Carpeta de PDFs descartados (§2.28 r12) | — | **Fija**: subcarpeta `Descartados` **dentro de `PDFs`** de la raíz de salida, con la estructura año/mes en letras/día/lote; ya no se configura aparte (§2.12.2) |
 | Bitácora | Ruta de la bitácora | — | Dato de **solo lectura**: la app la crea y la mantiene; se muestra en Configuración para poder copiarla, no se escribe ni se cambia; es `<raíz de salida>\Logs\…` (o `…\Salida\Logs\…` si no hay carpeta de salida) (§2.29) |
 | Servidor de archivos | — | — | **Descartado en la versión 0.15** |
 | SharePoint | — | — | **Retirado en la versión 0.32:** TI no entregó Tenant ID ni Client ID y la 1.0.0 trabaja con rutas locales (apartado 2.12) |
@@ -817,9 +818,11 @@ es local (apartado 2.6).
     columnas están en el Anexo B. Se configura su ruta local completa.
 -   **Salida:** la **raíz de salida** que configura el analista (por ejemplo
     `…\Pruebas\`); la aplicación crea dentro las subcarpetas `PDFs` (los PDF
-    de la fase 3), `Respaldo` (las copias del Excel de insumos), `Reportes`
-    (el Excel de la Fase 5), `Logs` (la bitácora, **oculta**) y `Descartados`
-    (los PDF descartados, apartado 2.28). Si no hay carpeta configurada, la
+    de la fase 3, y **dentro** de ella `Descartados` para los PDF descartados),
+    `Respaldo` (las copias del Excel de insumos), `Reportes`
+    (el Excel de la Fase 5) y `Logs` (la bitácora, **oculta**, y **dentro** de
+    ella `Descartados` para las copias de los logs vaciados), apartado 2.28. Si
+    no hay carpeta configurada, la
     raíz es `%LOCALAPPDATA%\FonPrebel\Salida\` con la misma estructura. Si la
     ruta configurada termina en `PDFs`, la aplicación avisa de que la raíz debe
     ser **la carpeta que la contiene** (aviso, no bloqueo).
@@ -828,7 +831,7 @@ es local (apartado 2.6).
     **carpeta de salida (raíz)**, la **ruta de reportes** (opcional: sin ella el
     informe va en `Reportes\` de la raíz) y la **ruta de la bitácora** como dato
     de solo lectura—, de modo que el analista ve de un vistazo la raíz (de la
-    que cuelgan `PDFs`, `Respaldo`, `Reportes`, `Logs` y `Descartados`) y la
+    que cuelgan `PDFs`, `Respaldo`, `Reportes` y `Logs`) y la
     ruta de los reportes.
 
 La carpeta de los archivos de pólizas **ya no existe en el alcance**: la
@@ -848,7 +851,8 @@ aplicación no los lee (apartados 1.1 y 1.2).
     (apartado 2.12.2); la copia de respaldo se llama
     `Respaldos <CÓDIGO DEL LOTE>.xlsx` y conserva el formato Excel del libro.
 -   La aplicación **no borra archivos**: al cancelar mueve los PDFs a la
-    subcarpeta `Descartados` y restaura la PLANILLA (apartado 2.28).
+    subcarpeta `Descartados` dentro de `PDFs` y restaura la PLANILLA
+    (apartado 2.28).
 -   El informe en Excel de la fase 5 **no** se escribe en la carpeta del lote
     de los PDF: se escribe en la **ruta de reportes** si el analista la configuró,
     o en la subcarpeta `Reportes` de la raíz de salida si no (apartado 2.12.2).
@@ -875,18 +879,22 @@ vistazo y para que se sepa a qué lote pertenecen.
 
 **Carpetas**
 
--   **Una raíz y cinco subcarpetas.** La **carpeta de salida configurada es la RAÍZ**
+-   **Una raíz y cuatro subcarpetas.** La **carpeta de salida configurada es la RAÍZ**
     (por ejemplo `…\Pruebas\`) y dentro la aplicación crea estas carpetas, con la
     estructura `<AAAA>\<MES EN LETRAS>\<DÍA>\` en cada una: **`PDFs\`** (los PDF, en
-    `<raíz>\PDFs\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`), **`Respaldo\`**
+    `<raíz>\PDFs\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`, y los PDF
+    descartados en `<raíz>\PDFs\Descartados\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`),
+    **`Respaldo\`**
     (las copias del Excel de insumos, `Respaldos <CÓDIGO DEL LOTE>.xlsx`, una por lote
     y cada lote restaura la suya), **`Reportes\`** (el Excel de la Fase 5,
-    `Informe de notificaciones <CÓDIGO>.xlsx`), **`Logs\`** (la bitácora, **oculta**,
-    y sus copias antes de vaciar en `Logs\Respaldos\…`) y **`Descartados\`** (los PDF
-    descartados, en `<raíz>\Descartados\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`).
+    `Informe de notificaciones <CÓDIGO>.xlsx`; **no lleva `Descartados\`**: un informe
+    sólo existe si el proceso terminó) y **`Logs\`** (la bitácora, **oculta**, con las
+    copias de los logs vaciados en `Logs\Descartados\<AAAA>\<MES EN LETRAS>\<DÍA>\`).
     **Nunca** hay una carpeta `PDFs` dentro de otra `PDFs`: si la ruta configurada
     termina en `PDFs`, la aplicación avisa de que la raíz debe ser **la carpeta que la
-    contiene** (el aviso es una recomendación, no un bloqueo). Sin carpeta de salida
+    contiene** (el aviso es una recomendación, no un bloqueo; y no se crea una
+    carpeta `Descartados` suelta al lado de `PDFs`: cada carpeta general guarda sus
+    descartados dentro). Sin carpeta de salida
     configurada, la raíz es `%LOCALAPPDATA%\FonPrebel\Salida\`, con las mismas
     carpetas dentro. El año, el mes y el día de todas esas carpetas son los
     de la **fecha en que empezó la ejecución**, de modo que todos los archivos
@@ -918,13 +926,16 @@ vistazo y para que se sepa a qué lote pertenecen.
     `<raíz de salida>\Logs\<AAAA>\<MES EN LETRAS>\<DÍA>\`, por día y **sin**
     carpeta del lote, dentro de la subcarpeta `Logs\` **oculta** que la aplicación
     crea y mantiene; las copias de los logs vaciados van en
-    `<raíz de salida>\Logs\Respaldos\<AAAA>\<MES EN LETRAS>\<DÍA>\` con la hora en el
+    `<raíz de salida>\Logs\Descartados\<AAAA>\<MES EN LETRAS>\<DÍA>\` con la hora en el
     nombre, y el log deja constancia de la hora en que se pidió el borrado
-    (apartado 2.29). Los archivos del día **siempre están** en la carpeta de su
+    (apartado 2.29): cuando se borran **los tres** logs, ahí se ven **las tres** copias. Los archivos del día **siempre están** en la carpeta de su
     día; los que se ven en pantalla son **exactamente** los de esa carpeta.
--   **Descartados.** Los **PDF descartados** usan la **misma estructura** bajo
-    la subcarpeta `Descartados` de la raíz:
-    `<raíz de salida>\Descartados\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`.
+-   **Descartados.** Cada carpeta general guarda sus descartados **dentro** de
+    sí misma: los **PDF descartados** van en la subcarpeta `Descartados`
+    **dentro de `PDFs`**, con la misma estructura:
+    `<raíz de salida>\PDFs\Descartados\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`.
+    **`Reportes\` no lleva `Descartados\`**: un informe sólo existe si el proceso
+    terminó; si se descartó el proceso, no hay informe que descartar.
 -   **Reportes.** El **informe de notificaciones** (el Excel de la Fase 5) **no** va
     en la carpeta del lote de los PDF: se guarda en la **ruta de reportes** si el
     analista la indica en Configuración, con la **misma estructura**:
@@ -1119,7 +1130,8 @@ Se mantienen los logs en archivos. **No se almacenarán logs en SQLite.**
 -   Los tres visibles en la interfaz.
 -   Se guardan en archivos `.log`, dentro de la subcarpeta oculta `Logs` de la
     raíz de salida, en la estructura de carpetas de la bitácora (apartado 2.29):
-    `<raíz>\Logs\<AAAA>\<MES EN LETRAS>\<DÍA>\` (si no hay carpeta de
+    `<raíz>\Logs\<AAAA>\<MES EN LETRAS>\<DÍA>\`, con las copias de lo que se
+    borre en `<raíz>\Logs\Descartados\…` (si no hay carpeta de
     salida configurada, `%LOCALAPPDATA%\FonPrebel\Salida\Logs\…`).
 -   Los registros que no pudieron procesarse o enviarse (por ejemplo,
     jubilados sin correo) deben quedar registrados.
@@ -1191,8 +1203,9 @@ estas secciones:
     cada uno en su propio panel (apartado 2.17).
 -   **Configuración:** correo y credenciales, rutas de los insumos y las
     rutas de salida (sección **Carpetas de PDFs y Reportes de salida**: la
-    carpeta de salida —raíz que contiene `PDFs`, `Respaldo`, `Reportes`,
-    `Logs` y `Descartados`—, la ruta de reportes (opcional) y la ruta de la
+    carpeta de salida —raíz que contiene `PDFs` (con `Descartados` dentro),
+    `Respaldo`, `Reportes` y `Logs` (oculta, con `Descartados` dentro)—, la
+    ruta de reportes (opcional) y la ruta de la
     bitácora como dato de solo lectura), intervalos y demás parámetros
     editables (apartado 2.9).
 -   **Métricas:** sección aparte, porque su contenido es distinto al de
@@ -2010,7 +2023,7 @@ botones de acción aparte para cada paso.
 9.  **Cancelar antes de terminar no deja rastro usable.** La aplicación no borra: mueve y
     restaura.
     - **Los PDFs ya generados se mueven** a la **carpeta de los PDF descartados**
-      (`<raíz de salida>\Descartados\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`),
+      (`<raíz de salida>\PDFs\Descartados\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`),
       con la misma estructura de año, mes en letras, día y carpeta del lote de la
       ejecución —con la fecha en que empezó la ejecución— (apartado 2.12.2): los PDFs de
       ese lote van juntos ahí, con el nombre del jubilado. Sólo se mueven los
@@ -2035,14 +2048,15 @@ botones de acción aparte para cada paso.
     la restauración es una adivinanza entre varios respaldos del mismo archivo.
 11. **Cancelar durante el envío** se dice sin adornos: los correos ya confirmados quedan
     enviados y no se deshacen; los que faltaban no salen.
-12. **La carpeta de los PDF descartados es la subcarpeta `Descartados` de la raíz de salida**, con la estructura
-    `<raíz de salida>\Descartados\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`
-    (apartado 2.12.2). La aplicación la crea dentro de la raíz de salida; si no hay
+12. **La carpeta de los PDF descartados es la subcarpeta `Descartados` dentro de `PDFs`**, con la estructura
+    `<raíz de salida>\PDFs\Descartados\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`
+    (apartado 2.12.2). La aplicación la crea dentro de la carpeta `PDFs` de la raíz de
+    salida; si no hay
     carpeta de salida configurada, la raíz es `%LOCALAPPDATA%\FonPrebel\Salida\` y
-    los descartados quedan en `%LOCALAPPDATA%\FonPrebel\Salida\Descartados\…`. Nunca
+    los descartados quedan en `%LOCALAPPDATA%\FonPrebel\Salida\PDFs\Descartados\…`. Nunca
     se dejan los descartados mezclados con los válidos.
 15. **Año, mes y día de las carpetas.** El año, el mes y el día de las carpetas de salida,
-    de respaldo, de informe, de bitácora y de descartados son los de la **fecha en que empezó la
+    de respaldo, de informe, de bitácora y de descartados (dentro de `PDFs` y de `Logs`) son los de la **fecha en que empezó la
     ejecución**, de modo que todos los archivos de un lote van siempre juntos aunque la
     corrida cruce la medianoche; el mes se escribe con su nombre en español y en
     mayúsculas y el día sin ceros (apartado 2.12.2). El código del lote es su número
@@ -2080,10 +2094,10 @@ botones de acción aparte para cada paso.
 
 #### La carpeta de la bitácora y su ruta a la vista
 
-1.  Los archivos de la **bitácora** (ejecución, errores e inconsistencias) se guardan en la **misma estructura de carpetas** que el resto de salidas, pero **sin la carpeta del lote** —los logs son **por día**, no por lote—: `<raíz de salida>\Logs\<AAAA>\<MES EN LETRAS>\<DÍA>\` (si no hay carpeta de salida configurada, `%LOCALAPPDATA%\FonPrebel\Salida\Logs\…`). La subcarpeta `Logs\` **la crea el sistema** dentro de la **raíz de salida**, al lado de `PDFs`, `Respaldo` y `Descartados`, y queda **oculta** (atributo «oculto» de Windows): ante el Explorador del analista no se ve salvo que active «Ver → Mostrar → elementos ocultos». La carpeta del día **la crea el sistema** y los archivos del día **siempre están allí**; los que se ven en pantalla son **exactamente** los de esa carpeta.
+1.  Los archivos de la **bitácora** (ejecución, errores e inconsistencias) se guardan en la **misma estructura de carpetas** que el resto de salidas, pero **sin la carpeta del lote** —los logs son **por día**, no por lote—: `<raíz de salida>\Logs\<AAAA>\<MES EN LETRAS>\<DÍA>\` (si no hay carpeta de salida configurada, `%LOCALAPPDATA%\FonPrebel\Salida\Logs\…`). La subcarpeta `Logs\` **la crea el sistema** dentro de la **raíz de salida**, al lado de `PDFs`, `Respaldo` y `Reportes`, y queda **oculta** (atributo «oculto» de Windows): ante el Explorador del analista no se ve salvo que active «Ver → Mostrar → elementos ocultos». La carpeta del día **la crea el sistema** y los archivos del día **siempre están allí**; los que se ven en pantalla son **exactamente** los de esa carpeta.
 2.  En **Configuración** la **ruta de la bitácora** aparece como un dato **de solo lectura**: el analista puede **copiarla** (por si algo falla y quiere archivarla) pero **no** escribirla ni cambiarla; la app la crea y la mantiene. La ruta mostrada es la de la bitácora dentro de la raíz de salida (`<raíz de salida>\Logs\…`).
 
-3.  La **bitácora tiene respaldo**, para que no se pierda nada, y funciona **igual que el respaldo del Excel de insumos**: antes de **vaciar** un log desde la pantalla de Logs, la app **copia** el archivo a `<raíz de salida>\Logs\Respaldos\<AAAA>\<MES EN LETRAS>\<DÍA>\` (dentro de la carpeta oculta `Logs\`) con **la hora en el nombre** (por ejemplo `ejecucion 2026-12-22 11-36.log`) y **después** vacía el archivo actual. En esa carpeta se acumulan **tantas copias como veces se borre o se ejecute** en ese día. Además, el propio log deja **constancia de a qué hora se pidió el borrado**, para que quede rastro de la operación. Esa carpeta de respaldos también es un dato **de solo lectura** en Configuración, para que el analista pueda copiarla si quiere archivarla.
+3.  La **bitácora tiene respaldo**, para que no se pierda nada, y funciona **igual que el respaldo del Excel de insumos**: antes de **vaciar** un log desde la pantalla de Logs, la app **copia** el archivo a `<raíz de salida>\Logs\Descartados\<AAAA>\<MES EN LETRAS>\<DÍA>\` (dentro de la carpeta oculta `Logs\`) con **la hora en el nombre** (por ejemplo `ejecucion 2026-12-22 11-36.log`) y **después** vacía el archivo actual. Cuando se borran **los tres** logs, en esa carpeta se ven **las tres** copias; se acumulan **tantas copias como veces se borre o se ejecute** en ese día. Además, el propio log deja **constancia de a qué hora se pidió el borrado**, para que quede rastro de la operación. Esa carpeta también es un dato **de solo lectura** en Configuración, para que el analista pueda copiarla si quiere archivarla.
 #### La tarjeta del detalle va sincronizada con el anillo
 
 1.  **La tarjeta y el anillo muestran el mismo avance en el mismo instante.** Si el
@@ -2517,8 +2531,10 @@ y la columna TOTAL MENSUAL POLIZA es la que calcula la aplicación.
     ejecución y del lote: `<raíz de salida>\PDFs\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`, con el año, el
     mes en letras y el día sin ceros de la fecha en que empezó la ejecución (apartado
     2.12.2). Cada tipo de archivo de esa ejecución queda en su subcarpeta bajo las
-    carpetas de su día —`PDFs` para los PDF, `Respaldo` para el respaldo, `Logs` para la
-    bitácora y `Descartados` para los descartados—, y el informe va en su ruta
+    carpetas de su día —`PDFs` para los PDF (con `Descartados` dentro para los
+    descartados), `Respaldo` para el respaldo, `Reportes` para el informe y `Logs`
+    para la
+    bitácora—, y el informe va en su ruta
     configurable. El título del PDF sigue usando el período del lote, y cada PDF se llama con el
     **nombre del jubilado** (apartado 2.12.2). **Si no hay carpeta configurada, la fase 3
     y la fase 4 se omiten** y el proceso termina después de la fase 2 informándolo
@@ -2864,8 +2880,9 @@ los dos consolidados y todo lo que depende de ellos.
 -   Duda funcional pendiente de aclarar con el funcional; se incorporará
     cuando se resuelva.
 -   Confirmar la lista final de parámetros editables (apartado 2.9.1).
--   Confirmar la carpeta de salida (raíz, con `PDFs`, `Respaldo`, `Reportes`,
-    `Logs` y `Descartados` dentro) y, si se quiere aparte, la ruta de reportes
+-   Confirmar la carpeta de salida (raíz, con `PDFs` (y `Descartados` dentro),
+    `Respaldo`, `Reportes` y `Logs` (oculta, con `Descartados` dentro)) y, si se
+    quiere aparte, la ruta de reportes
     (opcional: sin ella el informe va en `Reportes\` de la raíz). Sin la carpeta
     de salida el proceso termina en la fase 2 (apartado 2.24.1).
 -   Nombre y estructura del Excel de salida.
@@ -3030,7 +3047,7 @@ Estas reglas aplican al implementar esta especificación:
 | 0.56 | **Cada archivo en su carpeta** (apartado de carpetas y archivos): la copia de respaldo del Excel de insumos va en la subcarpeta `Respaldo` de la raíz de salida (`Respaldos <CÓDIGO DEL LOTE>.xlsx`) y cada lote restaura el suyo; los PDF en `PDFs`, los descartados en `Descartados` y la bitácora en `Logs` (oculta), todos con la estructura año/mes en letras/día; el **informe de notificaciones deja de ir en la carpeta del lote** y se guarda en una **carpeta que el analista indica en Configuración** (con la misma estructura), ruta que **se valida** y que, si falta, impide generar el informe con un aviso claro; y el botón «descargar reporte» del Historial queda **inactivo hasta que el informe exista**, sin generarlo bajo demanda. La 0.55 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.55.md`. | Congelada |
 | 0.57 | **La bitácora con la misma estructura de carpetas, su ruta a la vista y los logs de cualquier día** (apartados de bitácora y de la pantalla de Logs): los logs se guardan en `<raíz de salida>\Logs\<AAAA>\<MES EN LETRAS>\<DÍA>\` (por día, **sin** carpeta de lote), en la subcarpeta `Logs` **oculta** que el sistema crea dentro de la raíz de salida (junto a `PDFs`, `Respaldo` y `Descartados`), con sus respaldos en `<raíz de salida>\Logs\Respaldos\…`; su ruta aparece en Configuración como **dato de solo lectura** para poder copiarla; y la pantalla de Logs deja **elegir el día** (cargando los logs de ese día, o diciendo que no hay logs para cargar) con un **botón azul «Volver a los logs de hoy»**; y la bitácora **tiene respaldo** (copia antes de vaciar, con la hora en el nombre y constancia en el log de a qué hora se pidió el borrado). La 0.56 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.56.md`. | Congelada |
 | 0.58 | **Los anillos y el progreso general se quedan llenos al terminar la corrida** (apartado del estado de la corrida): al terminar, los cinco anillos quedan con el color de cada fase y el progreso general marca «100 % de la corrida», y la pantalla sigue mostrando el resultado de esa ejecución (lote, estado, fases completadas) hasta que el analista **empieza otra corrida** o cancela y deshace; antes (regla S131 de las versiones 0.45/0.46) el tablero se reiniciaba solo a cero al terminar. La 0.57 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.57.md`. | Congelada |
-| 0.59 | **Una carpeta raíz con las cuatro carpetas de salida dentro** (apartado de carpetas): la carpeta de salida configurada es la raíz y dentro se crean `PDFs\`, `Respaldo\`, `Reportes\`, `Logs\` (oculta) y `Descartados\`, cada una con la estructura año/mes en letras/día; la ruta de reportes es **opcional** (si no se configura, el informe se genera en `Reportes\`) y la app avisa cuando la ruta configurada termina en `PDFs` (la raíz debe ser la carpeta que la contiene). La 0.58 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.58.md`. | Vigente |
+| 0.59 | **Una carpeta raíz con las cuatro carpetas de salida dentro** (apartado de carpetas): la carpeta de salida configurada es la raíz y dentro se crean `PDFs\` (con sus `Descartados\` para los PDF descartados), `Respaldo\`, `Reportes\` (sin `Descartados\`: un informe sólo existe si el proceso terminó) y `Logs\` (oculta, con sus `Descartados\` para las copias de los logs vaciados), cada una con la estructura año/mes en letras/día; la ruta de reportes es **opcional** (si no se configura, el informe se genera en `Reportes\`) y la app avisa cuando la ruta configurada termina en `PDFs` (la raíz debe ser la carpeta que la contiene). La 0.58 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.58.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar
@@ -3357,7 +3374,7 @@ entregable principal:
 **Opcionales**, no bloquean:
 
 -   Correo: servidor, puerto, seguridad, cuenta, remitente y contraseña.
--   Carpeta de salida (raíz, con `PDFs`, `Respaldo`, `Reportes`, `Logs` y `Descartados` dentro).
+-   Carpeta de salida (raíz, con `PDFs` (y `Descartados` dentro), `Respaldo`, `Reportes` y `Logs` (oculta, con `Descartados` dentro)).
 -   Ruta de reportes (la carpeta de los reportes de notificaciones; opcional: sin ella el informe va en `Reportes\` de la raíz).
 -   Proxy e intervalos, que tienen valores del propio sistema. El umbral de
     conexión lenta y la cantidad de trabajadores se retiraron en la versión

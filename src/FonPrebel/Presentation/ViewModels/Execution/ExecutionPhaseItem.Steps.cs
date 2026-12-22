@@ -39,6 +39,16 @@ public sealed partial class ExecutionPhaseItem
             ? ExecutionLabels.RunningStep(running.Name)
             : string.Empty;
 
+    /// <summary>
+    /// S145: el nombre del subproceso que la fase está haciendo ahora mismo —sin el «En curso:»—, para mostrarlo
+    /// junto al indicador de la fase. Vacío cuando la fase no está trabajando o ya cerró todos sus pasos.
+    /// </summary>
+    public string CurrentStepName =>
+        Progress.IsWorking && Progress.Current is { } current ? NameOfStep(current) : string.Empty;
+
+    private string NameOfStep(PhaseSubprocess id) =>
+        _steps.FirstOrDefault(step => step.Id == id)?.Name ?? string.Empty;
+
     /// <summary>Toma una vez el catálogo de la fase y arma sus filas: los 25 nombres viven en un solo lugar.</summary>
     private void LoadSteps(int number)
     {
@@ -64,6 +74,7 @@ public sealed partial class ExecutionPhaseItem
         _stepRows = rows;
         OnPropertyChanged(nameof(Steps));
         OnPropertyChanged(nameof(RunningStepNote));
+        OnPropertyChanged(nameof(CurrentStepName));
     }
 
     /// <summary>Una fila de la tarjeta: el nombre del catálogo, su estado y el color con el que se pinta.</summary>

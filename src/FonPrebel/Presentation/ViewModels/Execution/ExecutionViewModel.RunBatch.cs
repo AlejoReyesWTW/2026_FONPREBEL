@@ -1,10 +1,12 @@
-using FonPrebel.Application.Execution;
+﻿using FonPrebel.Application.Execution;
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Excel;
 using FonPrebel.Infrastructure.Logging;
 using FonPrebel.Presentation.ViewModels.Execution;
 using Serilog;
+using Wpf.Ui.Controls;
 
 namespace FonPrebel.Presentation.ViewModels;
 
@@ -31,6 +33,80 @@ public sealed partial class ExecutionViewModel
 
     /// <summary>El registro de la corrida en curso; nulo hasta que se abre el lote y al empezar otra corrida.</summary>
     private RunBatchRecorder? _batch;
+
+    /// <summary>
+    /// S145: el lote de la corrida que acaba de terminar. El play ya no lo conduce —ofrece una ejecución nueva— pero
+    /// el botón de reintento lo necesita para el tercer intento y para regenerar su informe.
+    /// </summary>
+    private RunBatchRecorder? _finishedLot;
+
+    /// <summary>
+    /// S145: la corrida de la fase 4 y la fase 5, de principio a fin y sin que el analista pulse nada: envía, hace
+    /// el segundo intento automático si quedaron correos FALLIDO o INCIERTO, deja dicho en la bitácora lo que sigue
+    /// sin salir y genera el informe siempre. El reintento manual —el tercer intento— entra con
+    /// <paramref name="retryFailed"/> y vuelve a generar el informe al terminar.
+    /// </summary>
+    private async Task SendEmailsAndReportAsync(bool retryFailed)
+    {
+        if (_disposed || (_batch ?? _finishedLot) is not { BatchId: int batchId } recorder)
+        {
+            return;
+        }
+
+        AdoptFinishedLot(recorder);
+        _sequenceActive = true;
+        IsRunning = true;
+
+        try
+        {
+            if (!await SendEmailsAsync(retryFailed).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            // S145: el segundo intento es automático, una sola vez y con el mismo conjunto que toma el botón manual.
+            if (!retryFailed && await CountAvailableEmailsAsync(batchId, retryFailed: true).ConfigureAwait(true) > 0)
+            {
+                await AnnounceSecondAttemptAsync(batchId).ConfigureAwait(true);
+
+                if (!await SendEmailsAsync(retryFailed: true).ConfigureAwait(true))
+                {
+                    return;
+                }
+            }
+
+            await LogSecondAttemptFailuresAsync(batchId).ConfigureAwait(true);
+            await GenerateReportAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            _sequenceActive = false;
+            _secondAttemptNote = string.Empty;
+            MarkRunStopped();
+            IsRunning = false;
+            NotifyCurrentStepChanged();
+            await RefreshReportAvailabilityAsync().ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>
+    /// S145: anuncia el segundo intento automático con el mensaje a la vista mientras corre —la fase 4 en curso— y
+    /// en la bitácora. Nombra cuántos correos entran y avisa del duplicado; nunca escribe una dirección de correo.
+    /// </summary>
+    private async Task AnnounceSecondAttemptAsync(int batchId)
+    {
+        IReadOnlyList<BatchRecipient>? recipients = await ReadRecipientsAsync(batchId).ConfigureAwait(true);
+        BatchRecipient[] retryable = [.. (recipients ?? []).Where(IsRetryable)];
+        int failed = retryable.Count(recipient => recipient.SendStatus == SendStatus.FALLIDO);
+        int uncertain = retryable.Count(recipient => recipient.SendStatus == SendStatus.INCIERTO);
+        string note = SecondAttemptStep(failed, uncertain);
+
+        _secondAttemptNote = note;
+        NotifyCurrentStepChanged();
+        ShowNotice((note, InfoBarSeverity.Warning));
+        LogStep($"Lote {_batch?.Code}: segundo intento automático — se reintentan {retryable.Length} correos " +
+                $"({failed} fallidos y {uncertain} inciertos); reenviar puede duplicar un correo que quizá ya salió.");
+    }
 
     /// <summary>
     /// Abre el lote de la corrida con las filas ya contadas, registra las huellas de los dos insumos, arranca la

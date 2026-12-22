@@ -25,20 +25,22 @@ public sealed class ExecutionRetryFailedTests
     private const string WithoutEmailCedula = "2000003";
 
     [Fact]
-    public async Task After_a_pass_with_a_failed_recipient_the_play_says_retry_failed_and_is_enabled()
+    public async Task After_a_pass_with_a_failed_recipient_the_second_attempt_is_automatic_and_the_retry_button_is_enabled()
     {
         using ExecutionPdfFixture fixture = await SeedPassWithFailureAsync();
 
-        Assert.Equal(2, fixture.EmailBrowser.SendCalls);
-        Assert.True(fixture.Execution.IsAwaitingSend);
-        Assert.True(fixture.Execution.PrimaryActionIsEnabled);
-        Assert.True(fixture.Execution.PrimaryActionCommand.CanExecute(null));
-        Assert.Equal("Reintentar envíos fallidos", fixture.Execution.PrimaryActionLegend);
-        Assert.Equal("Reintentar envíos fallidos", fixture.Execution.PrimaryActionToolTip);
-        Assert.Equal("Reintentar envíos fallidos", fixture.Execution.PrimaryActionAutomationName);
+        // S145: dos intentos del fallido —el de la tanda y el segundo automático— sin pulsar nada.
+        Assert.Equal(3, fixture.EmailBrowser.SendCalls);
+        Assert.False(fixture.Execution.IsAwaitingSend);
+        Assert.True(fixture.Execution.ShowsRetryFailedButton);
+        Assert.True(fixture.Execution.CanRetryFailedSends);
+        Assert.True(fixture.Execution.RetryFailedSendsCommand.CanExecute(null));
+        Assert.Equal(ExecutionNotices.NewRunActionLegend, fixture.Execution.PrimaryActionLegend);
+        Assert.Equal("Reintentar envíos fallidos: 1 fallido. Reenviar puede duplicar un correo que quizá ya salió.", fixture.Execution.RetryFailedLegend);
         Assert.Equal(
             SendStatus.FALLIDO,
             (await fixture.ReadRecipientAsync(FailedCedula)).SendStatus);
+        Assert.Equal(2, (await fixture.ReadRecipientAsync(FailedCedula)).SendAttemptCount);
         Assert.Equal(
             SendStatus.ENVIADO,
             (await fixture.ReadRecipientAsync(ExecutionPdfFixture.CompleteCedula)).SendStatus);
@@ -54,11 +56,12 @@ public sealed class ExecutionRetryFailedTests
 
         fixture.EmailBrowser.SendHandler = _ => OutlookSendResult.Sent;
 
-        await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
+        await fixture.Execution.RetryFailedSendsCommand.ExecuteAsync(null);
 
-        Assert.Equal(3, fixture.EmailBrowser.SendCalls);
+        // La tanda normal, el segundo intento automático y el tercer intento manual: tres envíos del fallido.
+        Assert.Equal(4, fixture.EmailBrowser.SendCalls);
         Assert.Single(fixture.EmailBrowser.SentMessages, message => message.To == CompleteEmail);
-        Assert.Equal(2, fixture.EmailBrowser.SentMessages.Count(message => message.To == RetryEmail));
+        Assert.Equal(3, fixture.EmailBrowser.SentMessages.Count(message => message.To == RetryEmail));
         Assert.DoesNotContain(fixture.EmailBrowser.SentMessages, message => message.To == "sinpdf@ejemplo.test");
 
         BatchRecipient retried = await fixture.ReadRecipientAsync(FailedCedula);
@@ -83,18 +86,20 @@ public sealed class ExecutionRetryFailedTests
     }
 
     [Fact]
-    public async Task After_a_successful_retry_the_play_stops_offering_the_retry()
+    public async Task After_a_successful_retry_the_retry_button_disappears()
     {
         using ExecutionPdfFixture fixture = await SeedPassWithFailureAsync();
 
         fixture.EmailBrowser.SendHandler = _ => OutlookSendResult.Sent;
 
-        await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
+        await fixture.Execution.RetryFailedSendsCommand.ExecuteAsync(null);
 
-        Assert.Equal(3, fixture.EmailBrowser.SendCalls);
+        Assert.Equal(4, fixture.EmailBrowser.SendCalls);
         Assert.False(fixture.Execution.IsAwaitingSend);
-        Assert.Equal(ExecutionNotices.StartActionLegend, fixture.Execution.PrimaryActionLegend);
-        Assert.Equal("Iniciar el proceso", fixture.Execution.PrimaryActionAutomationName);
+        Assert.False(fixture.Execution.ShowsRetryFailedButton);
+        Assert.False(fixture.Execution.CanRetryFailedSends);
+        Assert.False(fixture.Execution.RetryFailedSendsCommand.CanExecute(null));
+        Assert.Equal(ExecutionNotices.NewRunActionLegend, fixture.Execution.PrimaryActionLegend);
         Assert.NotEqual("Reintentar envíos fallidos", fixture.Execution.PrimaryActionToolTip);
 
         using AppDbContext context = fixture.Context();
@@ -107,7 +112,7 @@ public sealed class ExecutionRetryFailedTests
     }
 
     [Fact]
-    public async Task After_a_retry_that_fails_again_the_play_still_offers_the_retry()
+    public async Task After_a_third_attempt_that_fails_again_the_retry_button_stays_available()
     {
         using ExecutionPdfFixture fixture = await SeedPassWithFailureAsync();
 
@@ -116,9 +121,9 @@ public sealed class ExecutionRetryFailedTests
                 ? OutlookSendResult.Failed("Outlook rechazó otra vez")
                 : OutlookSendResult.Sent;
 
-        await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
+        await fixture.Execution.RetryFailedSendsCommand.ExecuteAsync(null);
 
-        Assert.Equal(3, fixture.EmailBrowser.SendCalls);
+        Assert.Equal(4, fixture.EmailBrowser.SendCalls);
 
         BatchRecipient failed = await fixture.ReadRecipientAsync(FailedCedula);
 
@@ -128,22 +133,19 @@ public sealed class ExecutionRetryFailedTests
             SendStatus.ENVIADO,
             (await fixture.ReadRecipientAsync(ExecutionPdfFixture.CompleteCedula)).SendStatus);
         Assert.Equal(1, fixture.EmailBrowser.SentMessages.Count(message => message.To == CompleteEmail));
+        Assert.Equal(3, failed.SendAttemptCount);
 
-        Assert.True(fixture.Execution.IsAwaitingSend);
-        Assert.True(fixture.Execution.PrimaryActionIsEnabled);
-        Assert.True(fixture.Execution.PrimaryActionCommand.CanExecute(null));
-        // S116: tras el segundo intento fallido la leyenda ofrece terminar conservando los cambios o cancelar.
-        Assert.True(fixture.Execution.ShowsSecondAttemptNotice);
-        Assert.Equal(ExecutionNotices.SecondAttemptLegend, fixture.Execution.PrimaryActionLegend);
-        Assert.Equal("Reintentar envíos fallidos", fixture.Execution.PrimaryActionAutomationName);
-        Assert.Equal(2, failed.SendAttemptCount);
+        // S145: el botón de reintento sigue disponible mientras queden FALLIDO o INCIERTO.
+        Assert.True(fixture.Execution.ShowsRetryFailedButton);
+        Assert.True(fixture.Execution.RetryFailedSendsCommand.CanExecute(null));
+        Assert.Equal(ExecutionNotices.NewRunActionLegend, fixture.Execution.PrimaryActionLegend);
 
         using AppDbContext context = fixture.Context();
-        Assert.Equal(BatchStatus.LISTO, (await context.Batches.SingleAsync()).Status);
+        Assert.Equal(BatchStatus.COMPLETADO, (await context.Batches.SingleAsync()).Status);
     }
 
     [Fact]
-    public async Task A_normal_pending_pass_still_sends_pending_only_and_then_offers_the_retry()
+    public async Task A_normal_pending_pass_sends_pending_only_and_the_second_attempt_takes_the_rest()
     {
         using ExecutionPdfFixture fixture = new(withIncompleteRetiree: false);
 
@@ -170,17 +172,23 @@ public sealed class ExecutionRetryFailedTests
         Assert.True(fixture.Execution.PrimaryActionIsEnabled);
         Assert.Equal("Enviar correos", fixture.Execution.PrimaryActionLegend);
 
+        fixture.EmailBrowser.SendHandler = message =>
+            message.To == RetryEmail
+                ? OutlookSendResult.Failed("Outlook rechazó al destinatario")
+                : OutlookSendResult.Sent;
+
         await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
 
-        Assert.Equal(1, fixture.EmailBrowser.SendCalls);
-        Assert.Equal(CompleteEmail, Assert.Single(fixture.EmailBrowser.SentMessages).To);
+        // La tanda normal envía sólo el PENDIENTE y el segundo intento automático toma el FALLIDO.
+        Assert.Equal(2, fixture.EmailBrowser.SendCalls);
+        Assert.Equal(CompleteEmail, Assert.Single(fixture.EmailBrowser.SentMessages, message => message.To == CompleteEmail).To);
         Assert.Equal(SendStatus.FALLIDO, (await fixture.ReadRecipientAsync(FailedCedula)).SendStatus);
-        Assert.Equal("Reintentar envíos fallidos", fixture.Execution.PrimaryActionLegend);
-        Assert.True(fixture.Execution.PrimaryActionIsEnabled);
+        Assert.True(fixture.Execution.ShowsRetryFailedButton);
+        Assert.Equal(ExecutionNotices.NewRunActionLegend, fixture.Execution.PrimaryActionLegend);
     }
 
     [Fact]
-    public async Task A_reopened_batch_with_retryable_failed_recipients_offers_retry_from_the_same_play()
+    public async Task A_finished_batch_with_retryable_failed_recipients_keeps_the_retry_button_in_the_same_screen()
     {
         using ExecutionPdfFixture fixture = await SeedPassWithFailureAsync();
 
@@ -191,18 +199,22 @@ public sealed class ExecutionRetryFailedTests
 
         ExecutionViewModel screen = fixture.Execution;
 
-        Assert.True(screen.IsAwaitingSend);
-        Assert.True(screen.PrimaryActionIsEnabled);
-        Assert.True(screen.PrimaryActionCommand.CanExecute(null));
-        Assert.Equal("Reintentar envíos fallidos", screen.PrimaryActionLegend);
-        Assert.Equal("Reintentar envíos fallidos", screen.PrimaryActionToolTip);
-        Assert.Equal("Reintentar envíos fallidos", screen.PrimaryActionAutomationName);
+        Assert.False(screen.IsAwaitingSend);
+        Assert.True(screen.ShowsRetryFailedButton);
+        Assert.True(screen.CanRetryFailedSends);
+        Assert.True(screen.RetryFailedSendsCommand.CanExecute(null));
+
+        // Navegar a otra sección y volver: el botón de reintento sigue disponible con el lote terminado.
+        await screen.RefreshCommand.ExecuteAsync(null);
+
+        Assert.True(screen.ShowsRetryFailedButton);
+        Assert.True(screen.RetryFailedSendsCommand.CanExecute(null));
 
         fixture.EmailBrowser.SendHandler = _ => OutlookSendResult.Sent;
 
-        await screen.PrimaryActionCommand.ExecuteAsync(null);
+        await screen.RetryFailedSendsCommand.ExecuteAsync(null);
 
-        Assert.Equal(3, fixture.EmailBrowser.SendCalls);
+        Assert.Equal(4, fixture.EmailBrowser.SendCalls);
         Assert.Equal(
             SendStatus.ENVIADO,
             (await fixture.ReadRecipientAsync(FailedCedula)).SendStatus);
@@ -212,7 +224,7 @@ public sealed class ExecutionRetryFailedTests
     }
 
     [Fact]
-    public async Task Retrying_failed_emails_on_a_reopened_batch_keeps_phases_one_to_three_full_during_phase_four()
+    public async Task Retrying_failed_emails_after_the_report_does_not_rerun_phases_one_to_three()
     {
         using ExecutionPdfFixture fixture = await SeedPassWithFailureAsync();
 
@@ -223,48 +235,25 @@ public sealed class ExecutionRetryFailedTests
 
         ExecutionViewModel screen = fixture.Execution;
 
-        // S97(1): al abrir el lote con fases completadas, sus anillos se muestran llenos (1-4 quedaron COMPLETADA).
-        Assert.Equal(5, screen.RunProgress.For(1).ClosedCount);
-        Assert.Equal(8, screen.RunProgress.For(2).ClosedCount);
-        Assert.Equal(5, screen.RunProgress.For(3).ClosedCount);
-        Assert.Equal(22, screen.RunProgress.ClosedCount);
+        // S131: tras el informe el tablero quedó en cero para la corrida siguiente.
+        Assert.Equal(0, screen.RunProgress.ClosedCount);
 
-        int phase1WhileSending = -1;
-        int phase2WhileSending = -1;
-        int phase3WhileSending = -1;
-        string status1 = string.Empty;
-        string status2 = string.Empty;
-        string status3 = string.Empty;
+        string planillaBefore = ExecutionPdfFixture.Hash(fixture.PlanillaPath);
+        bool phaseFourWorking = false;
 
         fixture.EmailBrowser.SendHandler = _ =>
         {
-            RunProgress live = screen.RunProgress;
-
-            phase1WhileSending = live.For(1).ClosedCount;
-            phase2WhileSending = live.For(2).ClosedCount;
-            phase3WhileSending = live.For(3).ClosedCount;
-            status1 = screen.Phases[0].StatusLabel;
-            status2 = screen.Phases[1].StatusLabel;
-            status3 = screen.Phases[2].StatusLabel;
+            phaseFourWorking = screen.Phases[3].ShowsSpinner;
 
             return OutlookSendResult.Sent;
         };
 
-        await screen.PrimaryActionCommand.ExecuteAsync(null);
+        await screen.RetryFailedSendsCommand.ExecuteAsync(null);
 
-        // S97(1): durante el reintento de fallidos, las fases 1-3 siguen visibles y completas.
-        Assert.Equal(5, phase1WhileSending);
-        Assert.Equal(8, phase2WhileSending);
-        Assert.Equal(5, phase3WhileSending);
-        Assert.Equal("Completada", status1);
-        Assert.Equal("Completada", status2);
-        Assert.Equal("Completada", status3);
-
-        // Y al terminar el reintento siguen llenas, con la fase 4 completada.
-        Assert.Equal(5, screen.RunProgress.For(1).ClosedCount);
-        Assert.Equal(8, screen.RunProgress.For(2).ClosedCount);
-        Assert.Equal(5, screen.RunProgress.For(3).ClosedCount);
-        Assert.Equal(4, screen.RunProgress.For(4).ClosedCount);
+        // El tercer intento sólo reenvía correos: la fase 4 trabaja y no se rehacen los insumos.
+        Assert.True(phaseFourWorking);
+        Assert.Equal(4, fixture.EmailBrowser.SendCalls);
+        Assert.Equal(planillaBefore, ExecutionPdfFixture.Hash(fixture.PlanillaPath));
     }
 
     [Fact]
@@ -272,18 +261,18 @@ public sealed class ExecutionRetryFailedTests
     {
         using ExecutionPdfFixture fixture = await SeedMixedRetryAsync();
 
-        Assert.True(fixture.Execution.IsAwaitingSend);
-        Assert.True(fixture.Execution.OffersRetryFailed);
-        Assert.True(fixture.Execution.PrimaryActionIsEnabled);
+        Assert.True(fixture.Execution.ShowsRetryFailedButton);
+        Assert.True(fixture.Execution.CanRetryFailedSends);
         Assert.False(fixture.Execution.ShowsSecondAttemptNotice);
 
-        string legend = fixture.Execution.PrimaryActionLegend;
+        // S145: el play sólo envía; el reintento es su propio botón y su rótulo lleva recuentos y el aviso de duplicado.
+        Assert.Equal("Enviar correos", fixture.Execution.PrimaryActionLegend);
 
-        Assert.Contains("1 fallido", legend, StringComparison.Ordinal);
-        Assert.Contains("2 inciertos", legend, StringComparison.Ordinal);
-        Assert.Contains("pudieron salir", legend, StringComparison.Ordinal);
-        Assert.Contains("duplicados", legend, StringComparison.Ordinal);
-        Assert.Equal("Reintentar envíos fallidos", fixture.Execution.PrimaryActionAutomationName);
+        string legend = fixture.Execution.RetryFailedLegend;
+
+        Assert.Contains("Reintentar envíos fallidos", legend, StringComparison.Ordinal);
+        Assert.Contains("1 fallido y 2 inciertos", legend, StringComparison.Ordinal);
+        Assert.Contains("duplicar", legend, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -306,7 +295,7 @@ public sealed class ExecutionRetryFailedTests
     }
 
     [Fact]
-    public async Task Second_attempt_legend_goes_away_when_nothing_is_left_unsent_and_on_a_new_batch()
+    public async Task Second_attempt_legend_is_gone_and_the_retry_button_takes_over()
     {
         using ExecutionPdfFixture fixture = await SeedPassWithFailureAsync();
 
@@ -317,21 +306,25 @@ public sealed class ExecutionRetryFailedTests
                 ? OutlookSendResult.Failed("Outlook rechazó otra vez")
                 : OutlookSendResult.Sent;
 
-        await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
+        await fixture.Execution.RetryFailedSendsCommand.ExecuteAsync(null);
 
-        Assert.True(fixture.Execution.ShowsSecondAttemptNotice);
-        Assert.Equal(ExecutionNotices.SecondAttemptLegend, fixture.Execution.PrimaryActionLegend);
+        // S145: la corrida terminó con el informe generado; la leyenda que ofrecía cancelar ya no aplica y el
+        // reintento sigue disponible en su botón mientras queden fallidos.
+        Assert.False(fixture.Execution.ShowsSecondAttemptNotice);
+        Assert.True(fixture.Execution.ShowsRetryFailedButton);
+        Assert.Equal(ExecutionNotices.NewRunActionLegend, fixture.Execution.PrimaryActionLegend);
 
         fixture.EmailBrowser.SendHandler = _ => OutlookSendResult.Sent;
 
-        await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
+        await fixture.Execution.RetryFailedSendsCommand.ExecuteAsync(null);
 
+        Assert.False(fixture.Execution.ShowsRetryFailedButton);
         Assert.False(fixture.Execution.ShowsSecondAttemptNotice);
-        Assert.Equal(ExecutionNotices.StartActionLegend, fixture.Execution.PrimaryActionLegend);
 
         using ExecutionViewModel fresh = new(new ConfigurationReadinessGate());
 
         Assert.False(fresh.ShowsSecondAttemptNotice);
+        Assert.False(fresh.ShowsRetryFailedButton);
     }
 
     private static async Task<ExecutionPdfFixture> SeedMixedRetryAsync()

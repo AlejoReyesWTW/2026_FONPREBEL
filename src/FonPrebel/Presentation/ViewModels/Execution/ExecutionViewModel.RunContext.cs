@@ -144,7 +144,7 @@ public sealed partial class ExecutionViewModel
     /// </summary>
     public PrimaryActionState ActionState => IsRunning
         ? PrimaryActionState.Running
-        : IsReportAvailable || IsAwaitingSend
+        : IsAwaitingSend
             ? PrimaryActionState.Ready
             : !_gate.IsConfigurationComplete
                 ? PrimaryActionState.NotConfigured
@@ -157,10 +157,10 @@ public sealed partial class ExecutionViewModel
         ? SymbolRegular.Pause24
         : SymbolRegular.Play24;
 
-    /// <summary>Detenido, el tooltip dice qué autoriza el play: iniciar, continuar, enviar o generar el informe.</summary>
+    /// <summary>Detenido, el tooltip dice qué autoriza el play: iniciar, continuar o enviar.</summary>
     public string PrimaryIdleToolTip => ActionState == PrimaryActionState.Paused
         ? ExecutionNotices.PausedExplanation
-        : IsNewRunOffered ? ExecutionNotices.NewRunToolTip : IsAwaitingSend || IsReportAvailable
+        : IsNewRunOffered ? ExecutionNotices.NewRunToolTip : IsAwaitingSend
             ? PlayLegend
             : StartToolTip;
 
@@ -169,16 +169,17 @@ public sealed partial class ExecutionViewModel
         ? PauseToolTip
         : PrimaryIdleToolTip;
 
-    /// <summary>El botón actúa si tiene algo que hacer: pausar, generar el informe, enviar los correos o iniciar.</summary>
+    /// <summary>El botón actúa si tiene algo que hacer: pausar, enviar los correos o iniciar.</summary>
     public bool PrimaryActionIsEnabled => ActionState == PrimaryActionState.Running
         ? CanRequestStop
-        : IsNewRunOffered || (IsReportAvailable
-            ? CanGenerateReport
-            : IsAwaitingSend
-                ? CanSendEmails
-                : CanStart);
+        : IsNewRunOffered || (IsAwaitingSend
+            ? CanSendEmails
+            : CanStart);
 
-    /// <summary>A95, S84 y S118: la única acción: informe, envío, corrida o pausa según el estado del lote.</summary>
+    /// <summary>
+    /// A95, S84 y S145: la única acción: envío, corrida o pausa según el estado del lote. El informe lo corre la
+    /// propia corrida al terminar el envío y el reintento tiene su botón, así que el play no ofrece ninguno de los dos.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(PrimaryActionIsEnabled))]
     private async Task PrimaryActionAsync()
     {
@@ -201,16 +202,9 @@ public sealed partial class ExecutionViewModel
             return;
         }
 
-        if (IsReportAvailable)
-        {
-            await GenerateReportAsync().ConfigureAwait(true);
-            return;
-        }
-
         if (IsAwaitingSend)
         {
-            await SendEmailsAsync(OffersRetryFailed).ConfigureAwait(true);
-            await RefreshReportAvailabilityAsync().ConfigureAwait(true);
+            await SendEmailsAndReportAsync(retryFailed: false).ConfigureAwait(true);
             ReapplyFilledPolicyWarning();
             return;
         }
@@ -234,7 +228,8 @@ public sealed partial class ExecutionViewModel
         OnPropertyChanged(nameof(OffersRetryFailed));
         OnPropertyChanged(nameof(PrimaryActionLegend));
         OnPropertyChanged(nameof(PrimaryActionAutomationName));
-        NotifyReportActionChanged();
+        OnPropertyChanged(nameof(PlayLegend));
+        OnPropertyChanged(nameof(PlayAutomationName));
         PrimaryActionCommand.NotifyCanExecuteChanged();
     }
 
@@ -345,6 +340,8 @@ public sealed partial class ExecutionViewModel
         _stopDiscardsChanges = true;
         _cancelHonoured = false;
         _batchCompleted = false;
+        _finishedLot = null;
+        _secondAttemptNote = string.Empty;
         _runningPhase = 0;
         ResetEmailSendScreen();
         ClearRunBatch();

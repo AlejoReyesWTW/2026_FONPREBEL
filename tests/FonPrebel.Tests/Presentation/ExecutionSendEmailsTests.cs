@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
@@ -13,13 +13,13 @@ namespace FonPrebel.Tests.Presentation;
 /// <summary>
 /// T13 y §2.30 r13-r14 (spec 0.31, S67): la fase 4 desde la pantalla sobre libros reales y base SQLite real.
 /// Terminar la fase 3 deja el lote abierto esperando el envío; sin correo activo la fase 4 no arranca y queda
-/// en cero; con el envío terminado el lote se cierra COMPLETADO.
+/// en cero; al terminar el envío el lote queda abierto esperando la fase 5, que ahora corre sola (S145).
 /// </summary>
 [Collection(LogCollection.Name)]
 public sealed class ExecutionSendEmailsTests
 {
     [Fact]
-    public async Task Finishing_phase_three_leaves_the_batch_open_and_phase_four_closes_it_completed()
+    public async Task Finishing_phase_three_leaves_the_batch_open_and_phase_four_keeps_it_open_for_the_report()
     {
         using ExecutionPdfFixture fixture = new();
         await fixture.SetActiveEmailAsync();
@@ -52,9 +52,10 @@ public sealed class ExecutionSendEmailsTests
             Batch batch = await context.Batches.SingleAsync();
             BatchExecution execution = await context.BatchExecutions.SingleAsync();
 
-            Assert.Equal(BatchStatus.COMPLETADO, batch.Status);
-            Assert.Equal(BatchStatus.COMPLETADO, execution.Status);
-            Assert.NotNull(execution.FinishedAtUtc);
+            // S145: la fase 4 ya no cierra el lote; lo cierra la fase 5, que corre sola al terminar el envío.
+            Assert.Equal(BatchStatus.LISTO, batch.Status);
+            Assert.Equal(BatchStatus.LISTO, execution.Status);
+            Assert.Null(execution.FinishedAtUtc);
 
             BatchRecipient recipient = await context.BatchRecipients
                 .SingleAsync(row => row.Cedula == ExecutionPdfFixture.CompleteCedula);

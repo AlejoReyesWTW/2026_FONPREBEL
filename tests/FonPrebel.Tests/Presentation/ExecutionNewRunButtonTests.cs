@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -134,7 +134,8 @@ public sealed class ExecutionNewRunButtonTests
         await fixture.RunAsync();
         fixture.SetRecipientEmail(ExecutionPdfFixture.CompleteCedula, "completo@ejemplo.test");
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
-        await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
+
+        // S145: un solo clic —el envío— y el informe se genera solo al terminar.
         await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
 
         // Los anillos se reiniciaron y el estado azul sobrevivió a ese reinicio y a un refresco.

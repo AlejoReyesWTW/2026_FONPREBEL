@@ -1,4 +1,4 @@
-using FonPrebel.Application.Interfaces;
+﻿using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
@@ -64,7 +64,9 @@ public sealed class EmailSendingServiceTests
         Assert.EndsWith("Jubilado " + cedula + ".pdf", message.AttachmentPath, StringComparison.Ordinal);
 
         string log = Join(fixture.ExecutionLogLines());
-        Assert.Contains($"Correo a {email}: enviado", log, StringComparison.Ordinal);
+        Assert.Contains($"Correo a {cedula}: enviado", log, StringComparison.Ordinal);
+        // S145: la bitácora nombra al destinatario por su cédula y nunca escribe su dirección de correo.
+        Assert.DoesNotContain(email, log, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(Secret, log, StringComparison.Ordinal);
         Assert.Empty(fixture.ErrorLogLines());
     }
@@ -103,8 +105,11 @@ public sealed class EmailSendingServiceTests
 
         // §2.30 r15: cada correo deja su línea; el fallo dice por qué.
         string log = Join(fixture.ExecutionLogLines());
-        Assert.Contains("Correo a dos@ejemplo.test: falló: Outlook rechazó al destinatario", log, StringComparison.Ordinal);
-        Assert.Contains("Correo a tres@ejemplo.test: enviado", log, StringComparison.Ordinal);
+        Assert.Contains("Correo a 1002: falló: Outlook rechazó al destinatario", log, StringComparison.Ordinal);
+        Assert.Contains("Correo a 1003: enviado", log, StringComparison.Ordinal);
+        // S145: ninguna dirección de correo del lote se escribe en la bitácora.
+        Assert.DoesNotContain("dos@ejemplo.test", log, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("tres@ejemplo.test", log, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

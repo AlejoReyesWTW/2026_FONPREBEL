@@ -33,16 +33,22 @@ public sealed partial class ExecutionViewModel
             batch = null;
         }
 
-        HasBatch = batch is not null;
+        // S145: la corrida que terminó en esta pantalla sigue a la vista —el lote, su estado y su informe— aunque la
+        // base ya no lo devuelva como lote activo; el play ofrece la ejecución nueva y el reintento tiene su lote.
+        HasBatch = batch is not null || _finishedLot is not null;
 
         if (batch is null)
         {
-            BatchCode = string.Empty;
-            PeriodText = string.Empty;
-            BatchStatusText = string.Empty;
-            BatchStatusColor = ExecutionLabels.RunningColor;
-            StartedAtText = string.Empty;
-            ExecutionText = string.Empty;
+            if (_finishedLot is null)
+            {
+                BatchCode = string.Empty;
+                PeriodText = string.Empty;
+                BatchStatusText = string.Empty;
+                BatchStatusColor = ExecutionLabels.RunningColor;
+                StartedAtText = string.Empty;
+                ExecutionText = string.Empty;
+            }
+
             IsBatchRunning = false;
         }
         else
@@ -74,7 +80,7 @@ public sealed partial class ExecutionViewModel
 
         if (!IsRunning)
         {
-            _batch = CreateLoadedRecorder(batch);
+            _batch = CreateLoadedRecorder(batch) ?? _finishedLot;
             _batchCompleted = batch?.Status == BatchStatus.COMPLETADO;
         }
 
@@ -115,6 +121,7 @@ public sealed partial class ExecutionViewModel
         {
             foreach (ExecutionPhaseItem stale in Phases)
             {
+                stale.PropertyChanged -= OnPhaseItemChanged;
                 stale.Dispose();
             }
 
@@ -122,13 +129,71 @@ public sealed partial class ExecutionViewModel
 
             foreach (int number in PhaseCatalog.Numbers)
             {
-                Phases.Add(ExecutionPhaseItem.ForPhase(number, snapshot: null, RunProgress.For(number)));
+                ExecutionPhaseItem item = ExecutionPhaseItem.ForPhase(number, snapshot: null, RunProgress.For(number));
+
+                // S145: el paso en curso que se lee junto al indicador sale del avance de la fase; el ítem avisa
+                // cuando cambia y la pantalla lo vuelve a publicar.
+                item.PropertyChanged += OnPhaseItemChanged;
+                Phases.Add(item);
             }
         }
 
         foreach (ExecutionPhaseItem item in Phases)
         {
             item.Update(execution);
+        }
+
+        NotifyCurrentStepChanged();
+    }
+
+    /// <summary>
+    /// Relee del lote si la fase 4 terminó y si el lote ya pasó el arranque (S118). Se llama al refrescar la pantalla
+    /// y al terminar la corrida; el play ya no ofrece el informe (S145), pero el avance persistido sí decide que un
+    /// lote avanzado no lo reinicie el play.
+    /// </summary>
+    internal async Task RefreshReportAvailabilityAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        int? batchId = _batch?.BatchId;
+        bool phaseFourCompleted = false;
+        bool advancedSnapshot = false;
+
+        if (batchId is int id)
+        {
+            if (_stateQuery is not null)
+            {
+                BatchStateSnapshot? snapshot = await _stateQuery.GetBatchAsync(id).ConfigureAwait(true);
+
+                if (snapshot?.LastExecution is { } execution)
+                {
+                    phaseFourCompleted = execution.Phases.Any(
+                        phase => phase.Phase == 4 && phase.Status == PhaseStatus.COMPLETADA);
+                    advancedSnapshot = execution.Phases.Any(
+                        phase => phase.Phase is 3 or 4 && phase.Status == PhaseStatus.COMPLETADA);
+                }
+            }
+
+            if (!phaseFourCompleted)
+            {
+                phaseFourCompleted = EmailPhase.StateLabel == RunPhaseItem.DoneState
+                    || (_lastExecution?.Phases.Any(
+                        phase => phase.Phase == 4 && phase.Status == PhaseStatus.COMPLETADA) ?? false);
+            }
+        }
+
+        bool changed = _phaseFourCompleted != phaseFourCompleted
+            || _snapshotAdvancedBatch != advancedSnapshot;
+
+        _phaseFourCompleted = phaseFourCompleted;
+        _snapshotAdvancedBatch = advancedSnapshot;
+
+        if (changed)
+        {
+            NotifyReportStateChanged();
         }
     }
 

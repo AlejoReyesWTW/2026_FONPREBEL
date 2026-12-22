@@ -1,4 +1,4 @@
-using FonPrebel.Application.Interfaces;
+﻿using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
 
@@ -59,7 +59,7 @@ public sealed class EmailRetryFailedServiceTests
         Assert.Equal(SendStatus.PENDIENTE, pending.SendStatus);
 
         Assert.Contains(
-            "Correo a fallido@ejemplo.test: enviado",
+            "Correo a 1002: enviado",
             string.Join('\n', fixture.ExecutionLogLines()),
             StringComparison.Ordinal);
     }

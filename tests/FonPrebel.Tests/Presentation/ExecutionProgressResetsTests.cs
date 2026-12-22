@@ -207,7 +207,8 @@ public sealed class ExecutionProgressResetsTests
         using AppDbContext context = fixture.Context();
         Batch batch = await context.Batches.SingleAsync();
 
-        Assert.Equal(BatchStatus.COMPLETADO, batch.Status);
+        // S145: el lote sigue abierto esperando la fase 5, que ahora corre sola al terminar el envío.
+        Assert.Equal(BatchStatus.LISTO, batch.Status);
     }
 
     [Fact]

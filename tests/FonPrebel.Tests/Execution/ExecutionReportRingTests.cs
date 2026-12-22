@@ -65,7 +65,6 @@ public sealed class ExecutionReportRingTests
 
         // T76: el lote mostrado no es el actual; el play no envía correos ni continúa su ciclo.
         Assert.False(reopened.HasAdvancedBatch);
-        Assert.False(reopened.IsReportAvailable);
         Assert.False(reopened.IsAwaitingSend);
         Assert.False(reopened.OffersRetryFailed);
         Assert.Equal(0, fixture.EmailBrowser.SendCalls);
@@ -120,9 +119,9 @@ public sealed class ExecutionReportRingTests
     }
 
     /// <summary>
-    /// S131 y T77: al generar el informe desde Ejecución el lote se suelta igual que en las dos paradas del
-    /// analista —el play vuelve a ofrecer «Iniciar proceso» y los anillos quedan en 0—, sin perder el informe, que
-    /// sigue escrito en la carpeta del lote y disponible en «Historial y reportes».
+    /// S131, T77 y S145: al terminar el envío el propio run genera el informe y el lote se suelta igual que en las
+    /// dos paradas del analista —el play ofrece la ejecución nueva y los anillos quedan en 0—, sin perder el
+    /// informe, que sigue escrito en la carpeta del lote y disponible en «Historial y reportes».
     /// </summary>
     [Fact]
     public async Task S131_after_the_report_the_lot_is_released_and_the_play_offers_a_new_run()
@@ -133,15 +132,11 @@ public sealed class ExecutionReportRingTests
         fixture.SetRecipientEmail(ExecutionPdfFixture.CompleteCedula, "completo@ejemplo.test");
         await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
-        await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
-
-        Assert.Equal(ExecutionViewModel.ReportActionLegend, fixture.Execution.PlayLegend);
+        Assert.Equal("Enviar correos", fixture.Execution.PlayLegend);
 
         await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
 
-        // El lote se soltó: el play ofrece un lote nuevo, no otra vez el informe del mismo lote.
-        Assert.False(fixture.Execution.IsReportAvailable);
-        Assert.False(fixture.Execution.CanGenerateReport);
+        // El lote se soltó: el play ofrece un lote nuevo y no el informe ni el envío del mismo lote.
         Assert.False(fixture.Execution.HasAdvancedBatch);
         Assert.False(fixture.Execution.IsAwaitingSend);
         Assert.False(fixture.Execution.OffersRetryFailed);
@@ -172,48 +167,48 @@ public sealed class ExecutionReportRingTests
     }
 
     /// <summary>
-    /// S131 y T80: con la fase 4 terminada el play ofrece el informe y la fase 5 se ve llenarse —sus tres
-    /// subprocesos: armar las tablas, escribir el Excel y cerrar el lote—, llega al 100 % y la vista tiene su turno
-    /// para pintar el anillo lleno antes de que el ciclo se reinicie. Al terminar los cinco anillos quedan en 0.
+    /// S131 y T80 y S145: con el envío terminado la fase 5 corre sola y se ve llenarse —sus tres subprocesos: armar
+    /// las tablas, escribir el Excel y cerrar el lote—, llega al 100 % y la vista tiene su turno para pintar el
+    /// anillo lleno antes de que el ciclo se reinicie. Al terminar los cinco anillos quedan en 0.
     /// </summary>
     [Fact]
     public async Task T80_the_phase_five_ring_fills_while_the_report_is_generated_and_is_complete_before_the_reset()
     {
-        using ExecutionPdfFixture fixture = await CompletedEmailFixtureAsync();
-        StubNotificationReportService report = new() { HoldGeneration = true };
-        using ExecutionViewModel screen = await ReopenWithReportAsync(fixture, report);
+        SplitNotificationReportService report = new() { HoldWrite = true };
+        using ExecutionPdfFixture fixture = new(withIncompleteRetiree: false, notificationReport: report);
 
-        await screen.RefreshCommand.ExecuteAsync(null);
+        await fixture.SetActiveEmailAsync();
+        await fixture.RunAsync();
+        fixture.SetRecipientEmail(ExecutionPdfFixture.CompleteCedula, "completo@ejemplo.test");
+        await fixture.Execution.RefreshCommand.ExecuteAsync(null);
 
-        Assert.True(screen.IsReportAvailable);
-        Assert.Equal(ExecutionViewModel.ReportActionLegend, screen.PlayLegend);
-        Assert.Equal(22, screen.RunProgress.ClosedCount);
+        Assert.Equal("Enviar correos", fixture.Execution.PlayLegend);
 
-        RenderTurnProbe probe = new(screen);
+        RenderTurnProbe probe = new(fixture.Execution);
         Task running = Task.Run(async () =>
         {
             SynchronizationContext.SetSynchronizationContext(probe);
 
-            await screen.PrimaryActionCommand.ExecuteAsync(null).ConfigureAwait(false);
+            await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null).ConfigureAwait(false);
         });
 
-        Assert.True(report.Entered.Wait(TimeSpan.FromSeconds(15)), "El informe no empezó a generarse a tiempo.");
+        Assert.True(report.WriteEntered.Wait(TimeSpan.FromSeconds(20)), "El informe no empezó a escribirse a tiempo.");
 
-        // Mientras se genera el informe la fase 5 ya cerró su primera parte: «arma las dos tablas» (1 de 3).
-        PhaseProgress writing = screen.RunProgress.For(5);
+        // Mientras se escribe el Excel la fase 5 ya cerró su primera parte: «arma las dos tablas» (1 de 3).
+        PhaseProgress writing = fixture.Execution.RunProgress.For(5);
 
         Assert.Equal(1, writing.ClosedCount);
         Assert.Equal(PhaseSubprocess.Phase5BuildsReportTables, writing.LastClosed);
-        Assert.Equal("33,3", screen.Phases[4].PercentText);
-        Assert.Equal(23, screen.RunProgress.ClosedCount);
+        Assert.Equal("33,3", fixture.Execution.Phases[4].PercentText);
+        Assert.Equal(23, fixture.Execution.RunProgress.ClosedCount);
 
-        report.Release.Set();
+        report.WriteRelease.Set();
         await running;
 
         // La fase 5 llegó al 100 % (3 de 3, terminada, 25 de 25 de la corrida) y hubo un turno de vista con los
         // anillos todavía cargados, antes de que el ciclo los reiniciara.
         Assert.Contains(probe.Turns, turn => turn is { PhaseFiveClosed: 3, PhaseFiveFinished: true, RunClosed: 25 });
-        AssertBoardAtRest(screen);
+        AssertBoardAtRest(fixture.Execution);
     }
 
     /// <summary>S131 y T80: «Cancelar y deshacer» en una corrida viva deja los cinco anillos en 0.</summary>
@@ -262,53 +257,6 @@ public sealed class ExecutionReportRingTests
         AssertBoardAtRest(stopped.Execution);
     }
 
-    /// <summary>Corrida con el envío terminado: el lote queda COMPLETADO y la fase 5 es lo que sigue.</summary>
-    private static async Task<ExecutionPdfFixture> CompletedEmailFixtureAsync()
-    {
-        ExecutionPdfFixture fixture = new();
-        await fixture.SetActiveEmailAsync();
-        await fixture.RunAsync();
-        fixture.SetRecipientEmail(ExecutionPdfFixture.CompleteCedula, "completo@ejemplo.test");
-        await fixture.Execution.RefreshCommand.ExecuteAsync(null);
-        await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
-
-        Assert.Equal(1, fixture.EmailBrowser.SendCalls);
-
-        return fixture;
-    }
-
-    /// <summary>Pantalla nueva sobre la base del fixture, con el informe que la prueba necesite y el lote cargado.</summary>
-    private static async Task<ExecutionViewModel> ReopenWithReportAsync(
-        ExecutionPdfFixture fixture,
-        INotificationReportService report)
-    {
-        int batchId;
-
-        using (AppDbContext context = fixture.Context())
-        {
-            batchId = await context.Batches.OrderBy(batch => batch.Id).Select(batch => batch.Id).LastAsync();
-        }
-
-        return new ExecutionViewModel(
-            fixture.Gate,
-            stateQuery: new CompletedBatchQuery(fixture.State, batchId),
-            configurationStore: fixture.Store,
-            workbookReader: fixture.Reader,
-            fillCalculator: fixture.Calculator,
-            workbookWriter: fixture.Writer,
-            confirmationDialog: fixture.Dialog,
-            batchService: fixture.Batches,
-            fingerprintService: new UnusedFingerprints(),
-            phaseExecutionService: new UnusedPhases(),
-            pdfReportBuilder: fixture.Reports,
-            recipientService: fixture.Recipients,
-            paths: fixture.Paths,
-            emailSender: fixture.EmailSender,
-            emailSettings: fixture.EmailStore,
-            outlookSession: fixture.EmailSession,
-            notificationReportService: report);
-    }
-
     /// <summary>S131: los cinco anillos en 0, los subprocesos pendientes y el play sin ofrecer el lote cerrado.</summary>
     private static void AssertBoardAtRest(ExecutionViewModel screen)
     {
@@ -325,7 +273,6 @@ public sealed class ExecutionReportRingTests
             Assert.Equal(ExecutionLabels.NoBatchStatus, phase.StatusLabel);
             Assert.All(phase.Steps, row => Assert.Equal(PhaseStepState.Pending, row.State));
         });
-        Assert.False(screen.IsReportAvailable);
         Assert.False(screen.IsAwaitingSend);
         Assert.False(screen.HasAdvancedBatch);
     }

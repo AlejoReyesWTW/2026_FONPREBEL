@@ -49,4 +49,18 @@ public interface INotificationReportService
 
     /// <summary>Arma y, con carpeta de salida, escribe el informe del lote.</summary>
     NotificationReportResult Generate(NotificationReportRequest request);
+
+    /// <summary>
+    /// S145: arma las dos tablas del informe —notificados y no notificados— sin escribir ningún archivo, para que la
+    /// corrida marque «arma las tablas» cuando de verdad están armadas y no antes. Un servicio que no separa los dos
+    /// pasos responde con <see cref="Generate"/>.
+    /// </summary>
+    NotificationReport BuildTables(NotificationReportRequest request) => Generate(request).Report;
+
+    /// <summary>
+    /// S145: escribe el Excel del informe ya armado por <see cref="BuildTables"/>; sin carpeta de salida no escribe
+    /// archivo. Un servicio que no separa los dos pasos responde con <see cref="Generate"/>.
+    /// </summary>
+    NotificationReportResult WriteReport(NotificationReportRequest request, NotificationReport report) =>
+        Generate(request);
 }

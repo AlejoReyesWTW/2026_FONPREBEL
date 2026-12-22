@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using FonPrebel.Presentation.ViewModels.Execution;
 
 namespace FonPrebel.Presentation.ViewModels;
@@ -41,5 +42,37 @@ public sealed partial class ExecutionViewModel
     {
         _lastExecution = null;
         RunProgress = new RunProgress();
+    }
+
+    /// <summary>
+    /// S145: el paso que la corrida está haciendo en este instante, para leerlo junto al indicador de la fase sin
+    /// abrir la tarjeta del detalle: «Escribe el Excel del informe», por ejemplo. Vacío cuando ninguna fase trabaja.
+    /// </summary>
+    public string CurrentStepText => CurrentStep();
+
+    /// <summary>Hay un paso en curso que mostrar junto al indicador.</summary>
+    public bool HasCurrentStep => CurrentStepText.Length > 0;
+
+    private string CurrentStep()
+    {
+        if (IsRunning && _secondAttemptNote.Length > 0)
+        {
+            return _secondAttemptNote;
+        }
+
+        return Phases
+            .Where(phase => phase.Progress.IsWorking)
+            .Select(phase => phase.CurrentStepName)
+            .FirstOrDefault(name => name.Length > 0) ?? string.Empty;
+    }
+
+    /// <summary>S145: el avance de una fase cambia —cierra un paso o empieza a trabajar— y el paso en curso se reanuncia.</summary>
+    private void OnPhaseItemChanged(object? sender, PropertyChangedEventArgs args) => NotifyCurrentStepChanged();
+
+    /// <summary>S145: publica el paso en curso allí donde la vista lo lee, junto al indicador de la fase.</summary>
+    private void NotifyCurrentStepChanged()
+    {
+        OnPropertyChanged(nameof(CurrentStepText));
+        OnPropertyChanged(nameof(HasCurrentStep));
     }
 }

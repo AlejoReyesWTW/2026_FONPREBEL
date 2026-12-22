@@ -78,8 +78,42 @@ public sealed partial class ExecutionViewModel
     public bool ShowsSecondAttemptNotice => IsAwaitingSend && _hasReattemptedUnsent;
 
     /// <summary>
+    /// S145: el lote con el que trabajan la fase 4 y el botón de reintento: el de la corrida en curso o, cuando la
+    /// corrida ya terminó, el que quedó retenido para el tercer intento y la regeneración de su informe.
+    /// </summary>
+    private RunBatchRecorder? LotForRetry => _batch ?? _finishedLot;
+
+    /// <summary>
+    /// S145: mensaje del segundo intento automático, el que se ve en la app mientras corre y el que resume la corrida:
+    /// dice cuántos correos entran y avisa de que reenviar puede duplicar un correo que quizá ya salió.
+    /// </summary>
+    internal static string SecondAttemptStep(int failed, int uncertain) =>
+        $"Segundo intento automático: se reintentan {RetryCounts(failed, uncertain)}; " +
+        "reenviar puede duplicar un correo que quizá ya salió.";
+
+    /// <summary>
+    /// S145: rótulo y tooltip del botón de reintento —el tercer intento, tras el automático—: conserva el detalle de
+    /// fallidos e inciertos y el aviso de que reenviar puede duplicar un correo que quizá ya salió.
+    /// </summary>
+    internal static string ThirdAttemptLegend(int failed, int uncertain) =>
+        $"{ExecutionNotices.RetryFailedActionLegend}: {RetryCounts(failed, uncertain)}. " +
+        "Reenviar puede duplicar un correo que quizá ya salió.";
+
+    /// <summary>Recuento de la tanda: «1 fallido y 2 inciertos», «2 fallidos» o «1 incierto», sin ceros de sobra.</summary>
+    private static string RetryCounts(int failed, int uncertain)
+    {
+        string failedText = $"{failed} {(failed == 1 ? "fallido" : "fallidos")}";
+        string uncertainText = $"{uncertain} {(uncertain == 1 ? "incierto" : "inciertos")}";
+
+        return failed > 0 && uncertain > 0
+            ? $"{failedText} y {uncertainText}"
+            : failed > 0 ? failedText : uncertainText;
+    }
+
+    /// <summary>
     /// §2.28: leyenda de una línea que dice qué autoriza el play en este momento. Con el lote esperando envío es
-    /// «Enviar correos» o, si no se puede enviar, la leyenda que explica por qué.
+    /// «Enviar correos» o, si no se puede enviar, la leyenda que explica por qué. S145: el play ya no ofrece el
+    /// reintento —lo hace su propio botón— ni el informe, que corre solo al terminar el envío.
     /// </summary>
     public string PrimaryActionLegend => IsNewRunOffered
         ? ExecutionNotices.NewRunActionLegend
@@ -93,22 +127,11 @@ public sealed partial class ExecutionViewModel
     /// §2.28 r4: por qué el play no envía cuando el lote espera envío: sin correo activo manda la leyenda
     /// literal; con correo activo pero sin destinatarios enviables, la leyenda de que no hay nada que enviar.
     /// </summary>
-    private string AwaitingSendLegend => ShowsSecondAttemptNotice
-        ? ExecutionNotices.SecondAttemptLegend
-        : CanSendEmails
-            ? OffersRetryFailed
-                ? RetryLegend
-                : ExecutionNotices.SendEmailsActionLegend
-            : !HasActiveEmailConfigured
-                ? MissingEmailLegendText
-                : EmailPhaseNotices.NoSendableRecipientsLegend;
-
-    /// <summary>
-    /// S114: si el reintento incluye inciertos, la leyenda nombra cuántos hay de cada clase y avisa del duplicado.
-    /// </summary>
-    private string RetryLegend => _retryableUncertainCount > 0
-        ? ExecutionNotices.RetryWithUncertainLegend(_retryableFailedCount, _retryableUncertainCount)
-        : ExecutionNotices.RetryFailedActionLegend;
+    private string AwaitingSendLegend => CanSendEmails
+        ? ExecutionNotices.SendEmailsActionLegend
+        : !HasActiveEmailConfigured
+            ? MissingEmailLegendText
+            : EmailPhaseNotices.NoSendableRecipientsLegend;
 
     /// <summary>Nombre accesible del botón: es sólo un ícono, así que el lector de pantalla lee esto.</summary>
     public string PrimaryActionAutomationName => IsNewRunOffered
@@ -116,9 +139,7 @@ public sealed partial class ExecutionViewModel
         : ActionState == PrimaryActionState.Running
             ? "Pedir que el proceso se detenga"
             : IsAwaitingSend
-                ? OffersRetryFailed
-                    ? ExecutionNotices.RetryFailedActionLegend
-                    : ExecutionNotices.SendEmailsActionLegend
+                ? ExecutionNotices.SendEmailsActionLegend
                 : "Iniciar el proceso";
 
     /// <summary>Texto exacto del aviso del doble factor (§2.30 r4).</summary>
@@ -166,7 +187,7 @@ public sealed partial class ExecutionViewModel
     /// </summary>
     private async Task RefreshEmailSendStateAsync()
     {
-        int? batchId = _batch?.BatchId;
+        int? batchId = LotForRetry?.BatchId;
 
         if (batchId is not int id)
         {
@@ -306,6 +327,10 @@ public sealed partial class ExecutionViewModel
         OnPropertyChanged(nameof(CanSendEmails));
         OnPropertyChanged(nameof(ShowsMissingEmailLegend));
         OnPropertyChanged(nameof(ShowsSecondAttemptNotice));
+        OnPropertyChanged(nameof(ShowsRetryFailedButton));
+        OnPropertyChanged(nameof(CanRetryFailedSends));
+        OnPropertyChanged(nameof(RetryFailedLegend));
+        RetryFailedSendsCommand.NotifyCanExecuteChanged();
         NotifyStopActionsChanged();
         NotifyPrimaryActionChanged();
     }

@@ -312,10 +312,11 @@ public sealed partial class EmailSendingService : IEmailSendingService
 
                     if (!stored.Succeeded)
                     {
+                        // S145: la bitácora nombra al destinatario por su cédula, nunca por su dirección de correo.
                         _logger.LogWarning(
-                            "Lote {Lote:l}: Outlook confirmó el envío a {Correo:l} pero no se pudo guardar ENVIADO — {Motivo:l}",
+                            "Lote {Lote:l}: Outlook confirmó el envío a {Cedula:l} pero no se pudo guardar ENVIADO — {Motivo:l}",
                             batch,
-                            email,
+                            current.Cedula,
                             stored.Detail);
                     }
                     else
@@ -326,7 +327,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
                     current.SendStatus = SendStatus.ENVIADO;
                     sent++;
                     processed++;
-                    _logger.LogInformation("Lote {Lote:l}: Correo a {Correo:l}: enviado.", batch, email);
+                    _logger.LogInformation("Lote {Lote:l}: Correo a {Cedula:l}: enviado.", batch, current.Cedula);
                 }
                 else
                 {

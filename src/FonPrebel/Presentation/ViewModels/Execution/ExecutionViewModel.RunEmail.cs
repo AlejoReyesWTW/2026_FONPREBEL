@@ -165,7 +165,7 @@ public sealed partial class ExecutionViewModel
             stopWait.Dispose();
             await HonourPendingCancelAsync().ConfigureAwait(true);
             MarkRunStopped();
-            IsRunning = false;
+            EndRunStep();
         }
     }
 
@@ -238,19 +238,9 @@ public sealed partial class ExecutionViewModel
                 ShowEmailOutcome(detail);
                 await RefreshEmailRecipientsAsync(batchId).ConfigureAwait(true);
 
-                // S86 (§2.28 r2): si quedan FALLIDO reintentables, el lote sigue abierto y el play ofrece el
-                // reintento; cuando ya no queda ninguno, el lote se cierra COMPLETADO como siempre.
-                if (_hasRetryableFailed)
-                {
-                    _phaseThreeCompleted = await IsPhaseThreeCompletedAsync(batchId).ConfigureAwait(true);
-                    NotifySendEmailsChanged();
-
-                    return true;
-                }
-
-                await CloseBatchAsCompletedAsync().ConfigureAwait(true);
-                _phaseThreeCompleted = false;
-                _hasSendableRecipients = false;
+                // S145: el lote ya no se cierra acá. Lo cierra la fase 5, que corre siempre al terminar el envío;
+                // mientras tanto el lote sigue abierto (LISTO) y la pantalla sabe si espera envío o no.
+                _phaseThreeCompleted = await IsPhaseThreeCompletedAsync(batchId).ConfigureAwait(true);
                 NotifySendEmailsChanged();
 
                 return true;
@@ -303,22 +293,49 @@ public sealed partial class ExecutionViewModel
     /// </summary>
     private async Task<int> CountAvailableEmailsAsync(int batchId, bool retryFailed = false)
     {
-        if (_recipients is null)
+        IReadOnlyList<BatchRecipient>? recipients = await ReadRecipientsAsync(batchId).ConfigureAwait(true);
+
+        if (recipients is null)
         {
             return 0;
         }
 
-        BatchOperationResult<IReadOnlyList<BatchRecipient>> listed = await _recipients
-            .ListAsync(batchId)
-            .ConfigureAwait(true);
-
-        return listed.Succeeded
-            ? listed.Value!.Count(recipient =>
+        return retryFailed
+            ? recipients.Count(IsRetryable)
+            : recipients.Count(recipient =>
                 recipient.PdfStatus == PdfStatus.GENERADO
-                && RecipientProcessingPolicy.IsDeliverableEmail(recipient.Email)
-                && (!retryFailed || recipient.SendStatus is SendStatus.FALLIDO or SendStatus.INCIERTO))
-            : 0;
+                && RecipientProcessingPolicy.IsDeliverableEmail(recipient.Email));
     }
+
+    /// <summary>
+    /// S145: cada destinatario que sigue sin salir después del segundo intento queda dicho en la bitácora con la
+    /// frase exacta y el motivo del fallo. Nunca se escribe la dirección de correo ni el asunto ni el cuerpo: al
+    /// destinatario se lo nombra por su cédula, como el resto de la bitácora.
+    /// </summary>
+    private async Task LogSecondAttemptFailuresAsync(int batchId)
+    {
+        IReadOnlyList<BatchRecipient>? recipients = await ReadRecipientsAsync(batchId).ConfigureAwait(true);
+
+        foreach (BatchRecipient recipient in (recipients ?? []).Where(IsRetryable))
+        {
+            string motivo = string.IsNullOrWhiteSpace(recipient.LastErrorMessage)
+                ? "sin motivo registrado"
+                : recipient.LastErrorMessage.Trim();
+
+            LogStep($"Lote {_batch?.Code}: cédula {recipient.Cedula}: " +
+                    $"{NotificationReportService.SecondAttemptNotSentPrefix} ({motivo}).");
+        }
+    }
+
+    /// <summary>
+    /// S114 y S145: la única regla de quién entra en la tanda de reintento —PDF generado, correo válido y envío
+    /// FALLIDO o INCIERTO—. La usan el conteo de la tanda, el segundo intento automático, la frase de la bitácora y
+    /// el botón de reintento, así que la selección no se repite en ningún otro sitio.
+    /// </summary>
+    private static bool IsRetryable(BatchRecipient recipient) =>
+        recipient.PdfStatus == PdfStatus.GENERADO
+        && RecipientProcessingPolicy.IsDeliverableEmail(recipient.Email)
+        && recipient.SendStatus is SendStatus.FALLIDO or SendStatus.INCIERTO;
 
     /// <summary>Publica el resultado de la fase 4 en su propia línea, debajo del de la fase 3.</summary>
     private void ShowEmailOutcome(string outcome)

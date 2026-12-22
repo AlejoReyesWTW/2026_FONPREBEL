@@ -28,7 +28,7 @@ public sealed class ExecutionReportActionTests
     private const string FailedCedula = "2000001";
 
     [Fact]
-    public async Task After_phase_four_without_retries_the_play_offers_the_report_and_generates_it()
+    public async Task After_phase_four_the_report_is_generated_by_the_run_itself_and_the_lot_is_closed()
     {
         using ExecutionPdfFixture fixture = new();
 
@@ -39,30 +39,27 @@ public sealed class ExecutionReportActionTests
 
         Assert.Equal("Enviar correos", fixture.Execution.PlayLegend);
 
-        await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
-
-        Assert.Equal(1, fixture.EmailBrowser.SendCalls);
-        Assert.True(fixture.Execution.IsReportAvailable);
-        Assert.True(fixture.Execution.PrimaryActionIsEnabled);
-        Assert.True(fixture.Execution.PrimaryActionCommand.CanExecute(null));
-        Assert.Equal(ExecutionViewModel.ReportActionLegend, fixture.Execution.PlayLegend);
-        Assert.Equal(ExecutionViewModel.ReportActionLegend, fixture.Execution.PrimaryActionToolTip);
-        Assert.Equal(ExecutionViewModel.ReportActionLegend, fixture.Execution.PlayAutomationName);
-
         string reportPath = Path.Combine(
             fixture.BatchFolder,
             $"Informe de notificaciones {fixture.BatchCode}.xlsx");
 
         Assert.False(File.Exists(reportPath));
 
+        // S145: un solo clic —el envío— y el informe se genera solo, sin ofrecerlo en el play ni esperar otro clic.
         await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
 
-        Assert.True(File.Exists(reportPath));
+        Assert.Equal(1, fixture.EmailBrowser.SendCalls);
+        Assert.True(File.Exists(reportPath), $"El informe debía quedar escrito en {reportPath}.");
         Assert.Equal(RunPhaseItem.DoneState, fixture.Execution.ReportPhase.StateLabel);
         // S131 (spec 0.46): el informe cierra el ciclo de la corrida y los cinco anillos vuelven a 0.
         Assert.Equal(0, fixture.Execution.RunProgress.ClosedCount);
         Assert.All(fixture.Execution.Phases, phase => Assert.Equal(0, phase.ClosedCount));
         Assert.All(fixture.Execution.Phases, phase => Assert.Equal(ExecutionLabels.NoBatchStatus, phase.StatusLabel));
+
+        // S145: el play nunca dice «Generar informe de notificaciones»; al terminar ofrece la ejecución nueva.
+        Assert.Equal(ExecutionNotices.NewRunActionLegend, fixture.Execution.PlayLegend);
+        Assert.Equal(ExecutionNotices.NewRunToolTip, fixture.Execution.PrimaryActionToolTip);
+        Assert.Equal(ExecutionNotices.NewRunActionLegend, fixture.Execution.PlayAutomationName);
 
         IReadOnlyList<IReadOnlyList<string>> notified = ReadSheet(reportPath, "Notificados");
         int notifiedHeader = HeaderIndex(notified, "CÉDULA");
@@ -112,7 +109,7 @@ public sealed class ExecutionReportActionTests
     }
 
     [Fact]
-    public async Task When_retryable_emails_remain_the_play_retries_instead_of_offering_the_report()
+    public async Task When_retryable_emails_remain_the_second_attempt_is_automatic_and_the_retry_button_stays()
     {
         using ExecutionPdfFixture fixture = new(withIncompleteRetiree: false);
 
@@ -129,23 +126,21 @@ public sealed class ExecutionReportActionTests
 
         await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
 
-        Assert.Equal(2, fixture.EmailBrowser.SendCalls);
-        Assert.False(fixture.Execution.IsReportAvailable);
-        Assert.True(fixture.Execution.OffersRetryFailed);
-        Assert.Equal("Reintentar envíos fallidos", fixture.Execution.PlayLegend);
-        Assert.Equal("Reintentar envíos fallidos", fixture.Execution.PrimaryActionToolTip);
-        Assert.True(fixture.Execution.PrimaryActionIsEnabled);
-
-        await fixture.Execution.PrimaryActionCommand.ExecuteAsync(null);
-
+        // S145: el segundo intento del FALLIDO es automático; el play ya no lo ofrece ni ofrece el informe.
         Assert.Equal(3, fixture.EmailBrowser.SendCalls);
-        Assert.False(fixture.Execution.IsReportAvailable);
+        Assert.False(fixture.Execution.IsAwaitingSend);
+        Assert.Equal(ExecutionNotices.NewRunActionLegend, fixture.Execution.PlayLegend);
+        Assert.NotEqual("Reintentar envíos fallidos", fixture.Execution.PlayLegend);
 
+        // El informe se genera igual, con el fallo listado, y el reintento manual queda en su botón (tercer intento).
         string reportPath = Path.Combine(
             fixture.BatchFolder,
             $"Informe de notificaciones {fixture.BatchCode}.xlsx");
 
-        Assert.False(File.Exists(reportPath));
+        Assert.True(File.Exists(reportPath), $"El informe debía quedar escrito en {reportPath}.");
+        Assert.True(fixture.Execution.ShowsRetryFailedButton);
+        Assert.True(fixture.Execution.CanRetryFailedSends);
+        Assert.True(fixture.Execution.RetryFailedSendsCommand.CanExecute(null));
     }
 
     [Fact]

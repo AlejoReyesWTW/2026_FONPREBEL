@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.ComponentModel;
 using FonPrebel.Application.Interfaces;
@@ -43,8 +43,63 @@ public sealed partial class ExecutionViewModel
                         ? ExecutionNotices.StartRunning
                         : ExecutionNotices.StartReady;
 
+    /// <summary>
+    /// S145: el botón de reintento trabaja sobre el lote que la corrida acaba de terminar. Se adopta como lote
+    /// actual para que la fase 4 y la fase 5 escriban sobre él, y el estado azul de «Nueva ejecución» se apaga
+    /// mientras la corrida vuelve a estar en marcha.
+    /// </summary>
+    private void AdoptFinishedLot(RunBatchRecorder recorder)
+    {
+        if (_batch is not null)
+        {
+            return;
+        }
+
+        _batch = recorder;
+        _finishedLot = null;
+        _isNewRunOffered = false;
+        _runWasActive = false;
+        NotifyPrimaryActionChanged();
+    }
+
     /// <summary>REANUDAR sólo se muestra si hay un lote interrumpido que pueda reanudarse (§2.18).</summary>
     public bool CanResume => IsResumeAvailable && !IsBusy;
+
+    /// <summary>
+    /// S145: el botón de reintento —con su flecha circular, debajo del play— sólo se muestra cuando quedan
+    /// destinatarios reintentables (FALLIDO o INCIERTO) y no hay una corrida en marcha; sin nada que reintentar no
+    /// queda un botón muerto en pantalla.
+    /// </summary>
+    public bool ShowsRetryFailedButton => !_disposed
+        && !IsRunning
+        && !IsBatchRunning
+        && _hasRetryableFailed
+        && LotForRetry is { BatchId: not null };
+
+    /// <summary>S145: el tercer intento se puede pedir con el botón visible y un correo activo configurado.</summary>
+    public bool CanRetryFailedSends => ShowsRetryFailedButton && HasActiveEmailConfigured;
+
+    /// <summary>
+    /// S145: rótulo y tooltip del botón de reintento: cuántos fallidos y cuántos inciertos entran y el aviso de que
+    /// reenviar puede duplicar un correo que quizá ya salió. Sólo recuentos: ninguna dirección de correo.
+    /// </summary>
+    public string RetryFailedLegend => ThirdAttemptLegend(_retryableFailedCount, _retryableUncertainCount);
+
+    /// <summary>
+    /// S145: el reintento manual de la fase 4 es el tercer intento, con los mismos destinatarios FALLIDO e INCIERTO
+    /// que tomó el segundo intento automático, y corre sobre el lote que la corrida terminó. Al terminar, el informe
+    /// se regenera para que no quede viejo.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanRetryFailedSends))]
+    private async Task RetryFailedSendsAsync()
+    {
+        if (!CanRetryFailedSends || _disposed || LotForRetry is not { BatchId: not null })
+        {
+            return;
+        }
+
+        await SendEmailsAndReportAsync(retryFailed: true).ConfigureAwait(true);
+    }
 
     /// <summary>Qué hace REANUDAR hoy: valida la recuperación; la continuación es del bloque B.</summary>
     public string ResumeToolTip => IsResumeAvailable

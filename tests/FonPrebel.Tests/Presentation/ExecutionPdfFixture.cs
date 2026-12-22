@@ -81,13 +81,18 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
     /// columna, como la traían las pruebas de la fase 3 antes de leer el correo del jubilado.
     /// </param>
     /// <param name="wrapBatches">Envuelve el servicio real de lotes para las pruebas que necesitan simular un fallo al cerrar.</param>
+    /// <param name="notificationReport">
+    /// S145: servicio del informe que la corrida usa. Nulo usa el del producto; una prueba puede doblarlo para
+    /// observar en qué paso va la fase 5 o para retenerla mientras comprueba lo que la pantalla muestra.
+    /// </param>
     internal ExecutionPdfFixture(
         bool withOutputFolder = true,
         IPdfReportBuilder? reports = null,
         bool withIncompleteRetiree = true,
         string? planillaEmail = null,
         string planillaSheet = PlanillaSheet,
-        Func<IBatchService, IBatchService>? wrapBatches = null)
+        Func<IBatchService, IBatchService>? wrapBatches = null,
+        INotificationReportService? notificationReport = null)
     {
         _withIncompleteRetiree = withIncompleteRetiree;
         _planillaEmail = planillaEmail;
@@ -154,7 +159,8 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
             paths: Paths,
             emailSender: EmailSender,
             emailSettings: EmailStore,
-            outlookSession: EmailSession);
+            outlookSession: EmailSession,
+            notificationReportService: notificationReport);
 
         WithOutputFolder = withOutputFolder;
     }

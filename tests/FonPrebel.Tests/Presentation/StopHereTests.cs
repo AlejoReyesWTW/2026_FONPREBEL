@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
@@ -126,8 +126,9 @@ public sealed class StopHereTests
         Batch batch = await context.Batches.SingleAsync();
         BatchExecution execution = await context.BatchExecutions.SingleAsync();
 
-        Assert.Equal(BatchStatus.COMPLETADO, batch.Status);
-        Assert.Equal(BatchStatus.COMPLETADO, execution.Status);
+        // S145: la fase 4 ya no cierra el lote; lo cierra la fase 5, que corre sola al terminar el envío.
+        Assert.Equal(BatchStatus.LISTO, batch.Status);
+        Assert.Equal(BatchStatus.LISTO, execution.Status);
 
         List<BatchRecipient> sendable = (await context.BatchRecipients.ToListAsync())
             .Where(row => !string.IsNullOrWhiteSpace(row.Email))

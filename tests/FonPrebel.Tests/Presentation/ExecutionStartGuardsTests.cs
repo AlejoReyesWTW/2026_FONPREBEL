@@ -6,6 +6,7 @@ using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Excel;
 using FonPrebel.Presentation.ViewModels;
+using FonPrebel.Presentation.ViewModels.Execution;
 using FonPrebel.Presentation.Views.Shared;
 using FonPrebel.Tests.Excel;
 using FonPrebel.Tests.Execution;
@@ -168,11 +169,12 @@ public sealed class ExecutionStartGuardsTests : IDisposable
     }
 
     /// <summary>
-    /// S118 (T66): un lote avanzado con la fase 4 terminada no queda bloqueado por el aviso de celdas llenas
-    /// —esas celdas las llenó la propia Fase 2— y el play ofrece el informe de notificaciones sin reiniciar el lote.
+    /// S118 (T66) y S145: un lote avanzado con la fase 4 terminada no queda bloqueado por el aviso de celdas llenas
+    /// —esas celdas las llenó la propia Fase 2— y el play ya no ofrece el informe: lo corre la corrida al terminar
+    /// el envío, así que el play no lo reinicia por su cuenta.
     /// </summary>
     [Fact]
-    public async Task Filled_policy_cells_do_not_block_the_play_of_an_advanced_batch_that_offers_the_report()
+    public async Task Filled_policy_cells_do_not_block_an_advanced_batch_and_the_play_no_longer_offers_the_report()
     {
         Planilla(filledCuota: true);
         DateTime started = new(2026, 8, 1, 13, 0, 0, DateTimeKind.Utc);
@@ -218,13 +220,12 @@ public sealed class ExecutionStartGuardsTests : IDisposable
 
         Assert.False(screen.HasFilledPolicyCells);
         Assert.True(screen.HasAdvancedBatch);
-        Assert.True(screen.IsReportAvailable);
-        Assert.True(screen.PrimaryActionIsEnabled);
-        Assert.True(screen.PrimaryActionCommand.CanExecute(null));
-        Assert.Equal(ExecutionViewModel.ReportActionLegend, screen.PlayLegend);
-        Assert.Equal(ExecutionViewModel.ReportActionLegend, screen.PrimaryActionToolTip);
-        Assert.Equal(ExecutionViewModel.ReportActionLegend, screen.PlayAutomationName);
+        Assert.False(screen.PrimaryActionIsEnabled);
         Assert.False(screen.StartCommand.CanExecute(null));
+        Assert.Equal(ExecutionNotices.StartActionLegend, screen.PlayLegend);
+        Assert.NotEqual("Generar informe de notificaciones", screen.PlayLegend);
+        Assert.NotEqual("Reintentar envíos fallidos", screen.PlayLegend);
+        Assert.False(screen.IsAwaitingSend);
 
         screen.Dispose();
     }

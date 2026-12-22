@@ -83,10 +83,11 @@ public sealed partial class EmailSendingService
         {
             // B3: ni el texto de la excepción ni el contenido del correo van a la bitácora ni a la base. Queda el
             // tipo de la excepción y un motivo seguro y estable (§2.29 r3).
+            // S145: la dirección de correo no se escribe en la bitácora; el destinatario se nombra por su cédula.
             _logger.LogError(
-                "Lote {Lote:l}: Correo a {Correo:l}: falló con una excepción del navegador ({Tipo:l}) — {Motivo:l}",
+                "Lote {Lote:l}: Correo a {Cedula:l}: falló con una excepción del navegador ({Tipo:l}) — {Motivo:l}",
                 batch,
-                email,
+                recipient.Cedula,
                 exception.GetType().Name,
                 EmailSendText.SendFailureReason);
 
@@ -331,11 +332,11 @@ public sealed partial class EmailSendingService
         recipient.LastErrorMessage = reason;
 
         // B4 (§3 Fase 4, r10): el destinatario que queda FALLIDO deja su línea de error —nivel Error, sin contenido
-        // del correo ni secretos— en errores.log, además de la línea de ejecución.
+        // del correo, sin secretos y sin la dirección— en errores.log, además de la línea de ejecución. S145.
         _logger.LogError(
-            "Lote {Lote:l}: Correo a {Correo:l}: falló: {Motivo:l}.",
+            "Lote {Lote:l}: Correo a {Cedula:l}: falló: {Motivo:l}.",
             batch,
-            string.IsNullOrWhiteSpace(recipient.Email) ? recipient.Cedula : recipient.Email.Trim(),
+            recipient.Cedula,
             reason);
     }
 

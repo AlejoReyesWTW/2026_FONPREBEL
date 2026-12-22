@@ -132,8 +132,8 @@ public sealed class LogBackupTests : IDisposable
         string source = _paths.ExecutionLogPath(Today);
         await File.WriteAllLinesAsync(source, ["línea uno", "línea dos", "línea tres"]);
 
-        // Un archivo con el nombre de la carpeta de respaldos impide crearla: la copia no se puede hacer.
-        await File.WriteAllTextAsync(Path.Combine(_paths.LogsDirectory, "Respaldos"), "bloqueo");
+        // Un archivo con el nombre de la carpeta de las copias (S163: «Descartados») impide crearla: la copia no se puede hacer.
+        await File.WriteAllTextAsync(Path.Combine(_paths.LogsDirectory, LogPathProvider.BackupFolderName), "bloqueo");
 
         LogsViewModel viewModel = new(_paths, _writer, new FakeConfirmationDialog { Response = true }, _backup);
         await RefreshAsync(viewModel);

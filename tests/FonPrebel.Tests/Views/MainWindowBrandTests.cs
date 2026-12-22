@@ -29,6 +29,10 @@ public sealed class MainWindowBrandTests
 
     private const double AppIconSide = 1024;
 
+    /// <summary>Lado del asset de la marca junto al rótulo: ya reducido, para que al pintarse a 22 px
+    /// no haya que reducir el PNG gigante en cada pintado (menos re-muestreo y menos carga de GPU).</summary>
+    private const int BrandAssetSide = 44;
+
     private static readonly int[] ExpectedIconSizes = { 16, 24, 32, 48, 64, 256 };
 
     [Fact]
@@ -124,6 +128,9 @@ public sealed class MainWindowBrandTests
         string assets = Path.Combine(RepositoryRoot(), "src", "FonPrebel", "Assets");
 
         Assert.True(File.Exists(Path.Combine(assets, "iconoapp.png")), "Falta src/FonPrebel/Assets/iconoapp.png.");
+        Assert.True(
+            File.Exists(Path.Combine(assets, "iconoapp-44.png")),
+            "Falta src/FonPrebel/Assets/iconoapp-44.png (la marca de la barra lateral).");
         Assert.True(File.Exists(Path.Combine(assets, "iconoapp.ico")), "Falta src/FonPrebel/Assets/iconoapp.ico.");
         Assert.True(
             File.Exists(Path.Combine(assets, "LogoFonprebel.png")),
@@ -151,9 +158,10 @@ public sealed class MainWindowBrandTests
             ImageIcon brand = Assert.IsType<ImageIcon>(bar.Icon);
             BitmapFrame source = Assert.IsAssignableFrom<BitmapFrame>(brand.Source);
 
-            // La marca de la barra es el icono de la aplicación, no el logo con texto.
-            Assert.Equal(AppIconSide, source.PixelWidth);
-            Assert.Equal(AppIconSide, source.PixelHeight);
+            // La marca de la barra es el icono de la aplicación, no el logo con texto, y viene ya
+            // reducido (44 px) para pintarse nítido a 22 px sin reducir el PNG grande en cada pintado.
+            Assert.Equal(BrandAssetSide, source.PixelWidth);
+            Assert.Equal(BrandAssetSide, source.PixelHeight);
             Assert.Equal(BrandIconHeight, brand.Height);
 
             Realize(bar);

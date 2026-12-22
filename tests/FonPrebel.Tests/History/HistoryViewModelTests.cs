@@ -344,7 +344,10 @@ public sealed class HistoryViewModelTests
     /// <summary>
     /// S139 (T85): el refresco automático reutiliza la fila del lote y la fila de la persona —misma instancia— y
     /// actualiza en el sitio los valores que cambiaron; la fila que no cambió no emite ningún cambio, así que la
-    /// colección visible no se rehace y la selección y el foco sobreviven.
+    /// colección visible no se rehace y la selección y el foco sobreviven. S147 (T94): la lectura de personas de
+    /// cada vuelta se retiene hasta que la prueba cambió la base, de modo que la página de esa vuelta se lee
+    /// antes del cambio y las personas después —el orden que volvía intermitente esta prueba— y se espera a que
+    /// la fila y su persona cuenten lo mismo, en vez de dar por bueno el primer ciclo.
     /// </summary>
     [Fact]
     public async Task S139_an_automatic_refresh_reuses_the_batch_and_person_rows_and_updates_their_values()
@@ -392,7 +395,21 @@ public sealed class HistoryViewModelTests
         List<NotifyCollectionChangedAction> batchListChanges = new();
         RecordCollectionChanges(viewModel.Batches, batchListChanges);
 
+        // S147: la consulta de personas de cada vuelta queda retenida hasta que la prueba cambie la base. Cuando
+        // el refresco entra aquí ya leyó la página —con el lote 7 todavía en LISTO—, así que la página de esta
+        // vuelta es anterior al cambio y sus personas posteriores: el estado mezclado que se veía en la suite.
+        TaskCompletionSource<bool> recipientsEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<bool> releaseRecipients = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        query.RecipientHandler = async (batchId, _) =>
+        {
+            recipientsEntered.TrySetResult(true);
+            await releaseRecipients.Task.ConfigureAwait(false);
+            return data.Single(item => item.BatchId == batchId).Recipients;
+        };
+
         viewModel.Activate();
+
+        await recipientsEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
 
         // La base cambia para el lote 7: su persona pasó a ENVIANDO con el cronómetro corriendo.
         data[1] = data[1] with
@@ -414,8 +431,14 @@ public sealed class HistoryViewModelTests
             ],
         };
 
+        releaseRecipients.TrySetResult(true);
+
+        // S147: se espera a que la fila y su persona se pongan de acuerdo. La vuelta que trajo la página de
+        // antes del cambio deja el estado viejo en la fila, y la siguiente lo corrige; lo que no puede pasar es
+        // que la prueba dé por bueno ese estado mezclado.
         await WaitUntilAsync(
-            () => changingRow.Recipients[0].StatusLabel == "Enviando",
+            () => changingRow.StatusText == ExecutionLabels.BatchStatusLabel(BatchStatus.EJECUTANDO)
+                && changingRow.Recipients[0].StatusLabel == "Enviando",
             timeoutMilliseconds: 3000);
 
         Assert.Same(changingRow, viewModel.Batches.Single(row => row.BatchId == 7));
@@ -437,6 +460,82 @@ public sealed class HistoryViewModelTests
         Assert.Empty(batchListChanges);
 
         viewModel.Deactivate();
+    }
+
+    /// <summary>
+    /// S147 (T94): el refresco lee la página y las personas en dos consultas de momentos distintos, así que una
+    /// vuelta puede traer la página anterior al cambio y las personas posteriores: la fila conserva el estado
+    /// viejo mientras sus personas ya muestran el nuevo. La vuelta siguiente —que ya lee una página a la altura
+    /// de sus personas— deja la fila de acuerdo sin rehacerla, y la persona sigue siendo la misma instancia.
+    /// </summary>
+    [Fact]
+    public async Task S147_a_refresh_whose_page_is_older_than_its_recipients_converges_on_the_next_refresh()
+    {
+        BatchHistoryEntry oldEntry = Entry(
+            7,
+            "FP-2026-11-007",
+            BatchStatus.LISTO,
+            pdfGenerated: 0,
+            totalRecipients: 1,
+            emails: Emails(pending: 1),
+            recipients:
+            [
+                new BatchHistoryRecipient("8123456", "Ana María", "ana@ejemplo.test", PdfStatus.GENERADO, SendStatus.PENDIENTE, null),
+            ]);
+        BatchHistoryEntry newEntry = oldEntry with
+        {
+            Status = BatchStatus.EJECUTANDO,
+            PdfGeneratedCount = 1,
+            Emails = Emails(sending: 1),
+            Recipients =
+            [
+                new BatchHistoryRecipient(
+                    "8123456",
+                    "Ana María",
+                    "ana@ejemplo.test",
+                    PdfStatus.GENERADO,
+                    SendStatus.ENVIANDO,
+                    null,
+                    DateTime.UtcNow.AddSeconds(-5.0),
+                    null),
+            ],
+        };
+        BatchHistoryEntry[] data = [oldEntry];
+        StubHistoryQuery query = new(() => data);
+        using HistoryViewModel viewModel = new(query);
+        viewModel.RefreshInterval = TimeSpan.FromHours(1);
+        await RefreshAsync(viewModel);
+
+        HistoryBatchRow row = Assert.Single(viewModel.Batches);
+        row.IsExpanded = true;
+        HistoryRecipientRow person = Assert.Single(row.Recipients);
+
+        Assert.Equal("Pendiente", person.StatusLabel);
+
+        // La base cambia; la página de esta vuelta es todavía la de antes del cambio, como cuando la consulta
+        // de la página adelanta a la de personas.
+        query.PageHandler = (_, _) => new BatchHistoryPage([oldEntry], 1, 1, BatchHistoryPage.DefaultPageSize);
+        data[0] = newEntry;
+
+        await RefreshAsync(viewModel);
+
+        Assert.Same(row, Assert.Single(viewModel.Batches));
+        Assert.Same(person, row.Recipients[0]);
+        Assert.Equal("Enviando", person.StatusLabel);
+        Assert.Equal(ExecutionLabels.BatchStatusLabel(BatchStatus.LISTO), row.StatusText);
+
+        // La vuelta siguiente ya lee la página nueva: la fila alcanza a sus personas sin cambiar de instancia.
+        query.PageHandler = null;
+
+        await RefreshAsync(viewModel);
+
+        Assert.Same(row, Assert.Single(viewModel.Batches));
+        Assert.Same(person, row.Recipients[0]);
+        Assert.Equal(ExecutionLabels.BatchStatusLabel(BatchStatus.EJECUTANDO), row.StatusText);
+        Assert.Equal(ExecutionLabels.BatchStatusColor(BatchStatus.EJECUTANDO), row.StatusColor);
+        Assert.Equal("1 de 1 PDFs", row.PdfsText);
+        Assert.Contains("1 en envío", row.EmailsText, StringComparison.Ordinal);
+        Assert.Equal("Enviando", person.StatusLabel);
     }
 
     /// <summary>

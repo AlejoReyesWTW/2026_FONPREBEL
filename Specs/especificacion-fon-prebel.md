@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.52 -- La Fase 5 arranca sola al terminar el envío, con un segundo intento automático y el reporte siempre generado: el analista no tiene que pulsar nada**\
+**Versión 0.53 -- La sesión de Outlook es siempre la del correo configurado: si el perfil de la app tiene iniciada la sesión de otra cuenta, se descarta y se entra con la configurada, y antes de enviar se comprueba el «De»**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.51.\
+**Documento base:** Versión 0.52.\
 **Fecha de actualización:** 21 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -895,6 +895,11 @@ guardada meses atrás no prueba nada sobre el archivo de hoy.
 -   Las líneas del chequeo del correo dicen qué cuenta de correo se está
     probando, tanto en el log de Conexiones como en la bitácora; nunca la
     contraseña (versión 0.33).
+-   El botón «Comprobar conexión» del correo **nombra la cuenta con la que la
+    sesión responde** y, al ser siempre la cuenta configurada, su resultado no
+    puede engañar: la aplicación lee con qué cuenta está iniciada la sesión de
+    su propio perfil y, si no es la configurada, la descarta y vuelve a entrar
+    con la configurada (apartado 2.30 r27 y r29, versión 0.53).
 
 ### 2.15 Concurrencia y rendimiento
 
@@ -2164,6 +2169,21 @@ reemplaza al servidor SMTP.
     conservando los cambios, o cancelar?». Las dos salidas son las que ya existen:
     **«Detener aquí»** (conserva la PLANILLA, los PDFs y los correos ya enviados) y
     **«Cancelar y deshacer»** (restaura la PLANILLA y mueve los PDFs a descartados).
+27. **La sesión de Outlook es siempre la del correo configurado (S150).** La app entra a
+    Outlook con su **propio perfil** (separado del Edge personal del usuario), pero
+    **la sesión que vale es la del correo configurado**: al comprobar la conexión, la app
+    **lee con qué cuenta está iniciada esa sesión** y, si **no es la cuenta configurada**,
+    **la descarta** (limpia la sesión guardada en su perfil) y **vuelve a entrar** con la
+    cuenta configurada, pidiendo su contraseña y su verificación en dos pasos si hace
+    falta. Con esto, **cambiar el correo activo en Configuración ya no deja que la app
+    siga usando la sesión de la cuenta anterior**.
+28. **Antes de enviar se comprueba el «De» (S150).** **Antes de enviar**, la app
+    **comprueba el «De»** del mensaje ya compuesto: si no es la cuenta configurada, **no
+    envía** y avisa de que la sesión no corresponde. Es la segunda barrera, para el caso
+    raro de que Outlook tenga otra cuenta abierta en el mismo perfil.
+29. **«Comprobar conexión» nombra la cuenta real (S150).** El botón «Comprobar conexión»
+    **nombra la cuenta con la que la sesión responde** y, al ser siempre la configurada,
+    su resultado no puede engañar.
 
 #### El botón «Nueva ejecución» después de una corrida
 
@@ -2420,8 +2440,11 @@ confirmados.
     envía, queda registrado en los logs y no cuenta como correo disponible
     para enviar.
 3.  La aplicación abre Edge con su perfil propio y hace el ingreso con las
-    credenciales guardadas; si Outlook pide verificación en dos pasos, avisa en
-    la pantalla y espera sin tope de tiempo (apartado 2.30).
+    credenciales guardadas; si la sesión guardada en su perfil es de otra cuenta,
+    la descarta y vuelve a entrar con la cuenta configurada, y antes de enviar
+    comprueba que el «De» del mensaje sea la cuenta configurada (apartado 2.30
+    r27 y r28); si Outlook pide verificación en dos pasos, avisa en la pantalla y
+    espera sin tope de tiempo (apartado 2.30).
 4.  El envío corre en segundo plano, uno por uno, sin bloquear la interfaz.
 5.  Cada destinatario queda en la base en el momento en que ocurre: **Pendiente**,
     **Enviando**, **Enviado** o **Fallido** con su motivo. La pantalla del envío
@@ -2837,7 +2860,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.49 | **Copiar de verdad en el Historial y carga perezosa** (apartado 2.31): el menú contextual con **«Copiar»** y **«Copiar fila»** (tabuladores) sobre cualquier celda de datos, el **doble clic** para la palabra, el **triple clic** para todo el texto de la celda y `Ctrl+C` que **sí deja el dato en el portapapeles**, con aviso honesto si otra aplicación lo tiene tomado; el refresco de dos segundos **reutiliza las filas** y conserva la selección y el foco; y la **tabla de personas se carga sólo del lote abierto**, con los contadores de la página calculados en la base de datos. La 0.48 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.48.md`. | Congelada |
 | 0.50 | **Sin inicio de sesión en esta versión y con la versión a la vista** (apartado del menú lateral): la entrada «Inicio de sesión» se retira del menú lateral (la vista y su lógica se conservan en el código por si más adelante se activan) y en ese mismo lugar, al pie del menú a la izquierda, se muestra **«Versión 0.1.0»**, leída del ensamblado. La 0.49 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.49.md`. | Congelada |
 | 0.51 | **Una sola carpeta por ejecución** (apartado de carpetas de archivos): los PDF, el Excel de respaldo y el informe de cada lote se guardan bajo `<raíz>\<AAAA>\<MES EN LETRAS>\<DÍA>\<CÓDIGO DEL LOTE>\`, con el año, el mes y el día de la **fecha de inicio de la ejecución** (antes la carpeta se calculaba al escribir el archivo y un mismo lote quedaba repartido entre dos meses); el mes se escribe con su nombre en español en mayúsculas y el día sin ceros; el código del lote queda como `LOT-` más su número consecutivo de tres dígitos (por ejemplo `LOT-048`), sin año ni mes, para que la etiqueta del lote no se confunda con el periodo ni con la fecha de ejecución, y, como el código no lleva el periodo, el periodo sigue visible en el Historial, el informe y el PDF; los descartados usan la misma estructura bajo su propia raíz; y los archivos ya existentes no se mueven. La 0.50 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.50.md`. | Congelada |
-| 0.52 | **La Fase 5 arranca sola al terminar el envío** (apartados de envío y Fase 5): al terminar el envío de correos se hace el **segundo intento** automático de los `FALLIDO` e `INCIERTO` (los inciertos incluidos, con el riesgo de duplicado que el analista acepta) y **después se genera el informe** del lote, sin que el analista pulse nada; lo que no se pudo enviar tras ese segundo intento se reporta como **«no se pudo enviar después del segundo intento»**, con su motivo, **en la bitácora** (sin direcciones, asuntos ni cuerpos) y **en la hoja «No notificados»** del reporte; el **reintento manual** se conserva en un botón propio con flecha circular debajo del play (tercer intento) y regenera el informe; los **pasos de la fase** dicen la verdad y se ven en vivo (con el paso en curso junto al indicador) y el anillo llega al 100 % antes del reinicio; y al volver a Ejecución el estado del lote recién terminado no desaparece. La 0.51 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.51.md`. | Vigente |
+| 0.52 | **La Fase 5 arranca sola al terminar el envío** (apartados de envío y Fase 5): al terminar el envío de correos se hace el **segundo intento** automático de los `FALLIDO` e `INCIERTO` (los inciertos incluidos, con el riesgo de duplicado que el analista acepta) y **después se genera el informe** del lote, sin que el analista pulse nada; lo que no se pudo enviar tras ese segundo intento se reporta como **«no se pudo enviar después del segundo intento»**, con su motivo, **en la bitácora** (sin direcciones, asuntos ni cuerpos) y **en la hoja «No notificados»** del reporte; el **reintento manual** se conserva en un botón propio con flecha circular debajo del play (tercer intento) y regenera el informe; los **pasos de la fase** dicen la verdad y se ven en vivo (con el paso en curso junto al indicador) y el anillo llega al 100 % antes del reinicio; y al volver a Ejecución el estado del lote recién terminado no desaparece. La 0.51 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.51.md`. | Congelada |
+| 0.53 | **La sesión de Outlook es la del correo configurado** (apartado de conexión y envío): la app lee con qué cuenta está iniciada la sesión de su propio perfil y, si no es la cuenta configurada, la descarta y vuelve a entrar con la configurada (contraseña y verificación en dos pasos si hace falta); además, antes de enviar comprueba el «De» del mensaje compuesto y no envía si no es la cuenta configurada; y «Comprobar conexión» nombra la cuenta con la que la sesión responde, de modo que ya no puede engañar. La 0.52 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.52.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

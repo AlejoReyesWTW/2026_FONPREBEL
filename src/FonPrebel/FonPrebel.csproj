@@ -41,6 +41,7 @@
          usarse; la marca de agua del contenido no cambia. -->
     <Resource Include="Assets\iconoapp.ico" />
     <Resource Include="Assets\iconoapp.png" />
+    <Resource Include="Assets\iconoapp-44.png" />
   </ItemGroup>
 
 </Project>

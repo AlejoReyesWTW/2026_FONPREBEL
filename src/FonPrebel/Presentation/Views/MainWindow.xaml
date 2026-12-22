@@ -40,7 +40,7 @@
                  lateral. Es el mismo icono del ejecutable y de la ventana. -->
             <ui:TitleBar.Icon>
                 <ui:ImageIcon x:Name="BrandIcon"
-                              Source="/FonPrebel;component/Assets/iconoapp.png"
+                              Source="/FonPrebel;component/Assets/iconoapp-44.png"
                               Height="22"
                               VerticalAlignment="Center" />
             </ui:TitleBar.Icon>

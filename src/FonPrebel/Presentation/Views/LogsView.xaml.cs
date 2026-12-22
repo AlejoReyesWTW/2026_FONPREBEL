@@ -12,7 +12,9 @@ namespace FonPrebel.Presentation.Views;
 /// </summary>
 /// <remarks>
 /// La copia no vive acá: los tres paneles usan <c>CopyableTextView</c>, que es el único lugar del producto
-/// donde se copia texto (A62). Esta clase sólo cuida el desplazamiento.
+/// donde se copia texto (A62). Esta clase sólo cuida el desplazamiento y avisa al ViewModel cuándo la sección
+/// está visible: al mostrarse la vista se lee el disco en el acto y arranca el refresco automático, y al
+/// cerrarse se detiene (S142, mismo patrón que la vista del Historial).
 /// </remarks>
 public partial class LogsView : UserControl
 {
@@ -24,6 +26,24 @@ public partial class LogsView : UserControl
 
         Loaded += (_, _) => AttachToViewModel(DataContext);
         DataContextChanged += (_, eventArgs) => AttachToViewModel(eventArgs.NewValue);
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, System.Windows.RoutedEventArgs eventArgs)
+    {
+        if (DataContext is LogsViewModel viewModel)
+        {
+            viewModel.Activate();
+        }
+    }
+
+    private void OnUnloaded(object sender, System.Windows.RoutedEventArgs eventArgs)
+    {
+        if (DataContext is LogsViewModel viewModel)
+        {
+            viewModel.Deactivate();
+        }
     }
 
     private void AttachToViewModel(object? dataContext)

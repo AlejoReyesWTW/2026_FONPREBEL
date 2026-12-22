@@ -90,60 +90,17 @@ public sealed partial class LogsViewModel : SectionViewModel
     public bool IsEmpty =>
         !HasReadError && !IsBusy && ExecutionLineCount == 0 && ErrorLineCount == 0 && InconsistencyLineCount == 0;
 
-    /// <summary>Vuelve a leer las tres bitácoras del día seleccionado.</summary>
+    /// <summary>
+    /// Vuelve a leer las tres bitácoras del día seleccionado; es el botón «Actualizar» y la lectura que hace la
+    /// pantalla al entrar y —mientras está visible— cada dos segundos (S142, <c>LogsViewModel.Refresh.cs</c>).
+    /// </summary>
     /// <remarks>
     /// El nombre del archivo se resuelve por día (§2.29, spec 0.30, regla 1): un día anterior se escribió con
     /// <c>ejecucion.log</c> y <c>errores.log</c>, y se lee de ahí. La ruta que se usa para leer es la misma que el
     /// botón Borrar vacía, así que la pantalla y el vaciado nunca apuntan a archivos distintos.
     /// </remarks>
     [RelayCommand]
-    private async Task RefreshAsync()
-    {
-        DateOnly day = SelectedDay;
-
-        IsBusy = true;
-
-        try
-        {
-            // El nombre del archivo se resuelve por día y en segundo plano, como la lectura: a la interfaz no le toca
-            // preguntarle al disco (§2.29, spec 0.30, regla 1).
-            (IReadOnlyList<string> execution, IReadOnlyList<string> errors, IReadOnlyList<string> inconsistencies) =
-                await Task.Run(() =>
-                {
-                    IReadOnlyList<LogFileLocation> files = LogFileCatalog.All(_paths, day);
-
-                    return (Read(files[0]), Read(files[1]), Read(files[2]));
-                });
-
-            ExecutionLogText = string.Join(Environment.NewLine, execution);
-            ErrorLogText = string.Join(Environment.NewLine, errors);
-            InconsistencyLogText = string.Join(Environment.NewLine, inconsistencies);
-            ExecutionLineCount = execution.Count;
-            ErrorLineCount = errors.Count;
-            InconsistencyLineCount = inconsistencies.Count;
-            ReadErrorText = string.Empty;
-            HasReadError = false;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            ExecutionLogText = string.Empty;
-            ErrorLogText = string.Empty;
-            InconsistencyLogText = string.Empty;
-            ExecutionLineCount = 0;
-            ErrorLineCount = 0;
-            InconsistencyLineCount = 0;
-            ReadErrorText = $"No se pudo leer la bitácora del día: {exception.Message}";
-            HasReadError = true;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    /// <summary>Las últimas líneas de una bitácora del día, con el lector de siempre.</summary>
-    private static IReadOnlyList<string> Read(LogFileLocation file) =>
-        LogFileReader.ReadLastLines(file.Path, MaximumLinesPerLog);
+    private Task RefreshAsync() => RefreshCoreAsync(showBusy: true, skipWhenUnchanged: false);
 
     partial void OnSelectedDayChanged(DateOnly value)
     {

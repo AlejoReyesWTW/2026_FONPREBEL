@@ -7,9 +7,13 @@ namespace FonPrebel.Application.Services;
 
 /// <summary>§2.30 r1-r6 (S67) y S102: sesión de Outlook por Edge con perfil propio; headless primero y visible
 /// sólo para ingreso/2FA en modo envío (la validación nunca abre visible ni espera 2FA).</summary>
-public sealed class OutlookSessionService : IOutlookSessionService
+public sealed class OutlookSessionService : IOutlookSessionService, IOutlookSessionAccountReporter
 {
     public const int MaxSignInAttempts = 2; // §2.30 r6: dos intentos como máximo
+
+    /// <summary>§2.30 r27 (S150): aviso de sesión ajena; la cuenta ajena nunca se nombra en la bitácora.</summary>
+    public const string ForeignSessionNotice =
+        "La sesión de Outlook abierta es de otra cuenta: se descartó y se vuelve a ingresar con el correo configurado.";
     public const string TwoFactorNotice = // §2.30 r4: aviso exacto del doble factor
         "Outlook pide verificación en dos pasos: complétala en la ventana de Edge";
     public const string NotConfiguredMessage = // §2.9.3 r2
@@ -42,6 +46,9 @@ public sealed class OutlookSessionService : IOutlookSessionService
     }
 
     public OutlookSessionStatus Status => Volatile.Read(ref _status);
+
+    /// <inheritdoc />
+    public string? SignedInAccount { get; private set; }
 
     public event EventHandler<OutlookSessionStatus>? StatusChanged;
 
@@ -123,10 +130,22 @@ public sealed class OutlookSessionService : IOutlookSessionService
         }
         if (gate == OutlookBrowserGate.SessionActive)
         {
-            _logger.LogInformation(
-                "Ingreso a Outlook: la ventana de Edge ya tenía la sesión iniciada; no hizo falta teclear la contraseña.");
-            return await ActivateAsync(0, "La sesión de Outlook ya estaba activa.", cancellationToken)
-                .ConfigureAwait(false);
+            SignedInAccount = await browser.GetSignedInAccountAsync(cancellationToken).ConfigureAwait(false);
+            if (!OutlookSessionAccountRules.IsForeign(SignedInAccount, account))
+            {
+                _logger.LogInformation(
+                    "Ingreso a Outlook: la ventana de Edge ya tenía la sesión iniciada; no hizo falta teclear la contraseña.");
+                return await ActivateAsync(browser, 0, "La sesión de Outlook ya estaba activa.", cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            // §2.30 r27 (S150): la sesión guardada en el perfil propio es de otra cuenta: se descarta y se vuelve
+            // a entrar con la cuenta configurada, con el mismo ingreso, 2FA y reintentos de siempre.
+            _logger.LogWarning("{Aviso:l}", ForeignSessionNotice);
+            Publish(OutlookSessionPhase.Checking, ForeignSessionNotice);
+            await browser.DiscardSessionAsync(cancellationToken).ConfigureAwait(false);
+            SignedInAccount = null;
+            await browser.OpenAsync(cancellationToken, headless: true).ConfigureAwait(false);
+            gate = await browser.InspectAsync(cancellationToken).ConfigureAwait(false);
         }
         if (mode == OutlookSessionMode.Validation)
         {
@@ -141,8 +160,7 @@ public sealed class OutlookSessionService : IOutlookSessionService
             if (await WaitForTwoFactorAsync(browser, cancellationToken).ConfigureAwait(false))
             {
                 return await ActivateAsync(
-                        0,
-                        "La sesión de Outlook quedó activa después de la verificación en dos pasos.",
+                        browser, 0, "La sesión de Outlook quedó activa después de la verificación en dos pasos.",
                         cancellationToken)
                     .ConfigureAwait(false);
             }
@@ -161,7 +179,7 @@ public sealed class OutlookSessionService : IOutlookSessionService
         if (outcome == OutlookSignInOutcome.SignedIn)
         {
             LogSignedIn(1);
-            return await ActivateAsync(0, "La sesión de Outlook quedó activa.", cancellationToken)
+            return await ActivateAsync(browser, 0, "La sesión de Outlook quedó activa.", cancellationToken)
                 .ConfigureAwait(false);
         }
         await ReopenVisibleAsync(browser, cancellationToken).ConfigureAwait(false);
@@ -185,16 +203,14 @@ public sealed class OutlookSessionService : IOutlookSessionService
         if (await WaitForTwoFactorAsync(browser, cancellationToken).ConfigureAwait(false))
         {
             return await ActivateAsync(
-                    failedAttempts,
-                    "La sesión de Outlook quedó activa después de la verificación en dos pasos.",
+                    browser, failedAttempts, "La sesión de Outlook quedó activa después de la verificación en dos pasos.",
                     cancellationToken)
                 .ConfigureAwait(false);
         }
         _logger.LogWarning(
             "Ingreso a Outlook: intento {Intento} de {Total} fallido — la verificación en dos pasos " +
             "terminó sin una sesión activa.",
-            failedAttempts + 1,
-            MaxSignInAttempts);
+            failedAttempts + 1, MaxSignInAttempts);
         return await SignInAsync(browser, account, password, failedAttempts + 1, visible: true, cancellationToken)
             .ConfigureAwait(false);
     }
@@ -215,7 +231,7 @@ public sealed class OutlookSessionService : IOutlookSessionService
             if (outcome == OutlookSignInOutcome.SignedIn)
             {
                 LogSignedIn(attempt);
-                return await ActivateAsync(failedAttempts, "La sesión de Outlook quedó activa.", cancellationToken)
+                return await ActivateAsync(browser, failedAttempts, "La sesión de Outlook quedó activa.", cancellationToken)
                     .ConfigureAwait(false);
             }
             if (outcome == OutlookSignInOutcome.TwoFactorRequired)
@@ -227,16 +243,14 @@ public sealed class OutlookSessionService : IOutlookSessionService
                 if (await WaitForTwoFactorAsync(browser, cancellationToken).ConfigureAwait(false))
                 {
                     return await ActivateAsync(
-                            failedAttempts,
-                            "La sesión de Outlook quedó activa después de la verificación en dos pasos.",
+                            browser, failedAttempts, "La sesión de Outlook quedó activa después de la verificación en dos pasos.",
                             cancellationToken)
                         .ConfigureAwait(false);
                 }
                 _logger.LogWarning(
                     "Ingreso a Outlook: intento {Intento} de {Total} fallido — la verificación en dos pasos " +
                     "terminó sin una sesión activa.",
-                    attempt,
-                    MaxSignInAttempts);
+                    attempt, MaxSignInAttempts);
                 failedAttempts++;
                 continue;
             }
@@ -260,17 +274,14 @@ public sealed class OutlookSessionService : IOutlookSessionService
 
     private void LogSignedIn(int attempt) =>
         _logger.LogInformation(
-            "Ingreso a Outlook: intento {Intento} de {Total} con resultado correcto; la sesión quedó activa.",
-            attempt,
-            MaxSignInAttempts);
+            "Ingreso a Outlook: intento {Intento} de {Total} con resultado correcto; la sesión quedó activa.", attempt, MaxSignInAttempts);
 
     private void LogRejectedAttempt(IOutlookBrowser browser, int attempt)
     {
         _logger.LogWarning(
             "Ingreso a Outlook: intento {Intento} de {Total} fallido — Outlook no aceptó las credenciales y " +
             "no quedó una sesión activa.",
-            attempt,
-            MaxSignInAttempts);
+            attempt, MaxSignInAttempts);
         LogUnrecognizedScreen(browser, $"intento {attempt} sin sesión activa");
     }
 
@@ -325,18 +336,21 @@ public sealed class OutlookSessionService : IOutlookSessionService
         {
             _logger.LogWarning(
                 "Pantalla de Outlook no reconocida: título «{Titulo:l}», dirección {Direccion:l} (estado {Estado:l}; {Contexto:l}).",
-                screen.Title,
-                screen.Url,
-                screen.StateLabel,
-                context);
+                screen.Title, screen.Url, screen.StateLabel, context);
         }
     }
 
+    /// <summary>
+    /// §2.30 r5 y r29 (S150): anota la sesión Activa y deja reportada la cuenta que la sesión dice tener; si no se
+    /// puede leer con certeza queda desconocida y nunca se supone la configurada.
+    /// </summary>
     private async Task<OutlookSessionResult> ActivateAsync(
+        IOutlookBrowser browser,
         int failedAttempts,
         string message,
         CancellationToken cancellationToken)
     {
+        SignedInAccount = await browser.GetSignedInAccountAsync(cancellationToken).ConfigureAwait(false);
         await MarkSessionAsync(EmailSessionState.ACTIVA, cancellationToken).ConfigureAwait(false);
         return new OutlookSessionResult(OutlookSessionOutcome.Active, failedAttempts, message);
     }

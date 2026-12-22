@@ -62,8 +62,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
             || string.IsNullOrWhiteSpace(settings.Value.Account))
         {
             _logger.LogWarning(
-                "Fase 4: no se envió ningún correo — {Motivo:l}.",
-                EmailSendText.NotConfiguredLegend);
+                "Fase 4: no se envió ningún correo — {Motivo:l}.", EmailSendText.NotConfiguredLegend);
 
             return new EmailSendRunResult(EmailSendRunOutcome.NotConfigured, EmailSendText.NotConfiguredLegend);
         }
@@ -88,9 +87,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
                 : EmailSendRunOutcome.SessionNotActive;
 
             _logger.LogWarning(
-                "Fase 4: no se envió ningún correo — lote {Lote:l}: {Motivo:l}",
-                batch,
-                message);
+                "Fase 4: no se envió ningún correo — lote {Lote:l}: {Motivo:l}", batch, message);
 
             return new EmailSendRunResult(outcome, message);
         }
@@ -144,6 +141,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
                 available,
                 skipped,
                 cc,
+                settings.Value.Account.Trim(),
                 request.RetryFailed,
                 checkpoint,
                 cancellationToken)
@@ -159,6 +157,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
         int available,
         int skipped,
         IReadOnlyList<string> cc,
+        string fromAccount,
         bool retryFailed,
         EmailBatchCheckpoint? checkpoint,
         CancellationToken cancellationToken)
@@ -242,6 +241,7 @@ public sealed partial class EmailSendingService : IEmailSendingService
                         current,
                         email,
                         cc,
+                        fromAccount,
                         EmailSendText.PeriodFromSheet(request.PlanillaSheet, DateTime.Now),
                         CancellationToken.None)
                     .ConfigureAwait(false);

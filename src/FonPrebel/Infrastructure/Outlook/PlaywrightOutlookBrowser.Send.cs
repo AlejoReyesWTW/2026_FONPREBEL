@@ -156,6 +156,13 @@ public sealed partial class PlaywrightOutlookBrowser
                     .ConfigureAwait(false);
             }
 
+            // §2.30 r28 (S150): con el mensaje ya compuesto y antes de pulsar «Enviar», se comprueba el «De».
+            if (!await FromMatchesExpectedAsync(message, cancellationToken).ConfigureAwait(false))
+            {
+                return await FailSendAsync(message, EmailSendText.FromMismatchReason, composerOpened, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
             return await SendAndConfirmAsync(
                     message,
                     paragraphs,

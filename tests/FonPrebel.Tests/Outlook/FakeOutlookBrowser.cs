@@ -39,6 +39,17 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
     /// <summary>Lo que la ventana muestra al abrir Outlook web.</summary>
     public OutlookBrowserGate Gate { get; set; } = OutlookBrowserGate.LoginRequired;
 
+    /// <summary>
+    /// S150: la cuenta que la ventana reporta como iniciada; nula es «no se pudo leer» (nunca la configurada).
+    /// </summary>
+    public string? SignedInAccount { get; set; }
+
+    /// <summary>S150: cuántas veces el motor pidió descartar la sesión guardada en el perfil propio.</summary>
+    public int DiscardCalls { get; private set; }
+
+    /// <summary>S150: se ejecuta al descartar la sesión, por si la prueba quiere preparar el estado siguiente.</summary>
+    public Action? OnDiscard { get; set; }
+
     /// <summary>Se completa cuando el motor entra a esperar el doble factor (§2.30 r4).</summary>
     public TaskCompletionSource<bool> WaitStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -148,6 +159,28 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
         cancellationToken.ThrowIfCancellationRequested();
 
         return Task.FromResult(Gate);
+    }
+
+    public Task<string?> GetSignedInAccountAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return Task.FromResult(SignedInAccount);
+    }
+
+    /// <summary>
+    /// S150: descartar la sesión deja la ventana en la pantalla de ingreso y sin cuenta reportada, como pasa
+    /// de verdad al limpiar cookies y almacenamiento del perfil propio.
+    /// </summary>
+    public Task DiscardSessionAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        DiscardCalls++;
+        SignedInAccount = null;
+        Gate = OutlookBrowserGate.LoginRequired;
+        OnDiscard?.Invoke();
+
+        return Task.CompletedTask;
     }
 
     public Task<OutlookSignInOutcome> SignInAsync(

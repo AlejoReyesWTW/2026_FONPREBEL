@@ -243,6 +243,13 @@ public sealed class OutlookScreenDiagnosticsTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(OutlookSendResult.Failed("El doble del diagnóstico no envía correos."));
 
+        /// <summary>S150: el doble del diagnóstico no lee la cuenta de la sesión: la cuenta es desconocida.</summary>
+        public Task<string?> GetSignedInAccountAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<string?>(null);
+
+        /// <summary>S150: el doble del diagnóstico no descarta ninguna sesión.</summary>
+        public Task DiscardSessionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
         public ValueTask DisposeAsync()
         {
             Disposed = true;

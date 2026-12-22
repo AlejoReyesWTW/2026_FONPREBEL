@@ -7,9 +7,15 @@ namespace FonPrebel.Tests.Outlook;
 /// cuenta cuántas veces se le pidió asegurar la sesión. La sesión de verdad se prueba en
 /// <see cref="OutlookSessionServiceTests"/> con el doble del navegador.
 /// </summary>
-internal sealed class FakeOutlookSessionService : IOutlookSessionService
+internal sealed class FakeOutlookSessionService : IOutlookSessionService, IOutlookSessionAccountReporter
 {
     private readonly Queue<OutlookSessionResult> _results = new();
+
+    /// <summary>
+    /// S150: la cuenta que la sesión reporta, para que la sonda de conexión pueda nombrarla; nula es «no se pudo
+    /// leer la cuenta de la sesión».
+    /// </summary>
+    public string? SignedInAccount { get; set; }
 
     /// <summary>Resultado por omisión: la sesión de Outlook ya está activa.</summary>
     public static OutlookSessionResult ActiveResult { get; } =

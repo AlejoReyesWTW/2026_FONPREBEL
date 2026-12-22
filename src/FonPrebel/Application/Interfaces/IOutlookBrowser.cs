@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace FonPrebel.Application.Interfaces;
 
 /// <summary>
@@ -64,6 +66,53 @@ public sealed record OutlookEmailMessage(string To, string Subject, string Body,
     /// se configuró copia y el navegador no debe tocar el campo Cc.
     /// </summary>
     public IReadOnlyList<string> Cc { get; init; } = [];
+
+    /// <summary>
+    /// §2.30 r28 (spec 0.53, S150): la cuenta configurada que debe figurar como remitente («De») del mensaje
+    /// compuesto. Antes de pulsar «Enviar» el navegador lee el «De» real y, si no coincide, no envía. Vacía
+    /// cuando el llamador no la exige (por ejemplo una prueba del compositor).
+    /// </summary>
+    public string ExpectedFrom { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// §2.30 r27, r28 y r29 (spec 0.53, S150): cómo se compara la cuenta que reporta la sesión de Outlook con la
+/// cuenta configurada. Vive sin navegador para poder probar los bordes en la suite.
+/// </summary>
+public static class OutlookSessionAccountRules
+{
+    private static readonly Regex EmailPattern = new(
+        @"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+",
+        RegexOptions.Compiled);
+
+    /// <summary>Dice si la sesión reportó una cuenta legible: una cuenta vacía es «desconocida».</summary>
+    public static bool Knows(string? reported) => !string.IsNullOrWhiteSpace(reported);
+
+    /// <summary>Verdadero cuando la cuenta reportada por la sesión es la configurada (sin mayúsculas ni espacios).</summary>
+    public static bool Matches(string? reported, string? configured) =>
+        Knows(reported)
+        && Knows(configured)
+        && string.Equals(reported!.Trim(), configured!.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Verdadero sólo cuando la sesión reportó una cuenta legible y <b>no</b> es la configurada. Una cuenta
+    /// desconocida no es «ajena»: no se inventa ni se descarta nada a ciegas (§2.30 r27).
+    /// </summary>
+    public static bool IsForeign(string? reported, string? configured) =>
+        Knows(reported) && Knows(configured) && !Matches(reported, configured);
+
+    /// <summary>Primera dirección de correo que aparece en un texto visible, o nula si no hay ninguna.</summary>
+    public static string? EmailIn(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        Match match = EmailPattern.Match(text);
+
+        return match.Success ? match.Value.Trim() : null;
+    }
 }
 
 /// <summary>§2.30 r3, r4 y r6: en qué quedó el intento de completar cuenta y contraseña en Edge.</summary>
@@ -95,6 +144,19 @@ public interface IOutlookBrowser : IAsyncDisposable
     Task<OutlookBrowserGate> InspectAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// §2.30 r27 y r29 (spec 0.53, S150): la cuenta con la que está iniciada la sesión de Outlook, leída del
+    /// DOM real. Devuelve nulo cuando no se puede leer con certeza: nunca devuelve la cuenta configurada.
+    /// </summary>
+    Task<string?> GetSignedInAccountAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// §2.30 r27 (spec 0.53, S150): descarta la sesión guardada en el perfil propio de la aplicación (cookies y
+    /// almacenamiento del sitio) para volver a entrar con la cuenta configurada. No borra el perfil ni toca el
+    /// Edge personal del usuario.
+    /// </summary>
+    Task DiscardSessionAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Completa la cuenta y la contraseña guardadas en la pantalla de ingreso y envía el formulario. La
     /// contraseña nunca se registra ni se muestra fuera de la ventana de Edge (§2.10, §2.29 r3).
     /// </summary>
@@ -118,6 +180,16 @@ public interface IOutlookBrowser : IAsyncDisposable
     Task<OutlookSendResult> SendEmailAsync(
         OutlookEmailMessage message,
         CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// §2.30 r29 (spec 0.53, S150): el motor de sesión dice con qué cuenta respondió la última sesión comprobada,
+/// para que «Comprobar conexión» nombre la cuenta real y no la configurada. Nula cuando no se pudo leer.
+/// </summary>
+public interface IOutlookSessionAccountReporter
+{
+    /// <summary>Cuenta que reportó la sesión de Outlook en su última comprobación; nula si es desconocida.</summary>
+    string? SignedInAccount { get; }
 }
 
 /// <summary>

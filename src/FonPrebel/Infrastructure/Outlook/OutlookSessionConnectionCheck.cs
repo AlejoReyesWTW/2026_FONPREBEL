@@ -155,7 +155,7 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
                 TargetName,
                 attemptedAt,
                 duration,
-                $"Responde: {LowerFirst(result.Message)} (cuenta {account})."),
+                $"Responde: {LowerFirst(result.Message)} ({SessionAccountNote(settings)})."),
             OutlookSessionOutcome.Failed when result.FailedAttempts > 0 => ConnectionProbeResult.Offline(
                 TargetKey,
                 TargetName,
@@ -242,6 +242,19 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
     /// nombran la cuenta y nunca la contraseña.
     /// </summary>
     private static string AccountOf(EmailSettings settings) => settings.Account?.Trim() ?? string.Empty;
+
+    /// <summary>
+    /// §2.30 r29 (spec 0.53, S150): la cuenta con la que responde la sesión, tal como la reportó el motor. Si el
+    /// motor no pudo leerla, la línea lo dice con honestidad y nombra la configurada sólo como configurada.
+    /// </summary>
+    private string SessionAccountNote(EmailSettings settings)
+    {
+        string? reported = (_session as IOutlookSessionAccountReporter)?.SignedInAccount;
+
+        return string.IsNullOrWhiteSpace(reported)
+            ? "no se pudo leer la cuenta de la sesión; la configurada es " + AccountOf(settings)
+            : "cuenta " + reported.Trim();
+    }
 
     /// <summary>
     /// Tope legible para el mensaje: minutos cuando llega a un minuto, segundos cuando es menor, con singular

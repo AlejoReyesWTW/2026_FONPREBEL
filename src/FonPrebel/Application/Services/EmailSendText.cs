@@ -74,6 +74,13 @@ public static class EmailSendText
     public const string SendRetryLimitReason = "Outlook no confirmó el envío tras varios intentos.";
 
     /// <summary>
+    /// §2.30 r28 (spec 0.53, S150): motivo exacto y estable cuando el «De» del mensaje ya compuesto no es la
+    /// cuenta configurada; el destinatario queda FALLIDO sin enviarse. Nunca lleva direcciones ni asuntos.
+    /// </summary>
+    public const string FromMismatchReason =
+        "La sesión de Outlook no corresponde: el remitente («De») del correo no es la cuenta configurada, así que no se envió.";
+
+    /// <summary>
     /// Los meses en español y en mayúsculas, los mismos que nombran la carpeta del lote: la lista vive en
     /// <see cref="BatchFolderResolver"/> y no se repite acá (S143).
     /// </summary>

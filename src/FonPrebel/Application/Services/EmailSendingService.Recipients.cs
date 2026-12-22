@@ -57,11 +57,13 @@ public sealed partial class EmailSendingService
         BatchRecipient recipient,
         string email,
         IReadOnlyList<string> cc,
+        string fromAccount,
         EmailSendPeriod period,
         CancellationToken cancellationToken)
     {
         // S79/T27: asunto con mes, año y nombre del jubilado; cuerpo con el texto del analista y el mes y año
         // de la pestaña de la PLANILLA que se procesó. §2.30 r17: la copia visible de la tanda va en Cc.
+        // §2.30 r28 (S150): el remitente esperado es la cuenta configurada; el navegador comprueba el «De» real.
         OutlookEmailMessage message = new(
             email,
             EmailSendText.Subject(period, recipient.FullName),
@@ -69,6 +71,7 @@ public sealed partial class EmailSendingService
             recipient.PdfPath!)
         {
             Cc = cc,
+            ExpectedFrom = fromAccount,
         };
 
         try

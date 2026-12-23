@@ -76,6 +76,9 @@ internal sealed class FakeOutlookSessionService : IOutlookSessionService, IOutlo
         };
     }
 
+    /// <summary>S166: deja un manejador a medida, para observar el estado del arriendo mientras corre.</summary>
+    public void UseHandler(Func<CancellationToken, Task<OutlookSessionResult>> handler) => _handler = handler;
+
     public Task<OutlookSessionResult> EnsureSessionAsync(
         CancellationToken cancellationToken = default,
         OutlookSessionMode mode = OutlookSessionMode.Send)

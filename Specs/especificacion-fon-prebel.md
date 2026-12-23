@@ -1,9 +1,9 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.60 -- Los informes van siempre en una subcarpeta "Reportes" dentro de la carpeta donde se guardan, y el respaldo del Excel de insumos conserva el nombre del archivo original con el código del lote al final**\
+**Versión 0.61 -- La sesión de Outlook corresponde a la cuenta registrada: la app registra con qué cuenta inició sesión, avisa cuando el correo configurado cambia y ofrece reingresar con la cuenta configurada**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.59.\
-**Fecha de actualización:** 22 de diciembre de 2026.
+**Documento base:** Versión 0.60.\
+**Fecha de actualización:** 23 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
 > incorpora las decisiones acordadas durante la revisión. Los puntos no
@@ -1039,11 +1039,17 @@ guardada meses atrás no prueba nada sobre el archivo de hoy.
 -   Las líneas del chequeo del correo dicen qué cuenta de correo se está
     probando, tanto en el log de Conexiones como en la bitácora; nunca la
     contraseña (versión 0.33).
--   El botón «Comprobar conexión» del correo **nombra la cuenta con la que la
-    sesión responde** y, al ser siempre la cuenta configurada, su resultado no
-    puede engañar: la aplicación lee con qué cuenta está iniciada la sesión de
-    su propio perfil y, si no es la configurada, la descarta y vuelve a entrar
-    con la configurada (apartado 2.30 r27 y r29, versión 0.53).
+-   El botón «Comprobar conexión» del correo **nombra la cuenta con la que
+    corresponde la sesión** y su resultado no puede engañar: la aplicación registra con qué cuenta inició
+    sesión en su perfil propio y, si el correo configurado es otro, descarta la sesión y vuelve a entrar con
+    la configurada (apartado 2.30 r27 y r29, versión 0.61).
+-   Si el correo configurado cambia y la sesión registrada del perfil corresponde a otra cuenta, la tarjeta del
+    correo muestra un **aviso en ámbar** con la regla de uso y el botón **«Iniciar sesión de nuevo con la cuenta
+    configurada»**; el aviso **no bloquea nada** (versión 0.61).
+-   Mientras la sesión no se haya entrado con el correo configurado, **la aplicación no puede garantizar que el
+    envío salga desde ese correo**; por eso existen el aviso y el botón de reingreso. **No se usa una ventana
+    de incógnito**: en incógnito la sesión no se conserva, habría que autenticarse (clave y verificación en dos
+    pasos) en cada corrida y la aplicación perdería la garantía de mantener la sesión entre corridas (versión 0.61).
 
 ### 2.15 Concurrencia y rendimiento
 
@@ -2364,21 +2370,50 @@ reemplaza al servidor SMTP.
     conservando los cambios, o cancelar?». Las dos salidas son las que ya existen:
     **«Detener aquí»** (conserva la PLANILLA, los PDFs y los correos ya enviados) y
     **«Cancelar y deshacer»** (restaura la PLANILLA y mueve los PDFs a descartados).
-27. **La sesión de Outlook es siempre la del correo configurado (S150).** La app entra a
-    Outlook con su **propio perfil** (separado del Edge personal del usuario), pero
-    **la sesión que vale es la del correo configurado**: al comprobar la conexión, la app
-    **lee con qué cuenta está iniciada esa sesión** y, si **no es la cuenta configurada**,
-    **la descarta** (limpia la sesión guardada en su perfil) y **vuelve a entrar** con la
-    cuenta configurada, pidiendo su contraseña y su verificación en dos pasos si hace
-    falta. Con esto, **cambiar el correo activo en Configuración ya no deja que la app
-    siga usando la sesión de la cuenta anterior**.
+27. **La app registra con qué cuenta inició sesión (S166, versión 0.61).** La app entra a Outlook con su
+    **propio perfil** (separado del Edge personal del usuario), pero **la sesión que vale es la del correo
+    configurado**. Para garantizarlo **sin depender de leer el DOM**, la app **registra en su configuración
+    local** (la clave `Outlook.SessionAccount` de la tabla `AppConfiguration`, en blanco hasta que haya un
+    ingreso) **la cuenta con la que inició sesión la última vez en ese perfil**. Al comprobar la sesión:
+    si **no hay cuenta registrada**, o la registrada **no es la configurada**, la app **descarta la sesión
+    guardada** —las cookies y el almacenamiento del sitio de Outlook; **nunca** el perfil completo ni el Edge
+    personal del usuario— y **vuelve a entrar con la cuenta configurada**, pidiendo su contraseña y su
+    verificación en dos pasos si hacen falta (en el envío la ventana se abre visible y la espera no tiene
+    tope; en la comprobación periódica corre en segundo plano y, si la verificación en dos pasos está
+    pendiente, informa sin esperar y la intervención humana queda para el envío). Cuando el ingreso queda
+    hecho, la app **registra esa cuenta**. Si la cuenta registrada **es** la configurada, la sesión se usa
+    como hasta ahora, sin volver a pedir nada. Con esto, **cambiar el correo activo en Configuración ya no
+    deja que la app siga usando la sesión de la cuenta anterior**.
 28. **Antes de enviar se comprueba el «De» (S150).** **Antes de enviar**, la app
     **comprueba el «De»** del mensaje ya compuesto: si no es la cuenta configurada, **no
     envía** y avisa de que la sesión no corresponde. Es la segunda barrera, para el caso
     raro de que Outlook tenga otra cuenta abierta en el mismo perfil.
-29. **«Comprobar conexión» nombra la cuenta real (S150).** El botón «Comprobar conexión»
-    **nombra la cuenta con la que la sesión responde** y, al ser siempre la configurada,
-    su resultado no puede engañar.
+29. **«Comprobar conexión» nombra la cuenta registrada (S166).** El botón «Comprobar conexión» **nombra la
+    cuenta con la que corresponde la sesión** —la registrada al iniciar sesión en el perfil propio— y, si no
+    hay cuenta registrada o la registrada no es la configurada, la línea lo dice con honestidad; **nunca**
+    nombra la cuenta ajena y **jamás** supones la configurada.
+30. **El aviso ámbar y el botón de reingreso (S166, versión 0.61).** En la tarjeta del correo de
+    **Conexiones**, cuando la cuenta registrada de la sesión no es la configurada, aparece un **aviso en
+    ámbar**: «Cambiaste el correo de envío: la sesión de Outlook es de otra cuenta. Al iniciar la próxima
+    corrida se abrirá Edge para que inicies sesión con el correo nuevo, o puedes pulsar «Iniciar sesión de
+    nuevo con la cuenta configurada» ahora. Mientras no se vuelva a entrar con el correo configurado, la
+    aplicación no puede garantizar que el envío salga desde ese correo.» El aviso **no bloquea nada**. Junto
+    al botón «Comprobar conexión» está el botón **«Iniciar sesión de nuevo con la cuenta configurada»**,
+    que **descarta la sesión guardada** en el perfil propio y **vuelve a entrar con la cuenta configurada**
+    (contraseña y verificación en dos pasos si hacen falta, con la ventana visible y sin límite de tiempo);
+    al terminar, la tarjeta **vuelve a comprobar la conexión** y el mini-log muestra el resultado. Es la
+    **misma vía** del reingreso automático del punto 27: un solo mecanismo, no dos. La ayuda de la tarjeta
+    dice la regla de uso: «La cuenta con la que se inicia sesión en el perfil de Edge de la aplicación es la
+    que usa para enviar. Si cambias el correo de envío, la próxima corrida abrirá Edge para iniciar sesión
+    con el correo nuevo. No se usa una ventana de incógnito: ahí la sesión no se conserva y habría que
+    autenticarse con la clave y la verificación en dos pasos en cada corrida.»
+31. **Diagnóstico enmascarado de los marcadores de la cuenta (S166, apoyo).** La lectura del DOM de la
+    cuenta de la sesión **ya no decide nada** (la regla es la cuenta registrada del punto 27), pero queda
+    como **diagnóstico de apoyo**: cuando la cuenta no se pueda leer del DOM, la bitácora registra la
+    **forma** de los candidatos visibles —etiqueta, `id`, `data-automationid` y `aria-label`, con cualquier
+    correo enmascarado como «usuario@dominio» y los identificadores largos recortados— y, si se pudo leer,
+    lo dice sin escribir la dirección. **Nunca** se escribe una dirección de correo completa en la bitácora;
+    esas líneas son las que el analista manda para fijar los marcadores reales de la bandeja.
 
 #### El botón «Nueva ejecución» después de una corrida
 
@@ -3083,7 +3118,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.57 | **La bitácora con la misma estructura de carpetas, su ruta a la vista y los logs de cualquier día** (apartados de bitácora y de la pantalla de Logs): los logs se guardan en `<raíz de salida>\Logs\<AAAA>\<MES EN LETRAS>\<DÍA>\` (por día, **sin** carpeta de lote), en la subcarpeta `Logs` **oculta** que el sistema crea dentro de la raíz de salida (junto a `PDFs`, `Respaldo` y `Descartados`), con sus respaldos en `<raíz de salida>\Logs\Respaldos\…`; su ruta aparece en Configuración como **dato de solo lectura** para poder copiarla; y la pantalla de Logs deja **elegir el día** (cargando los logs de ese día, o diciendo que no hay logs para cargar) con un **botón azul «Volver a los logs de hoy»**; y la bitácora **tiene respaldo** (copia antes de vaciar, con la hora en el nombre y constancia en el log de a qué hora se pidió el borrado). La 0.56 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.56.md`. | Congelada |
 | 0.58 | **Los anillos y el progreso general se quedan llenos al terminar la corrida** (apartado del estado de la corrida): al terminar, los cinco anillos quedan con el color de cada fase y el progreso general marca «100 % de la corrida», y la pantalla sigue mostrando el resultado de esa ejecución (lote, estado, fases completadas) hasta que el analista **empieza otra corrida** o cancela y deshace; antes (regla S131 de las versiones 0.45/0.46) el tablero se reiniciaba solo a cero al terminar. La 0.57 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.57.md`. | Congelada |
 | 0.59 | **Una carpeta raíz con las cuatro carpetas de salida dentro** (apartado de carpetas): la carpeta de salida configurada es la raíz y dentro se crean `PDFs\` (con sus `Descartados\` para los PDF descartados), `Respaldo\`, `Reportes\` (sin `Descartados\`: un informe sólo existe si el proceso terminó) y `Logs\` (oculta, con sus `Descartados\` para las copias de los logs vaciados), cada una con la estructura año/mes en letras/día; la ruta de reportes es **opcional** (si no se configura, el informe se genera en `Reportes\`) y la app avisa cuando la ruta configurada termina en `PDFs` (la raíz debe ser la carpeta que la contiene). La 0.58 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.58.md`. | Congelada |
-| 0.60 | **Los informes van siempre en una subcarpeta «Reportes» y el respaldo conserva el nombre del archivo original** (apartado de carpetas, §2.9.1 y Fase 5): la aplicación crea **siempre** la subcarpeta `Reportes` dentro de la carpeta donde se guardan los informes —campo vacío ⇒ la raíz de salida; campo con valor X ⇒ `X\Reportes\`; si X ya termina en `Reportes`, no se duplica—, y el botón de descarga del Historial busca el informe con esa misma regla con la que la Fase 5 lo escribe; el campo se llama «Carpeta donde se guardan los reportes» con la ayuda nueva; y el respaldo del Excel de insumos se llama como el archivo original con el código del lote al final (`BD JUBILADOS-correo-mio LOT-048.xlsx`), sin una hora propia, con el contador ` (2)` después del código si coincide, y deja de existir el nombre `Respaldos <CÓDIGO>.xlsx`. La 0.59 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.59.md`. | Vigente |
+| 0.60 | **Los informes van siempre en una subcarpeta «Reportes» y el respaldo conserva el nombre del archivo original** (apartado de carpetas, §2.9.1 y Fase 5): la aplicación crea **siempre** la subcarpeta `Reportes` dentro de la carpeta donde se guardan los informes —campo vacío ⇒ la raíz de salida; campo con valor X ⇒ `X\Reportes\`; si X ya termina en `Reportes`, no se duplica—, y el botón de descarga del Historial busca el informe con esa misma regla con la que la Fase 5 lo escribe; el campo se llama «Carpeta donde se guardan los reportes» con la ayuda nueva; y el respaldo del Excel de insumos se llama como el archivo original con el código del lote al final (`BD JUBILADOS-correo-mio LOT-048.xlsx`), sin una hora propia, con el contador ` (2)` después del código si coincide, y deja de existir el nombre `Respaldos <CÓDIGO>.xlsx`. La 0.59 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.59.md`. | Congelada |
+| 0.61 | **La sesión de Outlook corresponde a la cuenta registrada** (apartado de conexión y envío, §2.14 y §2.30 r27-r31): la app registra en su configuración local (clave `Outlook.SessionAccount`, en blanco hasta el primer ingreso) la cuenta con la que inició sesión en su perfil propio de Edge; al comprobar la sesión, si no hay cuenta registrada o la registrada no es la configurada, descarta la sesión guardada (cookies y almacenamiento del sitio; nunca el perfil completo ni el Edge personal) y vuelve a entrar con la cuenta configurada (contraseña y verificación en dos pasos; en el envío la ventana visible y sin tope; en la comprobación periódica en segundo plano, sin esperar 2FA), y registra la cuenta tras cada ingreso con éxito; la tarjeta del correo de Conexiones gana el **aviso ámbar** al cambiar el correo («la sesión de Outlook es de otra cuenta…» + la honestidad de que sin reingreso no se puede garantizar el remitente) y el botón **«Iniciar sesión de nuevo con la cuenta configurada»**, la misma vía del reingreso automático; «Comprobar conexión» nombra la cuenta registrada y nunca supones la configurada; queda escrito que **no se usa incógnito** (la sesión no se conserva y habría que autenticarse en cada corrida) y que, mientras la sesión no se entre con el correo configurado, la app **no puede garantizar el remitente**; y el diagnóstico de los marcadores de la cuenta queda como **apoyo** (formas enmascaradas con «usuario@dominio», jamás una dirección completa). La 0.60 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.60.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

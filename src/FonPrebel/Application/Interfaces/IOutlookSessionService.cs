@@ -26,6 +26,9 @@ public enum OutlookSessionOutcome
 /// S102: cómo pide el llamador la sesión de Outlook. <see cref="Send"/> es el envío: primero headless y, si
 /// hace falta ingreso o 2FA, reabre visible sólo para esa intervención humana. <see cref="Validation"/> es la
 /// comprobación periódica o manual de Conexiones: sólo headless, nunca abre visible ni espera 2FA.
+/// <see cref="Renew"/> es el reingreso pedido por el analista (S166, botón «Iniciar sesión de nuevo con la
+/// cuenta configurada»): descarta la sesión guardada del perfil propio y vuelve a entrar con la cuenta
+/// configurada, con la ventana visible si hace falta.
 /// </summary>
 public enum OutlookSessionMode
 {
@@ -34,6 +37,9 @@ public enum OutlookSessionMode
 
     /// <summary>Validación de conexión: headless sin intervención humana ni espera de 2FA.</summary>
     Validation = 1,
+
+    /// <summary>S166: reingreso con la cuenta configurada; la sesión guardada se descarta antes de entrar.</summary>
+    Renew = 2,
 }
 
 /// <summary>Resultado de <see cref="IOutlookSessionService.EnsureSessionAsync"/>.</summary>
@@ -107,4 +113,17 @@ public interface IOutlookSessionService
     Task<OutlookSessionResult> EnsureSessionAsync(
         CancellationToken cancellationToken = default,
         OutlookSessionMode mode = OutlookSessionMode.Send);
+}
+
+/// <summary>
+/// S166 (spec 0.61): el reingreso con la cuenta configurada. El botón «Iniciar sesión de nuevo con la cuenta
+/// configurada» de Conexiones descarta la sesión guardada en el perfil propio de la aplicación (las cookies y
+/// el almacenamiento del sitio de Outlook; nunca el perfil completo ni el Edge personal del usuario) y vuelve
+/// a entrar con la cuenta configurada —contraseña y verificación en dos pasos si hacen falta—; es la misma
+/// vía de la comprobación de sesión, no un segundo mecanismo.
+/// </summary>
+public interface IOutlookSessionRenewal
+{
+    /// <summary>Descarta la sesión guardada y vuelve a entrar con la cuenta configurada.</summary>
+    Task<OutlookSessionResult> RenewAsync(CancellationToken cancellationToken = default);
 }

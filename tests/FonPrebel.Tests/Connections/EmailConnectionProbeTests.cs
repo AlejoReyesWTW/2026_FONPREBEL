@@ -132,7 +132,7 @@ public sealed class EmailConnectionProbeTests
         context.Browser.EnqueueSignIn(OutlookSignInOutcome.TwoFactorRequired);
         EmailConnectionProbe probe = new(
             context.Store,
-            new OutlookSessionConnectionCheck(context.Service, new OutlookProfileLock(), TimeSpan.FromSeconds(5)));
+            new OutlookSessionConnectionCheck(context.Service, new OutlookProfileLock(), context.ConfigurationStore, TimeSpan.FromSeconds(5)));
 
         ConnectionProbeResult result = await probe.ProbeAsync().WaitAsync(TimeSpan.FromSeconds(2));
 

@@ -32,6 +32,12 @@ public sealed record ConnectionProbeResult(
     ConnectionHosting Hosting = ConnectionHosting.Local)
 {
     /// <summary>
+    /// S166 (spec 0.61): verdadero cuando la cuenta registrada de la sesión del perfil propio no es la cuenta
+    /// configurada. Sólo la comprobación del correo lo informa; es el aviso que enciende el aviso ámbar y el
+    /// botón de reingreso de la tarjeta del correo en Conexiones. No bloquea nada: es un aviso.
+    /// </summary>
+    public bool SessionAccountMismatch { get; init; }
+    /// <summary>
     /// Indica si el destino respondió (verde), siempre tras una comprobación real. Una respuesta lenta
     /// sigue siendo una respuesta: no hay un estado intermedio (S44).
     /// </summary>

@@ -23,6 +23,8 @@ public sealed class OutlookSessionServiceTests
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
+        // S166: la sesión del perfil propio sólo se reutiliza cuando la cuenta registrada es la configurada.
+        await context.WriteRegisteredSessionAccountAsync(Account);
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
         DateTime before = DateTime.UtcNow;
 
@@ -335,6 +337,8 @@ public sealed class OutlookSessionServiceTests
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
+        // S166: con la cuenta registrada igual a la configurada, la sesión activa se reutiliza sin ingreso.
+        await context.WriteRegisteredSessionAccountAsync(Account);
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
 
         OutlookSessionResult result = await context.Service.EnsureSessionAsync(mode: OutlookSessionMode.Validation);

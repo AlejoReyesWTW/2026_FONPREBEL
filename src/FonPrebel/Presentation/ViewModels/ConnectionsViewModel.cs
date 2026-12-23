@@ -30,7 +30,7 @@ public sealed partial class ConnectionsViewModel : SectionViewModel, IDisposable
     [ObservableProperty]
     private string _lastReviewText = string.Empty;
 
-    public ConnectionsViewModel(IConnectionMonitor monitor)
+    public ConnectionsViewModel(IConnectionMonitor monitor, IOutlookSessionRenewal? sessionRenewal = null)
         : base(
             "connections",
             "Conexiones",
@@ -39,15 +39,20 @@ public sealed partial class ConnectionsViewModel : SectionViewModel, IDisposable
         ArgumentNullException.ThrowIfNull(monitor);
 
         _monitor = monitor;
+        _sessionRenewal = sessionRenewal;
         _dispatcher = System.Windows.Application.Current?.Dispatcher;
 
         foreach (ConnectionTargetSnapshot snapshot in monitor.Snapshots)
         {
+            bool isFileHost = string.Equals(snapshot.TargetKey, ConnectionProbeKeys.Files, StringComparison.Ordinal);
+            bool isEmailHost = string.Equals(snapshot.TargetKey, EmailTargetKey, StringComparison.Ordinal);
+
             ConnectionTargetViewModel target = new(
                 snapshot.TargetKey,
                 snapshot.TargetName,
                 CheckAsync,
-                isFileHost: string.Equals(snapshot.TargetKey, ConnectionProbeKeys.Files, StringComparison.Ordinal));
+                isFileHost: isFileHost,
+                renew: isEmailHost && _sessionRenewal is not null ? RenewEmailSessionAsync : null);
 
             _targetsByKey[snapshot.TargetKey] = target;
             Targets.Add(target);
@@ -223,7 +228,12 @@ public sealed partial class ConnectionTargetViewModel : ObservableObject
     private DateTimeOffset? _clearedThroughUtc;
     private DateTimeOffset? _newestShownUtc;
 
-    public ConnectionTargetViewModel(string targetKey, string targetName, Func<string, Task> check, bool isFileHost = false)
+    public ConnectionTargetViewModel(
+        string targetKey,
+        string targetName,
+        Func<string, Task> check,
+        bool isFileHost = false,
+        Func<Task>? renew = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(targetKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetName);
@@ -233,12 +243,14 @@ public sealed partial class ConnectionTargetViewModel : ObservableObject
         TargetName = targetName;
         IsFileHost = isFileHost;
         _check = check;
+        _renew = renew;
 
         // S52 y S68: el destino de los archivos es local siempre en la 1.0.0.
         Title = isFileHost ? FileHostLabel.Local : targetName;
         IsLocalHosted = isFileHost;
 
         CheckCommand = new AsyncRelayCommand(() => _check(TargetKey));
+        RenewCommand = new AsyncRelayCommand(RenewSessionAsync, () => CanRenew);
         LogLines.CollectionChanged += OnLogLinesChanged;
     }
 
@@ -290,6 +302,10 @@ public sealed partial class ConnectionTargetViewModel : ObservableObject
         LastAttemptText = FormatLastAttempt(snapshot.LastResult);
         ReasonText = snapshot.LastResult?.Reason ?? string.Empty;
         HasReason = !string.IsNullOrWhiteSpace(ReasonText);
+
+        // S166: el aviso ámbar del reingreso sólo vive en la tarjeta del correo, cuando la cuenta registrada de
+        // la sesión no es la configurada. No bloquea nada y se apaga sola cuando la sesión vuelve a coincidir.
+        ShowsSessionRenewalNotice = !IsFileHost && snapshot.LastResult?.SessionAccountMismatch == true;
 
         ReplaceLog(snapshot.Entries);
     }

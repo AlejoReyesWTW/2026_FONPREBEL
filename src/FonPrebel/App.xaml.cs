@@ -80,6 +80,11 @@ public partial class App : System.Windows.Application
                 // §2.14 y §2.30 (S69): un solo uso del perfil de Edge de Outlook a la vez — la tanda de envío o
                 // la comprobación de conexión. La tanda lo toma mientras dura entera.
                 services.AddSingleton<IOutlookProfileLock, OutlookProfileLock>();
+
+                // S166 (spec 0.61): el botón «Iniciar sesión de nuevo con la cuenta configurada» de Conexiones
+                // toma el arriendo del perfil de Edge y pide la sesión en modo Renew, que descarta la sesión
+                // guardada y vuelve a entrar con la cuenta configurada.
+                services.AddSingleton<IOutlookSessionRenewal, OutlookSessionRenewal>();
                 services.AddSingleton<IEmailSendingService, EmailSendingService>();
 
                 // §2.14: las dos sondas de conexión y su rechequeo automático en segundo plano. El

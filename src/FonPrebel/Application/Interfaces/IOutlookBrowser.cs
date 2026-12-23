@@ -113,6 +113,20 @@ public static class OutlookSessionAccountRules
 
         return match.Success ? match.Value.Trim() : null;
     }
+
+    /// <summary>
+    /// S166 (spec 0.61): reemplaza cualquier dirección de correo de un texto por «usuario@dominio», para que el
+    /// diagnóstico de la bandeja pueda describir lo que vio sin escribir jamás una dirección completa.
+    /// </summary>
+    public static string MaskEmails(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        return EmailPattern.Replace(text, "usuario@dominio").Trim();
+    }
 }
 
 /// <summary>§2.30 r3, r4 y r6: en qué quedó el intento de completar cuenta y contraseña en Edge.</summary>

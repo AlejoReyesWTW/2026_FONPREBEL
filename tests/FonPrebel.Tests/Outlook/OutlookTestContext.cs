@@ -5,6 +5,7 @@ using FonPrebel.Infrastructure.FileStorage;
 using FonPrebel.Infrastructure.Logging;
 using FonPrebel.Infrastructure.Security;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Serilog;
 
 namespace FonPrebel.Tests.Outlook;
@@ -42,8 +43,10 @@ internal sealed class OutlookTestContext : IDisposable
             _loggerFactory.CreateLogger<EmailCredentialService>());
 
         Browsers = new FakeOutlookBrowserFactory(Browser);
+        ConfigurationStore = new AppConfigurationStore(_database.Factory, NullLogger<AppConfigurationStore>.Instance);
         Service = new OutlookSessionService(
             Credentials,
+            ConfigurationStore,
             Browsers,
             _loggerFactory.CreateLogger<OutlookSessionService>());
     }
@@ -57,6 +60,9 @@ internal sealed class OutlookTestContext : IDisposable
     /// <summary>Servicio real de credenciales: cifra y descifra con DPAPI en el perfil de la prueba.</summary>
     public EmailCredentialService Credentials { get; }
 
+    /// <summary>Almacén de la configuración local: acá vive la cuenta registrada de la sesión (S166).</summary>
+    public AppConfigurationStore ConfigurationStore { get; }
+
     /// <summary>Doble del navegador que recibe el motor.</summary>
     public FakeOutlookBrowser Browser { get; } = new();
 
@@ -68,7 +74,28 @@ internal sealed class OutlookTestContext : IDisposable
 
     /// <summary>Motor de sesión con otro navegador (T23: el doble que expone el diagnóstico opcional).</summary>
     public OutlookSessionService ServiceFor(IOutlookBrowser browser) =>
-        new(Credentials, new FixedBrowserFactory(browser), _loggerFactory.CreateLogger<OutlookSessionService>());
+        new(Credentials, ConfigurationStore, new FixedBrowserFactory(browser), _loggerFactory.CreateLogger<OutlookSessionService>());
+
+    /// <summary>
+    /// S166: deja registrada la cuenta con la que la app inició sesión la última vez, como la deja el
+    /// registro tras un ingreso con éxito.
+    /// </summary>
+    public async Task WriteRegisteredSessionAccountAsync(string? account)
+    {
+        ConfigurationWriteResult result = await ConfigurationStore.WriteTextAsync(AppConfigurationKeys.SessionAccount, account);
+
+        Assert.True(result.Succeeded, "La cuenta registrada de la sesión debe escribirse en la base temporal.");
+    }
+
+    /// <summary>S166: lee la cuenta registrada de la sesión; nula cuando no hay ninguna.</summary>
+    public async Task<string?> ReadRegisteredSessionAccountAsync()
+    {
+        ConfigurationReadResult<string> read = await ConfigurationStore.ReadTextAsync(AppConfigurationKeys.SessionAccount);
+
+        Assert.True(read.Succeeded, "La cuenta registrada de la sesión debe poder leerse de la base temporal.");
+
+        return read.Value;
+    }
 
     private DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
 

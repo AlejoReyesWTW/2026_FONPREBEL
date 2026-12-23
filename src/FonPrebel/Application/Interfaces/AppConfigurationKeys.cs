@@ -69,6 +69,14 @@ public static class AppConfigurationKeys
     /// <summary>Modo WAL; el spec ordena activarlo, así que el valor confirmado es <c>true</c> (§3.6).</summary>
     public const string WalEnabled = "Database.WalEnabled";
 
+    /// <summary>
+    /// S166 (spec 0.61): la cuenta con la que la aplicación inició sesión la última vez en su perfil propio de
+    /// Edge. La escribe la aplicación al terminar un ingreso con éxito y la lee la comprobación de la sesión;
+    /// en blanco (nula) significa que todavía no se ingresó con ninguna cuenta. No es un parámetro de la
+    /// pantalla de Configuración: no tiene valor por defecto inventado y no se muestra en ningún formulario.
+    /// </summary>
+    public const string SessionAccount = "Outlook.SessionAccount";
+
     /// <summary>Las claves registradas, en el orden en que se siembran.</summary>
     public static IReadOnlyList<string> Registered { get; } = new[]
     {
@@ -85,6 +93,7 @@ public static class AppConfigurationKeys
         SendTimeoutSeconds,
         BusyTimeoutMs,
         WalEnabled,
+        SessionAccount,
     };
 
     /// <summary>Indica si la clave está registrada en el diseño de datos.</summary>

@@ -210,7 +210,8 @@ La bitácora **no registra contraseñas ni secretos**, y tampoco direcciones de 
 El envío de correos no usa SMTP: la aplicación maneja **Outlook web con Microsoft Edge y Playwright**.
 
 - Usa **su propio perfil de Edge**, aparte del Edge personal del usuario, en `%LOCALAPPDATA%\FonPrebel\Edge\Outlook`. Por eso la **sesión de Outlook es persistente**: si el analista ya inició sesión, los envíos y las comprobaciones corren en segundo plano, sin abrir ventana ni robar el foco.
-- La sesión debe ser **la del correo configurado**: si el perfil quedó con la sesión de otra cuenta, la aplicación la descarta y vuelve a entrar con la cuenta configurada. Y antes de enviar comprueba el remitente («De») del mensaje: si no corresponde, no envía.
+- **La cuenta con la que se inicia sesión en el perfil de Edge de la aplicación es la que usa para enviar.** La aplicación **registra** esa cuenta, así que en las corridas siguientes no vuelve a pedir la clave. Si cambias el correo de envío en Configuración, la próxima corrida **descarta la sesión y abre Edge** para que inicies sesión con el correo nuevo (con su verificación en dos pasos si Outlook la pide); también puedes pedirlo a mano con **«Iniciar sesión de nuevo con la cuenta configurada»**, en la tarjeta del correo de la pantalla Conexiones.
+- **No se usa una ventana de incógnito**: allí la sesión no se conserva y habría que autenticarse con la clave y la verificación en dos pasos **en cada corrida**, que es justo lo que el perfil propio evita.
 - Si Outlook pide **verificación en dos pasos** o una comprobación de identidad, la ventana de Edge se abre y **espera sin límite de tiempo** a que el analista la complete; luego la corrida sigue sola.
 - Tras **dos intentos fallidos** de ingreso, la aplicación registra, marca la sesión caducada y detiene el envío del lote, que queda reanudable.
 - La pantalla **Conexiones** valida la conexión del correo de verdad (abre el perfil y comprueba la sesión), automáticamente cada 2 minutos y a mano con «Comprobar conexión».
@@ -229,7 +230,7 @@ Reglas que se aplican en todo el repositorio:
 
 ## 12. La especificación y el registro de tareas
 
-- **`Specs/especificacion-fon-prebel.md`** es la **fuente de la verdad**: todo requisito y toda decisión viven ahí. Hoy es la versión 0.60.
+- **`Specs/especificacion-fon-prebel.md`** es la **fuente de la verdad**: todo requisito y toda decisión viven ahí. Hoy es la versión **0.61**.
 - **`Specs/historico/`** guarda cada versión anterior congelada, con su número.
 - **`odd/tasks/fonprebel-app.md`** es el **registro de tareas y decisiones**: qué se pidió, quién lo decidió y con qué evidencia se cerró.
 
@@ -244,7 +245,7 @@ Todo cambio que entra al repositorio pasa por una **compuerta de riesgo** que de
 | Síntoma | Qué pasa y qué hacer |
 |---|---|
 | Outlook pide verificación en dos pasos o «Compruebe su identidad» | Es esperado: la ventana de Edge queda abierta **esperando al analista**, sin límite de tiempo. Completa el método y la corrida sigue sola |
-| La sesión de Outlook está con otra cuenta | La aplicación la detecta, la descarta y vuelve a ingresar con la cuenta configurada. Antes de enviar comprueba el «De» y no envía si no corresponde |
+| La sesión de Outlook está con otra cuenta | La aplicación lo detecta (compara la cuenta con la que se inició sesión) y, al iniciar la corrida, **descarta la sesión y abre Edge** para que inicies sesión con el correo configurado; también puedes forzarlo con **«Iniciar sesión de nuevo con la cuenta configurada»** |
 | La aplicación avisa que un archivo está abierto | La fase 1 se pone en pausa con el nombre del archivo: ciérralo en Excel y vuelve a pulsar el play. La aplicación no aborta |
 | La aplicación no deja empezar y la leyenda habla de rutas cruzadas | El Consolidado 1 y el Consolidado 2 apuntan al mismo archivo o a la misma hoja. Corrige las rutas en Configuración |
 | La leyenda dice que las hojas no son del mismo mes | La hoja de la BASE y la de la PLANILLA deben ser del mismo período. Revisa las hojas elegidas en Configuración |

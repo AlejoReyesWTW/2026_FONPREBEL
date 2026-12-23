@@ -67,25 +67,31 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
 
     private readonly IOutlookSessionService _session;
     private readonly IOutlookProfileLock _profileLock;
+    private readonly IAppConfigurationStore _configurationStore;
     private readonly TimeSpan _waitLimit;
 
     /// <param name="session">Motor de la sesión de Outlook: es quien valida de verdad la sesión por Edge.</param>
     /// <param name="profileLock">Arriendo del perfil de Edge: mientras una tanda de envío lo tiene tomado, la
     /// comprobación lee el estado guardado y no abre otro navegador sobre la misma carpeta.</param>
+    /// <param name="configurationStore">Configuración local: acá vive la cuenta registrada de la sesión
+    /// (<c>Outlook.SessionAccount</c>, S166) que la comprobación nombra y compara con la configurada.</param>
     /// <param name="waitLimit">Tope de espera de la validación; por omisión <see cref="ValidationWaitLimit"/>.</param>
     public OutlookSessionConnectionCheck(
         IOutlookSessionService session,
         IOutlookProfileLock profileLock,
+        IAppConfigurationStore configurationStore,
         TimeSpan? waitLimit = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(profileLock);
+        ArgumentNullException.ThrowIfNull(configurationStore);
 
         TimeSpan limit = waitLimit ?? ValidationWaitLimit;
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(limit, TimeSpan.Zero);
 
         _session = session;
         _profileLock = profileLock;
+        _configurationStore = configurationStore;
         _waitLimit = limit;
     }
 
@@ -114,7 +120,7 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
 
         if (lease is null)
         {
-            return StoredState(settings, attemptedAt);
+            return await StoredState(settings, attemptedAt).ConfigureAwait(false);
         }
 
         Stopwatch stopwatch = Stopwatch.StartNew();
@@ -135,27 +141,32 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
             // La validación no terminó dentro del tope: el motor cerró Edge y soltó su compuerta, el arriendo del
             // perfil se suelta al salir, y la tarjeta informa que no se pudo comprobar en vez de bloquear el
             // rechequeo de cada dos minutos o la tanda de envío que espera el perfil (R4-001, S69).
-            return ConnectionProbeResult.Unchecked(
-                TargetKey,
-                TargetName,
-                attemptedAt,
-                NotFinishedReason,
-                $"Sin comprobar: la validación del correo de la cuenta {account} no terminó en {Minutes(_waitLimit)} " +
-                "y se canceló. Si Outlook pide verificación en dos pasos, complétala con «Comprobar conexión».");
+            return await UncheckedWithSessionAccount(
+                    attemptedAt,
+                    NotFinishedReason,
+                    $"Sin comprobar: la validación del correo de la cuenta {account} no terminó en {Minutes(_waitLimit)} " +
+                    "y se canceló. Si Outlook pide verificación en dos pasos, complétala con «Comprobar conexión».",
+                    account)
+                .ConfigureAwait(false);
         }
 
         stopwatch.Stop();
 
         long duration = (long)Math.Round(stopwatch.Elapsed.TotalMilliseconds, MidpointRounding.AwayFromZero);
 
-        return result.Outcome switch
+        // S166 (spec 0.61): la cuenta registrada de la sesión se lee después de la comprobación, así que si el
+        // ingreso la dejó registrada con la configurada, el aviso de desajuste se apaga en la misma lectura.
+        string? registered = await ReadRegisteredSessionAccountAsync(wait.Token, attemptedAt).ConfigureAwait(false);
+        bool mismatch = IsSessionMismatch(registered, account);
+
+        return ApplySessionAccount(result.Outcome switch
         {
             OutlookSessionOutcome.Active => ConnectionProbeResult.Online(
                 TargetKey,
                 TargetName,
                 attemptedAt,
                 duration,
-                $"Responde: {LowerFirst(result.Message)} ({SessionAccountNote(settings)})."),
+                $"Responde: {LowerFirst(result.Message)} ({SessionAccountNote(registered, account)})."),
             OutlookSessionOutcome.Failed when result.FailedAttempts > 0 => ConnectionProbeResult.Offline(
                 TargetKey,
                 TargetName,
@@ -184,7 +195,7 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
                 $"Sin comprobar: la cuenta {account} requiere verificación en dos pasos de Outlook. " +
                 "El envío de correos abrirá Edge para completarla."),
             _ => NotConfigured(attemptedAt),
-        };
+        }, mismatch);
     }
 
     /// <summary>Sin correo activo no hay sesión que comprobar: no se abre el navegador.</summary>
@@ -200,41 +211,51 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
     /// Lectura pasiva del estado que la base ya guarda: es el camino de respaldo mientras una tanda de envío
     /// tiene tomado el perfil de Edge. Como no hay red que medir, informa cero.
     /// </summary>
-    private static ConnectionProbeResult StoredState(EmailSettings settings, DateTimeOffset attemptedAt)
+    private async Task<ConnectionProbeResult> StoredState(EmailSettings settings, DateTimeOffset attemptedAt)
     {
         const long durationMilliseconds = 0;
 
         string account = AccountOf(settings);
+        string? registered = await ReadRegisteredSessionAccountAsync(CancellationToken.None, attemptedAt).ConfigureAwait(false);
 
         if (settings.SessionState is not { } state)
         {
-            return ConnectionProbeResult.Unchecked(
-                TargetKey,
-                TargetName,
-                attemptedAt,
-                UncheckedReason,
-                $"Sin comprobar: la sesión de Outlook de la cuenta {account} todavía no se ha comprobado. " +
-                "Se comprueba al enviar correos.");
+            return WithSessionAccount(
+                ConnectionProbeResult.Unchecked(
+                    TargetKey,
+                    TargetName,
+                    attemptedAt,
+                    UncheckedReason,
+                    $"Sin comprobar: la sesión de Outlook de la cuenta {account} todavía no se ha comprobado. " +
+                    "Se comprueba al enviar correos."),
+                registered,
+                account);
         }
 
         if (state == EmailSessionState.ACTIVA)
         {
-            return ConnectionProbeResult.Online(
+            return WithSessionAccount(
+                ConnectionProbeResult.Online(
+                    TargetKey,
+                    TargetName,
+                    attemptedAt,
+                    durationMilliseconds,
+                    $"Responde: la sesión de Outlook está activa para la cuenta {account} (comprobada {When(settings)})."),
+                registered,
+                account);
+        }
+
+        return WithSessionAccount(
+            ConnectionProbeResult.Offline(
                 TargetKey,
                 TargetName,
                 attemptedAt,
                 durationMilliseconds,
-                $"Responde: la sesión de Outlook está activa para la cuenta {account} (comprobada {When(settings)}).");
-        }
-
-        return ConnectionProbeResult.Offline(
-            TargetKey,
-            TargetName,
-            attemptedAt,
-            durationMilliseconds,
-            SessionExpiredReason,
-            $"No responde: sesión de Outlook caducada para la cuenta {account} (comprobada {When(settings)}). " +
-            "Hay que ingresar de nuevo al enviar correos.");
+                SessionExpiredReason,
+                $"No responde: sesión de Outlook caducada para la cuenta {account} (comprobada {When(settings)}). " +
+                "Hay que ingresar de nuevo al enviar correos."),
+            registered,
+            account);
     }
 
     /// <summary>
@@ -244,16 +265,79 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
     private static string AccountOf(EmailSettings settings) => settings.Account?.Trim() ?? string.Empty;
 
     /// <summary>
-    /// §2.30 r29 (spec 0.53, S150): la cuenta con la que responde la sesión, tal como la reportó el motor. Si el
-    /// motor no pudo leerla, la línea lo dice con honestidad y nombra la configurada sólo como configurada.
+    /// §2.30 r29 (spec 0.61, S166): la cuenta con la que corresponde la sesión es la que la aplicación registró
+    /// al iniciar sesión en su perfil propio. Si coincide con la configurada, la línea la nombra como cuenta de
+    /// la sesión; si no hay registro o la registrada es otra, la línea lo dice con honestidad y nombra la
+    /// configurada sólo como configurada (nunca la cuenta ajena).
     /// </summary>
-    private string SessionAccountNote(EmailSettings settings)
+    internal static string SessionAccountNote(string? registered, string configured)
     {
-        string? reported = (_session as IOutlookSessionAccountReporter)?.SignedInAccount;
+        if (OutlookSessionAccountRules.Matches(registered, configured))
+        {
+            return "cuenta de la sesión: " + configured;
+        }
 
-        return string.IsNullOrWhiteSpace(reported)
-            ? "no se pudo leer la cuenta de la sesión; la configurada es " + AccountOf(settings)
-            : "cuenta " + reported.Trim();
+        return string.IsNullOrWhiteSpace(registered)
+            ? "sin cuenta de sesión registrada; la configurada es " + configured
+            : "la cuenta registrada de la sesión no es la configurada; la configurada es " + configured;
+    }
+
+    /// <summary>
+    /// S166: verdadero sólo cuando hay una cuenta registrada distinta de la configurada. Sin registro no hay
+    /// desajuste: el primer ingreso lo deja registrado.
+    /// </summary>
+    internal static bool IsSessionMismatch(string? registered, string configured) =>
+        !string.IsNullOrWhiteSpace(registered)
+        && !string.IsNullOrWhiteSpace(configured)
+        && !OutlookSessionAccountRules.Matches(registered, configured);
+
+    private static ConnectionProbeResult ApplySessionAccount(ConnectionProbeResult result, bool mismatch) =>
+        result with { SessionAccountMismatch = mismatch };
+
+    private ConnectionProbeResult WithSessionAccount(
+        ConnectionProbeResult result,
+        string? registered,
+        string account) =>
+        ApplySessionAccount(result, IsSessionMismatch(registered, account));
+
+    private async Task<ConnectionProbeResult> UncheckedWithSessionAccount(
+        DateTimeOffset attemptedAt,
+        string reason,
+        string message,
+        string account)
+    {
+        string? registered = await ReadRegisteredSessionAccountAsync(CancellationToken.None, attemptedAt).ConfigureAwait(false);
+
+        return WithSessionAccount(
+            ConnectionProbeResult.Unchecked(TargetKey, TargetName, attemptedAt, reason, message),
+            registered,
+            account);
+    }
+
+    private async Task<string?> ReadRegisteredSessionAccountAsync(CancellationToken cancellationToken, DateTimeOffset attemptedAt)
+    {
+        try
+        {
+            ConfigurationReadResult<string> read = await _configurationStore
+                .ReadTextAsync(AppConfigurationKeys.SessionAccount, cancellationToken)
+                .ConfigureAwait(false);
+
+            return read.Succeeded ? read.Value : null;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Serilog.ILogger logger = Serilog.Log.Logger;
+            logger.Warning(
+                "No se pudo leer la cuenta registrada de la sesión de Outlook en la comprobación de {Momento:l} ({Tipo:l}).",
+                attemptedAt,
+                exception.GetType().Name);
+
+            return null;
+        }
     }
 
     /// <summary>

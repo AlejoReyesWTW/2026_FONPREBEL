@@ -27,6 +27,7 @@ public sealed class AppConfigurationStoreTests
         "Mail.SendTimeoutSeconds",
         "Database.BusyTimeoutMs",
         "Database.WalEnabled",
+        "Outlook.SessionAccount",
     };
 
     [Fact]

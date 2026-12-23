@@ -4,8 +4,10 @@ using Microsoft.Playwright;
 namespace FonPrebel.Infrastructure.Outlook;
 
 /// <summary>
-/// §2.30 r27, r28 y r29 (spec 0.53, S150): la cuenta con la que está iniciada la sesión de Outlook en el perfil
-/// propio, el descarte de una sesión ajena y la comprobación del «De» del mensaje ya compuesto.
+/// S166 (spec 0.61): la cuenta con la que está iniciada la sesión de Outlook, el descarte de una sesión y la
+/// comprobación del «De» del mensaje ya compuesto. La lectura del DOM <b>ya no decide</b> nada: la regla es la
+/// cuenta registrada por la aplicación al iniciar sesión; esta lectura quedó como diagnóstico de apoyo que
+/// deja en la bitácora la forma enmascarada de los candidatos, para fijar los marcadores reales de la bandeja.
 /// </summary>
 public sealed partial class PlaywrightOutlookBrowser
 {
@@ -13,13 +15,27 @@ public sealed partial class PlaywrightOutlookBrowser
     private const string ClearSiteStorageScript =
         "() => { try { window.localStorage.clear(); window.sessionStorage.clear(); } catch (e) { } }";
 
+    /// <summary>S166: cuántas líneas de forma de candidatos se escriben como máximo en la bitácora.</summary>
+    private const int MaxCandidateShapes = 12;
+
+    /// <summary>S166: longitud máxima de cada valor del diagnóstico antes de recortarlo.</summary>
+    private const int MaxShapeValueLength = 48;
+
     /// <inheritdoc />
     public async Task<string?> GetSignedInAccountAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        return await ReadEmailFromMarkersAsync(OutlookAccountSelectors.SessionAccountMarkers, cancellationToken)
+        List<string> shapes = [];
+        string? account = await ReadEmailFromMarkersAsync(
+                OutlookAccountSelectors.SessionAccountMarkers,
+                cancellationToken,
+                shapes)
             .ConfigureAwait(false);
+
+        LogAccountDiagnostics(account, shapes);
+
+        return account;
     }
 
     /// <inheritdoc />
@@ -90,10 +106,14 @@ public sealed partial class PlaywrightOutlookBrowser
 
     /// <summary>
     /// Lee la primera dirección de correo visible en los controles indicados —texto visible, <c>aria-label</c> o
-    /// <c>title</c>—, en orden de candidato y de DOM. Devuelve nulo si ninguno deja leer una dirección: la cuenta
-    /// queda desconocida y nunca se supone la configurada (§2.30 r27 y r29).
+    /// <c>title</c>—, en orden de candidato y de DOM. Devuelve nulo si ninguno deja leer una dirección. Con
+    /// <paramref name="shapes"/> va dejando, por cada candidato visible, la forma de su control (etiqueta, id,
+    /// data-automationid, aria-label y título) con los correos enmascarados: es lo que alimenta el diagnóstico.
     /// </summary>
-    private async Task<string?> ReadEmailFromMarkersAsync(string[] markers, CancellationToken cancellationToken)
+    private async Task<string?> ReadEmailFromMarkersAsync(
+        string[] markers,
+        CancellationToken cancellationToken,
+        List<string>? shapes = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -103,6 +123,11 @@ public sealed partial class PlaywrightOutlookBrowser
             markers,
             async (_, candidate) =>
             {
+                if (shapes is not null)
+                {
+                    shapes.Add(await DescribeCandidateAsync(candidate).ConfigureAwait(false));
+                }
+
                 foreach (string? attribute in new string?[] { null, "aria-label", "title" })
                 {
                     string? text = attribute is null
@@ -123,6 +148,113 @@ public sealed partial class PlaywrightOutlookBrowser
             }).ConfigureAwait(false);
 
         return found;
+    }
+
+    /// <summary>S166: escribe en la bitácora si la cuenta del DOM se pudo leer y, si no, la forma de los candidatos.</summary>
+    private void LogAccountDiagnostics(string? account, List<string> shapes)
+    {
+        Serilog.ILogger logger = _logger ?? Serilog.Log.Logger;
+
+        if (account is not null)
+        {
+            logger.Information(
+                "Sesión de Outlook: la cuenta de la sesión se pudo leer del DOM con los candidatos actuales " +
+                "(el correo queda enmascarado como usuario@dominio).");
+
+            return;
+        }
+
+        if (shapes.Count == 0)
+        {
+            return;
+        }
+
+        logger.Information(
+            "Sesión de Outlook: la cuenta de la sesión no se pudo leer en el DOM; forma de los candidatos visibles: {Candidatos:l}.",
+            string.Join("; ", shapes.Take(MaxCandidateShapes)));
+    }
+
+    /// <summary>
+    /// S166: describe la forma de un control del DOM —etiqueta, id, data-automationid, aria-label y título— con
+    /// cualquier correo enmascarado como «usuario@dominio» y los identificadores largos recortados.
+    /// </summary>
+    private static async Task<string> DescribeCandidateAsync(ILocator candidate)
+    {
+        string tag = await ReadTagAsync(candidate).ConfigureAwait(false);
+        string[] parts =
+        [
+            Part("id", await ReadShapeAttributeAsync(candidate, "id").ConfigureAwait(false)),
+            Part("data-automationid", await ReadShapeAttributeAsync(candidate, "data-automationid").ConfigureAwait(false)),
+            Part("aria-label", await ReadShapeAttributeAsync(candidate, "aria-label").ConfigureAwait(false), quoted: true),
+            Part("title", await ReadShapeAttributeAsync(candidate, "title").ConfigureAwait(false), quoted: true),
+            Part("texto", await ReadShapeTextAsync(candidate).ConfigureAwait(false), quoted: true),
+        ];
+
+        string shape = (tag.Length > 0 ? tag : "control") + ", " + string.Join(", ", parts.Where(part => part.Length > 0));
+
+        return shape.Length == 0 ? "control sin atributos legibles" : shape;
+    }
+
+    private static string Part(string name, string value, bool quoted = false)
+    {
+        if (value.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        string masked = OutlookSessionAccountRules.MaskEmails(value);
+
+        if (masked.Length > MaxShapeValueLength)
+        {
+            masked = masked[..(MaxShapeValueLength - 3)] + "…";
+        }
+
+        return quoted ? $"{name}=«{masked}»" : $"{name}={masked}";
+    }
+
+    private static async Task<string> ReadTagAsync(ILocator candidate)
+    {
+        try
+        {
+            string? tag = await candidate.EvaluateAsync<string>("el => String(el.tagName || '').toLowerCase()")
+                .ConfigureAwait(false);
+
+            return tag?.Trim() ?? string.Empty;
+        }
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
+        {
+            return string.Empty;
+        }
+    }
+
+    private static async Task<string> ReadShapeAttributeAsync(ILocator candidate, string attribute)
+    {
+        try
+        {
+            string? value = await candidate.GetAttributeAsync(attribute).ConfigureAwait(false);
+
+            return value?.Trim() ?? string.Empty;
+        }
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
+        {
+            return string.Empty;
+        }
+    }
+
+    private static async Task<string> ReadShapeTextAsync(ILocator candidate)
+    {
+        try
+        {
+            string? text = await candidate.TextContentAsync().ConfigureAwait(false);
+
+            return (text ?? string.Empty).Replace("\r", " ", StringComparison.Ordinal)
+                .Replace("\n", " ", StringComparison.Ordinal)
+                .Trim();
+        }
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
+        {
+            return string.Empty;
+        }
     }
 
     private static bool IsBrowserGone(Exception exception) =>

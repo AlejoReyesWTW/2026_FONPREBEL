@@ -14,8 +14,9 @@ internal static class OutlookAccountSelectors
 {
     // Control de la cuenta en la ventana de Outlook web. #OwaMeControl es el identificador real del control
     // «Me» del Outlook web clásico (nombre y dirección de la cuenta en la barra superior, con su menú de
-    // cuenta); los data-automationid son los del mismo control en el Outlook web nuevo, y los aria-label
-    // cubren el botón de cuenta en español y en inglés.
+    // cuenta); los data-automationid son los del mismo control en el Outlook web nuevo, y los aria-label y
+    // title cubren el botón de la cuenta en la esquina superior derecha, el menú «Cambiar cuenta» y sus
+    // equivalentes en inglés (S166).
     internal static readonly string[] SessionAccountMarkers =
     [
         "#OwaMeControl",
@@ -24,18 +25,31 @@ internal static class OutlookAccountSelectors
         "[data-automationid=\"me-control\"]",
         "[data-automationid=\"meControlButton\"]",
         "[id*=\"OwaMeControl\" i]",
+        "[id*=\"MeControl\" i]",
+        "[data-automationid*=\"MeControl\" i]",
         "button[aria-label*=\"Cuenta\" i]",
         "button[aria-label*=\"Account\" i]",
+        "button[title*=\"Cuenta\" i]",
+        "button[title*=\"Account\" i]",
         "[role=\"button\"][aria-label*=\"Cuenta\" i]",
         "[role=\"button\"][aria-label*=\"Account\" i]",
+        "[aria-label*=\"Mi cuenta\" i]",
+        "[aria-label*=\"My account\" i]",
+        "[aria-label*=\"Cambiar cuenta\" i]",
+        "[aria-label*=\"Change account\" i]",
+        "[aria-label*=\"Administrador de cuentas\" i]",
+        "[aria-label*=\"Account manager\" i]",
     ];
 
-    // Campo «De» / «From» del compositor ya abierto: el botón partido del remitente en Outlook web nuevo y el
-    // control con la etiqueta del campo en español y en inglés.
+    // Campo «De» / «From» del compositor ya abierto: el botón partido del remitente en Outlook web nuevo, el
+    // control con la etiqueta del campo, y los candidatos estructurales por identificador y por fragmento de
+    // automation-id para las variantes que usa el Outlook web nuevo (S166).
     internal static readonly string[] ComposerFromMarkers =
     [
         "[data-automationid=\"fromButton\"]",
         "[data-automationid=\"fromField\"]",
+        "[data-automationid*=\"from\" i]",
+        "button[id*=\"from\" i]",
         "button[aria-label=\"De\"]",
         "button[aria-label=\"From\"]",
         "[role=\"button\"][aria-label=\"De\"]",

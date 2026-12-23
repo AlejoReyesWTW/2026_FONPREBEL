@@ -146,6 +146,56 @@
                                            Margin="0,12,0,0"
                                            HorizontalAlignment="Left" />
 
+                                <!--
+                                    S166 (spec 0.61): el aviso ámbar y el botón de reingreso con la cuenta
+                                    configurada. El aviso aparece cuando la cuenta registrada de la sesión del
+                                    perfil propio no es la configurada; no bloquea nada. El botón y su ayuda
+                                    viven sólo en la tarjeta del correo.
+                                -->
+                                <Border Margin="0,12,0,0"
+                                        Padding="12"
+                                        CornerRadius="4"
+                                        Background="#FFF3CD"
+                                        BorderBrush="#9D5D00"
+                                        BorderThickness="1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ShowsSessionRenewalNotice}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock Text="{Binding SessionRenewalNoticeText}"
+                                               TextWrapping="Wrap"
+                                               Foreground="#9D5D00"
+                                               FontWeight="SemiBold" />
+                                </Border>
+
+                                <StackPanel Margin="0,8,0,0">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasRenewAction}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+                                    <ui:Button Content="Iniciar sesión de nuevo con la cuenta configurada"
+                                               Command="{Binding RenewCommand}"
+                                               HorizontalAlignment="Left"
+                                               ToolTip="Descarta la sesión guardada en el perfil propio de la aplicación y vuelve a entrar con el correo configurado; puede abrir Edge y esperar la verificación en dos pasos." />
+                                    <TextBlock Text="{Binding RenewHintText}"
+                                               Margin="0,6,0,0"
+                                               TextWrapping="Wrap"
+                                               Opacity="0.75"
+                                               FontSize="12" />
+                                </StackPanel>
+
                                 <TextBlock Text="Mini-log de intentos"
                                            Margin="0,16,0,0"
                                            FontWeight="SemiBold" />

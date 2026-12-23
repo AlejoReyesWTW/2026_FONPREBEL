@@ -1,8 +1,10 @@
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Enums;
+using FonPrebel.Infrastructure.Database;
 using FonPrebel.Infrastructure.Outlook;
 using FonPrebel.Tests.Outlook;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FonPrebel.Tests.Connections;
 
@@ -16,21 +18,45 @@ namespace FonPrebel.Tests.Connections;
 /// queda tomado para que un envío espere su turno. La comprobación tiene tope de espera (R4-001, S69): si la
 /// validación no termina dentro del tope, se cancela, lo informa y suelta el perfil; la cancelación del
 /// llamador sigue propagándose.
+/// <para>
+/// S166 (spec 0.61): la comprobación lee la cuenta registrada de la sesión (clave
+/// <c>Outlook.SessionAccount</c>) y la nombra con honestidad; cuando la registrada no es la configurada,
+/// el resultado lleva el aviso de desajuste que enciende el aviso ámbar de Conexiones.
+/// </para>
 /// </summary>
-public sealed class OutlookConnectionCheckTests
+public sealed class OutlookConnectionCheckTests : IDisposable
 {
     private const string Account = "seguros.fonprebel@ejemplo.test";
+    private const string OtherAccount = "cuenta.anterior@ejemplo.test";
 
     private static readonly DateTimeOffset CheckedAt = new(2026, 12, 14, 15, 30, 0, TimeSpan.Zero);
 
+    private readonly TestDatabase _database = new();
+    private readonly AppConfigurationStore _configurationStore;
     private readonly FakeOutlookSessionService _session = new();
     private readonly OutlookProfileLock _profile = new();
     private readonly OutlookSessionConnectionCheck _check;
 
     public OutlookConnectionCheckTests()
     {
-        _check = new OutlookSessionConnectionCheck(_session, _profile);
+        _database.Migrate();
+        _configurationStore = new AppConfigurationStore(_database.Factory, NullLogger<AppConfigurationStore>.Instance);
+        _check = new OutlookSessionConnectionCheck(
+            _session,
+            _profile,
+            _configurationStore);
     }
+
+    /// <summary>S166: deja registrada la cuenta de la sesión, como la deja el registro tras un ingreso.</summary>
+    private async Task SetRegisteredAsync(string? account)
+    {
+        AppConfigurationStore store = new(_database.Factory, NullLogger<AppConfigurationStore>.Instance);
+        ConfigurationWriteResult write = await store.WriteTextAsync(AppConfigurationKeys.SessionAccount, account);
+
+        Assert.True(write.Succeeded, "La cuenta registrada de la sesión debe escribirse en la base temporal.");
+    }
+
+    public void Dispose() => _database.Dispose();
 
     [Fact]
     public async Task Without_an_active_email_the_check_is_unknown_sin_configurar_and_does_not_ask_the_session()
@@ -242,7 +268,7 @@ public sealed class OutlookConnectionCheckTests
     public async Task The_check_holds_the_profile_while_it_validates_so_a_send_waits_its_turn()
     {
         BlockingSession session = new();
-        OutlookSessionConnectionCheck check = new(session, _profile);
+        OutlookSessionConnectionCheck check = new(session, _profile, _configurationStore);
         EmailSettings settings = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
 
         Task<ConnectionProbeResult> running = check.CheckAsync(settings);
@@ -269,7 +295,7 @@ public sealed class OutlookConnectionCheckTests
     public async Task A_validation_that_does_not_finish_within_the_limit_is_cancelled_and_reports_it_without_holding_the_profile()
     {
         BlockingSession session = new();
-        OutlookSessionConnectionCheck check = new(session, _profile, TimeSpan.FromMilliseconds(80));
+        OutlookSessionConnectionCheck check = new(session, _profile, _configurationStore, TimeSpan.FromMilliseconds(80));
         EmailSettings settings = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
 
         ConnectionProbeResult result = await check.CheckAsync(settings).WaitAsync(TimeSpan.FromSeconds(5));
@@ -293,7 +319,7 @@ public sealed class OutlookConnectionCheckTests
     public async Task A_caller_cancellation_still_propagates_even_with_a_long_limit()
     {
         BlockingSession session = new();
-        OutlookSessionConnectionCheck check = new(session, _profile, TimeSpan.FromSeconds(30));
+        OutlookSessionConnectionCheck check = new(session, _profile, _configurationStore, TimeSpan.FromSeconds(30));
         EmailSettings settings = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
         using CancellationTokenSource cts = new();
 
@@ -318,7 +344,7 @@ public sealed class OutlookConnectionCheckTests
         await context.SetEmailAsync(Account, "clave-de-prueba");
         context.Browser.Gate = OutlookBrowserGate.LoginRequired;
         context.Browser.EnqueueSignIn(OutlookSignInOutcome.TwoFactorRequired);
-        OutlookSessionConnectionCheck check = new(context.Service, _profile, TimeSpan.FromSeconds(5));
+        OutlookSessionConnectionCheck check = new(context.Service, _profile, context.ConfigurationStore, TimeSpan.FromSeconds(5));
 
         ConnectionProbeResult result = await check
             .CheckAsync(new EmailSettings(Account, true, SessionState: null, SessionCheckedAtUtc: null))
@@ -333,6 +359,76 @@ public sealed class OutlookConnectionCheckTests
         Assert.False(context.Browser.Waited);
         Assert.False(context.Browser.WaitStarted.Task.IsCompleted);
         Assert.True(context.Browser.Disposed);
+    }
+
+    /// <summary>
+    /// S166 (spec 0.61): cuando la cuenta registrada de la sesión no es la configurada, el resultado lleva el
+    /// aviso de desajuste (el que enciende el aviso ámbar de Conexiones) y su línea lo dice con honestidad,
+    /// sin nombrar la cuenta ajena.
+    /// </summary>
+    [Fact]
+    public async Task S166_con_la_cuenta_registrada_de_otra_sesion_el_resultado_avis_del_desajuste()
+    {
+        await SetRegisteredAsync(OtherAccount);
+        EmailSettings settings = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
+
+        ConnectionProbeResult result = await _check.CheckAsync(settings);
+
+        Assert.True(result.SessionAccountMismatch);
+        Assert.Contains(
+            "la cuenta registrada de la sesión no es la configurada",
+            result.Message,
+            StringComparison.Ordinal);
+        Assert.Contains(Account, result.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(OtherAccount, result.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task S166_con_la_cuenta_registrada_igual_la_linea_nombra_la_cuenta_de_la_sesion()
+    {
+        await SetRegisteredAsync(Account);
+        EmailSettings settings = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
+
+        ConnectionProbeResult result = await _check.CheckAsync(settings);
+
+        Assert.False(result.SessionAccountMismatch);
+        Assert.Equal(
+            "Responde: la sesión de Outlook ya estaba activa. (cuenta de la sesión: " + Account + ").",
+            result.Message);
+    }
+
+    [Fact]
+    public async Task S166_sin_cuenta_registrada_la_linea_lo_dice_y_no_hay_aviso_de_sesion_ajena()
+    {
+        EmailSettings settings = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
+
+        ConnectionProbeResult result = await _check.CheckAsync(settings);
+
+        Assert.False(result.SessionAccountMismatch);
+        Assert.Contains(
+            "sin cuenta de sesión registrada; la configurada es " + Account,
+            result.Message,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// S166: también el camino que lee el estado guardado —con una tanda de envío sosteniendo el perfil—
+    /// lleva el aviso de desajuste cuando la cuenta registrada no es la configurada.
+    /// </summary>
+    [Fact]
+    public async Task S166_el_estado_guardado_tambien_lleva_el_aviso_de_desajuste()
+    {
+        await SetRegisteredAsync(OtherAccount);
+
+        using IDisposable lease = await _profile.EnterAsync();
+
+        EmailSettings activa = new(Account, true, EmailSessionState.ACTIVA, CheckedAt.UtcDateTime);
+        ConnectionProbeResult online = await _check.CheckAsync(activa);
+
+        Assert.Equal(ConnectionProbeStatus.Online, online.Status);
+        Assert.True(online.SessionAccountMismatch);
+        Assert.Contains(Account, online.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(OtherAccount, online.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

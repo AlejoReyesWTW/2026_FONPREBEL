@@ -53,7 +53,8 @@ internal sealed class ConnectionProbeTestContext : IDisposable
             EmailStore,
             check ?? new OutlookSessionConnectionCheck(
                 session ?? new FakeOutlookSessionService(),
-                profile ?? new OutlookProfileLock()));
+                profile ?? new OutlookProfileLock(),
+                ConfigurationStore));
 
     /// <summary>Crea un archivo real dentro de la raíz y devuelve su ruta.</summary>
     public string CreateFile(string name)

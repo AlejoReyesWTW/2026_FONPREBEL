@@ -1,8 +1,8 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.62 -- Antes de abrir Edge se cierran las ventanas huérfanas del perfil propio, el motivo real del fallo se ve en la tarjeta y la comprobación siempre termina**\
+**Versión 0.63 -- El primer arranque del perfil de Edge se resuelve solo: pre-semilla del perfil, cierre automático de la pantalla de bienvenida, un reintento visible con aviso y el botón de reingreso siempre disponible**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.61.\
+**Documento base:** Versión 0.62.\
 **Fecha de actualización:** 23 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
@@ -2457,6 +2457,45 @@ reemplaza al servidor SMTP.
     comprobación que corre después repite el mismo camino y su motivo accionable (regla 33) aparece en el
     mini-log de la tarjeta; la bitácora de ejecución anota además el resultado del reingreso cuando no
     quedó activo.
+36. **La aplicación inicializa su propio perfil de Edge por sí sola (S169, versión 0.63).** El primer
+    arranque de un perfil de Edge que nunca se usó ofrece la importación de ajustes de otro navegador y, sin
+    ventana que la muestre (headless), el proceso muere al instante (exitCode 21). Para que eso no vuelva a
+    pasar, antes de cada apertura de Edge —la comprobación, el reingreso y el envío— la aplicación prepara
+    su perfil propio si todavía no está inicializado: escribe, **sólo dentro de la carpeta del perfil de la
+    aplicación** (apartado 2.6), `Default/Preferences` con las banderas de primera ejecución ya vistas
+    (`profile.exit_type=Normal`, `profile.exited_cleanly=true`, `browser.has_seen_welcome_page=true`,
+    `browser.has_seen_welcome_page_2=true`, `import.ask=false`) y el centinela `Default/First Run`. Las reglas
+    son innegociables: un perfil con datos (preferencias, centinela o cookies) **no se toca** —ni sus
+    cookies, ni su historial, ni sus preferencias—; la escritura es **atómica** (archivo temporal y
+    reemplazo, nunca un `Preferences` corrupto) y **idempotente** (se puede ejecutar en cada arranque sin
+    efecto); **jamás** se escribe fuera del perfil propio, **jamás** se toca el Edge personal del analista y
+    **jamás** se toca el registro de Windows ni políticas del sistema. Es best-effort: si el sistema no
+    permite escribir, el flujo sigue sin la pre-semilla.
+37. **Si aun así Edge muestra su pantalla de bienvenida, la aplicación la cierra sola (S169, versión
+    0.63).** En la apertura visible el navegador busca en el DOM el botón de no importar («No ahora»,
+    «Not now», «Skip», «Omitir», «Más tarde», «Later») y lo pulsa; la regla es la del resto del código de
+    Outlook: selectores reales del DOM (id estable, `aria-label`, texto visible) probados en orden, **nunca**
+    suposiciones. Si el botón no está, la apertura **continúa igual**: la aplicación nunca queda esperando a
+    una persona.
+38. **El primer arranque que muere al instante se reabre una vez en visible, con aviso y sin pedir nada
+    (S169, versión 0.63).** Cuando el arranque headless de un perfil sin inicializar muere al instante (el
+    «Target page, context or browser has been closed» del lanzamiento, el exitCode 21 de la importación), la
+    aplicación **avisa** con el texto «Edge se abrió con su pantalla de bienvenida y la aplicación la cerró
+    sola; continúa el ingreso con el correo configurado.» y **reintenta una sola vez** con ventana visible;
+    la ventana cierra él mismo la pantalla de bienvenida (regla 37) y el flujo sigue igual que siempre:
+    navegador vivo → descarte (si corresponde, regla 27) → ingreso con la cuenta configurada. Un segundo
+    fallo **no se reintenta en bucle** (máximo un reintento por operación) y su motivo es el del arranque —
+    «El perfil de Edge no se pudo abrir.»—, **nunca** el del descarte de la sesión. Si el perfil ya quedó
+    inicializado (la marca `Outlook.ProfileInitialized` de la configuración local, que la aplicación escribe
+    cuando una comprobación de sesión termina bien, como la cuenta de la sesión de la regla 27), el camino
+    headless de siempre no cambia: no hay reintento visible.
+39. **El botón de reingreso queda disponible siempre que haya correo configurado (S169, versión 0.63).**
+    El botón **«Iniciar sesión de nuevo con la cuenta configurada»** de la tarjeta del correo
+    (Conexiones, regla 30) es justamente el que repara la sesión, así que su disponibilidad **no depende**
+    del resultado de la comprobación de conexión —ni de que la comprobación haya fallado—: sólo se
+    deshabilita mientras dura la operación (el reingreso en curso, regla 34). Ningún mensaje de este
+    apartado le pide al analista una acción fuera de la aplicación: los textos informan lo que la
+    aplicación ya hizo o va a hacer.
 
 #### El botón «Nueva ejecución» después de una corrida
 
@@ -3165,7 +3204,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.59 | **Una carpeta raíz con las cuatro carpetas de salida dentro** (apartado de carpetas): la carpeta de salida configurada es la raíz y dentro se crean `PDFs\` (con sus `Descartados\` para los PDF descartados), `Respaldo\`, `Reportes\` (sin `Descartados\`: un informe sólo existe si el proceso terminó) y `Logs\` (oculta, con sus `Descartados\` para las copias de los logs vaciados), cada una con la estructura año/mes en letras/día; la ruta de reportes es **opcional** (si no se configura, el informe se genera en `Reportes\`) y la app avisa cuando la ruta configurada termina en `PDFs` (la raíz debe ser la carpeta que la contiene). La 0.58 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.58.md`. | Congelada |
 | 0.60 | **Los informes van siempre en una subcarpeta «Reportes» y el respaldo conserva el nombre del archivo original** (apartado de carpetas, §2.9.1 y Fase 5): la aplicación crea **siempre** la subcarpeta `Reportes` dentro de la carpeta donde se guardan los informes —campo vacío ⇒ la raíz de salida; campo con valor X ⇒ `X\Reportes\`; si X ya termina en `Reportes`, no se duplica—, y el botón de descarga del Historial busca el informe con esa misma regla con la que la Fase 5 lo escribe; el campo se llama «Carpeta donde se guardan los reportes» con la ayuda nueva; y el respaldo del Excel de insumos se llama como el archivo original con el código del lote al final (`BD JUBILADOS-correo-mio LOT-048.xlsx`), sin una hora propia, con el contador ` (2)` después del código si coincide, y deja de existir el nombre `Respaldos <CÓDIGO>.xlsx`. La 0.59 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.59.md`. | Congelada |
 | 0.61 | **La sesión de Outlook corresponde a la cuenta registrada** (apartado de conexión y envío, §2.14 y §2.30 r27-r31): la app registra en su configuración local (clave `Outlook.SessionAccount`, en blanco hasta el primer ingreso) la cuenta con la que inició sesión en su perfil propio de Edge; al comprobar la sesión, si no hay cuenta registrada o la registrada no es la configurada, descarta la sesión guardada (cookies y almacenamiento del sitio; nunca el perfil completo ni el Edge personal) y vuelve a entrar con la cuenta configurada (contraseña y verificación en dos pasos; en el envío la ventana visible y sin tope; en la comprobación periódica en segundo plano, sin esperar 2FA), y registra la cuenta tras cada ingreso con éxito; la tarjeta del correo de Conexiones gana el **aviso ámbar** al cambiar el correo («la sesión de Outlook es de otra cuenta…» + la honestidad de que sin reingreso no se puede garantizar el remitente) y el botón **«Iniciar sesión de nuevo con la cuenta configurada»**, la misma vía del reingreso automático; «Comprobar conexión» nombra la cuenta registrada y nunca supones la configurada; queda escrito que **no se usa incógnito** (la sesión no se conserva y habría que autenticarse en cada corrida) y que, mientras la sesión no se entre con el correo configurado, la app **no puede garantizar el remitente**; y el diagnóstico de los marcadores de la cuenta queda como **apoyo** (formas enmascaradas con «usuario@dominio», jamás una dirección completa). La 0.60 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.60.md`. | Congelada |
-| 0.62 | **Ventanas huérfanas del perfil de Edge, motivo real del fallo en la tarjeta y comprobación que siempre termina** (apartados 2.14 y 2.30 r32-r35): antes de cada apertura de Edge —comprobación, reingreso e inicio de la tanda de envío— la aplicación cierra las ventanas de Edge huérfanas de una corrida anterior que usen el perfil propio (la línea de comandos debe declarar el perfil completo en su `user-data-dir`; jamás el Edge personal ni una ruta parecida; primero cierre suave, luego forzado), porque Chromium no admite dos instancias sobre la misma carpeta y una ventana viva mataba el lanzamiento al instante («no se pudo comprobar la sesión en Edge» en 11 ms); cuando Edge no se pudo abrir, el mini-log de la tarjeta muestra el **motivo real** —«Hay otra ventana de Edge usando el perfil de la aplicación.», «No se encontró Edge en este equipo.» o «El perfil de Edge no se pudo abrir.»— sin rutas del usuario, sin correos ni detalle técnico largo, con el motivo de siempre como respaldo y el detalle técnico completo en `errores.log` sin secretos; la comprobación **siempre termina** (éxito, fallo o cancelación) y el botón de reingreso vuelve a habilitarse, con el reingreso esperando su turno del perfil con tope y el motivo «El reingreso no empezó…» cuando el perfil sigue ocupado; y el reingreso que no puede abrir Edge deja su motivo en el mini-log y en la bitácora. La 0.61 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.61.md`. | Vigente |
+| 0.62 | **Ventanas huérfanas del perfil de Edge, motivo real del fallo en la tarjeta y comprobación que siempre termina** (apartados 2.14 y 2.30 r32-r35): antes de cada apertura de Edge —comprobación, reingreso e inicio de la tanda de envío— la aplicación cierra las ventanas de Edge huérfanas de una corrida anterior que usen el perfil propio (la línea de comandos debe declarar el perfil completo en su `user-data-dir`; jamás el Edge personal ni una ruta parecida; primero cierre suave, luego forzado), porque Chromium no admite dos instancias sobre la misma carpeta y una ventana viva mataba el lanzamiento al instante («no se pudo comprobar la sesión en Edge» en 11 ms); cuando Edge no se pudo abrir, el mini-log de la tarjeta muestra el **motivo real** —«Hay otra ventana de Edge usando el perfil de la aplicación.», «No se encontró Edge en este equipo.» o «El perfil de Edge no se pudo abrir.»— sin rutas del usuario, sin correos ni detalle técnico largo, con el motivo de siempre como respaldo y el detalle técnico completo en `errores.log` sin secretos; la comprobación **siempre termina** (éxito, fallo o cancelación) y el botón de reingreso vuelve a habilitarse, con el reingreso esperando su turno del perfil con tope y el motivo «El reingreso no empezó…» cuando el perfil sigue ocupado; y el reingreso que no puede abrir Edge deja su motivo en el mini-log y en la bitácora. La 0.61 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.61.md`. | Congelada |
+| 0.63 | **El primer arranque del perfil de Edge se resuelve solo** (apartado 2.30 r36-r39): antes de cada apertura de Edge la aplicación prepara su perfil propio si todavía no está inicializado —`Default/Preferences` con las banderas de primera ejecución ya vistas (`exit_type=Normal`, `exited_cleanly=true`, `has_seen_welcome_page=true`, `has_seen_welcome_page_2=true`, `import.ask=false`) y el centinela `Default/First Run`—, sólo dentro del perfil de la aplicación, sin tocar un perfil con datos (cookies, historial, preferencias), con escritura atómica, idempotente y jamás el registro de Windows ni el Edge personal (r36); si aun así Edge muestra su pantalla de bienvenida/importación, la aplicación la cierra sola pulsando el botón de no importar («No ahora»/«Not now»/«Skip»/«Omitir»/«Más tarde»/«Later» con selectores reales del DOM) y sigue, sin esperar a una persona (r37); el arranque headless que muere al instante (el exitCode 21 de la importación de bienvenida) se reabre una sola vez con ventana visible, con el aviso «Edge se abrió con su pantalla de bienvenida y la aplicación la cerró sola; continúa el ingreso con el correo configurado.» que nunca pide una acción manual, y el flujo sigue navegador vivo → descarte → ingreso, con el motivo del arranque («El perfil de Edge no se pudo abrir.») cuando el segundo intento también falla y sin bucle; la marca `Outlook.ProfileInitialized` recuerda el perfil inicializado y el camino headless de siempre no cambia (r38); y el botón «Iniciar sesión de nuevo con la cuenta configurada» queda disponible siempre que haya correo configurado, sin depender de la comprobación de conexión, deshabilitado sólo durante la operación (r39). La 0.62 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.62.md`. | Congelada |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

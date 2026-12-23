@@ -77,6 +77,15 @@ public static class AppConfigurationKeys
     /// </summary>
     public const string SessionAccount = "Outlook.SessionAccount";
 
+    /// <summary>
+    /// S169 (spec 0.63): marca de que el perfil propio de Edge de la aplicación ya quedó inicializado.
+    /// La escribe la aplicación cuando una comprobación de sesión termina bien, y en «true» sólo cuando
+    /// el primer arranque quedó en pie; mientras siga vacía, un arranque headless que muere al instante
+    /// puede tener su único reintento visible de primer arranque. No es un parámetro de la pantalla de
+    /// Configuración: no tiene valor por defecto inventado y no se muestra en ningún formulario.
+    /// </summary>
+    public const string ProfileInitialized = "Outlook.ProfileInitialized";
+
     /// <summary>Las claves registradas, en el orden en que se siembran.</summary>
     public static IReadOnlyList<string> Registered { get; } = new[]
     {
@@ -94,6 +103,7 @@ public static class AppConfigurationKeys
         BusyTimeoutMs,
         WalEnabled,
         SessionAccount,
+        ProfileInitialized,
     };
 
     /// <summary>Indica si la clave está registrada en el diseño de datos.</summary>

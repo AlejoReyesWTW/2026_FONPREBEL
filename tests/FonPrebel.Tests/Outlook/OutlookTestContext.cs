@@ -97,6 +97,17 @@ internal sealed class OutlookTestContext : IDisposable
         return read.Value;
     }
 
+    /// <summary>
+    /// S169 (spec 0.63): deja la marca de perfil de Edge inicializado, como la deja la app cuando el
+    /// primer arranque terminó bien: el camino de recuperación visible ya no corresponde.
+    /// </summary>
+    public async Task WriteInitializedMarkAsync()
+    {
+        ConfigurationWriteResult result = await ConfigurationStore.WriteTextAsync(AppConfigurationKeys.ProfileInitialized, "true");
+
+        Assert.True(result.Succeeded, "La marca de perfil inicializado debe escribirse en la base temporal.");
+    }
+
     private DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
 
     /// <summary>Deja un correo activo guardado como lo deja la tarjeta «Correo y credenciales».</summary>

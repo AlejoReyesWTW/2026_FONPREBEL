@@ -28,6 +28,7 @@ public sealed class AppConfigurationStoreTests
         "Database.BusyTimeoutMs",
         "Database.WalEnabled",
         "Outlook.SessionAccount",
+        "Outlook.ProfileInitialized",
     };
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Globalization;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Enums;
+using FonPrebel.Infrastructure.Outlook;
 using Microsoft.Extensions.Logging;
 
 namespace FonPrebel.Application.Services;
@@ -37,6 +38,11 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
     public const string UnavailableMessage = "No se pudo comprobar la sesión de Outlook en Edge.";
     public const string VerificationRequiredMessage = // S102: validación headless con 2FA pendiente
         "Outlook pide verificación en dos pasos: el envío de correos abrirá Edge para completarla.";
+
+    /// <summary>S169 (spec 0.63): aviso del reintento visible del primer arranque. Informa lo que la
+    /// aplicación ya hizo sola; nunca le pide una acción manual al analista.</summary>
+    public const string WelcomeWindowNotice =
+        "Edge se abrió con su pantalla de bienvenida y la aplicación la cerró sola; continúa el ingreso con el correo configurado.";
 
     private readonly IEmailCredentialService _credentials;
     private readonly IAppConfigurationStore _configurationStore;
@@ -95,6 +101,7 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
         }
         string account = login.Account;
         string password = login.Password;
+        _recoveredFromFirstRun = false;
         try
         {
             return await RunAsync(account, password, mode, cancellationToken).ConfigureAwait(false);
@@ -118,9 +125,9 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
         OutlookSessionMode mode,
         CancellationToken cancellationToken)
     {
-        await using IOutlookBrowser browser = _browserFactory.Create();
-        Publish(OutlookSessionPhase.Checking, "Comprobando la sesión de Outlook en Edge.");
-        await browser.OpenAsync(cancellationToken, headless: true).ConfigureAwait(false);
+        IOutlookBrowser browserResource = await OpenWithFirstRunRecoveryAsync(mode, cancellationToken)
+            .ConfigureAwait(false);
+        await using IOutlookBrowser browser = browserResource;
         OutlookBrowserGate gate = await browser.InspectAsync(cancellationToken).ConfigureAwait(false);
         if (gate == OutlookBrowserGate.Unknown)
         {
@@ -372,6 +379,16 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
         CancellationToken cancellationToken)
     {
         await MarkSessionAsync(EmailSessionState.ACTIVA, cancellationToken).ConfigureAwait(false);
+
+        // S169 (spec 0.63): la sesión activa demuestra que el primer arranque quedó en pie; a partir
+        // de acá todo vuelve a segundo plano.
+        await MarkProfileInitializedAsync(cancellationToken).ConfigureAwait(false);
+
+        if (_recoveredFromFirstRun)
+        {
+            message = $"{message} {WelcomeWindowNotice}";
+        }
+
         return new OutlookSessionResult(OutlookSessionOutcome.Active, failedAttempts, message);
     }
 

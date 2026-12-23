@@ -128,6 +128,11 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
 
         _playwright ??= await Playwright.CreateAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
 
+        // S169 (spec 0.63): antes de lanzar Edge, el perfil propio se inicializa si todavía no lo
+        // está: la pre-semilla evita la importación de bienvenida del primer arranque (el
+        // exitCode=21 que moría al instante en headless). Un perfil ya usado jamás se toca.
+        EdgeProfileInitializer.Initialize(_profileDirectory);
+
         // S168: antes de lanzar Edge se cierran las ventanas huérfanas de una corrida anterior que usen el
         // perfil propio. Chromium no admite dos instancias sobre la misma carpeta: si queda una viva, el
         // lanzamiento muere al instante y la comprobación responde «no se pudo comprobar» en milisegundos.
@@ -158,6 +163,11 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
             .GotoAsync(OutlookMailUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded })
             .WaitAsync(cancellationToken)
             .ConfigureAwait(false);
+
+        // S169 (spec 0.63): si aun así Edge muestra su pantalla de bienvenida/importación, la
+        // aplicación la cierra sola y sigue; si el botón no está, continúa igual: nunca queda
+        // esperando a una persona.
+        await TryDismissWelcomeScreenAsync(cancellationToken).ConfigureAwait(false);
 
         // La página de Outlook termina de armarse después de cargar: se espera a que diga algo reconocible.
         await WaitForGateAsync(cancellationToken).ConfigureAwait(false);

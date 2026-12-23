@@ -1,5 +1,6 @@
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Enums;
+using FonPrebel.Infrastructure.Outlook;
 using Microsoft.Extensions.Logging;
 using System.Globalization;
 
@@ -214,5 +215,129 @@ public sealed partial class OutlookSessionService
         }
 
         return message;
+    }
+
+    /// <summary>S169 (spec 0.63): verdadero sólo cuando la operación recuperó el primer arranque de
+    /// Edge con la ventana visible; su aviso acompaña al resultado que ve el analista.</summary>
+    private bool _recoveredFromFirstRun;
+
+    /// <summary>S169 (spec 0.63): verdadero cuando el perfil propio ya quedó inicializado en un
+    /// arranque anterior. Sin marca (o sin base) se asume que no: es el primer arranque.</summary>
+    private async Task<bool> IsProfileInitializedAsync(CancellationToken cancellationToken)
+    {
+        ConfigurationReadResult<string> read = await _configurationStore
+            .ReadTextAsync(AppConfigurationKeys.ProfileInitialized, cancellationToken)
+            .ConfigureAwait(false);
+
+        return read.Succeeded
+            && string.Equals(read.Value?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// S169 (spec 0.63): deja la marca de perfil inicializado cuando una comprobación de sesión
+    /// terminó bien —el primer arranque quedó en pie—. Si la base no la guardó, la bitácora lo dice y
+    /// el perfil se comporta como sin inicializar (un reintento visible único más, si hace falta).
+    /// </summary>
+    private async Task MarkProfileInitializedAsync(CancellationToken cancellationToken)
+    {
+        ConfigurationWriteResult write = await _configurationStore
+            .WriteTextAsync(AppConfigurationKeys.ProfileInitialized, "true", cancellationToken)
+            .ConfigureAwait(false);
+
+        if (write.Succeeded)
+        {
+            _logger.LogInformation(
+                "Sesión de Outlook: el perfil propio de Edge quedó inicializado; los arranques siguen en segundo plano.");
+        }
+        else
+        {
+            _logger.LogWarning(
+                "Sesión de Outlook: no se pudo registrar la inicialización del perfil de Edge ({Resultado}).",
+                write.Outcome);
+        }
+    }
+
+    /// <summary>
+    /// S169 (spec 0.63): el camino del primer arranque de un perfil que nunca se inicializó. La
+    /// apertura headless muere al instante (la importación de bienvenida de Edge, exitCode 21); la
+    /// aplicación avisa sin pedirle nada al analista, reintenta una sola vez con ventana visible —la
+    /// apertura cierra él mismo la pantalla de bienvenida si aparece— y continúa con el flujo de
+    /// siempre. Un segundo fallo sale con el motivo del arranque, sin bucle.
+    /// </summary>
+    private async Task<IOutlookBrowser> OpenWithFirstRunRecoveryAsync(
+        OutlookSessionMode mode,
+        CancellationToken cancellationToken)
+    {
+        await using IOutlookBrowser browser = _browserFactory.Create();
+        Publish(OutlookSessionPhase.Checking, "Comprobando la sesión de Outlook en Edge.");
+
+        try
+        {
+            await browser.OpenAsync(cancellationToken, headless: true).ConfigureAwait(false);
+
+            return browser;
+        }
+        catch (Exception exception) when (OutlookLaunchDiedAtStartup(exception))
+        {
+            if (await IsProfileInitializedAsync(cancellationToken).ConfigureAwait(false))
+            {
+                // S169: el perfil ya funciona; un fallo de arranque ya no es primer arranque y no se
+                // reabre visible: el motivo del lanzamiento sigue su camino de siempre.
+                throw;
+            }
+
+            _logger.LogWarning(
+                "Sesión de Outlook: el primer arranque de Edge murió al instante ({Tipo:l}); se reintenta una " +
+                "vez con ventana visible para que la aplicación cierre su pantalla de bienvenida.",
+                exception.GetType().Name);
+            _recoveredFromFirstRun = true;
+            Publish(OutlookSessionPhase.Checking, WelcomeWindowNotice);
+
+            try
+            {
+                await browser.OpenAsync(cancellationToken, headless: false).ConfigureAwait(false);
+
+                return browser;
+            }
+            catch (Exception retryFailure)
+            {
+                // Máximo un reintento: el segundo fallo sale con el motivo del arranque, sin bucle,
+                // y nunca se confunde con el fallo del descarte de la sesión.
+                throw new OutlookLaunchDiedException(
+                    OutlookSessionFailureReason.ProfileUnopenable,
+                    retryFailure);
+            }
+        }
+    }
+
+    /// <summary>
+    /// S169: verdadero sólo para el perfil del defecto del analista: Edge arrancó y el proceso murió
+    /// al instante —el «Target page, context or browser has been closed» del lanzamiento, el
+    /// exitCode 21 de la importación de bienvenida—. El perfil ocupado y las demás causas de S168 no
+    /// son primer arranque y no tienen reintento visible.
+    /// </summary>
+    private static bool OutlookLaunchDiedAtStartup(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            string message = current.Message ?? string.Empty;
+
+            if (message.Contains("Target page, context or browser has been closed", StringComparison.Ordinal)
+                || message.Contains("process did exit", StringComparison.Ordinal)
+                || message.Contains("TargetClosedException", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private sealed class OutlookLaunchDiedException : Exception
+    {
+        public OutlookLaunchDiedException(string reason, Exception innerException)
+            : base(reason, innerException)
+        {
+        }
     }
 }

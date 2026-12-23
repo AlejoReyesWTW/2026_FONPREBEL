@@ -106,14 +106,9 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
         }
         catch (Exception exception)
         {
-            string detail = Sanitize(exception, password);
-            // Nunca se pasa la excepción cruda a la bitácora: su mensaje puede traer la contraseña (§2.29 r3).
-            _logger.LogError(
-                "No se pudo comprobar la sesión de Outlook en Edge ({Tipo:l}): {Motivo:l}",
-                exception.GetType().Name,
-                detail);
-            Publish(OutlookSessionPhase.Unavailable, UnavailableMessage);
-            return new OutlookSessionResult(OutlookSessionOutcome.Failed, 0, UnavailableMessage);
+            // S168: el motivo corto y accionable llega a la tarjeta sólo cuando el mensaje de la excepción es
+            // seguro; si no, queda el motivo de siempre como respaldo. El detalle va a la bitácora (§2.29 r3).
+            return UnavailableOutcome(exception, password);
         }
     }
 

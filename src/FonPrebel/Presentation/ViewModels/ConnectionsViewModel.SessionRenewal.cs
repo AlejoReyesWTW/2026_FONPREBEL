@@ -20,6 +20,8 @@ public sealed partial class ConnectionsViewModel
     /// <summary>
     /// Renueva la sesión del correo y deja el resultado a la vista: la tarjeta vuelve a comprobar la conexión,
     /// de modo que el mini-log dice si la sesión quedó activa con la cuenta configurada o si sigue sin entrar.
+    /// S168: el reingreso no falla en silencio —un resultado que no quedó activo deja su motivo en la
+    /// bitácora, y la comprobación que sigue lleva el fallo real (con su motivo accionable) al mini-log.
     /// </summary>
     private async Task RenewEmailSessionAsync()
     {
@@ -30,7 +32,12 @@ public sealed partial class ConnectionsViewModel
 
         try
         {
-            await _sessionRenewal.RenewAsync().ConfigureAwait(true);
+            OutlookSessionResult renewal = await _sessionRenewal.RenewAsync().ConfigureAwait(true);
+
+            if (!renewal.SessionActive)
+            {
+                Log.Warning("Reingreso de la sesión de Outlook: {Motivo:l}", renewal.Message);
+            }
         }
         finally
         {

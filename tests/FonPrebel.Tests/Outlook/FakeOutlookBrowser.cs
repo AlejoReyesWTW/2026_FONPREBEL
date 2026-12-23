@@ -106,6 +106,12 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
     /// </summary>
     public Func<string, Exception?>? SignInFailure { get; set; }
 
+    /// <summary>
+    /// S168: falla a pedido al abrir Edge, como lo hace el lanzamiento real cuando otra ventana de Edge
+    /// usa el perfil (el proceso muere al instante y Playwright lanza la excepción).
+    /// </summary>
+    public Func<Exception?>? OpenFailure { get; set; }
+
     /// <summary>Se ejecuta al cerrarse el navegador: sirve para observar el orden de la reautenticación (B6).</summary>
     public Action? OnDispose { get; set; }
 
@@ -149,6 +155,11 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
         else
         {
             OpenedVisibleCount++;
+        }
+
+        if (OpenFailure?.Invoke() is Exception failure)
+        {
+            throw failure;
         }
 
         return Task.CompletedTask;

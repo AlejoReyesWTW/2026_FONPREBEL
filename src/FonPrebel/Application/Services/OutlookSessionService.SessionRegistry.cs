@@ -140,6 +140,43 @@ public sealed partial class OutlookSessionService
         StatusChanged?.Invoke(this, status);
     }
 
+    /// <summary>
+    /// S168: el resultado del fallo del navegador. El motivo corto y accionable llega a la tarjeta sólo
+    /// cuando el mensaje de la excepción es seguro —sin rutas del usuario, sin correos y sin arrastrar la
+    /// contraseña—; si no, queda el motivo de siempre como respaldo. El detalle técnico completo (con la
+    /// excepción original si la apertura la envolvió) queda en la bitácora de errores, sin secretos (§2.29 r3).
+    /// </summary>
+    private OutlookSessionResult UnavailableOutcome(Exception exception, string password)
+    {
+        string detail = Sanitize(exception, password);
+        string? reason = ShortFailureMessage(exception, password);
+
+        if (exception.InnerException is { } inner)
+        {
+            detail = $"{detail} — {inner.GetType().Name}: {Sanitize(inner, password)}";
+        }
+
+        if (reason is null)
+        {
+            _logger.LogError(
+                "No se pudo comprobar la sesión de Outlook en Edge ({Tipo:l}): {Motivo:l}",
+                exception.GetType().Name,
+                detail);
+        }
+        else
+        {
+            _logger.LogError(
+                "No se pudo comprobar la sesión de Outlook en Edge ({Tipo:l}): {Motivo:l} — detalle técnico: {Detalle:l}",
+                exception.GetType().Name,
+                reason,
+                detail);
+        }
+
+        Publish(OutlookSessionPhase.Unavailable, reason ?? UnavailableMessage);
+
+        return new OutlookSessionResult(OutlookSessionOutcome.Failed, 0, reason ?? UnavailableMessage);
+    }
+
     /// <summary>Quita la contraseña del mensaje de una excepción antes de que llegue a la bitácora (§2.29 r3).</summary>
     private static string Sanitize(Exception exception, string password)
     {
@@ -147,5 +184,35 @@ public sealed partial class OutlookSessionService
         return string.IsNullOrEmpty(password)
             ? message
             : message.Replace(password, "***", StringComparison.Ordinal);
+    }
+
+
+    /// <summary>
+    /// S168: el mensaje de una excepción puede llegar a la tarjeta (mini-log de Conexiones y pantalla del
+    /// envío) sólo cuando es corto y no puede arrastrar nada sensible: sin rutas del usuario (barra
+    /// invertida o barra), sin direcciones de correo y sin la contraseña (§2.29 r3). Si no pasa la guardia,
+    /// nulo: la tarjeta muestra el motivo de siempre («No se pudo comprobar la sesión de Outlook en Edge.»).
+    /// </summary>
+    private static string? ShortFailureMessage(Exception exception, string password)
+    {
+        string message = exception.Message?.Trim() ?? string.Empty;
+
+        if (message.Length == 0 || message.Length > 200)
+        {
+            return null;
+        }
+
+        if (message.Contains('\\') || message.Contains('/') || message.Contains('@'))
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrEmpty(password)
+            && message.Contains(password, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return message;
     }
 }

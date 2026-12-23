@@ -1,5 +1,6 @@
 using System.IO;
 using FonPrebel.Application.Interfaces;
+using FonPrebel.Application.Services;
 using FonPrebel.Infrastructure.FileStorage;
 using Microsoft.Playwright;
 
@@ -97,11 +98,18 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
     ];
 
     private readonly string _profileDirectory;
+    private readonly IOutlookEdgeProcessSource _edgeProcesses;
+    private readonly IOutlookProfileWindowCleaner _orphanWindows;
     private IPlaywright? _playwright;
     private IBrowserContext? _context;
     private IPage? _page;
 
-    public PlaywrightOutlookBrowser(string profileDirectory)
+    /// <param name="profileDirectory">Carpeta del perfil propio de Edge (§2.30 r2).</param>
+    /// <param name="edgeProcesses">
+    /// Fuente de los procesos de Edge del equipo, para el cierre de ventanas huérfanas del perfil (S168) y
+    /// la clasificación del motivo cuando Edge no abre. Las pruebas pasan un doble; por omisión, la real.
+    /// </param>
+    public PlaywrightOutlookBrowser(string profileDirectory, IOutlookEdgeProcessSource? edgeProcesses = null)
     {
         if (string.IsNullOrWhiteSpace(profileDirectory))
         {
@@ -109,6 +117,8 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
         }
 
         _profileDirectory = profileDirectory;
+        _edgeProcesses = edgeProcesses ?? new WindowsOutlookEdgeProcessSource();
+        _orphanWindows = new OutlookProfileWindowCleaner(_edgeProcesses);
     }
 
     /// <inheritdoc />
@@ -117,10 +127,29 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
         Directory.CreateDirectory(_profileDirectory);
 
         _playwright ??= await Playwright.CreateAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
-        _context = await _playwright.Chromium
-            .LaunchPersistentContextAsync(_profileDirectory, LaunchOptions(headless))
-            .WaitAsync(cancellationToken)
-            .ConfigureAwait(false);
+
+        // S168: antes de lanzar Edge se cierran las ventanas huérfanas de una corrida anterior que usen el
+        // perfil propio. Chromium no admite dos instancias sobre la misma carpeta: si queda una viva, el
+        // lanzamiento muere al instante y la comprobación responde «no se pudo comprobar» en milisegundos.
+        // Sólo se tocan los procesos del perfil de la aplicación; el Edge personal del analista nunca.
+        CloseOrphanEdgeWindows();
+
+        try
+        {
+            _context = await _playwright.Chromium
+                .LaunchPersistentContextAsync(_profileDirectory, LaunchOptions(headless))
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
+        {
+            // S168: el fallo de la apertura viaja con el motivo corto y accionable de la tarjeta (sin rutas
+            // ni correos); la excepción original queda como detalle técnico en la bitácora de errores.
+            throw new OutlookEdgeLaunchFailure(
+                OutlookSessionFailureReason.Describe(exception, _profileDirectory, _edgeProcesses),
+                exception);
+        }
+
         _page = _context.Pages.Count > 0
             ? _context.Pages[0]
             : await _context.NewPageAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -277,6 +306,13 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
 
     private IPage RequirePage() =>
         _page ?? throw new InvalidOperationException("El navegador de Outlook no está abierto.");
+
+    /// <summary>
+    /// S168: cierra las ventanas de Edge huérfanas del perfil propio antes de lanzar Edge. Nunca toca el
+    /// Edge personal del analista: la regla de propiedad exige el perfil completo en el argumento
+    /// <c>user-data-dir</c> del proceso (OutlookProfileWindowCleaner.OwnsProfile).
+    /// </summary>
+    private void CloseOrphanEdgeWindows() => _orphanWindows.CloseOrphanWindows(_profileDirectory);
 
     /// <summary>Espera a que la ventana muestre un estado reconocible o a que venza el plazo del paso.</summary>
     private async Task<OutlookBrowserGate> WaitForGateAsync(CancellationToken cancellationToken)

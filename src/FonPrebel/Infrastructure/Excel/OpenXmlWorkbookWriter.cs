@@ -54,9 +54,10 @@ public sealed class OpenXmlWorkbookWriter : IWorkbookWriter
 
     /// <inheritdoc />
     /// <param name="backupFolder">
-    /// S158: ruta exacta del respaldo que le entrega la corrida, la de <see cref="BatchFolderResolver.BackupPath"/>
-    /// —<c>&lt;raíz&gt;\Respaldo\AAAA\MES\DÍA\Respaldos CÓDIGO.xlsx</c>—. Si lo que llega es una carpeta, el
-    /// respaldo se llama <c>Respaldos.xlsx</c> dentro de ella. Ya no se respalda junto a la PLANILLA.
+    /// S158 y S164: ruta exacta del respaldo que le entrega la corrida, la de
+    /// <see cref="BatchFolderResolver.BackupPath"/> —el nombre del archivo de insumos con el código del lote al
+    /// final, dentro de <c>&lt;raíz&gt;\Respaldo\AAAA\MES\DÍA\</c>—. Si lo que llega es una carpeta, el respaldo se
+    /// llama <c>Respaldos.xlsx</c> dentro de ella. Ya no se respalda junto a la PLANILLA.
     /// </param>
     public WorkbookWriteResult Apply(
         string path,

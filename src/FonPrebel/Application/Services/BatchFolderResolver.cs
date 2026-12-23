@@ -20,12 +20,13 @@ namespace FonPrebel.Application.Services;
 /// <para>
 /// <c>&lt;raíz&gt;\PDFs\AAAA\MES\DÍA\CÓDIGO</c> los PDFs y <c>&lt;raíz&gt;\PDFs\Descartados\AAAA\MES\DÍA\CÓDIGO</c>
 /// los descartados, dentro de la carpeta de los PDFs (S163, estructura corregida del analista); <c>&lt;raíz&gt;\Respaldo\
-/// AAAA\MES\DÍA\Respaldos CÓDIGO.xlsx</c> la copia del Excel de insumos, con el código del lote en el nombre, de modo
-/// que dos corridas del mismo día no se pisen y cada lote restaura el respaldo de su propia ejecución; <c>&lt;raíz&gt;\
-/// Reportes\AAAA\MES\DÍA\CÓDIGO</c> el informe de notificaciones (S163), sin carpeta de descartados porque un informe
-/// sólo existe si el proceso terminó. Si el analista configuró una ruta de reportes propia, esa manda como raíz de los
-/// informes con esta misma estructura (<see cref="ReportsRoot"/>). La carpeta <c>Logs</c> de la bitácora comparte la
-/// raíz y la resuelve <c>AppPaths</c> (T106), no este resolvedor.
+/// AAAA\MES\DÍA\&lt;nombre original&gt; &lt;CÓDIGO&gt;.xlsx</c> la copia del Excel de insumos, llamada como el archivo original
+/// con el código del lote al final (S164), de modo que dos corridas del mismo día no se pisen y cada lote restaura
+/// el respaldo de su propia ejecución; <c>&lt;raíz&gt;\Reportes\AAAA\MES\DÍA\CÓDIGO</c> el informe de notificaciones
+/// (S163), sin carpeta de descartados porque un informe sólo existe si el proceso terminó. Si el analista
+/// configuró una ruta de reportes propia, la subcarpeta <c>Reportes</c> se crea igual dentro de esa ruta (S164):
+/// <see cref="ReportsRoot"/>. La carpeta <c>Logs</c> de la bitácora comparte la raíz y la resuelve <c>AppPaths</c>
+/// (T106), no este resolvedor.
 /// </para>
 /// <para>
 /// Los archivos que ya están en disco <b>no se mueven ni se renombran</b>: esta estructura aplica a partir de su
@@ -40,7 +41,7 @@ public static class BatchFolderResolver
     /// <summary>Nombre de la subcarpeta del respaldo dentro de la raíz de salida.</summary>
     public const string BackupFolderName = "Respaldo";
 
-    /// <summary>S163: nombre de la subcarpeta de los reportes dentro de la raíz de salida.</summary>
+    /// <summary>S163 y S164: nombre de la subcarpeta de los reportes, dentro de la carpeta donde se crean.</summary>
     public const string ReportsFolderName = "Reportes";
 
     /// <summary>
@@ -48,9 +49,6 @@ public static class BatchFolderResolver
     /// los PDFs y ya no al lado: <c>&lt;raíz&gt;\PDFs\Descartados\…</c>.
     /// </summary>
     public const string DiscardedFolderName = "Descartados";
-
-    /// <summary>Prefijo del nombre del archivo de respaldo; el código del lote completa el nombre.</summary>
-    public const string BackupFilePrefix = "Respaldos";
 
     /// <summary>Los doce meses en español y en mayúsculas, en el orden de <see cref="DateTime.Month"/>.</summary>
     public static IReadOnlyList<string> MonthFolders { get; } =
@@ -140,20 +138,39 @@ public static class BatchFolderResolver
             MonthFolder(createdAtLocal.Month),
             createdAtLocal.Day.ToString(CultureInfo.InvariantCulture)));
 
-    /// <summary>S158: nombre del respaldo de un lote: <c>Respaldos &lt;CÓDIGO DEL LOTE&gt;.xlsx</c>.</summary>
-    public static string BackupFileName(string batchCode)
+    /// <summary>
+    /// S164: nombre del respaldo de un lote —el del archivo de insumos original, con el código del lote añadido
+    /// al final, antes de la extensión—: <c>BD JUBILADOS LOT-048.xlsx</c>. Si el original ya trae su marca de
+    /// tiempo en el nombre, se conserva tal cual y sólo se añade el código. El nombre no lleva una hora propia:
+    /// el código del lote ya distingue los respaldos de un mismo día. Ya no existe el nombre
+    /// <c>Respaldos &lt;CÓDIGO&gt;.xlsx</c> de la 0.59 (S158).
+    /// </summary>
+    /// <exception cref="ArgumentException">El código del lote o el nombre del original están vacíos.</exception>
+    public static string BackupFileName(string batchCode, string originalFileName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(batchCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(originalFileName);
 
-        return $"{BackupFilePrefix} {batchCode.Trim()}.xlsx";
+        string stem = Path.GetFileNameWithoutExtension(originalFileName.Trim());
+
+        if (stem.Length == 0)
+        {
+            stem = originalFileName.Trim();
+        }
+
+        return $"{stem} {batchCode.Trim()}.xlsx";
     }
 
     /// <summary>
-    /// S158: ruta exacta del respaldo de un lote, la que se le pasa al escritor antes de tocar la PLANILLA:
-    /// <c>&lt;raíz de salida&gt;\Respaldo\AAAA\MES\DÍA\Respaldos CÓDIGO.xlsx</c>.
+    /// S164: ruta exacta del respaldo de un lote, la que se le pasa al escritor antes de tocar la PLANILLA:
+    /// <c>&lt;raíz de salida&gt;\Respaldo\AAAA\MES\DÍA\&lt;nombre original&gt; &lt;CÓDIGO&gt;.xlsx</c>.
     /// </summary>
-    public static string BackupPath(string outputRoot, DateTime createdAtLocal, string batchCode) =>
-        Path.Combine(BackupFolder(outputRoot, createdAtLocal), BackupFileName(batchCode));
+    public static string BackupPath(
+        string outputRoot,
+        DateTime createdAtLocal,
+        string batchCode,
+        string originalFileName) =>
+        Path.Combine(BackupFolder(outputRoot, createdAtLocal), BackupFileName(batchCode, originalFileName));
 
     /// <summary>
     /// S158: raíz del respaldo de una corrida. La carpeta de salida configurada manda; sin ella —las fases 1 y 2
@@ -167,21 +184,38 @@ public static class BatchFolderResolver
             nameof(localOutputFolder));
 
     /// <summary>
-    /// S163: la raíz donde va el informe de notificaciones de un lote. La ruta de reportes configurada por el
-    /// analista manda —se usa tal como está, validada en Configuración—; sin ella el informe se genera igual en la
-    /// subcarpeta <see cref="ReportsFolderName"/> de la raíz de salida, o de la salida local si no hay carpeta de
-    /// salida, y la fase 5 ya no se bloquea por falta de ruta. Nula cuando no hay ningún lugar donde resolverla.
+    /// S163 y S164: la carpeta donde se crean los reportes de un lote. La regla es una sola para escribir el
+    /// informe (fase 5) y para buscarlo (el botón de descarga del Historial): <b>la subcarpeta
+    /// <see cref="ReportsFolderName"/> se crea siempre</b> dentro de la carpeta donde van los informes —campo
+    /// vacío ⇒ <c>&lt;raíz de salida&gt;\Reportes\</c>, o de la salida local si no hay carpeta de salida—; campo
+    /// con valor X ⇒ <c>X\Reportes\</c> (con la carpeta de salida puesta, los informes quedan en
+    /// <c>&lt;raíz de salida&gt;\Reportes\…</c>); y si X <b>ya termina</b> en <c>Reportes</c>, no se añade otra
+    /// (nada de <c>…\Reportes\Reportes\</c>). La fase 5 ya no se bloquea por falta de ruta. Nula cuando no hay
+    /// ningún lugar donde resolverla.
     /// </summary>
     public static string? ReportsRoot(string? configuredReportsFolder, string? outputFolder, string? localOutputFolder)
     {
-        if (!string.IsNullOrWhiteSpace(configuredReportsFolder))
-        {
-            return configuredReportsFolder.Trim();
-        }
+        string? root = !string.IsNullOrWhiteSpace(configuredReportsFolder)
+            ? configuredReportsFolder.Trim()
+            : Root(outputFolder, localOutputFolder);
 
-        string? root = Root(outputFolder, localOutputFolder);
+        return root is null ? null : ReportsFolderOf(root);
+    }
 
-        return root is null ? null : Path.Combine(root, ReportsFolderName);
+    /// <summary>
+    /// S164: la carpeta de los reportes dentro de la carpeta dada: la subcarpeta <see cref="ReportsFolderName"/>
+    /// se crea siempre; si la ruta ya termina en <c>Reportes</c> —con cualquier formato de barra, con separador
+    /// final o en minúsculas—, se usa tal cual y no se duplica.
+    /// </summary>
+    public static string ReportsFolderOf(string reportsFolder)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reportsFolder);
+
+        string trimmed = reportsFolder.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        return string.Equals(Path.GetFileName(trimmed), ReportsFolderName, StringComparison.OrdinalIgnoreCase)
+            ? trimmed
+            : Path.Combine(trimmed, ReportsFolderName);
     }
 
     /// <summary>La raíz de las salidas: la carpeta configurada o, sin ella, la salida local; nula si faltan las dos.</summary>

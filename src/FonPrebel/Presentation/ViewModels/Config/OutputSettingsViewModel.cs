@@ -11,11 +11,12 @@ namespace FonPrebel.Presentation.ViewModels.Config;
 /// </summary>
 /// <remarks>
 /// Usa las claves <c>Output.Folder</c>, <c>Output.ReportsFolder</c> y <c>Output.DiscardedFolder</c>. Las tres son
-/// opcionales: la de salida porque el primer proceso corre sin ella —sin ella no se generan PDFs (§2.24.1)—, la de
-/// reportes porque las fases 1 a 4 corren sin ella —vacía, los reportes van a la subcarpeta «Reportes» de la raíz
-/// (S163, spec 0.59)—, y la de descartados porque vacía significa <c>Descartados</c> dentro de la carpeta de los
-/// PDFs de la raíz y, si tampoco hay carpeta de salida, dentro de la carpeta local de la aplicación. Con un valor
-/// escrito se comprueba que la carpeta exista y se pueda escribir, con el mismo aviso que las demás rutas.
+/// opcionales: la de salida porque el primer proceso corre sin ella —sin ella no se generan PDFs (§2.24.1)—, la
+/// de reportes porque las fases 1 a 4 corren sin ella —vacía, se usa la carpeta raíz de salida y dentro se crea
+/// la subcarpeta «Reportes» (S164, spec 0.60)—, y la de descartados porque vacía significa <c>Descartados</c>
+/// dentro de la carpeta de los PDFs de la raíz y, si tampoco hay carpeta de salida, dentro de la carpeta local de
+/// la aplicación. Con un valor escrito se comprueba que la carpeta exista y se pueda escribir, con el mismo aviso
+/// que las demás rutas.
 /// <para>
 /// La carpeta de salida es la <b>raíz</b>: dentro la aplicación crea las subcarpetas <c>PDFs</c>, <c>Respaldo</c>,
 /// <c>Reportes</c> y <c>Logs</c>. El campo lleva la ayuda que lo dice, y cuando la ruta configurada termina en
@@ -31,6 +32,11 @@ public sealed class OutputSettingsViewModel : SettingsSectionViewModel
 {
     /// <summary>S158: título visible de la sección, con las dos rutas de salida de la aplicación.</summary>
     public const string SectionTitle = "Carpetas de PDFs y Reportes de salida";
+
+    /// <summary>S164: ayuda del campo de la carpeta donde se guardan los reportes.</summary>
+    public const string ReportsFolderHint =
+        "Dentro se crea la subcarpeta “Reportes” con el año, el mes y el día. " +
+        "Si la dejas vacía, se usa la carpeta raíz de salida. Es opcional.";
 
     /// <summary>S162: etiqueta del campo de la ruta de la bitácora.</summary>
     public const string LogFolderLabel = "Carpeta de la bitácora (logs)";
@@ -76,7 +82,7 @@ public sealed class OutputSettingsViewModel : SettingsSectionViewModel
         Reports = AddField(
             FileRouteValidation.ReportsFolderParameter,
             FileRouteValidation.ValidateReportsFolder,
-            hint: "Pega la ruta de la carpeta, por ejemplo C:\\datos\\Reportes. Si la dejas vacía, los informes se guardan en «Reportes», dentro de la carpeta raíz.",
+            hint: ReportsFolderHint,
             isRequired: false);
 
         Discarded = AddField(
@@ -98,7 +104,7 @@ public sealed class OutputSettingsViewModel : SettingsSectionViewModel
     /// <summary>Carpeta de salida de los PDFs.</summary>
     public ValidatedFieldViewModel Folder { get; }
 
-    /// <summary>Carpeta de los reportes de notificaciones de la fase 5 (S158 y S163, spec 0.59).</summary>
+    /// <summary>Carpeta de los reportes de notificaciones de la fase 5 (S158, S163 y S164, spec 0.60).</summary>
     public ValidatedFieldViewModel Reports { get; }
 
     /// <summary>Carpeta de los PDFs descartados (§2.28 regla 12 y S163, spec 0.59).</summary>

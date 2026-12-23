@@ -20,7 +20,7 @@ public sealed class ExecutionWriteSafetyNoticeTests
             1,
             [],
             new WorkbookBackupResult(
-                @"C:\datos\Respaldo\2026\DICIEMBRE\22\Respaldos LOT-048.xlsx",
+                @"C:\datos\Respaldo\2026\DICIEMBRE\22\BD JUBILADOS LOT-048.xlsx",
                 20480,
                 "A1B2C3"),
             new WorkbookVerification(3, 1, 1, []));
@@ -31,7 +31,7 @@ public sealed class ExecutionWriteSafetyNoticeTests
             "Verificado: 3 celdas, 1 fórmulas y 1 combinaciones coinciden con lo planeado.",
             detail,
             StringComparison.Ordinal);
-        Assert.Contains("Respaldo verificado: Respaldos LOT-048.xlsx", detail, StringComparison.Ordinal);
+        Assert.Contains("Respaldo verificado: BD JUBILADOS LOT-048.xlsx", detail, StringComparison.Ordinal);
     }
 
     /// <summary>Sin verificación ni respaldo no se inventa ninguno de los dos.</summary>

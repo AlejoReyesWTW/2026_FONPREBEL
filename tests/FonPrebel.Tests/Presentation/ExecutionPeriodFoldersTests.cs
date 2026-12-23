@@ -16,8 +16,8 @@ namespace FonPrebel.Tests.Presentation;
 /// <summary>
 /// S143 y S158 (spec 0.56; §2.12.1, §2.12.2, §2.28 r9 y r15 y §3 Fases 2, 3 y 5): los PDFs de una ejecución se
 /// guardan en <c>&lt;raíz&gt;\AAAA\MES\DÍA\CÓDIGO DEL LOTE</c>, con el año, el mes en letras y el día sin ceros de
-/// la fecha de creación del lote; el respaldo va en la subcarpeta <c>Respaldos</c> de la carpeta del día como
-/// <c>Respaldos CÓDIGO.xlsx</c>; el informe de notificaciones va en la <b>ruta de informes</b> configurada con esa
+/// la fecha de creación del lote; el respaldo va en la subcarpeta <c>Respaldo</c> de la carpeta del día, llamado
+/// como el archivo original con el código del lote al final (S164); el informe de notificaciones va en la <b>ruta de informes</b> configurada con esa
 /// misma estructura; y los descartados repiten la estructura bajo su propia raíz.
 /// </summary>
 [Collection(LogCollection.Name)]
@@ -66,12 +66,12 @@ public sealed class ExecutionPeriodFoldersTests
     }
 
     /// <summary>
-    /// S158 (§2.12.2): el respaldo de la PLANILLA queda en la subcarpeta <c>Respaldo</c> de la <b>raíz de salida</b>,
-    /// como <c>Respaldos CÓDIGO.xlsx</c>, conservando su formato; la carpeta de los PDFs no recibe respaldos y junto
-    /// a la PLANILLA no se abre ninguna carpeta de respaldo.
+    /// S158 y S164 (§2.12.2): el respaldo de la PLANILLA queda en la subcarpeta <c>Respaldo</c> de la <b>raíz de
+    /// salida</b>, llamado como el archivo original con el código del lote al final, conservando su formato; la
+    /// carpeta de los PDFs no recibe respaldos y junto a la PLANILLA no se abre ninguna carpeta de respaldo.
     /// </summary>
     [Fact]
-    public async Task The_backup_goes_in_the_Roots_Respaldo_folder_named_with_the_batch_code()
+    public async Task The_backup_goes_in_the_Roots_Respaldo_folder_named_like_the_original_file()
     {
         using ExecutionPdfFixture fixture = new(withIncompleteRetiree: false);
 
@@ -86,7 +86,7 @@ public sealed class ExecutionPeriodFoldersTests
             DayFolder(createdAtUtc));
         string backup = Assert.Single(Directory.GetFiles(backupFolder));
 
-        Assert.Equal($"Respaldos {code}.xlsx", Path.GetFileName(backup));
+        Assert.Equal($"PLANILLA DE COBROS 2026 {code}.xlsx", Path.GetFileName(backup));
         Assert.Equal(fixture.BackupPath, backup);
         Assert.Equal(fixture.OriginalPlanillaHash, ExecutionPdfFixture.Hash(backup));
         Assert.Empty(Directory.GetFiles(ExpectedFolder(fixture.OutputFolder, createdAtUtc, code), "*.xlsx"));
@@ -132,14 +132,15 @@ public sealed class ExecutionPeriodFoldersTests
         Assert.DoesNotContain(files, path => Path.GetExtension(path).Equals(".xlsx", StringComparison.OrdinalIgnoreCase));
         Assert.False(File.Exists(Path.Combine(batchFolder, $"Informe de notificaciones {code}.xlsx")));
 
-        // El respaldo está en la subcarpeta «Respaldo» de la raíz de salida.
+        // El respaldo está en la subcarpeta «Respaldo» de la raíz de salida, llamado como el archivo original
+        // con el código del lote al final (S164).
         Assert.True(File.Exists(Path.Combine(
             fixture.OutputFolder,
             "Respaldo",
             YearFolder(createdAtUtc),
             MonthFolder(createdAtUtc),
             DayFolder(createdAtUtc),
-            $"Respaldos {code}.xlsx")));
+            $"PLANILLA DE COBROS 2026 {code}.xlsx")));
 
         // Los descartados repiten la estructura del lote bajo su propia raíz.
         DateTime local = createdAtUtc.ToLocalTime();

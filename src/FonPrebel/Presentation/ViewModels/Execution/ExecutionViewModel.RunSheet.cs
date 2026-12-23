@@ -103,7 +103,8 @@ public sealed partial class ExecutionViewModel
         // S158 (§2.12.2): el respaldo va en la subcarpeta «Respaldo» de la raíz de salida, con el código del lote
         // en el nombre: cada lote tiene su respaldo y «Cancelar y deshacer» restaura el de su propia ejecución.
         // Sin carpeta de salida configurada —las fases 1 y 2 corren igual— se usa la salida local de la aplicación.
-        (string backupPath, string backupDestination) = await ResolveBackupDestinationAsync().ConfigureAwait(true);
+        (string backupPath, string backupDestination) = await ResolveBackupDestinationAsync(settings.PlanillaPath)
+            .ConfigureAwait(true);
 
         if (!ConfirmWrite(tools.ConfirmationDialog, settings.PlanillaPath, plan, backupDestination))
         {
@@ -210,12 +211,13 @@ public sealed partial class ExecutionViewModel
     }
 
     /// <summary>
-    /// S158: la ruta exacta del respaldo de esta ejecución —<c>&lt;raíz&gt;\Respaldo\AAAA\MES\DÍA\Respaldos
-    /// CÓDIGO.xlsx</c>— y el texto que la confirmación le muestra al analista. La raíz es la carpeta de salida
-    /// configurada o, sin ella, la salida local de la aplicación. Una corrida sin lote registrado —las herramientas
-    /// de ensayo— no tiene carpeta de esta ejecución: se le dice con palabras y el escritor rechaza la escritura.
+    /// S158 y S164: la ruta exacta del respaldo de esta ejecución —<c>&lt;raíz&gt;\Respaldo\AAAA\MES\DÍA\&lt;nombre
+    /// original&gt; &lt;CÓDIGO&gt;.xlsx</c>, con el nombre del archivo de insumos elegido en Configuración— y el texto
+    /// que la confirmación le muestra al analista. La raíz es la carpeta de salida configurada o, sin ella, la
+    /// salida local de la aplicación. Una corrida sin lote registrado —las herramientas de ensayo— no tiene
+    /// carpeta de esta ejecución: se le dice con palabras y el escritor rechaza la escritura.
     /// </summary>
-    private async Task<(string BackupPath, string Destination)> ResolveBackupDestinationAsync()
+    private async Task<(string BackupPath, string Destination)> ResolveBackupDestinationAsync(string planillaPath)
     {
         string? outputFolder = await ReadSettingAsync(AppConfigurationKeys.OutputFolder).ConfigureAwait(true);
         string? localSalida = _paths is null
@@ -239,7 +241,11 @@ public sealed partial class ExecutionViewModel
             return (plainFolder, $"la carpeta «Respaldo» de la raíz de salida, {plainFolder}");
         }
 
-        string backupPath = BatchFolderResolver.BackupPath(root, batch.CreatedAtUtc.ToLocalTime(), batch.Code);
+        string backupPath = BatchFolderResolver.BackupPath(
+            root,
+            batch.CreatedAtUtc.ToLocalTime(),
+            batch.Code,
+            planillaPath);
 
         return (backupPath, $"la carpeta «Respaldo» de la raíz de salida, {Path.GetDirectoryName(backupPath)}");
     }

@@ -192,7 +192,7 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
     /// <summary>Indica si la corrida configura la ruta de informes (S158).</summary>
     internal bool WithReportsFolder { get; }
 
-    /// <summary>S158: ruta exacta del respaldo del lote más reciente, <c>&lt;raíz&gt;\Respaldo\AAAA\MES\DÍA\Respaldos CÓDIGO.xlsx</c>.</summary>
+    /// <summary>S164: ruta exacta del respaldo del lote más reciente —el nombre del archivo original con el código del lote al final— dentro de la subcarpeta «Respaldo» de la raíz de salida.</summary>
     internal string BackupPath
     {
         get
@@ -200,18 +200,28 @@ internal sealed partial class ExecutionPdfFixture : IDisposable
             using AppDbContext context = Context();
             FonPrebel.Domain.Entities.Batch batch = context.Batches.OrderBy(row => row.Id).Last();
 
-            return BatchFolderResolver.BackupPath(OutputFolder, batch.CreatedAtUtc.ToLocalTime(), batch.Code);
+            return BatchFolderResolver.BackupPath(
+                OutputFolder,
+                batch.CreatedAtUtc.ToLocalTime(),
+                batch.Code,
+                Path.GetFileName(PlanillaPath));
         }
     }
 
-    /// <summary>S158: ruta exacta del informe de un lote dentro de la ruta de informes configurada.</summary>
+    /// <summary>S164: el nombre del archivo de la PLANILLA sin su extensión; con él se arma el nombre del respaldo.</summary>
+    internal string OriginalPlanillaFileNameWithoutExtension => Path.GetFileNameWithoutExtension(PlanillaPath);
+
+    /// <summary>S158 y S164: ruta exacta del informe de un lote —dentro de la subcarpeta «Reportes» de la ruta de informes configurada—.</summary>
     internal string ReportPathFor(string batchCode)
     {
         using AppDbContext context = Context();
         FonPrebel.Domain.Entities.Batch batch = context.Batches.Single(row => row.Code == batchCode);
 
         return Path.Combine(
-            BatchFolderResolver.ReportBatchFolder(ReportsFolder, batch.CreatedAtUtc.ToLocalTime(), batch.Code),
+            BatchFolderResolver.ReportBatchFolder(
+                Path.Combine(ReportsFolder, BatchFolderResolver.ReportsFolderName),
+                batch.CreatedAtUtc.ToLocalTime(),
+                batch.Code),
             $"Informe de notificaciones {batch.Code}.xlsx");
     }
 

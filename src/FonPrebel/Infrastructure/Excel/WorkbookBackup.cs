@@ -9,15 +9,16 @@ namespace FonPrebel.Infrastructure.Excel;
 /// Copia de respaldo obligatoria del libro antes de escribirlo (A32; S143 y S158).
 ///
 /// Copia el archivo entero, byte a byte, al destino que le indica quien llama —la ruta que resuelve
-/// <see cref="BatchFolderResolver.BackupPath"/>: <c>&lt;raíz&gt;\Respaldo\AAAA\MES\DÍA\Respaldos CÓDIGO.xlsx</c>— y
+/// <see cref="BatchFolderResolver.BackupPath"/>: <c>&lt;raíz&gt;\Respaldo\AAAA\MES\DÍA\&lt;nombre original&gt; &lt;CÓDIGO&gt;.xlsx</c>— y
 /// verifica la copia contra el original: mismo tamaño y mismo sha256. Si algo no coincide, la escritura no empieza.
 /// </summary>
 /// <remarks>
 /// <para>
-/// S158 (§2.12.2): el nombre del respaldo lleva el <b>código del lote</b>, no la fecha y la hora, para que dos
-/// corridas del mismo día tengan cada una el suyo y «Cancelar y deshacer» restaure el respaldo de <b>esa</b>
-/// ejecución. Si el archivo ya existe se agrega un contador —<c>Respaldos LOT-048 (2).xlsx</c>— y nunca se pisa un
-/// respaldo anterior.
+/// S158 y S164 (§2.12.2): el respaldo se llama como el archivo original, con el código del lote añadido al final
+/// antes de la extensión, para que dos corridas del mismo día tengan cada una el suyo y «Cancelar y deshacer»
+/// restaure el respaldo de <b>esa</b> ejecución; el nombre no lleva una hora propia. Si el archivo ya existe se
+/// agrega un contador —después del código del lote y antes de la extensión, <c>&lt;nombre&gt; &lt;CÓDIGO&gt; (2).xlsx</c>— y
+/// nunca se pisa un respaldo anterior.
 /// </para>
 /// <para>
 /// Si lo que llega es una carpeta y no la ruta del archivo, el respaldo se llama <see cref="DefaultFileName"/>
@@ -26,7 +27,7 @@ namespace FonPrebel.Infrastructure.Excel;
 /// </remarks>
 public sealed class WorkbookBackup : IWorkbookBackup
 {
-    /// <summary>Nombre del respaldo cuando sólo se indica la carpeta, sin el código del lote.</summary>
+    /// <summary>Nombre del respaldo cuando sólo se indica la carpeta, sin lote ni código (la herramienta de ensayo).</summary>
     public const string DefaultFileName = "Respaldos.xlsx";
 
     /// <inheritdoc />

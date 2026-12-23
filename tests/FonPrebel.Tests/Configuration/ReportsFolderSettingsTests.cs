@@ -6,14 +6,15 @@ using FonPrebel.Presentation.ViewModels.Config;
 namespace FonPrebel.Tests.Configuration;
 
 /// <summary>
-/// S158 y S163 (spec 0.59, §2.9.1): la <b>ruta de reportes</b> es un campo opcional de la sección «Carpetas de
-/// PDFs y Reportes de salida», junto a la carpeta de los PDFs; se valida como las demás rutas —la carpeta tiene
-/// que existir y poder escribirse— y vacía no avisa ni bloquea: los reportes van a la subcarpeta «Reportes» de
-/// la carpeta raíz.
+/// S158, S163 y S164 (spec 0.60, §2.9.1): la <b>ruta de reportes</b> es el campo opcional «Carpeta donde se
+/// guardan los reportes» de la sección «Carpetas de PDFs y Reportes de salida», junto a la carpeta de los PDFs;
+/// se valida como las demás rutas —la carpeta tiene que existir y poder escribirse—, vacía no avisa ni bloquea:
+/// los reportes van a la subcarpeta «Reportes» de la carpeta raíz, que la app crea siempre dentro de la carpeta
+/// indicada.
 /// </summary>
 public sealed class ReportsFolderSettingsTests
 {
-    private const string ReportsLabel = "Carpeta de reportes (Excel de notificaciones)";
+    private const string ReportsLabel = "Carpeta donde se guardan los reportes";
 
     /// <summary>S158: la clave está registrada y nace vacía: ningún valor por defecto inventado (§2.9.1).</summary>
     [Fact]
@@ -135,7 +136,8 @@ public sealed class ReportsFolderSettingsTests
 
         Assert.True(context.Settings.Output.Reports.IsValid);
 
-        // La ayuda lo dice: vacía, los informes se guardan en «Reportes», dentro de la carpeta raíz.
+        // La ayuda lo dice: la app crea dentro la subcarpeta «Reportes» con año, mes y día, y vacía se usa la
+        // carpeta raíz de salida (S164).
         Assert.Contains("Si la dejas vacía", context.Settings.Output.Reports.Hint, StringComparison.Ordinal);
         Assert.Contains("Reportes", context.Settings.Output.Reports.Hint, StringComparison.Ordinal);
         Assert.Contains("carpeta raíz", context.Settings.Output.Reports.Hint, StringComparison.Ordinal);

@@ -24,10 +24,10 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
     private string BatchFolder => BatchFolderResolver.BatchFolder(_folder, Created, "LOT-001");
 
     /// <summary>
-    /// S158: ruta exacta del respaldo del lote de la prueba —<c>&lt;raíz&gt;\Respaldo\AAAA\MES\DÍA\Respaldos
-    /// LOT-001.xlsx</c>—, resuelta por el resolvedor del producto. Es lo que la corrida le pasa al escritor.
+    /// S164: ruta exacta del respaldo del lote de la prueba —el nombre del archivo original con el código del
+    /// lote al final—, resuelta por el resolvedor del producto. Es lo que la corrida le pasa al escritor.
     /// </summary>
-    private string BackupPath => BatchFolderResolver.BackupPath(_folder, Created, "LOT-001");
+    private string BackupPath => BatchFolderResolver.BackupPath(_folder, Created, "LOT-001", PlanillaSample.FileName);
     private readonly OpenXmlWorkbookReader _reader = new();
     private readonly OpenXmlWorkbookWriter _writer = new();
 
@@ -46,12 +46,12 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
     }
 
     /// <summary>
-    /// Regla 1, S143 y S158 (§2.12.1 y §2.12.2): antes de escribir queda una copia del original, verificada, en la
-    /// subcarpeta «Respaldo» de la raíz de salida y con el código del lote en el nombre; la carpeta de los PDFs no
-    /// recibe respaldos.
+    /// Regla 1, S143, S158 y S164 (§2.12.1 y §2.12.2): antes de escribir queda una copia del original, verificada,
+    /// en la subcarpeta «Respaldo» de la raíz de salida, llamada como el archivo original con el código del lote
+    /// al final; la carpeta de los PDFs no recibe respaldos.
     /// </summary>
     [Fact]
-    public void The_writer_creates_a_verified_backup_as_Respaldos_CODE_in_the_days_Respaldos_folder_before_writing()
+    public void The_writer_creates_a_verified_backup_named_like_the_original_file_in_the_days_Respaldo_folder_before_writing()
     {
         string path = PlanillaSample.Create(_folder);
         string hashBefore = WorkbookSnapshot.Sha256(path);
@@ -60,7 +60,7 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
         WorkbookWriteResult result = _writer.Apply(path, _reader.ReadSheet(path, PlanillaSample.SheetName), PlanillaSample.Plan(), BackupPath);
 
         Assert.True(File.Exists(BackupPath), $"No se creó el respaldo del lote: {BackupPath}");
-        Assert.Equal("Respaldos LOT-001.xlsx", Path.GetFileName(BackupPath));
+        Assert.Equal("PLANILLA DE COBROS 2026 LOT-001.xlsx", Path.GetFileName(BackupPath));
         Assert.Equal(Path.Combine(_folder, "Respaldo", "2026", "AGOSTO", "8"), Path.GetDirectoryName(BackupPath));
         Assert.False(Directory.Exists(BatchFolder), "La carpeta de los PDFs no recibe el respaldo.");
 
@@ -82,8 +82,8 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
     }
 
     /// <summary>
-    /// Regla 1 y S158: dos escrituras del mismo lote no pisan el respaldo anterior; se agrega un contador al nombre
-    /// <c>Respaldos &lt;CÓDIGO&gt;.xlsx</c>.
+    /// Regla 1, S158 y S164: dos escrituras del mismo lote no pisan el respaldo anterior; se agrega un contador
+    /// <c> (2)</c>, <c> (3)</c>… después del código del lote y antes de la extensión.
     /// </summary>
     [Fact]
     public void A_backup_that_already_exists_is_never_overwritten()
@@ -95,8 +95,8 @@ public sealed class WorkbookWriteSafetyTests : IDisposable
         string[] backups = Directory.GetFiles(Path.GetDirectoryName(BackupPath)!);
 
         Assert.Equal(2, backups.Length);
-        Assert.Contains(backups, backup => Path.GetFileName(backup) == "Respaldos LOT-001.xlsx");
-        Assert.Contains(backups, backup => Path.GetFileName(backup) == "Respaldos LOT-001 (2).xlsx");
+        Assert.Contains(backups, backup => Path.GetFileName(backup) == "PLANILLA DE COBROS 2026 LOT-001.xlsx");
+        Assert.Contains(backups, backup => Path.GetFileName(backup) == "PLANILLA DE COBROS 2026 LOT-001 (2).xlsx");
     }
 
     /// <summary>

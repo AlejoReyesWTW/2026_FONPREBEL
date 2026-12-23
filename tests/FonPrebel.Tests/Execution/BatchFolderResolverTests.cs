@@ -132,7 +132,7 @@ public sealed class BatchFolderResolverTests
             BatchFolderResolver.ReportBatchFolder(Root, created, "LOT-048"),
             "Informe de notificaciones LOT-048.xlsx"))!;
         string pdf = Path.GetDirectoryName(Path.Combine(first, "JUBILADO COMPLETO.pdf"))!;
-        string backup = BatchFolderResolver.BackupPath(Root, created, "LOT-048");
+        string backup = BatchFolderResolver.BackupPath(Root, created, "LOT-048", "BD JUBILADOS.xlsx");
         string discarded = BatchFolderResolver.DiscardedBatchFolder(
             Path.Combine(Path.Combine(Root, BatchFolderResolver.PdfFolderName), BatchFolderResolver.DiscardedFolderName),
             created,
@@ -141,47 +141,60 @@ public sealed class BatchFolderResolverTests
         Assert.Equal(first, second);
         Assert.Equal(Path.Combine(Root, "2026", "NOVIEMBRE", "22", "LOT-048"), report);
         Assert.Equal(first, pdf);
-        Assert.Equal(Path.Combine(Root, "Respaldo", "2026", "NOVIEMBRE", "22", "Respaldos LOT-048.xlsx"), backup);
+        Assert.Equal(Path.Combine(Root, "Respaldo", "2026", "NOVIEMBRE", "22", "BD JUBILADOS LOT-048.xlsx"), backup);
         Assert.Equal(Path.Combine(Root, "PDFs", "Descartados", "2026", "NOVIEMBRE", "22", "LOT-048"), discarded);
     }
 
     /// <summary>
-    /// S158 (§2.12.2): el respaldo de un lote va en la subcarpeta <c>Respaldo</c> de la <b>raíz de salida</b> y se
-    /// llama con el código del lote, <c>Respaldos LOT-048.xlsx</c>; la carpeta del lote de los PDFs no recibe
-    /// respaldos.
+    /// S164: el respaldo se llama como el archivo de insumos original, con el código del lote añadido al final
+    /// antes de la extensión: <c>BD JUBILADOS LOT-048.xlsx</c>. Ya no existe el nombre <c>Respaldos &lt;CÓDIGO&gt;.xlsx</c>
+    /// (la 0.59, S158) y el nombre no lleva hora: el código del lote ya distingue los respaldos de un mismo día.
     /// </summary>
     [Fact]
-    public void The_backup_of_a_batch_lives_in_the_Roots_Respaldo_folder_with_its_code_in_the_name()
+    public void The_backup_is_named_like_the_original_file_with_the_batch_code_before_the_extension()
     {
         DateTime created = new(2026, 11, 22, 9, 30, 0);
 
-        Assert.Equal("PDFs", BatchFolderResolver.PdfFolderName);
-        Assert.Equal("Respaldo", BatchFolderResolver.BackupFolderName);
         Assert.Equal(
-            Path.Combine(Root, "Respaldo", "2026", "NOVIEMBRE", "22"),
-            BatchFolderResolver.BackupFolder(Root, created));
-        Assert.Equal("Respaldos LOT-048.xlsx", BatchFolderResolver.BackupFileName("LOT-048"));
+            Path.Combine(Root, "Respaldo", "2026", "NOVIEMBRE", "22", "BD JUBILADOS LOT-048.xlsx"),
+            BatchFolderResolver.BackupPath(Root, created, "LOT-048", "BD JUBILADOS.xlsx"));
         Assert.Equal(
-            Path.Combine(Root, "Respaldo", "2026", "NOVIEMBRE", "22", "Respaldos LOT-048.xlsx"),
-            BatchFolderResolver.BackupPath(Root, created, "LOT-048"));
+            "BD JUBILADOS LOT-048.xlsx",
+            BatchFolderResolver.BackupFileName("LOT-048", "BD JUBILADOS.xlsx"));
+        Assert.DoesNotContain(typeof(BatchFolderResolver).GetMembers().Select(member => member.Name),
+            name => name == "BackupFilePrefix");
     }
 
     /// <summary>
-    /// S158: dos lotes del mismo día comparten la carpeta «Respaldo» pero no el archivo: cada uno tiene el suyo,
-    /// así «Cancelar y deshacer» restaura el de su propia ejecución.
+    /// S164: si el original ya trae su propia marca de tiempo en el nombre, se conserva tal cual y sólo se le
+    /// añade el código del lote al final: <c>BD JUBILADOS - 2026-12-17 01-12-01 LOT-048.xlsx</c>. El nombre del
+    /// respaldo no lleva una hora propia.
+    /// </summary>
+    [Fact]
+    public void An_original_name_with_its_own_timestamp_is_kept_and_only_the_code_is_appended()
+    {
+        Assert.Equal(
+            "BD JUBILADOS - 2026-12-17 01-12-01 LOT-048.xlsx",
+            BatchFolderResolver.BackupFileName("LOT-048", "BD JUBILADOS - 2026-12-17 01-12-01.xlsx"));
+    }
+
+    /// <summary>
+    /// S164: dos lotes del mismo día con el mismo archivo de insumos no se pisan: el código del lote distingue
+    /// los dos nombres y, si un nombre igual ya existiera, el contador <c> (2)</c>, <c> (3)</c>… va después del
+    /// código del lote y antes de la extensión.
     /// </summary>
     [Fact]
     public void Two_batches_of_the_same_day_have_their_own_backup_file_in_the_same_Respaldo_folder()
     {
         DateTime created = new(2026, 11, 22, 9, 30, 0);
 
-        string first = BatchFolderResolver.BackupPath(Root, created, "LOT-048");
-        string second = BatchFolderResolver.BackupPath(Root, created, "LOT-049");
+        string first = BatchFolderResolver.BackupPath(Root, created, "LOT-048", "BD JUBILADOS.xlsx");
+        string second = BatchFolderResolver.BackupPath(Root, created, "LOT-049", "BD JUBILADOS.xlsx");
 
         Assert.NotEqual(first, second);
         Assert.Equal(Path.GetDirectoryName(first), Path.GetDirectoryName(second));
-        Assert.Equal("Respaldos LOT-048.xlsx", Path.GetFileName(first));
-        Assert.Equal("Respaldos LOT-049.xlsx", Path.GetFileName(second));
+        Assert.Equal("BD JUBILADOS LOT-048.xlsx", Path.GetFileName(first));
+        Assert.Equal("BD JUBILADOS LOT-049.xlsx", Path.GetFileName(second));
     }
 
     /// <summary>
@@ -204,9 +217,10 @@ public sealed class BatchFolderResolverTests
     }
 
     /// <summary>
-    /// S163 (spec 0.59, reglas 1-3): la ruta de reportes configurada manda; sin ella el informe va en la
-    /// subcarpeta <c>Reportes</c> de la raíz de salida —o de la salida local si no hay carpeta de salida—, y la
-    /// raíz sólo vuelve nula cuando no hay ningún lugar donde resolverla.
+    /// S164 (espec 0.60): la carpeta donde se crean los reportes <b>lleva siempre la subcarpeta</b>
+    /// <c>Reportes</c>: campo vacío ⇒ <c>&lt;raíz de salida&gt;\Reportes\</c>; campo con valor X ⇒ <c>X\Reportes\</c>;
+    /// y si X ya termina en <c>Reportes</c>, no se añade otra (nada de <c>…\Reportes\Reportes\</c>). La raíz sólo
+    /// vuelve nula cuando no hay ningún lugar donde resolverla.
     /// </summary>
     [Fact]
     public void The_reports_root_is_the_configured_reports_folder_or_the_outputs_Reportes_subfolder()
@@ -214,12 +228,59 @@ public sealed class BatchFolderResolverTests
         string local = Path.Combine("C:", "Local", "FonPrebel", "Salida");
 
         Assert.Equal("Reportes", BatchFolderResolver.ReportsFolderName);
-        Assert.Equal(Path.Combine("C:", "Informes"), BatchFolderResolver.ReportsRoot(@"C:\Informes", Root, local));
+        Assert.Equal(Path.Combine("C:", "Informes", "Reportes"), BatchFolderResolver.ReportsRoot(@"C:\Informes", Root, local));
         Assert.Equal(Path.Combine(Root, "Reportes"), BatchFolderResolver.ReportsRoot(null, Root, local));
         Assert.Equal(Path.Combine(Root, "Reportes"), BatchFolderResolver.ReportsRoot("   ", $"  {Root}  ", local));
         Assert.Equal(Path.Combine(local, "Reportes"), BatchFolderResolver.ReportsRoot(null, null, local));
         Assert.Null(BatchFolderResolver.ReportsRoot(null, null, null));
         Assert.Null(BatchFolderResolver.ReportsRoot("  ", "  ", " "));
+    }
+
+    /// <summary>
+    /// S164: con la carpeta de salida como ruta de reportes, los informes van igual en
+    /// <c>&lt;salida&gt;\Reportes\AAAA\MES EN LETRAS\DÍA\CÓDIGO\</c> —nunca en <c>&lt;salida&gt;\AAAA\…</c>— y una
+    /// ruta que ya termina en <c>Reportes</c> no se duplica.
+    /// </summary>
+    [Fact]
+    public void A_reports_folder_pointing_at_the_output_root_still_creates_the_Reportes_subfolder_without_doubling_it()
+    {
+        DateTime created = new(2026, 12, 22, 9, 30, 0);
+
+        // Campo = la raíz de salida: los informes quedan en <salida>\Reportes\…, nunca en <salida>\2026\….
+        string root = BatchFolderResolver.ReportsRoot(Root, null, null)!;
+
+        Assert.Equal(
+            Path.Combine(Root, "Reportes", "2026", "DICIEMBRE", "22", "LOT-001"),
+            BatchFolderResolver.ReportBatchFolder(root, created, "LOT-001"));
+        Assert.NotEqual(
+            Path.Combine(Root, "2026", "DICIEMBRE", "22", "LOT-001"),
+            BatchFolderResolver.ReportBatchFolder(root, created, "LOT-001"));
+
+        // Campo = una ruta que ya termina en «Reportes»: no hay «Reportes\Reportes».
+        string alreadyReports = Path.Combine(Root, "Reportes");
+
+        Assert.Equal(
+            alreadyReports,
+            BatchFolderResolver.ReportsRoot(alreadyReports, null, null));
+    }
+
+    /// <summary>
+    /// S164: la subcarpeta «Reportes» no se añade cuando la ruta ya termina en ella, aunque venga con separador
+    /// final, con otro formato de barra o con espacios.
+    /// </summary>
+    [Fact]
+    public void A_reports_folder_ending_in_Reportes_is_never_doubled_regardless_of_separators_or_case()
+    {
+        string withFinalSeparator = Path.Combine(Root, "Reportes") + Path.DirectorySeparatorChar;
+        string alternateSeparator = Path.Combine(Root, "Reportes") + Path.AltDirectorySeparatorChar;
+
+        Assert.Equal(Path.Combine(Root, "Reportes"), BatchFolderResolver.ReportsRoot(withFinalSeparator, null, null));
+        Assert.Equal(Path.Combine(Root, "Reportes"), BatchFolderResolver.ReportsRoot(alternateSeparator, null, null));
+
+        // Con otro uso de mayúsculas no se duplica la carpeta; la ruta se usa como la escribió el analista.
+        Assert.Equal(
+            Path.Combine(Root, "reportes"),
+            BatchFolderResolver.ReportsRoot($" {Path.Combine(Root, "reportes")} ", null, null));
     }
 
     /// <summary>

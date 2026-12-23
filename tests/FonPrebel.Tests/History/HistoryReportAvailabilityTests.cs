@@ -32,6 +32,10 @@ public sealed class HistoryReportAvailabilityTests
         NotificationReportService service = new(new NotificationReportWorkbookWriter());
         RecordingFolderOpener opener = new();
 
+        // S164: la app busca el informe en la subcarpeta «Reportes» de la ruta configurada; el informe de la
+        // prueba se escribe ahí mismo, con la estructura del lote.
+        string reportsRoot = Path.Combine(reports.Path, BatchFolderResolver.ReportsFolderName);
+
         using HistoryViewModel viewModel = new(
             new StubHistoryQuery(() => [Entry(7, BatchCode)]),
             configuration: configuration,
@@ -49,12 +53,12 @@ public sealed class HistoryReportAvailabilityTests
         Assert.False(row.DownloadReportCommand!.CanExecute(null));
         Assert.Contains("todavía no está listo", row.ReportToolTip, StringComparison.OrdinalIgnoreCase);
 
-        // El informe aparece donde el servicio real lo escribe: en la ruta de informes, con la estructura del lote.
+        // El informe aparece donde la app lo busca: dentro de «Reportes», con la estructura del lote.
         NotificationReportResult written = service.Generate(new NotificationReportRequest(
             BatchCode,
             2026,
             11,
-            reports.Path,
+            reportsRoot,
             [Recipient()],
             CreatedAt));
 

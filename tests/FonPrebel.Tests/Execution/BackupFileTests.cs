@@ -9,20 +9,20 @@ using Microsoft.EntityFrameworkCore;
 namespace FonPrebel.Tests.Execution;
 
 /// <summary>
-/// S158 (spec 0.56, §2.12.1 y §2.12.2): la copia de respaldo del Excel de insumos vive en la subcarpeta
-/// «Respaldos» de la carpeta del día —<c>&lt;raíz&gt;\AAAA\MES\DÍA\Respaldos\Respaldos &lt;CÓDIGO&gt;.xlsx</c>—, no
-/// dentro de la carpeta del lote ni junto a la PLANILLA en <c>Respaldo\AAAA\MM</c>, y cada lote tiene su respaldo
-/// para que «Cancelar y deshacer» restaure el de esa ejecución.
+/// S158 y S164 (specs 0.56 y 0.60, §2.12.1 y §2.12.2): la copia de respaldo del Excel de insumos vive en la
+/// subcarpeta «Respaldo» de la raíz de salida —<c>&lt;raíz&gt;\Respaldo\AAAA\MES EN LETRAS\DÍA\&lt;nombre original&gt; &lt;CÓDIGO&gt;.xlsx</c>—,
+/// no dentro de la carpeta del lote ni junto a la PLANILLA, se llama como el archivo original con el código del
+/// lote al final, y cada lote tiene el suyo para que «Cancelar y deshacer» restaure el de esa ejecución.
 /// </summary>
 [Collection(LogCollection.Name)]
 public sealed class BackupFileTests
 {
     /// <summary>
-    /// S158: el respaldo de la corrida queda verificado en <c>…\Respaldos\Respaldos &lt;CÓDIGO&gt;.xlsx</c>, con la
-    /// carpeta del día y no la del lote, y el lugar viejo junto a la PLANILLA no se crea.
+    /// S158 y S164: el respaldo de la corrida queda verificado en <c>…\Respaldo\…\&lt;nombre original&gt; &lt;CÓDIGO&gt;.xlsx</c>,
+    /// con la carpeta del día y no la del lote, y el lugar viejo junto a la PLANILLA no se crea.
     /// </summary>
     [Fact]
-    public async Task S158_the_backup_goes_in_the_Respaldos_folder_of_the_day_as_Respaldos_CODE_xlsx()
+    public async Task S158_the_backup_goes_in_the_Respaldo_folder_of_the_day_named_like_the_original_file()
     {
         using ExecutionPdfFixture fixture = new(withIncompleteRetiree: false);
 
@@ -39,12 +39,12 @@ public sealed class BackupFileTests
             Directory.GetFiles(fixture.BatchFolder).Select(file => Path.GetFileName(file) ?? string.Empty).ToArray());
 
         // El respaldo vive en la subcarpeta «Respaldo» de la raíz de salida, no en la carpeta de los PDFs ni junto
-        // a la PLANILLA.
+        // a la PLANILLA, y se llama como el archivo original con el código del lote al final (S164).
         Assert.StartsWith(
             Path.Combine(fixture.OutputFolder, "Respaldo"),
             backup,
             StringComparison.OrdinalIgnoreCase);
-        Assert.EndsWith($"Respaldos {code}.xlsx", backup, StringComparison.Ordinal);
+        Assert.EndsWith($"{fixture.OriginalPlanillaFileNameWithoutExtension} {code}.xlsx", backup, StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.Combine(Path.GetDirectoryName(fixture.PlanillaPath)!, "Respaldo")));
     }
 
@@ -106,9 +106,9 @@ public sealed class BackupFileTests
     }
 
     /// <summary>
-    /// El respaldo del lote más reciente: su código y la ruta exacta
-    /// <c>&lt;carpeta del día&gt;\Respaldos\Respaldos &lt;CÓDIGO&gt;.xlsx</c>, calculada desde la fecha de creación
-    /// del lote.
+    /// S158 y S164: el respaldo del lote más reciente —su código y la ruta exacta
+    /// <c>&lt;carpeta del día&gt;\&lt;nombre original&gt; &lt;CÓDIGO&gt;.xlsx</c>, calculada desde la fecha de creación
+    /// del lote y el nombre del archivo de insumos.
     /// </summary>
     private static (string Code, string BackupPath) LatestBackup(ExecutionPdfFixture fixture)
     {
@@ -122,7 +122,8 @@ public sealed class BackupFileTests
         string backup = FonPrebel.Application.Services.BatchFolderResolver.BackupPath(
             root,
             batch.CreatedAtUtc.ToLocalTime(),
-            batch.Code);
+            batch.Code,
+            fixture.OriginalPlanillaFileName);
 
         return (code, backup);
     }

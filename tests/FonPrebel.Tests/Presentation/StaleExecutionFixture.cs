@@ -178,12 +178,13 @@ internal sealed class StaleExecutionFixture : IDisposable
 
         Directory.CreateDirectory(batchFolder);
 
-        // S158: el respaldo del lote vive en la subcarpeta «Respaldos» de la carpeta del día, con su código en el
-        // nombre; la carpeta del lote se queda con sus PDFs.
+        // S158 y S164: el respaldo del lote vive en la subcarpeta «Respaldo» de la raíz de salida, llamado como
+        // el archivo original con su código al final; la carpeta del lote se queda con sus PDFs.
         BackupPath = BatchFolderResolver.BackupPath(
             OutputFolder,
             snapshot.CreatedAtUtc.ToLocalTime(),
-            run.Code);
+            run.Code,
+            PlanillaFileName);
         Directory.CreateDirectory(Path.GetDirectoryName(BackupPath)!);
         File.WriteAllBytes(BackupPath, OriginalPlanillaBytes);
         File.WriteAllBytes(PlanillaPath, [0x50, 0x4B, 0x03, 0x04, 0x77, 0x88]);

@@ -83,7 +83,7 @@ public sealed class HistoryReportActionsTests
         Assert.False(row.DownloadReportCommand!.CanExecute(null));
         Assert.Contains("todavía no está listo", row.ReportToolTip, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(BatchCode, row.ReportToolTip, StringComparison.Ordinal);
-        Assert.Contains(ReportsFolder, report.Lookups);
+        Assert.Contains(ExpectedReportsRoot(), report.Lookups);
         Assert.Empty(report.Requests);
     }
 
@@ -380,11 +380,14 @@ public sealed class HistoryReportActionsTests
     }
 
     /// <summary>
-    /// S143 y S158: la carpeta del informe del Historial sale de su fecha de creación —año, mes en letras y día— y
-    /// de su código, dentro de la ruta de informes y no de la carpeta del lote.
+    /// S143, S158 y S164: la carpeta del informe del Historial sale de su fecha de creación —año, mes en letras y
+    /// día— y de su código, dentro de la subcarpeta <c>Reportes</c> de la ruta de informes (S164: la subcarpeta se
+    /// crea siempre) y no de la carpeta del lote.
     /// </summary>
+    private static string ExpectedReportsRoot() => Path.Combine(ReportsFolder, "Reportes");
+
     private static string ExpectedReportFolder() =>
-        Path.Combine(ReportsFolder, "2026", "NOVIEMBRE", "22", BatchCode);
+        Path.Combine(ExpectedReportsRoot(), "2026", "NOVIEMBRE", "22", BatchCode);
 
     /// <summary>Ruta del informe ya escrito que el doble de la prueba reporta como existente.</summary>
     private static string ExpectedReportPath() =>

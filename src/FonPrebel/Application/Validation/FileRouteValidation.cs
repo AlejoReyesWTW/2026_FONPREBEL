@@ -37,11 +37,11 @@ public static class FileRouteValidation
     public const string DiscardedFolderParameter = "Carpeta de PDFs descartados";
 
     /// <summary>
-    /// Nombre del parámetro de la ruta de reportes (S158 y S163, spec 0.59): la carpeta que el analista indica
-    /// para los reportes de notificaciones de la fase 5, en la sección «Carpetas de PDFs y Reportes de salida».
-    /// Opcional: vacía, los reportes van a la subcarpeta «Reportes» de la carpeta raíz.
+    /// Nombre del parámetro de la ruta de reportes (S158, S163 y S164, spec 0.60): el campo «Carpeta donde se
+    /// guardan los reportes» de la sección «Carpetas de PDFs y Reportes de salida». Opcional: vacía, la app usa la
+    /// carpeta raíz de salida; con valor, dentro se crea la subcarpeta «Reportes» (apartado 2.12.2).
     /// </summary>
-    public const string ReportsFolderParameter = "Carpeta de reportes (Excel de notificaciones)";
+    public const string ReportsFolderParameter = "Carpeta donde se guardan los reportes";
 
     /// <summary>Comprueba que la ruta del Consolidado 1 sea un archivo que existe. No exige permiso de escritura: ese libro sólo se lee.</summary>
     public static ValidationResult ValidateConsolidadoInput(string? path) =>
@@ -111,10 +111,11 @@ public static class FileRouteValidation
     }
 
     /// <summary>
-    /// Comprueba la ruta de reportes (S158 y S163, spec 0.59): es opcional para las fases 1 a 4 —vacía, los
-    /// reportes van a la subcarpeta «Reportes» de la raíz—, así que vacía es aceptable; cuando tiene un valor
-    /// debe existir y poder escribirse, con el mismo aviso que las demás rutas, porque ahí se escribe el Excel
-    /// de la fase 5.
+    /// Comprueba la ruta de reportes (S158, S163 y S164, spec 0.60): es opcional para las fases 1 a 4 —vacía, la
+    /// app usa la carpeta raíz de salida y dentro crea la subcarpeta «Reportes»—, así que vacía es aceptable;
+    /// cuando tiene un valor debe existir y poder escribirse, con el mismo aviso que las demás rutas, porque ahí
+    /// se escribe el Excel de la fase 5. La subcarpeta «Reportes» la crea la app dentro de la carpeta indicada
+    /// (apartado 2.12.2).
     /// </summary>
     public static ValidationResult ValidateReportsFolder(string? path)
     {

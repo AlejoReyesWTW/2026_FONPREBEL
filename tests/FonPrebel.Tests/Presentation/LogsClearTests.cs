@@ -85,16 +85,21 @@ public sealed class LogsClearTests
     }
 
     [Fact]
-    public void Each_panel_has_its_own_clear_button()
+    public async Task Each_panel_has_its_own_clear_button()
     {
         using TempDirectory temp = new();
         AppPaths paths = new(temp.Path);
         FonPrebelLogging.CreateConfiguration(paths, out ILogFileWriter writer);
 
-        LogsViewModel viewModel = new(paths, writer);
-
-        StaTest.Run(() =>
+        // S167: el ViewModel se construye DENTRO del hilo de interfaz, como en la aplicación. La lectura que
+        // arranca el constructor termina en ese mismo hilo —el contexto de sincronización es el del despachador—
+        // y el aviso de estado de los comandos llega a los botones desde el hilo que es dueño de los controles.
+        // Si el ViewModel se construyera en el hilo de la prueba, la lectura terminaría en un hilo de segundo
+        // plano y el botón sería tocado desde otro hilo cuando la suite corre entera en paralelo.
+        await StaTest.RunWithDispatcherAsync(() =>
         {
+            LogsViewModel viewModel = new(paths, writer);
+
             LogsView view = new() { DataContext = viewModel };
 
             view.Measure(new Size(1180, 760));
@@ -117,6 +122,8 @@ public sealed class LogsClearTests
                     command,
                     BindingOperations.GetBinding(button, ButtonBase.CommandProperty)?.Path.Path);
             }
+
+            return Task.CompletedTask;
         });
     }
 

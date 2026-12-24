@@ -4,6 +4,22 @@ using Microsoft.Playwright;
 namespace FonPrebel.Infrastructure.Outlook;
 
 /// <summary>
+/// S177 (spec 0.70): capacidad opcional del navegador de cerrar la sesión de Microsoft —no la del perfil de
+/// Edge ni la de Outlook— desde el extremo de cierre de sesión de Microsoft 365. La implementa el navegador
+/// real con Playwright; los dobles de prueba la implementan cuando la prueba quiere el camino del cierre.
+/// </summary>
+public interface IOutlookMicrosoftSignOut
+{
+    /// <summary>
+    /// Cierra la sesión de Microsoft en la ventana abierta y vuelve a navegar a Outlook web. Devuelve el
+    /// estado reconocible de la pantalla al volver —ingreso o «Selección de la cuenta»
+    /// (<see cref="OutlookBrowserGate.LoginRequired"/>), doble factor, sesión activa— y nulo cuando el
+    /// cierre no se pudo hacer (por ejemplo un fallo de red al llegar al extremo de cierre).
+    /// </summary>
+    Task<OutlookBrowserGate?> SignOutMicrosoftAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// S166 (spec 0.61): la cuenta con la que está iniciada la sesión de Outlook, el descarte de una sesión y la
 /// comprobación del «De» del mensaje ya compuesto. La lectura del DOM <b>ya no decide</b> nada: la regla es la
 /// cuenta registrada por la aplicación al iniciar sesión; esta lectura quedó como diagnóstico de apoyo que
@@ -17,6 +33,12 @@ public sealed partial class PlaywrightOutlookBrowser
 
     /// <summary>S166: cuántas líneas de forma de candidatos se escriben como máximo en la bitácora.</summary>
     private const int MaxCandidateShapes = 12;
+
+    /// <summary>
+    /// S177 (spec 0.70): extremo de cierre de sesión de Microsoft 365. Sin <c>post_logout_redirect_uri</c>,
+    /// para no depender de un registro de aplicación; tras el cierre la aplicación vuelve a navegar a Outlook.
+    /// </summary>
+    public const string MicrosoftLogoutUrl = "https://login.microsoftonline.com/common/oauth2/v2.0/logout";
 
     /// <summary>S166: longitud máxima de cada valor del diagnóstico antes de recortarlo.</summary>
     private const int MaxShapeValueLength = 48;
@@ -103,6 +125,42 @@ public sealed partial class PlaywrightOutlookBrowser
         }
 
         await EdgeProfileInitializer.ResetForDiscardAsync(_profileDirectory).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// S177 (spec 0.70): cierra la sesión de Microsoft —no la del perfil de Edge— para romper la firma
+    /// silenciosa de la cuenta de Windows (SSO/WAM) que vuelve a abrir el buzón después del descarte del
+    /// perfil. Navega al extremo de cierre de sesión de Microsoft 365 (<see cref="MicrosoftLogoutUrl"/>,
+    /// sin <c>post_logout_redirect_uri</c>), espera a que termine, vuelve a navegar a Outlook web y espera el
+    /// asentamiento de S175 antes de mirar la pantalla. Devuelve el estado reconocible de la pantalla, o
+    /// nulo cuando el cierre no se pudo hacer (por ejemplo un fallo de red): el llamador lo dice, no lo
+    /// esconde. Una llamada es un solo cierre; el reintento jamás lo decide este método.
+    /// </summary>
+    public async Task<OutlookBrowserGate?> SignOutMicrosoftAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            IPage page = RequirePage();
+
+            await page
+                .GotoAsync(MicrosoftLogoutUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded })
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
+            await WaitUntilLoadedAsync(page, cancellationToken).ConfigureAwait(false);
+
+            await page
+                .GotoAsync(OutlookMailUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded })
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsBrowserGone(exception))
+        {
+            return null;
+        }
+
+        return await WaitForGateAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

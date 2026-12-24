@@ -84,6 +84,27 @@ public sealed partial class PlaywrightOutlookBrowser
     /// <summary>S175: la página terminó de cargar cuando el documento llegó a «complete».</summary>
     private const string PageLoadedScript = "() => document.readyState === 'complete'";
 
+    /// <summary>
+    /// S177 (spec 0.70): espera a que la página del cierre de sesión de Microsoft termine de cargar, con
+    /// mejor esfuerzo: el cierre pudo quedar lento y la navegación de vuelta a Outlook sigue igual.
+    /// </summary>
+    private async Task WaitUntilLoadedAsync(IPage page, CancellationToken cancellationToken)
+    {
+        DateTime deadline = DateTime.UtcNow.Add(_gateStepTimeout);
+
+        while (DateTime.UtcNow < deadline)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (await IsPageLoadedAsync(page).ConfigureAwait(false))
+            {
+                return;
+            }
+
+            await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>S175: la ventana de asentamiento vigente de esta instancia; el descarte la alarga.</summary>
     private TimeSpan _hostSettleTime = HostSettleTime;
 

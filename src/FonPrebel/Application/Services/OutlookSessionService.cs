@@ -24,9 +24,27 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
     public const string RenewSessionNotice =
         "Se descartó la sesión guardada de Outlook para volver a ingresar con el correo configurado.";
 
-    /// <summary>S166 (spec 0.61): el descarte no dejó una pantalla de ingreso; no se puede entrar de nuevo.</summary>
+    /// <summary>S166 (spec 0.61): el descarte no dejó una pantalla de ingreso; no se puede entrar de nuevo.
+    /// S177 (spec 0.70): desde la 0.70 este camino ya no se rinde — primero cierra la sesión de Microsoft;
+    /// el texto queda para el historial del diagnóstico de la 0.68/0.69.</summary>
     public const string SessionDiscardFailedMessage =
         "No se pudo descartar la sesión anterior de Outlook en el perfil propio; el envío de correos se detiene.";
+
+    /// <summary>S177 (spec 0.70): aviso corto del cierre de sesión de Microsoft que sí se pudo hacer.</summary>
+    public const string MicrosoftSignOutNotice =
+        "Se cerró la sesión de Microsoft y se volvió a abrir Outlook para ingresar con el correo configurado.";
+
+    /// <summary>S177 (spec 0.70): el cierre de sesión de Microsoft no se pudo hacer —por ejemplo un fallo de red—; no se esconde.</summary>
+    public const string MicrosoftSignOutFailedMessage =
+        "La sesión de Microsoft no se pudo cerrar en el navegador; el envío de correos se detiene.";
+
+    /// <summary>
+    /// S177 (spec 0.70): aun después de cerrar la sesión de Microsoft, la sesión de Windows del equipo volvió
+    /// a abrir el buzón. Motivo final honesto, con el diagnóstico «Se vio: …» de acompañe.
+    /// </summary>
+    public const string WindowsSsoSessionMessage =
+        "La sesión de Outlook la abre la cuenta de Windows de este equipo (SSO); hay que cerrar esa sesión en Outlook "
+        + "o usar una cuenta de Windows que no la tenga. El envío de correos se detiene.";
     public const string TwoFactorNotice = // §2.30 r4: aviso exacto del doble factor
         "Outlook pide verificación en dos pasos: complétala en la ventana de Edge";
     public const string NotConfiguredMessage = // §2.9.3 r2
@@ -171,18 +189,44 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
 
         if (gate == OutlookBrowserGate.SessionActive)
         {
-            // S166: tras el descarte la ventana sigue con una sesión abierta, no hay pantalla de ingreso.
-            // S175 (spec 0.68): el diagnóstico dice qué se vio —título enmascarado, sólo el dominio y el
-            // primer control reconocible— y acompaña al motivo que llega al mini-log de la tarjeta.
+            // S177 (spec 0.70): tras el descarte el buzón puede volver a abrirse solo —la cuenta de Windows
+            // del equipo firma a Microsoft a callada (SSO/WAM) y lo hace incluso con el perfil recién
+            // borrado—. En vez de rendirse, se cierra la sesión de Microsoft desde el navegador (una sola
+            // vez) y se vuelve a mirar la pantalla; sólo si la sesión sigue apareciendo se detiene, con el
+            // diagnóstico honesto. S175 (spec 0.68): el diagnóstico dice qué se vio —título enmascarado,
+            // sólo el dominio y el primer control reconocible— y acompaña al motivo que llega al mini-log.
             LogDiscardScreen(browser);
-            _logger.LogWarning(
-                "Sesión de Outlook: el descarte no dejó una pantalla de ingreso; el envío de correos se detiene.");
-            await MarkSessionAsync(EmailSessionState.CADUCADA, cancellationToken).ConfigureAwait(false);
 
-            return new OutlookSessionResult(
-                OutlookSessionOutcome.Failed,
-                0,
-                AppendScreenSeen(SessionDiscardFailedMessage));
+            OutlookBrowserGate? afterSignOut = await SignOutMicrosoftOnceAsync(browser, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (afterSignOut is null)
+            {
+                // S177: el cierre no se pudo hacer —por ejemplo un fallo de red—; no se esconde: el motivo
+                // lo dice y conserva el diagnóstico de lo que se vio.
+                await MarkSessionAsync(EmailSessionState.CADUCADA, cancellationToken).ConfigureAwait(false);
+
+                return new OutlookSessionResult(
+                    OutlookSessionOutcome.Failed,
+                    0,
+                    AppendScreenSeen(MicrosoftSignOutFailedMessage));
+            }
+
+            if (afterSignOut.Value == OutlookBrowserGate.SessionActive)
+            {
+                // S177: aun después del cierre, la sesión de Windows volvió a abrir el buzón. Un solo
+                // intento, sin vueltas infinitas: se para con el diagnóstico honesto y con lo que se vio.
+                LogDiscardScreen(browser);
+                _logger.LogWarning("Sesión de Outlook: {Motivo:l}", WindowsSsoSessionMessage);
+                await MarkSessionAsync(EmailSessionState.CADUCADA, cancellationToken).ConfigureAwait(false);
+
+                return new OutlookSessionResult(
+                    OutlookSessionOutcome.Failed,
+                    0,
+                    AppendScreenSeen(WindowsSsoSessionMessage));
+            }
+
+            gate = afterSignOut.Value;
         }
         if (mode == OutlookSessionMode.Validation)
         {
@@ -292,6 +336,36 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
                 screen.StateLabel,
                 _screenSeen);
         }
+    }
+
+    /// <summary>
+    /// S177 (spec 0.70): cierra la sesión de Microsoft —no la del perfil de Edge— una sola vez por operación,
+    /// para romper la firma silenciosa de la cuenta de Windows (SSO/WAM) que vuelve a abrir el buzón después
+    /// del descarte. Devuelve el estado de la pantalla al volver a Outlook, o nulo cuando el cierre no se pudo
+    /// hacer (por ejemplo un fallo de red): el motivo lo dice y no se esconde. Nunca reintenta: un solo cierre.
+    /// </summary>
+    private async Task<OutlookBrowserGate?> SignOutMicrosoftOnceAsync(
+        IOutlookBrowser browser,
+        CancellationToken cancellationToken)
+    {
+        if (browser is not IOutlookMicrosoftSignOut signOut)
+        {
+            return null;
+        }
+
+        OutlookBrowserGate? gate = await signOut.SignOutMicrosoftAsync(cancellationToken).ConfigureAwait(false);
+
+        if (gate is null)
+        {
+            _logger.LogWarning("Sesión de Outlook: {Motivo:l}", MicrosoftSignOutFailedMessage);
+
+            return null;
+        }
+
+        _logger.LogWarning("{Aviso:l}", MicrosoftSignOutNotice);
+        Publish(OutlookSessionPhase.Checking, MicrosoftSignOutNotice);
+
+        return gate;
     }
 
     /// <summary>

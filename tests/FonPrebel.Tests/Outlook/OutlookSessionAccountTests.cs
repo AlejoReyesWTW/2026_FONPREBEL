@@ -159,6 +159,11 @@ public sealed class OutlookSessionAccountTests
         Assert.Equal(OtherAccount, await context.ReadRegisteredSessionAccountAsync());
     }
 
+    /// <summary>
+    /// S166/S177 (spec 0.70): cuando después del descarte la ventana sigue con una sesión abierta, el motor
+    /// cierra la sesión de Microsoft una sola vez; si aun así la sesión vuelve a aparecer —la sesión de
+    /// Windows la abre por SSO—, el resultado falla sin ingresar y la sesión queda Caducada.
+    /// </summary>
     [Fact]
     public async Task S166_si_tras_descartar_la_sesion_sigue_abierta_el_resultado_falla_sin_ingresar()
     {
@@ -167,19 +172,23 @@ public sealed class OutlookSessionAccountTests
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
         // Tras el descarte la ventana sigue mostrando una sesión activa: no hay pantalla de ingreso.
         context.Browser.OnDiscard = () => context.Browser.Gate = OutlookBrowserGate.SessionActive;
+        // S177: el cierre de sesión de Microsoft tampoco la rompe —la sesión de Windows la vuelve a abrir.
+        context.Browser.SignOutGate = OutlookBrowserGate.SessionActive;
 
         OutlookSessionResult result = await context.Service.EnsureSessionAsync();
 
-        // El doble mantiene la pantalla: el descarte no la cambia en este caso de prueba.
+        // El doble mantiene la pantalla: el descarte y el cierre no la cambian en este caso de prueba.
         Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
+        Assert.Equal(1, context.Browser.SignOutCalls);
         Assert.Equal(0, context.Browser.SignInCalls);
         Assert.Equal(EmailSessionState.CADUCADA, (await context.ReadEmailAsync()).SessionState);
     }
 
     /// <summary>
-    /// S175 (spec 0.68): cuando después del descarte la ventana sigue con una sesión abierta, el diagnóstico
-    /// dice qué se vio —título enmascarado, sólo el dominio, sin la cuenta ni rutas ni parámetros— y acompaña
-    /// al motivo que llega a la tarjeta, en el mismo formato «Se vio: …» del diagnóstico de S174.
+    /// S175 (spec 0.68) y S177 (spec 0.70): cuando después del descarte —y del cierre de sesión de
+    /// Microsoft que S177 añade— la ventana sigue con una sesión abierta, el diagnóstico dice qué se vio
+    /// —título enmascarado, sólo el dominio, sin la cuenta ni rutas ni parámetros— y acompaña al motivo que
+    /// llega a la tarjeta, en el mismo formato «Se vio: …» del diagnóstico de S174.
     /// </summary>
     [Fact]
     public async Task S175_si_tras_el_descarte_sigue_la_sesion_activa_el_diagnostico_dice_que_se_vio()
@@ -188,6 +197,8 @@ public sealed class OutlookSessionAccountTests
         await context.SetEmailAsync(Account, Secret);
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
         context.Browser.OnDiscard = () => context.Browser.Gate = OutlookBrowserGate.SessionActive;
+        // S177: el cierre de sesión de Microsoft tampoco la rompe —la sesión de Windows la vuelve a abrir.
+        context.Browser.SignOutGate = OutlookBrowserGate.SessionActive;
         context.Browser.LastScreen = OutlookScreenSnapshot.Create(
             OutlookBrowserGate.SessionActive,
             "Bandeja de seguros.fonprebel@ejemplo.test",
@@ -206,7 +217,7 @@ public sealed class OutlookSessionAccountTests
         Assert.DoesNotContain("\\", result.Message, StringComparison.Ordinal);
 
         string log = Join(context.ExecutionLogLines());
-        Assert.Contains("el descarte no dejó una pantalla de ingreso", log, StringComparison.Ordinal);
+        Assert.Contains("cuenta de Windows de este equipo", log, StringComparison.Ordinal);
         Assert.Contains("se vio título «Bandeja de usuario@dominio»", log, StringComparison.Ordinal);
         Assert.DoesNotContain(Account, log, StringComparison.Ordinal);
     }

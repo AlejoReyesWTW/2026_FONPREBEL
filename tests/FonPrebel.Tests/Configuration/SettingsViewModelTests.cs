@@ -169,7 +169,6 @@ public sealed class SettingsViewModelTests
         await context.LoadAsync();
         context.FillValidValues();
         context.Settings.Email.Account.Value = string.Empty;
-        context.Settings.Email.Password.Value = string.Empty;
 
         Assert.True(await context.Settings.SaveAsync());
         Assert.Equal(EmailSettings.Empty, (await context.EmailStore.ReadAsync()).Value);

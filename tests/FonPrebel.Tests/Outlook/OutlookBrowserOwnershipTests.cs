@@ -39,7 +39,7 @@ public sealed class OutlookBrowserOwnershipTests : IDisposable
     /// inspecciona: con el defecto del <c>await using</c> la apertura destruía el navegador al salir
     /// del método, así que la inspección lo veía ya cerrado.
     /// </summary>
-    private sealed class OwnershipBrowser : IOutlookBrowser
+    private sealed class OwnershipBrowser : IOutlookBrowser, IOutlookManualSignInMonitor, IOutlookSessionAccountIdentityReader
     {
         private readonly FakeOutlookBrowser _inner = new();
 
@@ -57,6 +57,13 @@ public sealed class OutlookBrowserOwnershipTests : IDisposable
             set => _inner.Gate = value;
         }
 
+        /// <summary>S180: la identidad que el elemento dedicado del menú de la cuenta muestra; nula es «no se pudo leer».</summary>
+        public string? MenuIdentity
+        {
+            get => _inner.MenuIdentity;
+            set => _inner.MenuIdentity = value;
+        }
+
         /// <summary>La marca de «destruido» que ve cada inspección, en orden.</summary>
         public List<bool> DisposedAtInspection { get; } = [];
 
@@ -65,7 +72,18 @@ public sealed class OutlookBrowserOwnershipTests : IDisposable
 
         public bool Disposed => _inner.Disposed;
 
-        public void EnqueueSignIn(params OutlookSignInOutcome[] outcomes) => _inner.EnqueueSignIn(outcomes);
+        /// <summary>S180: cambia la pantalla entre sondeos, como la dejaría la persona al entrar.</summary>
+        public Action? OnInspect
+        {
+            get => _inner.OnInspect;
+            set => _inner.OnInspect = value;
+        }
+
+        public Task<bool> IsWindowOpenAsync(CancellationToken cancellationToken = default) =>
+            _inner.IsWindowOpenAsync(cancellationToken);
+
+        public Task<string?> ReadSignedInAccountIdentityAsync(CancellationToken cancellationToken = default) =>
+            _inner.ReadSignedInAccountIdentityAsync(cancellationToken);
 
         public Task OpenAsync(CancellationToken cancellationToken = default, bool headless = false)
         {
@@ -126,7 +144,7 @@ public sealed class OutlookBrowserOwnershipTests : IDisposable
     {
         await _context.SetEmailAsync(Account, Secret);
         OwnershipBrowser browser = new() { Gate = OutlookBrowserGate.LoginRequired };
-        browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+        LetAnalystSignIn(browser);
 
         OutlookSessionResult result = await _context.ServiceFor(browser)
             .EnsureSessionAsync(CancellationToken.None, OutlookSessionMode.Send);
@@ -224,7 +242,7 @@ public sealed class OutlookBrowserOwnershipTests : IDisposable
             },
             Gate = OutlookBrowserGate.LoginRequired,
         };
-        browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+        LetAnalystSignIn(browser);
 
         OutlookSessionResult result = await _context.ServiceFor(browser)
             .EnsureSessionAsync(CancellationToken.None, OutlookSessionMode.Send);
@@ -246,7 +264,7 @@ public sealed class OutlookBrowserOwnershipTests : IDisposable
     {
         await _context.SetEmailAsync(Account, Secret);
         OwnershipBrowser browser = new() { Gate = OutlookBrowserGate.LoginRequired };
-        browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+        LetAnalystSignIn(browser);
 
         OutlookSessionResult result = await _context.ServiceFor(browser)
             .EnsureSessionAsync(CancellationToken.None, OutlookSessionMode.Send);
@@ -286,5 +304,12 @@ public sealed class OutlookBrowserOwnershipTests : IDisposable
         // La apertura headless falló y no hubo reintento visible: el navegador se destruyó al fallar.
         Assert.Single(browser.Modes);
         Assert.True(browser.Disposed);
+    }
+
+    /// <summary>S180: deja en el doble que la persona terminó de iniciar sesión en la ventana visible.</summary>
+    private static void LetAnalystSignIn(OwnershipBrowser browser)
+    {
+        browser.Gate = OutlookBrowserGate.SessionActive;
+        browser.MenuIdentity = Account;
     }
 }

@@ -8,14 +8,14 @@ using FonPrebel.Tests.Presentation;
 namespace FonPrebel.Tests.Views;
 
 /// <summary>
-/// §2.9.3 (spec 0.33, S72): la tarjeta «Correo y credenciales» muestra la contraseña guardada en un campo
-/// enmascarado con su botón de ojo, ofrece el botón Eliminar correo y la leyenda de «sin correo», y ya no
-/// muestra servidor, puerto, seguridad, remitente ni tiempo de espera.
+/// §2.9.3 (spec 0.73, S180): la tarjeta «Correo y credenciales» ya no muestra campo de contraseña —el ingreso
+/// es manual en la ventana de Edge—, ofrece el botón Eliminar correo y la leyenda de «sin correo», y no
+/// muestra servidor, puerto, seguridad, remitente, tiempo de espera ni contraseña.
 /// </summary>
 public sealed class EmailCardViewTests
 {
     [Fact]
-    public async Task The_password_is_shown_in_a_masked_box_with_the_eye_button()
+    public async Task The_card_shows_no_password_box()
     {
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
@@ -25,34 +25,7 @@ public sealed class EmailCardViewTests
 
         PasswordBoxState? state = ReadPasswordBox(context);
 
-        Assert.NotNull(state);
-        Assert.True(state!.RevealButtonEnabled, "el campo de contraseña tiene botón de ojo (§2.9.3 r1).");
-        Assert.Equal("contrasena-de-prueba", state.Password);
-        Assert.True(state.IsReadOnly, "sin el lápiz el campo no acepta escritura (§2.9.2 r14).");
-    }
-
-    [Fact]
-    public async Task Pressing_the_pencil_lets_the_masked_box_write_the_password_into_the_screen()
-    {
-        using ConfigurationTestContext context = new();
-        await context.LoadAsync();
-        context.Settings.Email.IsExpanded = true;
-        context.Settings.Email.Password.BeginEditCommand.Execute(null);
-
-        StaTest.Run(() =>
-        {
-            SettingsView view = CreateView(context);
-            Wpf.Ui.Controls.PasswordBox box = VisualTreeSearch.Find<Wpf.Ui.Controls.PasswordBox>(view).Single();
-
-            Assert.False(box.IsReadOnly, "el lápiz habilita el campo (§2.9.2 r14).");
-
-            // El control está enmascarado: lo que se escribe en él llega al campo de la pantalla.
-            box.Password = "contrasena-de-prueba";
-
-            return box.Password;
-        });
-
-        Assert.Equal("contrasena-de-prueba", context.Settings.Email.Password.Value);
+        Assert.Null(state);
     }
 
     [Fact]
@@ -100,6 +73,7 @@ public sealed class EmailCardViewTests
         Assert.DoesNotContain(texts, text => text.Contains("Puerto", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(texts, text => text.Contains("Seguridad de la conexión", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(texts, text => text.Contains("Remitente", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(texts, text => text.Contains("Contraseña", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

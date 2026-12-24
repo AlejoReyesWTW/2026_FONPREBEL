@@ -69,7 +69,6 @@ public sealed class SettingsInitialRequirementTests
         ValidatedFieldViewModel[] optional =
         [
             context.Settings.Email.Account,
-            context.Settings.Email.Password,
             context.Settings.Proxy.ProxyText,
             context.Settings.Output.Folder,
         ];

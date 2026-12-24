@@ -7,11 +7,11 @@ namespace FonPrebel.Tests.Outlook;
 
 /// <summary>
 /// S166 (T113, spec 0.61): la app registra con qué cuenta inició sesión en su perfil propio de Edge (clave
-/// <c>Outlook.SessionAccount</c>). Al comprobar la sesión: sin cuenta registrada, o con la registrada distinta
-/// de la configurada, la sesión guardada se descarta (cookies y almacenamiento del sitio; nunca el perfil
-/// completo ni el Edge personal) y se vuelve a entrar con la cuenta configurada; con la registrada igual se
-/// usa la sesión sin pedir nada. Todo ingreso con éxito registra la cuenta con la que se entró. La decisión
-/// no depende de leer el DOM: la lectura del DOM quedó como diagnóstico de apoyo (S166, enmascarado).
+/// <c>Outlook.SessionAccount</c>). Al comprobar la sesión: con la registrada igual a la configurada se usa la
+/// sesión sin pedir nada; sin cuenta registrada que avale —o con la registrada distinta— la sesión activa sólo
+/// se acepta cuando el elemento dedicado de la página muestra la cuenta configurada (S179/S180); en cualquier
+/// otro caso el camino es el manual de S180 (modal de confirmación, ventana visible y espera), sin descartes
+/// ni ingresos automatizados. La decisión de identidad no usa el barrido del texto: sólo el elemento dedicado.
 /// </summary>
 public sealed class OutlookSessionAccountTests
 {
@@ -20,24 +20,27 @@ public sealed class OutlookSessionAccountTests
     private const string OtherAccount = "cuenta.anterior@ejemplo.test";
 
     [Fact]
-    public async Task S166_sin_cuenta_registrada_la_sesion_activa_no_se_acepta_se_ingresa_y_se_registra()
+    public async Task S166_sin_cuenta_registrada_la_sesion_activa_no_se_acepta_a_ciegas_va_al_camino_manual()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
+        RecordingConfirmationDialog dialog = new() { Response = true };
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
 
-        OutlookSessionResult result = await context.Service.EnsureSessionAsync();
+        OutlookSessionResult result = await context
+            .ServiceFor(context.Browser, dialog)
+            .EnsureSessionAsync();
 
         Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
 
-        // La sesión que estaba abierta no se puede garantizar: se descarta y se entra con la configurada.
-        Assert.Equal(1, context.Browser.DiscardCalls);
-        Assert.Equal(1, context.Browser.SignInCalls);
-        Assert.Equal(Account, context.Browser.ReceivedAccount);
+        // Sin aval de la cuenta registrada la sesión no se acepta a ciegas: camino manual, sin descartar
+        // ni automatizar ingreso alguno.
+        Assert.Equal(0, context.Browser.DiscardCalls);
+        Assert.Equal(0, context.Browser.SignInCalls);
+        Assert.Equal(new[] { true, false }, context.Browser.OpenHeadlessModes);
         Assert.Equal(EmailSessionState.ACTIVA, (await context.ReadEmailAsync()).SessionState);
 
-        // El ingreso con éxito deja registrada la cuenta con la que se entró.
+        // El camino manual deja registrada la cuenta con la que quedó la sesión.
         Assert.Equal(Account, await context.ReadRegisteredSessionAccountAsync());
     }
 
@@ -59,61 +62,75 @@ public sealed class OutlookSessionAccountTests
     }
 
     [Fact]
-    public async Task S166_cuenta_registrada_distinta_se_descarta_y_se_vuelve_a_ingresar_con_la_configurada()
+    public async Task S166_cuenta_registrada_distinta_va_al_camino_manual_y_queda_la_configurada()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
         await context.WriteRegisteredSessionAccountAsync(OtherAccount);
+        RecordingConfirmationDialog dialog = new() { Response = true };
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+        context.Browser.MenuIdentity = OtherAccount;
 
-        OutlookSessionResult result = await context.Service.EnsureSessionAsync();
+        OutlookSessionResult result = await context
+            .ServiceFor(context.Browser, dialog)
+            .EnsureSessionAsync();
 
         Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
-        Assert.Equal(1, context.Browser.DiscardCalls);
-        Assert.Equal(1, context.Browser.SignInCalls);
-        Assert.Equal(Account, context.Browser.ReceivedAccount);
+        Assert.Equal(0, context.Browser.DiscardCalls);
+        Assert.Equal(0, context.Browser.SignInCalls);
+        Assert.Equal(new[] { true, false }, context.Browser.OpenHeadlessModes);
 
         // La sesión nueva quedó registrada con la cuenta configurada.
         Assert.Equal(Account, await context.ReadRegisteredSessionAccountAsync());
     }
 
     [Fact]
-    public async Task S166_un_ingreso_con_exito_registra_la_cuenta_con_la_que_se_inicio_la_sesion()
+    public async Task S166_la_sesion_confirmada_en_el_camino_manual_registra_la_cuenta_configurada()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
+        RecordingConfirmationDialog dialog = new() { Response = true };
         context.Browser.Gate = OutlookBrowserGate.LoginRequired;
-        context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+        // La persona termina de entrar: la página pasa a ser el buzón y el analista confirma con el botón.
+        bool firstInspect = true;
+        context.Browser.OnInspect = () =>
+        {
+            if (firstInspect)
+            {
+                firstInspect = false;
 
-        OutlookSessionResult result = await context.Service.EnsureSessionAsync();
+                return;
+            }
+
+            context.Browser.Gate = OutlookBrowserGate.SessionActive;
+        };
+
+        OutlookSessionResult result = await context
+            .ServiceFor(context.Browser, dialog)
+            .EnsureSessionAsync();
 
         Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
-        Assert.Equal(1, context.Browser.SignInCalls);
+        Assert.Equal(0, context.Browser.SignInCalls);
         Assert.Equal(Account, await context.ReadRegisteredSessionAccountAsync());
         Assert.Equal(Account, ((IOutlookSessionAccountReporter)context.Service).SignedInAccount);
     }
 
     [Fact]
-    public async Task S166_renovar_descarta_la_sesion_registrada_y_vuelve_a_entrar_con_la_configurada()
+    public async Task S166_renovar_con_la_sesion_ya_de_la_cuenta_configurada_no_descarta_nada()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
         await context.WriteRegisteredSessionAccountAsync(Account);
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
 
         OutlookSessionResult result = await context.Service.EnsureSessionAsync(mode: OutlookSessionMode.Renew);
 
+        // La sesión activa ya es la de la cuenta configurada: se acepta sin abrir ventana ni descartar.
         Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
-        Assert.Equal(1, context.Browser.DiscardCalls);
-        Assert.Equal(1, context.Browser.SignInCalls);
-        Assert.Equal(Account, context.Browser.ReceivedAccount);
-        Assert.Equal(Account, await context.ReadRegisteredSessionAccountAsync());
-        Assert.Contains(
-            OutlookSessionService.RenewSessionNotice,
-            Join(context.ExecutionLogLines()),
-            StringComparison.Ordinal);
+        Assert.Equal(new[] { true }, context.Browser.OpenHeadlessModes);
+        Assert.Equal(0, context.Browser.DiscardCalls);
+        Assert.Equal(0, context.Browser.SignInCalls);
+        Assert.Equal(EmailSessionState.ACTIVA, (await context.ReadEmailAsync()).SessionState);
     }
 
     [Fact]
@@ -123,14 +140,15 @@ public sealed class OutlookSessionAccountTests
         await context.SetEmailAsync(Account, Secret);
         await context.WriteRegisteredSessionAccountAsync(OtherAccount);
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+        context.Browser.MenuIdentity = OtherAccount;
+        context.Browser.WindowClosed = true;
 
         await context.Service.EnsureSessionAsync();
 
         string log = Join(context.ExecutionLogLines());
         string errors = Join(context.ErrorLogLines());
 
-        Assert.Contains(OutlookSessionService.ForeignSessionNotice, log, StringComparison.Ordinal);
+        Assert.Contains("usuario@dominio", log, StringComparison.Ordinal);
         Assert.DoesNotContain(OtherAccount, log, StringComparison.Ordinal);
         Assert.DoesNotContain(OtherAccount, errors, StringComparison.Ordinal);
         Assert.DoesNotContain(Secret, log, StringComparison.Ordinal);
@@ -144,100 +162,36 @@ public sealed class OutlookSessionAccountTests
         await context.SetEmailAsync(Account, Secret);
         await context.WriteRegisteredSessionAccountAsync(OtherAccount);
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        context.Browser.EnqueueSignIn(OutlookSignInOutcome.TwoFactorRequired);
 
         OutlookSessionResult result = await context.Service
             .EnsureSessionAsync(mode: OutlookSessionMode.Validation)
             .WaitAsync(TimeSpan.FromSeconds(5));
 
+        // La validación nunca abre ventana ni espera: con la sesión activa sin aval responde y cierra.
         Assert.Equal(OutlookSessionOutcome.VerificationRequired, result.Outcome);
-        Assert.Equal(1, context.Browser.DiscardCalls);
+        Assert.Equal(0, context.Browser.DiscardCalls);
         Assert.Equal(0, context.Browser.OpenedVisibleCount);
+        Assert.Equal(0, context.Browser.SignInCalls);
         Assert.False(context.Browser.Waited);
 
         // Sin ingreso consumado, la cuenta registrada sigue siendo la anterior.
         Assert.Equal(OtherAccount, await context.ReadRegisteredSessionAccountAsync());
     }
 
-    /// <summary>
-    /// S166/S177 (spec 0.70): cuando después del descarte la ventana sigue con una sesión abierta, el motor
-    /// cierra la sesión de Microsoft una sola vez; si aun así la sesión vuelve a aparecer —la sesión de
-    /// Windows la abre por SSO—, el resultado falla sin ingresar y la sesión queda Caducada.
-    /// </summary>
-    [Fact]
-    public async Task S166_si_tras_descartar_la_sesion_sigue_abierta_el_resultado_falla_sin_ingresar()
-    {
-        using OutlookTestContext context = new();
-        await context.SetEmailAsync(Account, Secret);
-        context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        // Tras el descarte la ventana sigue mostrando una sesión activa: no hay pantalla de ingreso.
-        context.Browser.OnDiscard = () => context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        // S177: el cierre de sesión de Microsoft tampoco la rompe —la sesión de Windows la vuelve a abrir.
-        context.Browser.SignOutGate = OutlookBrowserGate.SessionActive;
-
-        OutlookSessionResult result = await context.Service.EnsureSessionAsync();
-
-        // El doble mantiene la pantalla: el descarte y el cierre no la cambian en este caso de prueba.
-        Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
-        Assert.Equal(1, context.Browser.SignOutCalls);
-        Assert.Equal(0, context.Browser.SignInCalls);
-        Assert.Equal(EmailSessionState.CADUCADA, (await context.ReadEmailAsync()).SessionState);
-    }
-
-    /// <summary>
-    /// S175 (spec 0.68) y S177 (spec 0.70): cuando después del descarte —y del cierre de sesión de
-    /// Microsoft que S177 añade— la ventana sigue con una sesión abierta, el diagnóstico dice qué se vio
-    /// —título enmascarado, sólo el dominio, sin la cuenta ni rutas ni parámetros— y acompaña al motivo que
-    /// llega a la tarjeta, en el mismo formato «Se vio: …» del diagnóstico de S174.
-    /// </summary>
-    [Fact]
-    public async Task S175_si_tras_el_descarte_sigue_la_sesion_activa_el_diagnostico_dice_que_se_vio()
-    {
-        using OutlookTestContext context = new();
-        await context.SetEmailAsync(Account, Secret);
-        context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        context.Browser.OnDiscard = () => context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        // S177: el cierre de sesión de Microsoft tampoco la rompe —la sesión de Windows la vuelve a abrir.
-        context.Browser.SignOutGate = OutlookBrowserGate.SessionActive;
-        context.Browser.LastScreen = OutlookScreenSnapshot.Create(
-            OutlookBrowserGate.SessionActive,
-            "Bandeja de seguros.fonprebel@ejemplo.test",
-            "https://outlook.cloud.microsoft/mail/?auth=2",
-            []);
-
-        OutlookSessionResult result = await context.Service.EnsureSessionAsync();
-
-        Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
-
-        Assert.Contains("Se vio: título «Bandeja de usuario@dominio»", result.Message, StringComparison.Ordinal);
-        Assert.Contains("sitio outlook.cloud.microsoft", result.Message, StringComparison.Ordinal);
-        Assert.Contains("ninguno de los marcadores esperados", result.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(Account, result.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("auth=2", result.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("\\", result.Message, StringComparison.Ordinal);
-
-        string log = Join(context.ExecutionLogLines());
-        Assert.Contains("cuenta de Windows de este equipo", log, StringComparison.Ordinal);
-        Assert.Contains("se vio título «Bandeja de usuario@dominio»", log, StringComparison.Ordinal);
-        Assert.DoesNotContain(Account, log, StringComparison.Ordinal);
-    }
-
     // ------------------------------------------------------------------
-    // S179 (T126, spec 0.72): con la sesión activa y sin cuenta registrada que la avale —sin registro o
-    // con una registrada distinta—, la app lee la cuenta de la página de Outlook (marcadores y barrido del
-    // contenido, mejor esfuerzo) y acepta la sesión si la página muestra la cuenta configurada, sin
-    // descartar ni pedir credenciales; si muestra una sola cuenta distinta sigue el descarte, y si no se
-    // pudo leer nada, el camino prudente de siempre. La bitácora enmascara cualquier correo.
+    // S179 (T126, spec 0.72) ajustado a la detección endurecida de S180 (spec 0.73): con la sesión activa y
+    // sin cuenta registrada que la avale, la app lee la identidad del elemento dedicado del control de cuenta
+    // y acepta la sesión si muestra la cuenta configurada; el barrido del texto de la página nunca confirma.
     // ------------------------------------------------------------------
 
     [Fact]
-    public async Task S179_sesion_activa_sin_registro_y_la_pagina_muestra_la_cuenta_configurada_se_acepta()
+    public async Task S179_sesion_activa_sin_registro_y_el_elemento_dedicado_muestra_la_configurada_se_acepta()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        // La página de Outlook muestra la cuenta configurada (marcadores y barrido del contenido).
-        context.Browser.PageAccountEmails.Add(Account);
+        // El elemento dedicado del control de cuenta muestra la cuenta configurada.
+        context.Browser.MenuIdentity = Account;
 
         OutlookSessionResult result = await context.Service.EnsureSessionAsync();
 
@@ -262,52 +216,52 @@ public sealed class OutlookSessionAccountTests
     }
 
     [Fact]
-    public async Task S179_sesion_activa_sin_registro_y_la_pagina_muestra_otra_cuenta_sigue_el_descarte()
+    public async Task S179_sesion_activa_sin_registro_y_el_elemento_dedicado_da_otra_cuenta_va_al_camino_manual()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        context.Browser.PageAccountEmails.Add(OtherAccount);
-        context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+        context.Browser.MenuIdentity = OtherAccount;
+        context.Browser.WindowClosed = true;
 
         OutlookSessionResult result = await context.Service.EnsureSessionAsync();
 
-        // Una sola cuenta distinta de la configurada: sesión ajena — el camino de siempre.
-        Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
-        Assert.Equal(1, context.Browser.DiscardCalls);
-        Assert.Equal(1, context.Browser.SignInCalls);
-        Assert.Equal(Account, await context.ReadRegisteredSessionAccountAsync());
+        // Una sola cuenta distinta de la configurada: no se acepta — camino manual; aquí la ventana se cerró.
+        Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
+        Assert.Equal(0, context.Browser.DiscardCalls);
+        Assert.Equal(0, context.Browser.SignInCalls);
+        Assert.Equal(EmailSessionState.CADUCADA, (await context.ReadEmailAsync()).SessionState);
     }
 
     [Fact]
-    public async Task S179_sesion_activa_sin_registro_y_la_pagina_sin_correos_sigue_el_camino_prudente()
+    public async Task S179_sesion_activa_sin_registro_y_sin_identidad_legible_va_al_camino_manual()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        // La página no muestra ningún correo: no se inventa nada — camino prudente de siempre.
-        context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+        // La página no deja leer la identidad: no se inventa nada — camino manual; aquí la ventana se cerró.
+        context.Browser.WindowClosed = true;
 
         OutlookSessionResult result = await context.Service.EnsureSessionAsync();
 
-        Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
-        Assert.Equal(1, context.Browser.DiscardCalls);
-        Assert.Equal(1, context.Browser.SignInCalls);
-        Assert.Equal(Account, await context.ReadRegisteredSessionAccountAsync());
+        Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
+        Assert.Equal(0, context.Browser.DiscardCalls);
+        Assert.Equal(0, context.Browser.SignInCalls);
+        Assert.Equal(EmailSessionState.CADUCADA, (await context.ReadEmailAsync()).SessionState);
     }
 
     [Fact]
-    public async Task S179_cuenta_registrada_distinta_y_la_pagina_muestra_la_configurada_se_acepta()
+    public async Task S179_cuenta_registrada_distinta_y_el_elemento_dedicado_muestra_la_configurada_se_acepta()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
         await context.WriteRegisteredSessionAccountAsync(OtherAccount);
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        context.Browser.PageAccountEmails.Add(Account);
+        context.Browser.MenuIdentity = Account;
 
         OutlookSessionResult result = await context.Service.EnsureSessionAsync();
 
-        // La página muestra la cuenta configurada: la sesión se acepta y se registra la cuenta nueva.
+        // El elemento dedicado muestra la cuenta configurada: la sesión se acepta y se registra la cuenta nueva.
         Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
         Assert.Equal(0, context.Browser.DiscardCalls);
         Assert.Equal(0, context.Browser.SignInCalls);
@@ -320,13 +274,13 @@ public sealed class OutlookSessionAccountTests
     }
 
     [Fact]
-    public async Task S179_la_bitacora_de_la_lectura_de_la_pagina_nunca_escribe_un_correo_completo()
+    public async Task S179_la_bitacora_de_la_lectura_de_la_cuenta_nunca_escribe_un_correo_completo()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        context.Browser.PageAccountEmails.Add(OtherAccount);
-        context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+        context.Browser.MenuIdentity = OtherAccount;
+        context.Browser.WindowClosed = true;
 
         await context.Service.EnsureSessionAsync();
 
@@ -341,36 +295,42 @@ public sealed class OutlookSessionAccountTests
     }
 
     [Fact]
-    public async Task S179_el_reingreso_abre_la_ventana_visible_desde_la_primera_apertura()
+    public async Task S180_el_reingreso_con_sesion_ajena_abre_visible_solo_en_el_camino_manual()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
-        await context.WriteRegisteredSessionAccountAsync(Account);
+        await context.WriteRegisteredSessionAccountAsync(OtherAccount);
+        RecordingConfirmationDialog dialog = new() { Response = true };
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+        context.Browser.MenuIdentity = OtherAccount;
 
-        await context.Service.EnsureSessionAsync(mode: OutlookSessionMode.Renew);
+        await context.ServiceFor(context.Browser, dialog)
+            .EnsureSessionAsync(mode: OutlookSessionMode.Renew);
 
-        // La primera apertura es visible y la reapertura tras el descarte también: el analista ve el proceso.
-        Assert.Equal(new[] { false, false }, context.Browser.OpenHeadlessModes);
-        Assert.Equal(0, context.Browser.OpenedHeadlessCount);
-        Assert.Equal(2, context.Browser.OpenedVisibleCount);
+        // La mirada corre en segundo plano; la ventana visible se abre sólo en el camino manual.
+        Assert.Equal(new[] { true, false }, context.Browser.OpenHeadlessModes);
+        Assert.Equal(1, context.Browser.OpenedHeadlessCount);
+        Assert.Equal(1, context.Browser.OpenedVisibleCount);
+        Assert.Equal(1, dialog.RequestCount);
     }
 
     [Fact]
-    public async Task S179_envio_y_validacion_mantienen_la_primera_apertura_en_segundo_plano()
+    public async Task S180_envio_abre_visible_en_el_camino_manual_y_la_validacion_nunca()
     {
-        // S102: el envío sigue abriendo en segundo plano; visible sólo si hace falta 2FA.
+        // S180 (spec 0.73): el envío con la sesión no lista mira en segundo plano y abre la ventana visible
+        // del camino manual; ya no automatiza el ingreso headless.
         using (OutlookTestContext context = new())
         {
             await context.SetEmailAsync(Account, Secret);
-            context.Browser.Gate = OutlookBrowserGate.LoginRequired;
-            context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+            RecordingConfirmationDialog dialog = new() { Response = true };
+            context.Browser.Gate = OutlookBrowserGate.SessionActive;
 
-            await context.Service.EnsureSessionAsync();
+            await context.ServiceFor(context.Browser, dialog).EnsureSessionAsync();
 
-            Assert.Equal(new[] { true }, context.Browser.OpenHeadlessModes);
-            Assert.Equal(0, context.Browser.OpenedVisibleCount);
+            Assert.Equal(new[] { true, false }, context.Browser.OpenHeadlessModes);
+            Assert.Equal(1, context.Browser.OpenedHeadlessCount);
+            Assert.Equal(1, context.Browser.OpenedVisibleCount);
+            Assert.Equal(0, context.Browser.SignInCalls);
         }
 
         // S102/S174: la validación periódica tampoco abre ventana visible.
@@ -378,7 +338,6 @@ public sealed class OutlookSessionAccountTests
         {
             await context.SetEmailAsync(Account, Secret);
             context.Browser.Gate = OutlookBrowserGate.LoginRequired;
-            context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
 
             await context.Service.EnsureSessionAsync(mode: OutlookSessionMode.Validation);
 

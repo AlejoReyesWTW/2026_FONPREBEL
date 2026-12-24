@@ -38,15 +38,6 @@ public sealed class ConfigurationValidationTests
         Assert.True(EmailSettingsValidation.ValidateAccount("seguros.fonprebel@ejemplo.test").IsValid);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData(null)]
-    [InlineData("contrasena-de-prueba")]
-    public void The_password_accepts_the_empty_value_and_any_other(string? value)
-    {
-        Assert.True(EmailSettingsValidation.ValidatePassword(value).IsValid);
-    }
-
     [Fact]
     public void The_proxy_text_is_optional_when_the_switch_is_off()
     {

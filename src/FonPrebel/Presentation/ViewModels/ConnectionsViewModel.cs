@@ -22,6 +22,7 @@ public sealed partial class ConnectionsViewModel : SectionViewModel, IDisposable
 {
     private readonly IConnectionMonitor _monitor;
     private readonly Dispatcher? _dispatcher;
+    private readonly IOutlookSessionService? _sessionService;
     private readonly Dictionary<string, ConnectionTargetViewModel> _targetsByKey = new(StringComparer.Ordinal);
 
     [ObservableProperty]
@@ -30,7 +31,10 @@ public sealed partial class ConnectionsViewModel : SectionViewModel, IDisposable
     [ObservableProperty]
     private string _lastReviewText = string.Empty;
 
-    public ConnectionsViewModel(IConnectionMonitor monitor, IOutlookSessionRenewal? sessionRenewal = null)
+    public ConnectionsViewModel(
+        IConnectionMonitor monitor,
+        IOutlookSessionRenewal? sessionRenewal = null,
+        IOutlookSessionService? sessionService = null)
         : base(
             "connections",
             "Conexiones",
@@ -40,7 +44,15 @@ public sealed partial class ConnectionsViewModel : SectionViewModel, IDisposable
 
         _monitor = monitor;
         _sessionRenewal = sessionRenewal;
+        _sessionService = sessionService;
         _dispatcher = System.Windows.Application.Current?.Dispatcher;
+
+        // S180 (spec 0.73): mientras la aplicación espera el inicio de sesión manual en la ventana de Edge,
+        // la tarjeta del correo lo dice en su mini-log, tanto si la espera nace del reingreso como del envío.
+        if (_sessionService is not null)
+        {
+            _sessionService.StatusChanged += OnSessionStatusChanged;
+        }
 
         foreach (ConnectionTargetSnapshot snapshot in monitor.Snapshots)
         {
@@ -66,7 +78,47 @@ public sealed partial class ConnectionsViewModel : SectionViewModel, IDisposable
     public ObservableCollection<ConnectionTargetViewModel> Targets { get; } = new();
 
     /// <inheritdoc />
-    public void Dispose() => _monitor.Updated -= OnMonitorUpdated;
+    public void Dispose()
+    {
+        _monitor.Updated -= OnMonitorUpdated;
+
+        if (_sessionService is not null)
+        {
+            _sessionService.StatusChanged -= OnSessionStatusChanged;
+        }
+    }
+
+    /// <summary>
+    /// S180 (spec 0.73): el aviso del ingreso manual llega a la tarjeta del correo, marshaleado al hilo de la
+    /// interfaz como el resto del estado del monitor.
+    /// </summary>
+    private void OnSessionStatusChanged(object? sender, OutlookSessionStatus status)
+    {
+        if (!string.Equals(status.Message, Application.Services.OutlookSessionService.ManualSignInWaitNotice, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        Dispatcher? dispatcher = _dispatcher;
+
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            ReportWaitingForSignIn();
+
+            return;
+        }
+
+        dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(ReportWaitingForSignIn));
+    }
+
+    private void ReportWaitingForSignIn()
+    {
+        if (_targetsByKey.TryGetValue(EmailTargetKey, out ConnectionTargetViewModel? emailCard))
+        {
+            emailCard.ReportAdvisory(
+                "Sesión de Outlook: esperando el inicio de sesión en la ventana de Edge con la cuenta configurada.");
+        }
+    }
 
     /// <summary>
     /// Limpia sólo lo que se ve en los mini-logs (§2.14). No toca los archivos de registro: esos los

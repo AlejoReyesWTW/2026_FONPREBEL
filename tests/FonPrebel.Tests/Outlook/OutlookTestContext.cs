@@ -48,6 +48,7 @@ internal sealed class OutlookTestContext : IDisposable
             Credentials,
             ConfigurationStore,
             Browsers,
+            confirmationDialog: null,
             _loggerFactory.CreateLogger<OutlookSessionService>());
     }
 
@@ -74,7 +75,24 @@ internal sealed class OutlookTestContext : IDisposable
 
     /// <summary>Motor de sesión con otro navegador (T23: el doble que expone el diagnóstico opcional).</summary>
     public OutlookSessionService ServiceFor(IOutlookBrowser browser) =>
-        new(Credentials, ConfigurationStore, new FixedBrowserFactory(browser), _loggerFactory.CreateLogger<OutlookSessionService>());
+        new(
+            Credentials,
+            ConfigurationStore,
+            new FixedBrowserFactory(browser),
+            confirmationDialog: null,
+            _loggerFactory.CreateLogger<OutlookSessionService>());
+
+    /// <summary>
+    /// S180 (spec 0.73): motor de sesión con otro navegador y con el diálogo modal de confirmación que la
+    /// prueba fija —el que pregunta antes de abrir la ventana del camino manual—.
+    /// </summary>
+    public OutlookSessionService ServiceFor(IOutlookBrowser browser, IConfirmationDialog confirmationDialog) =>
+        new(
+            Credentials,
+            ConfigurationStore,
+            new FixedBrowserFactory(browser),
+            confirmationDialog,
+            _loggerFactory.CreateLogger<OutlookSessionService>());
 
     /// <summary>
     /// S166: deja registrada la cuenta con la que la app inició sesión la última vez, como la deja el

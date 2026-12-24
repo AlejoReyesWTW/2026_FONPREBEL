@@ -179,8 +179,6 @@ public sealed class EmailCcSettingsTests
         Assert.Equal(CheckedUtc, after.SessionCheckedAtUtc);
         Assert.Equal(Copy, after.Cc);
         Assert.Equal(1, (await context.EmailStore.CountAsync()).Value);
-        Assert.Equal(Secret, context.Settings.Email.Password.Value);
-        Assert.True(context.Settings.Email.Credentials.HasStoredPassword);
         Assert.False(context.Settings.HasChanges);
     }
 

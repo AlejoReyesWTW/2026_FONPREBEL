@@ -64,6 +64,31 @@ public sealed class ConnectionsRenewalAvailabilityTests
         Assert.False(files.RenewCommand.CanExecute(null));
     }
 
+    /// <summary>
+    /// S180 (spec 0.73): tras un reingreso que terminó mal —por ejemplo con la ventana cerrada antes de
+    /// entrar— los dos botones de la tarjeta quedan habilitados de nuevo; sólo se deshabilitan mientras
+    /// hay una operación en curso.
+    /// </summary>
+    [Fact]
+    public async Task S180_tras_un_reingreso_fallido_los_dos_botones_quedan_habilitados()
+    {
+        FakeSessionRenewal renewal = new()
+        {
+            Result = new OutlookSessionResult(
+                OutlookSessionOutcome.Failed,
+                0,
+                OutlookSessionService.WindowClosedBeforeSignInMessage),
+        };
+        RecordingConnectionMonitor monitor = new();
+        using ConnectionsViewModel viewModel = new(monitor, renewal);
+        ConnectionTargetViewModel email = EmailCard(viewModel);
+
+        await email.RenewCommand.ExecuteAsync(null);
+
+        Assert.True(email.RenewCommand.CanExecute(null));
+        Assert.True(email.CheckCommand.CanExecute(null));
+    }
+
     /// <summary>Un resultado rojo con su motivo, como deja una comprobación que falló.</summary>
     private static ConnectionTargetSnapshot FailedSnapshot(string key) =>
         new(
@@ -86,11 +111,14 @@ public sealed class ConnectionsRenewalAvailabilityTests
     {
         public int Calls { get; private set; }
 
+        /// <summary>S180: el resultado que devuelve el reingreso; por omisión, la sesión activa.</summary>
+        public OutlookSessionResult Result { get; set; } = FakeOutlookSessionService.ActiveResult;
+
         public Task<OutlookSessionResult> RenewAsync(CancellationToken cancellationToken = default)
         {
             Calls++;
 
-            return Task.FromResult(FakeOutlookSessionService.ActiveResult);
+            return Task.FromResult(Result);
         }
     }
 

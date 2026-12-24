@@ -15,17 +15,17 @@ using Serilog.Extensions.Logging;
 namespace FonPrebel.Tests.Security;
 
 /// <summary>
-/// §2.9.3 r6 (spec 0.33, S72) y §2.10: la contraseña guardada se lee descifrada para mostrarla enmascarada
-/// en Configuración, pero jamás se escribe en la bitácora ni en un mensaje de error.
+/// §2.9.3 r6 (spec 0.73, S180) y §2.10: la contraseña guardada ya no se muestra en Configuración —el campo
+/// se retiró de la pantalla—, se conserva en la base al guardar y jamás se escribe en la bitácora ni en un
+/// mensaje de error.
 /// </summary>
 public sealed class EmailSavedPasswordLogTests
 {
     private const string Account = "seguros.fonprebel@ejemplo.test";
     private const string StoredSecret = "contrasena-de-prueba";
-    private const string NewSecret = "contrasena-nueva-de-prueba";
 
     [Fact]
-    public async Task Loading_and_saving_the_screen_never_writes_the_password_to_the_log()
+    public async Task Loading_and_saving_the_screen_without_a_password_field_keeps_the_secret_out_of_the_log()
     {
         using TempDirectory temp = new();
         AppPaths paths = new(temp.Path);
@@ -62,17 +62,14 @@ public sealed class EmailSavedPasswordLogTests
             Assert.True((await emailStore.WriteAsync(Account, StoredSecret)).Succeeded);
 
             await settings.LoadAsync();
-            Assert.Equal(StoredSecret, settings.Email.Password.Value);
+            Assert.DoesNotContain(
+                settings.AllFields,
+                field => field.Label.Contains("Contrase", StringComparison.Ordinal));
 
-            // Guardar sin tocar la contraseña y luego guardar una contraseña nueva: los dos caminos.
+            // Guardar sin campo de contrasena conserva el secreto guardado, sin escribirlo nunca.
             settings.Output.Folder.Value = temp.Path;
             Assert.True(await settings.SaveAsync());
-            Assert.Equal(StoredSecret, settings.Email.Password.Value);
-
-            settings.Email.Password.Value = NewSecret;
-            await settings.Email.Password.PendingValidation;
-            Assert.True(await settings.SaveAsync());
-            Assert.Equal(NewSecret, settings.Email.Password.Value);
+            Assert.True((await emailStore.ReadAsync()).Value!.HasPassword);
         }
         finally
         {
@@ -84,14 +81,12 @@ public sealed class EmailSavedPasswordLogTests
 
         Assert.Contains("Configuración", executionLog, StringComparison.Ordinal);
         Assert.DoesNotContain(StoredSecret, executionLog, StringComparison.Ordinal);
-        Assert.DoesNotContain(NewSecret, executionLog, StringComparison.Ordinal);
 
         foreach (string file in Directory.GetFiles(paths.LogsDirectory, "*", SearchOption.AllDirectories))
         {
             string content = File.ReadAllText(file);
 
             Assert.DoesNotContain(StoredSecret, content, StringComparison.Ordinal);
-            Assert.DoesNotContain(NewSecret, content, StringComparison.Ordinal);
         }
     }
 }

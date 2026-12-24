@@ -42,37 +42,25 @@ internal static class OutlookAccountSelectors
         "[data-user]",
     ];
 
-    // Menú de la cuenta de Outlook (S179, spec 0.72): el control «mectrl» de Microsoft con el DOM real que
-    // dio el analista. El disparador abre el menú —primero el toggle, luego el avatar #mectrl_headerPicture
-    // que va dentro de él, y por último los botones de cuenta genéricos—; dentro del menú están la opción
-    // «Sign in with a different account» («Iniciar sesión con otra cuenta», la vía directa al ingreso para
-    // otra cuenta) y el botón de cierre #mectrl_body_signOut con su aria-label y sus textos en inglés y
-    // español.
+    // Menú de la cuenta de Outlook (S180, spec 0.73): el control «mectrl» de Microsoft con el DOM real que
+    // capturó el analista. El disparador abre el menú —primero el toggle, luego el botón/ancestro del avatar
+    // #mectrl_headerPicture y por último los botones de cuenta genéricos—; dentro, el elemento dedicado
+    // #mectrl_currentAccount_secondary muestra el correo completo de la sesión (la elipsis es sólo CSS).
     internal static readonly string[] AccountMenuTriggers =
     [
         "#mectrl_main_toggle",
         "[id*=\"mectrl_main_toggle\" i]",
-        "#mectrl_headerPicture",
-        "[id*=\"mectrl_headerPicture\" i]",
-        "[id*=\"mectrl\" i][role=\"button\"]",
+        "xpath=//*[@id=\"mectrl_headerPicture\"]/ancestor-or-self::*[self::button or @role=\"button\"][1]",
         "button[aria-label*=\"Cuenta\" i]",
         "button[aria-label*=\"Account\" i]",
+        "#mectrl_headerPicture",
+        "[id*=\"mectrl_headerPicture\" i]",
     ];
 
-    internal static readonly string[] AccountMenuSignOutButtons =
+    internal static readonly string[] AccountIdentityMarkers =
     [
-        "#mectrl_body_signOut",
-        "[id*=\"mectrl_body_signOut\" i]",
-        "button[aria-label=\"Sign out of this account\"]",
-        "button[aria-label=\"Cerrar la sesión de esta cuenta\"]",
-        "button:has-text(\"Sign out\")",
-        "button:has-text(\"Cerrar sesión\")",
-    ];
-
-    internal static readonly string[] AccountMenuOtherAccountOptions =
-    [
-        "text=\"Sign in with a different account\"",
-        "text=\"Iniciar sesión con otra cuenta\"",
+        "#mectrl_currentAccount_secondary",
+        "[id*=\"mectrl_currentAccount_secondary\" i]",
     ];
 
     // Campo «De» / «From» del compositor ya abierto: el botón partido del remitente en Outlook web nuevo, el

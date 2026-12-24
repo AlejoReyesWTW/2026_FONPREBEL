@@ -7,11 +7,11 @@ using System.Globalization;
 namespace FonPrebel.Application.Services;
 
 /// <summary>
-/// S166 (spec 0.61): el registro de la cuenta de la sesión y el descarte que lo acompaña. La cuenta con la que
-/// la aplicación inició sesión la última vez vive en la clave <c>Outlook.SessionAccount</c> de la configuración
-/// local; en blanco significa que todavía no se ingresó con ninguna cuenta. La lectura del DOM quedó como
-/// diagnóstico de apoyo: no decide nada (la regla es la cuenta registrada), pero deja en la bitácora la forma
-/// enmascarada de los candidatos para fijar los marcadores reales de la bandeja.
+/// S166 (spec 0.61): el registro de la cuenta de la sesión. La cuenta con la que la aplicación quedó
+/// iniciada la última vez vive en la clave <c>Outlook.SessionAccount</c> de la configuración local; en blanco
+/// significa que todavía no se ingresó con ninguna cuenta. El descarte del perfil (S176) sigue existiendo en
+/// el navegador como capacidad para invalidar la sesión guardada, pero el flujo de sesión de la 0.73 ya no
+/// lo usa: la sesión se reemplaza cuando la persona entra con la cuenta configurada en la ventana manual.
 /// </summary>
 public sealed partial class OutlookSessionService
 {
@@ -52,35 +52,6 @@ public sealed partial class OutlookSessionService
     }
 
     /// <summary>
-    /// Descarta la sesión guardada del perfil propio (cookies y almacenamiento del sitio) y vuelve a abrir Edge,
-    /// avisando en la bitácora con el motivo exacto. Nunca nombra la cuenta ajena.
-    /// </summary>
-    /// <remarks>
-    /// S176 (spec 0.69): desde esta versión el descarte es el <b>borrado del perfil propio de la aplicación</b>
-    /// —la carpeta exacta que la app usa, borrada completa y recreada con la pre-semilla de S169— porque el
-    /// perfil de Edge está firmado con una cuenta Microsoft y esa sesión del navegador vuelve a autenticar
-    /// Outlook por SSO después de limpiar sólo cookies; las cookies y el almacenamiento del sitio quedan como
-    /// acompañe, y el borrado fallido detiene el flujo con su motivo real (nunca se sigue como si la sesión
-    /// hubiera quedado descartada). El Edge personal del analista y toda carpeta parecida jamás se tocan.
-    /// S179 (spec 0.72): la reapertura respeta el modo — el reingreso (<c>Renew</c>) vuelve a abrir con
-    /// ventana visible, para que el analista vea el proceso; el envío y la validación, en segundo plano.
-    /// </remarks>
-    private async Task<OutlookBrowserGate> DiscardAndReopenAsync(
-        IOutlookBrowser browser,
-        string notice,
-        OutlookSessionMode mode,
-        CancellationToken cancellationToken)
-    {
-        _logger.LogWarning("{Aviso:l}", notice);
-        Publish(OutlookSessionPhase.Checking, notice);
-        await browser.DiscardSessionAsync(cancellationToken).ConfigureAwait(false);
-        SignedInAccount = null;
-        await browser.OpenAsync(cancellationToken, headless: mode != OutlookSessionMode.Renew).ConfigureAwait(false);
-
-        return await browser.InspectAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
     /// Diagnóstico de apoyo (S166): con la sesión aceptada por su cuenta registrada, la lectura del DOM sólo
     /// avisa si muestra otra cuenta; no descarta ni bloquea nada. La cuenta ajena nunca se nombra.
     /// </summary>
@@ -98,17 +69,13 @@ public sealed partial class OutlookSessionService
         }
     }
 
-    private OutlookSessionResult WithoutCredentials(EmailLoginResult login)
+    private OutlookSessionResult WithoutCredentials()
     {
-        if (string.IsNullOrWhiteSpace(login.Account))
-        {
-            _logger.LogWarning("Ingreso a Outlook: no hay correo activo configurado; no se abre el navegador.");
-            Publish(OutlookSessionPhase.Unavailable, NotConfiguredMessage);
-            return new OutlookSessionResult(OutlookSessionOutcome.NotConfigured, 0, NotConfiguredMessage);
-        }
-        _logger.LogWarning("Ingreso a Outlook: el correo activo no tiene una contraseña utilizable; no se abre el navegador.");
-        Publish(OutlookSessionPhase.Unavailable, CredentialsUnavailableMessage);
-        return new OutlookSessionResult(OutlookSessionOutcome.CredentialsUnavailable, 0, CredentialsUnavailableMessage);
+        // S180 (spec 0.73): sin correo activo no hay nada que comprobar ni ventana que abrir; sin contraseña
+        // el motor sigue —el ingreso manual la escribe la persona en la ventana de Edge.
+        _logger.LogWarning("Ingreso a Outlook: no hay correo activo configurado; no se abre el navegador.");
+        Publish(OutlookSessionPhase.Unavailable, NotConfiguredMessage);
+        return new OutlookSessionResult(OutlookSessionOutcome.NotConfigured, 0, NotConfiguredMessage);
     }
 
     /// <summary>
@@ -285,9 +252,7 @@ public sealed partial class OutlookSessionService
     /// <b>motivo real del arranque siempre gana</b>: un fallo al destruir el navegador no reemplaza la
     /// excepción original, y una fábrica que no entrega navegador no rompe la salida.
     /// </summary>
-    private async Task<IOutlookBrowser> OpenWithFirstRunRecoveryAsync(
-        OutlookSessionMode mode,
-        CancellationToken cancellationToken)
+    private async Task<IOutlookBrowser> OpenWithFirstRunRecoveryAsync(CancellationToken cancellationToken)
     {
         IOutlookBrowser browser = _browserFactory.Create();
 
@@ -299,11 +264,9 @@ public sealed partial class OutlookSessionService
 
             try
             {
-                // S179 (spec 0.72): el reingreso (Renew) abre visible desde la primera apertura, para que el
-                // analista vea el proceso y complete el doble factor en la misma ventana; el envío y la
-                // validación siguen abriendo en segundo plano (S102).
-                await browser.OpenAsync(cancellationToken, headless: mode != OutlookSessionMode.Renew)
-                    .ConfigureAwait(false);
+                // S180 (spec 0.73): toda apertura primera corre en segundo plano —la mirada no estorba—; la
+                // ventana visible se abre sólo en el camino manual, cuando la sesión no está acreditada.
+                await browser.OpenAsync(cancellationToken, headless: true).ConfigureAwait(false);
 
                 return browser;
             }

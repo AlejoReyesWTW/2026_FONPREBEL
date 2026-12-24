@@ -12,9 +12,6 @@ public static class EmailSettingsValidation
     /// <summary>Nombre visible de la cuenta de correo.</summary>
     public const string AccountParameter = "Correo";
 
-    /// <summary>Nombre visible de la contraseña.</summary>
-    public const string PasswordParameter = "Contraseña";
-
     /// <summary>Nombre visible de la copia visible (§2.9.3 r7, spec 0.34).</summary>
     public const string CcParameter = "Copia (CC)";
 
@@ -36,9 +33,6 @@ public static class EmailSettingsValidation
             ? ValidationResult.Valid
             : ValidationResult.Invalid(AccountParameter, InvalidAddressMotive);
     }
-
-    /// <summary>§2.9.3 r1: la contraseña vacía es válida y no se le impone ninguna regla de formato.</summary>
-    public static ValidationResult ValidatePassword(string? value) => ValidationResult.Valid;
 
     /// <summary>
     /// §2.9.3 r7 (spec 0.34): la copia vacía es válida y cada dirección escrita, separada por <c>;</c> o

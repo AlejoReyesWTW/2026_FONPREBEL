@@ -25,7 +25,6 @@ public sealed class SettingsPartialSaveTests
         // El escenario del analista: completa el correo y deja vacíos los obligatorios de verdad —la BASE y la
         // PLANILLA—. La carpeta de PDFs también queda vacía, pero es opcional (S42).
         context.Settings.Email.Account.Value = "seguros.fonprebel@ejemplo.test";
-        context.Settings.Email.Password.Value = "contrasena-de-prueba";
         await WaitForValidationsAsync(context.Settings);
 
         Assert.All(
@@ -43,7 +42,6 @@ public sealed class SettingsPartialSaveTests
         Assert.Equal(1, context.ConfirmationDialog.RequestCount);
         Assert.Equal(SettingsViewModel.IncompleteSaveTitle, context.ConfirmationDialog.LastTitle);
         Assert.Equal("seguros.fonprebel@ejemplo.test", (await context.EmailStore.ReadAsync()).Value?.Account);
-        Assert.True((await context.EmailStore.ReadAsync()).Value?.HasPassword);
         Assert.Null((await context.ConfigurationStore.ReadTextAsync(AppConfigurationKeys.ConsolidadoPath)).Value);
         Assert.Equal(SettingsViewModel.SavedMessage, context.Settings.StatusMessage);
         Assert.False(context.Settings.HasStatusError);

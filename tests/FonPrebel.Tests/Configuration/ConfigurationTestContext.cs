@@ -150,7 +150,6 @@ internal sealed class ConfigurationTestContext : IDisposable
     public void FillValidValues()
     {
         Settings.Email.Account.Value = "seguros.fonprebel@ejemplo.test";
-        Settings.Email.Password.Value = "contrasena-de-prueba";
 
         Settings.Proxy.IsProxyEnabled = false;
 

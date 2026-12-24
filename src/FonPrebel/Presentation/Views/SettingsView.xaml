@@ -124,18 +124,6 @@
                     <!-- Correo: vacío permitido; si está escrito, formato de dirección (§2.9.3 r1). -->
                     <ContentControl Content="{Binding Email.Account}" ContentTemplate="{StaticResource ValidatedFieldTemplate}" />
 
-                    <!-- Contraseña: enmascarada, con botón de ojo y nunca precargada (§2.9.3 r1 y r6). -->
-                    <layout:ResponsiveColumnsPanel Style="{StaticResource PageFormRow}">
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Style="{StaticResource PageFormLabel}" Text="{Binding Email.Password.Label}" />
-                            <TextBlock Style="{StaticResource PageFormHint}" Text="{Binding Email.Credentials.Hint}" />
-                        </StackPanel>
-                        <StackPanel>
-                            <ContentControl Content="{Binding Email.Password}" ContentTemplate="{StaticResource PasswordFieldInputTemplate}" />
-                            <ContentControl Content="{Binding Email.Password}" ContentTemplate="{StaticResource FieldMessageTemplate}" />
-                        </StackPanel>
-                    </layout:ResponsiveColumnsPanel>
-
                     <!-- §2.9.3 r7: Copia (CC), opcional, una o varias direcciones separadas por ; o , -->
                     <ContentControl Content="{Binding Email.Cc}" ContentTemplate="{StaticResource ValidatedFieldTemplate}" />
 

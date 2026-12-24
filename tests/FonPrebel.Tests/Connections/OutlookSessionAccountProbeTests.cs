@@ -81,11 +81,11 @@ public sealed class OutlookSessionAccountProbeTests : IDisposable
         await context.SetEmailAsync(Account, Secret);
         await context.WriteRegisteredSessionAccountAsync(Account);
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
 
-        // El ingreso (el camino del envío y del reingreso) registra la cuenta y deja el estado Activa.
+        // La sesión correcta (el camino del envío y del reingreso) registra la cuenta y deja el estado Activa.
         OutlookSessionResult session = await context.Service.EnsureSessionAsync().WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(OutlookSessionOutcome.Active, session.Outcome);
+        Assert.Equal(0, context.Browser.SignInCalls);
 
         OutlookSessionConnectionCheck check = new(context.ConfigurationStore);
         ConnectionProbeResult result = await check
@@ -98,23 +98,38 @@ public sealed class OutlookSessionAccountProbeTests : IDisposable
     }
 
     /// <summary>
-    /// S174: el reingreso descarta la cuenta ajena y vuelve a entrar con la configurada; la comprobación
-    /// posterior —sólo estado guardado— no nombra la cuenta que se descartó.
+    /// S180 (spec 0.73): el reingreso deja la sesión con la cuenta configurada por el camino manual; la
+    /// comprobación posterior —sólo estado guardado— nombra la cuenta configurada y no la ajena.
     /// </summary>
     [Fact]
-    public async Task S174_el_reingreso_descarta_la_cuenta_ajena_y_la_comprobacion_no_la_nombra()
+    public async Task S174_el_reingreso_deja_la_cuenta_configurada_y_la_comprobacion_no_nombra_la_ajena()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
         await context.WriteRegisteredSessionAccountAsync(OtherAccount);
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+        context.Browser.MenuIdentity = OtherAccount;
+        // Durante la espera la persona entra con la cuenta configurada: el menú pasa a mostrarla.
+        bool firstInspect = true;
+        context.Browser.OnInspect = () =>
+        {
+            if (firstInspect)
+            {
+                firstInspect = false;
 
-        OutlookSessionResult session = await context.Service
+                return;
+            }
+
+            context.Browser.MenuIdentity = Account;
+        };
+
+        // S180: el reingreso va al camino manual —ventana visible y confirmación por botón—, sin descartar nada.
+        OutlookSessionResult session = await context
+            .ServiceFor(context.Browser, new RecordingConfirmationDialog { Response = true })
             .EnsureSessionAsync(mode: OutlookSessionMode.Renew)
             .WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(OutlookSessionOutcome.Active, session.Outcome);
-        Assert.Equal(1, context.Browser.DiscardCalls);
+        Assert.Equal(0, context.Browser.DiscardCalls);
 
         OutlookSessionConnectionCheck check = new(context.ConfigurationStore);
         ConnectionProbeResult result = await check

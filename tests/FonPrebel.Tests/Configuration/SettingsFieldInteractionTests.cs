@@ -30,7 +30,7 @@ public sealed class SettingsFieldInteractionTests
         RunOnUiThread(() =>
         {
             SettingsView view = CreateView(context);
-            // Sólo los campos del formulario: las contraseñas usan PasswordBox, que no son éstos.
+            // Sólo los campos del formulario de texto de las tarjetas.
             List<TextBox> fields = FindVisualChildren<TextBox>(view)
                 .Where(textBox => textBox.DataContext is ValidatedFieldViewModel)
                 .ToList();

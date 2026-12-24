@@ -27,7 +27,7 @@ public sealed class EdgeFirstRunRecoveryTests : IDisposable
     public void Dispose() => _context.Dispose();
 
     /// <summary>Doble de navegador con fallo de apertura programable por modo.</summary>
-    private sealed class ScriptedOpenBrowser : IOutlookBrowser
+    private sealed class ScriptedOpenBrowser : IOutlookBrowser, IOutlookManualSignInMonitor, IOutlookSessionAccountIdentityReader
     {
         private readonly FakeOutlookBrowser _inner = new();
 
@@ -51,7 +51,19 @@ public sealed class EdgeFirstRunRecoveryTests : IDisposable
             set => _inner.Gate = value;
         }
 
-        public void EnqueueSignIn(params OutlookSignInOutcome[] outcomes) => _inner.EnqueueSignIn(outcomes);
+        /// <summary>S180: cambia la pantalla entre sondeos, como la dejaría la persona al entrar.</summary>
+        public Action? OnInspect
+        {
+            get => _inner.OnInspect;
+            set => _inner.OnInspect = value;
+        }
+
+        /// <summary>S180: la identidad que el elemento dedicado de la página muestra; nula es «no se pudo leer».</summary>
+        public string? SignedInAccount
+        {
+            get => _inner.SignedInAccount;
+            set => _inner.SignedInAccount = value;
+        }
 
         public Task OpenAsync(CancellationToken cancellationToken = default, bool headless = false)
         {
@@ -67,6 +79,12 @@ public sealed class EdgeFirstRunRecoveryTests : IDisposable
 
         public Task<OutlookBrowserGate> InspectAsync(CancellationToken cancellationToken = default) =>
             _inner.InspectAsync(cancellationToken);
+
+        public Task<bool> IsWindowOpenAsync(CancellationToken cancellationToken = default) =>
+            _inner.IsWindowOpenAsync(cancellationToken);
+
+        public Task<string?> ReadSignedInAccountIdentityAsync(CancellationToken cancellationToken = default) =>
+            _inner.ReadSignedInAccountIdentityAsync(cancellationToken);
 
         public Task<string?> GetSignedInAccountAsync(CancellationToken cancellationToken = default) =>
             _inner.GetSignedInAccountAsync(cancellationToken);
@@ -91,8 +109,8 @@ public sealed class EdgeFirstRunRecoveryTests : IDisposable
         public ValueTask DisposeAsync() => _inner.DisposeAsync();
     }
 
-    /// <summary>La apertura headless muere al instante; la visible vive y el flujo sigue.</summary>
-    private static ScriptedOpenBrowser HeadlessDiesBrowser()
+    /// <summary>La apertura headless muere al instante; la visible vive y el camino manual sigue.</summary>
+    private static ScriptedOpenBrowser HeadlessDiesBrowser(string account)
     {
         ScriptedOpenBrowser browser = new()
         {
@@ -103,7 +121,16 @@ public sealed class EdgeFirstRunRecoveryTests : IDisposable
                     new PlaywrightException("Target page, context or browser has been closed"))
                 : null,
         };
-        browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+
+        // Tras la reapertura visible, la persona deja la sesión con la cuenta configurada en la ventana.
+        browser.OnInspect = () =>
+        {
+            if (browser.Modes.Count >= 2)
+            {
+                browser.Gate = OutlookBrowserGate.SessionActive;
+                browser.SignedInAccount = account;
+            }
+        };
 
         return browser;
     }
@@ -126,19 +153,20 @@ public sealed class EdgeFirstRunRecoveryTests : IDisposable
 
     /// <summary>
     /// El camino del analista: la primera apertura headless muere al instante, el motor avisa, abre
-    /// Edge visible una vez, ingresa en headless con las credenciales y la sesión queda activa.
+    /// Edge visible una vez, cierra su pantalla de bienvenida si aparece y el camino manual sigue hasta
+    /// que la persona deja la sesión con la cuenta configurada.
     /// </summary>
     [Fact]
     public async Task S169_el_arranque_headless_que_muere_reintenta_una_vez_visible_y_el_flujo_continua()
     {
-        ScriptedOpenBrowser browser = HeadlessDiesBrowser();
+        ScriptedOpenBrowser browser = HeadlessDiesBrowser(Account);
 
         OutlookSessionResult result = await RunAsync(Context, browser);
 
         Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
         Assert.Equal([true, false], browser.Modes);
         Assert.Equal(1, browser.OpenedVisibleCount);
-        Assert.Equal(1, browser.SignInCalls);
+        Assert.Equal(0, browser.SignInCalls);
         // El aviso informa lo que la app hizo, sin pedirle acción alguna al analista.
         Assert.Contains(OutlookSessionService.WelcomeWindowNotice, result.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("pulsa", result.Message, StringComparison.OrdinalIgnoreCase);
@@ -165,11 +193,11 @@ public sealed class EdgeFirstRunRecoveryTests : IDisposable
     }
 
     /// <summary>
-    /// El orden correcto al renovar: primero el navegador vivo, después el descarte. Si Edge nunca
-    /// llegó a abrirse, el descarte no se intenta y el motivo que se informa es el del arranque.
+    /// El orden correcto al renovar: primero el navegador vivo, después el camino de sesión. Si Edge nunca
+    /// llegó a abrirse, nada más se intenta y el motivo que se informa es el del arranque.
     /// </summary>
     [Fact]
-    public async Task S169_con_el_navegador_muerto_el_descarte_no_se_intenta_y_el_motivo_es_el_del_arranque()
+    public async Task S169_con_el_navegador_muerto_no_se_intenta_nada_mas_y_el_motivo_es_el_del_arranque()
     {
         ScriptedOpenBrowser browser = AlwaysDiesBrowser();
 
@@ -182,8 +210,10 @@ public sealed class EdgeFirstRunRecoveryTests : IDisposable
 
         Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
         Assert.Equal(OutlookSessionFailureReason.ProfileUnopenable, result.Message);
-        Assert.NotEqual(OutlookSessionService.SessionDiscardFailedMessage, result.Message);
+        // Dos aperturas: la headless y su único reintento visible del primer arranque. Nunca un bucle.
+        Assert.Equal([true, false], browser.Modes);
         Assert.Equal(0, browser.DiscardCalls);
+        Assert.Equal(0, browser.SignInCalls);
     }
 
     /// <summary>

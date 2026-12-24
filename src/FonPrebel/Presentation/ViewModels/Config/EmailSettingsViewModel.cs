@@ -6,16 +6,16 @@ using FonPrebel.Domain.Enums;
 namespace FonPrebel.Presentation.ViewModels.Config;
 
 /// <summary>
-/// Tarjeta «Correo y credenciales» (§2.9.3, spec 0.34): tres campos editables, <b>Correo</b>,
-/// <b>Contraseña</b> y <b>Copia (CC)</b>, con el vacío permitido. El servidor, el puerto, la seguridad, el
-/// remitente y el tiempo de espera por envío se retiraron en la versión 0.31; el proxy sigue al final de la
-/// tarjeta (S37).
+/// Tarjeta «Correo y credenciales» (§2.9.3, spec 0.73, S180): dos campos editables, <b>Correo</b> y
+/// <b>Copia (CC)</b>, con el vacío permitido. El servidor, el puerto, la seguridad, el remitente y el tiempo
+/// de espera por envío se retiraron en la versión 0.31, y la <b>Contraseña</b> se retiró de la pantalla en la
+/// 0.73 —el ingreso a Outlook es manual en la ventana de Edge—; el proxy sigue al final de la tarjeta (S37).
 /// </summary>
 /// <remarks>
 /// Un solo correo activo: al guardar un correo nuevo, el anterior queda inactivo en la base (§2.9.3 r4). Sin
 /// correo activo la fase de envío queda inactiva con la leyenda <see cref="MissingEmailLegend"/> (§2.9.3 r2).
-/// La contraseña guardada se carga enmascarada en el campo Contraseña y su ojo la revela mientras se mantiene
-/// pulsado; guardar sin tocarla conserva el mismo secreto guardado (§2.9.3 r6, spec 0.33, S72).
+/// La contraseña guardada —si la hay— se conserva intacta al guardar: el almacén la mantiene cifrada y la
+/// pantalla no la pide ni la muestra (puede volver en una versión futura).
 /// </remarks>
 public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
 {
@@ -26,9 +26,6 @@ public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
     public const string MissingEmailLegend = "Para enviar correos, debe configurar un correo";
 
     private readonly IEmailSettingsStore _emailStore;
-
-    /// <summary>Contraseña guardada que se precargó en el campo; nula si no hay secreto utilizable.</summary>
-    private string? _prefilledPassword;
 
     /// <summary>Verdadero si hay un correo activo guardado; la pantalla lo usa para la leyenda (§2.9.3 r2).</summary>
     [ObservableProperty]
@@ -49,34 +46,19 @@ public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
             hint: "Por ejemplo: seguros.fonprebel@prebel.com.co",
             isRequired: false);
 
-        Password = AddField(
-            EmailSettingsValidation.PasswordParameter,
-            EmailSettingsValidation.ValidatePassword,
-            hint: CredentialSettingsViewModel.EmptyHint,
-            isRequired: false);
-
         Cc = AddField(
             EmailSettingsValidation.CcParameter,
             EmailSettingsValidation.ValidateCc,
             hint: "Opcional. Una o varias direcciones separadas por ; o ,",
             isRequired: false);
 
-        Credentials = new CredentialSettingsViewModel(Password);
     }
 
     /// <summary>Correo: vacío permitido; si está escrito, formato de dirección (§2.9.3 r1).</summary>
     public ValidatedFieldViewModel Account { get; }
 
-    /// <summary>
-    /// Contraseña: vacía permitida, enmascarada; muestra la contraseña guardada al cargar (§2.9.3 r1 y r6).
-    /// </summary>
-    public ValidatedFieldViewModel Password { get; }
-
     /// <summary>Copia (CC): opcional, una o varias direcciones separadas por ; o , (§2.9.3 r7).</summary>
     public ValidatedFieldViewModel Cc { get; }
-
-    /// <summary>Mitad de credenciales de la tarjeta: aviso de contraseña guardada y vaciado.</summary>
-    public CredentialSettingsViewModel Credentials { get; }
 
     /// <summary>Texto de la leyenda de «sin correo», ligado a la vista (§2.9.3 r2).</summary>
     public string MissingEmailLegendText => MissingEmailLegend;
@@ -117,14 +99,10 @@ public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
             Cc.Value = cc;
         }
 
-        // S72: si el campo sigue con la contraseña guardada precargada, se guarda vacío para conservar el mismo
-        // secreto cifrado sin volver a cifrarlo ni mover su fecha (§2.9.3 r6).
-        string? passwordToWrite = string.Equals(Password.Value, _prefilledPassword, StringComparison.Ordinal)
-            ? string.Empty
-            : Password.Value;
-
+        // S180 (spec 0.73): la pantalla ya no pide contraseña —el ingreso es manual en la ventana de Edge—.
+        // Se escribe vacío para que el almacén conserve intacta la contraseña que ya esté guardada.
         ConfigurationWriteResult write = await _emailStore
-            .WriteAsync(account, passwordToWrite, cc, cancellationToken)
+            .WriteAsync(account, string.Empty, cc, cancellationToken)
             .ConfigureAwait(true);
 
         if (!write.Succeeded)
@@ -171,11 +149,6 @@ public sealed partial class EmailSettingsViewModel : SettingsSectionViewModel
     {
         Account.Value = values.Account ?? string.Empty;
         Cc.Value = values.Cc ?? string.Empty;
-        _prefilledPassword = values.HasPassword && !string.IsNullOrEmpty(values.StoredPassword)
-            ? values.StoredPassword
-            : null;
-        Password.Value = _prefilledPassword ?? string.Empty;
-        Credentials.HasStoredPassword = values.HasPassword;
         HasActiveEmail = !string.IsNullOrWhiteSpace(values.Account);
         SessionState = values.SessionState;
         SessionCheckedAtUtc = values.SessionCheckedAtUtc;

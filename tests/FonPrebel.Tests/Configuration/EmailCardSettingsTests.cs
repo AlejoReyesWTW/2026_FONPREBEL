@@ -12,10 +12,10 @@ using Microsoft.EntityFrameworkCore;
 namespace FonPrebel.Tests.Configuration;
 
 /// <summary>
-/// §2.9.3 (spec 0.33, S72): la tarjeta «Correo y credenciales» tiene dos campos editables —Correo y
-/// Contraseña—, acepta el vacío, valida el formato del correo cuando está escrito, muestra la contraseña
-/// guardada enmascarada en su campo, deja un solo correo activo y elimina con confirmación marcando la fila
-/// inactiva sin borrarla.
+/// §2.9.3 (spec 0.73, S180): la tarjeta del correo deja de pedir la contraseña —el ingreso es manual en la
+/// ventana de Edge— y queda con los campos Correo y Copia (CC). El campo Contraseña no se muestra ni se
+/// valida ni se exige; la contraseña que hubiera guardada en la base se conserva intacta (el código de
+/// almacenamiento no se toca y puede volver en una versión futura).
 /// </summary>
 public sealed class EmailCardSettingsTests
 {
@@ -33,21 +33,22 @@ public sealed class EmailCardSettingsTests
     }
 
     /// <summary>
-    /// §2.9.3 r5 y r7: la tarjeta tiene Correo, Contraseña y Copia (CC). El servidor, el puerto, la
-    /// seguridad, el remitente y el tiempo de espera por envío se retiraron de la pantalla.
+    /// S180 (spec 0.73): la tarjeta ya no tiene campo de contraseña; quedan Correo y Copia (CC). El servidor,
+    /// el puerto, la seguridad, el remitente y el tiempo de espera por envío se retiraron de la pantalla.
     /// </summary>
     [Fact]
-    public async Task The_card_only_offers_the_account_the_password_and_the_copy()
+    public async Task The_card_only_offers_the_account_and_the_copy()
     {
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
 
         string[] labels = context.Settings.Email.Fields.Select(field => field.Label).ToArray();
 
-        Assert.Equal(new[] { "Correo", "Contraseña", "Copia (CC)" }, labels);
+        Assert.Equal(new[] { "Correo", "Copia (CC)" }, labels);
         Assert.DoesNotContain(
             context.Settings.AllFields,
-            field => field.Label.Contains("Servidor", StringComparison.OrdinalIgnoreCase)
+            field => field.Label.Contains("Contraseña", StringComparison.OrdinalIgnoreCase)
+                || field.Label.Contains("Servidor", StringComparison.OrdinalIgnoreCase)
                 || field.Label.Contains("Puerto", StringComparison.OrdinalIgnoreCase)
                 || field.Label.Contains("Seguridad", StringComparison.OrdinalIgnoreCase)
                 || field.Label.Contains("Remitente", StringComparison.OrdinalIgnoreCase)
@@ -97,19 +98,16 @@ public sealed class EmailCardSettingsTests
     }
 
     [Fact]
-    public async Task An_empty_account_and_an_empty_password_are_saved_without_blocking()
+    public async Task An_empty_account_is_saved_without_blocking()
     {
         using ConfigurationTestContext context = new();
         await context.LoadAsync();
         context.FillValidValues();
         context.Settings.Email.Account.Value = string.Empty;
-        context.Settings.Email.Password.Value = string.Empty;
         await WaitForValidationsAsync(context.Settings);
 
         Assert.True(context.Settings.Email.Account.IsValid);
-        Assert.True(context.Settings.Email.Password.IsValid);
         Assert.False(context.Settings.Email.Account.IsBlocking);
-        Assert.False(context.Settings.Email.Password.IsBlocking);
 
         Assert.True(await context.Settings.SaveAsync());
         Assert.Equal(EmailSettings.Empty, (await context.EmailStore.ReadAsync()).Value);
@@ -118,42 +116,11 @@ public sealed class EmailCardSettingsTests
     }
 
     /// <summary>
-    /// §2.9.3 r6 (spec 0.33, S72): tras guardar, el campo conserva la contraseña guardada para mostrarla
-    /// enmascarada, y al reabrir la configuración sigue ahí.
+    /// S180 (spec 0.73): cargar con una contraseña guardada no expone ningún campo de contraseña en la
+    /// pantalla; el secreto queda en la base, sin mostrarse.
     /// </summary>
     [Fact]
-    public async Task Saving_account_and_password_makes_the_email_active_and_keeps_it_masked_in_the_field()
-    {
-        using ConfigurationTestContext context = new();
-        await context.LoadAsync();
-        context.FillValidValues();
-
-        Assert.True(await context.Settings.SaveAsync());
-
-        Assert.True(context.Settings.Email.HasActiveEmail);
-        Assert.True(context.Settings.HasActiveEmail);
-        Assert.Equal(Secret, context.Settings.Email.Password.Value);
-        Assert.True(context.Settings.Email.Credentials.HasStoredPassword);
-
-        // Al reabrir la configuración la contraseña guardada sigue en el campo, enmascarada por el PasswordBox.
-        await context.Settings.LoadAsync();
-
-        Assert.Equal(Account, context.Settings.Email.Account.Value);
-        Assert.Equal(Secret, context.Settings.Email.Password.Value);
-        Assert.True(context.Settings.Email.Credentials.HasStoredPassword);
-        Assert.Equal(CredentialSettingsViewModel.StoredHint, context.Settings.Email.Credentials.Hint);
-        Assert.True(context.Settings.Email.HasActiveEmail);
-        Assert.False(context.Settings.HasChanges);
-
-        EmailSettings stored = (await context.EmailStore.ReadAsync()).Value!;
-
-        Assert.Equal(Account, stored.Account);
-        Assert.True(stored.HasPassword);
-    }
-
-    /// <summary>§2.9.3 r6: con una contraseña cifrada guardada, al cargar queda en el campo Contraseña.</summary>
-    [Fact]
-    public async Task Loading_with_a_stored_password_shows_it_in_the_password_field()
+    public async Task Loading_with_a_stored_password_exposes_no_password_field_and_keeps_the_secret()
     {
         using ConfigurationTestContext context = new();
         await context.SeedActiveEmailAsync(Account, Secret);
@@ -161,32 +128,19 @@ public sealed class EmailCardSettingsTests
         await context.LoadAsync();
 
         Assert.Equal(Account, context.Settings.Email.Account.Value);
-        Assert.Equal(Secret, context.Settings.Email.Password.Value);
-        Assert.True(context.Settings.Email.Credentials.HasStoredPassword);
-        Assert.Equal(CredentialSettingsViewModel.StoredHint, context.Settings.Email.Credentials.Hint);
+        Assert.DoesNotContain(
+            context.Settings.Email.Fields,
+            field => field.Label.Contains("Contraseña", StringComparison.OrdinalIgnoreCase));
+        Assert.True((await context.EmailStore.ReadAsync()).Value!.HasPassword);
         Assert.False(context.Settings.HasChanges);
     }
 
-    /// <summary>§2.9.3 r6: sin contraseña guardada el campo Contraseña queda vacío.</summary>
-    [Fact]
-    public async Task Loading_without_a_stored_password_leaves_the_password_field_empty()
-    {
-        using ConfigurationTestContext context = new();
-        await context.SeedActiveEmailAsync(Account);
-
-        await context.LoadAsync();
-
-        Assert.Equal(Account, context.Settings.Email.Account.Value);
-        Assert.Equal(string.Empty, context.Settings.Email.Password.Value);
-        Assert.False(context.Settings.Email.Credentials.HasStoredPassword);
-    }
-
     /// <summary>
-    /// S72: guardar sin tocar la contraseña precargada conserva el mismo secreto cifrado —no lo vuelve a
-    /// cifrar ni cambia su fecha— y el campo sigue mostrándolo.
+    /// S180 (spec 0.73): guardar la tarjeta sin campo de contraseña conserva intacta la contraseña que ya
+    /// estaba guardada —no se vuelve a cifrar ni cambia su fecha—.
     /// </summary>
     [Fact]
-    public async Task Saving_without_touching_the_prefilled_password_keeps_the_same_stored_secret()
+    public async Task Saving_the_card_without_a_password_field_keeps_the_same_stored_secret()
     {
         using ConfigurationTestContext context = new();
         await context.SeedActiveEmailAsync(Account, Secret);
@@ -204,37 +158,8 @@ public sealed class EmailCardSettingsTests
 
         Assert.Equal(cipherBefore, after.PasswordCipher);
         Assert.Equal(updatedBefore, after.PasswordUpdatedAtUtc);
-        Assert.Equal(Secret, context.Settings.Email.Password.Value);
+        Assert.Equal(Account, (await context.CredentialService.ReadActiveLoginAsync()).Account);
         Assert.False(context.Settings.HasChanges);
-    }
-
-    /// <summary>S72: guardar una contraseña nueva reemplaza la guardada y el campo muestra la nueva.</summary>
-    [Fact]
-    public async Task Saving_a_new_password_replaces_the_stored_one()
-    {
-        const string newSecret = "contrasena-nueva-de-prueba";
-
-        using ConfigurationTestContext context = new();
-        await context.SeedActiveEmailAsync(Account, Secret);
-        await context.LoadAsync();
-        Assert.Equal(Secret, context.Settings.Email.Password.Value);
-
-        context.Settings.Email.Password.Value = newSecret;
-        await context.Settings.Email.Password.PendingValidation;
-
-        Assert.True(context.Settings.HasChanges);
-        Assert.True(await context.Settings.SaveAsync());
-
-        EmailConfiguration row = Assert.Single(ReadRows(context));
-        DpapiCredentialProvider provider = new();
-
-        Assert.Equal(newSecret, provider.Unprotect(row.PasswordCipher!).Value);
-        Assert.Equal(newSecret, context.Settings.Email.Password.Value);
-
-        await context.Settings.LoadAsync();
-
-        Assert.Equal(newSecret, context.Settings.Email.Password.Value);
-        Assert.Equal(newSecret, (await context.CredentialService.ReadActiveLoginAsync()).Password);
     }
 
     [Fact]
@@ -296,8 +221,6 @@ public sealed class EmailCardSettingsTests
 
         Assert.Equal(EmailSettings.Empty, (await context.EmailStore.ReadAsync()).Value);
         Assert.Equal(string.Empty, context.Settings.Email.Account.Value);
-        Assert.Equal(string.Empty, context.Settings.Email.Password.Value);
-        Assert.False(context.Settings.Email.Credentials.HasStoredPassword);
         Assert.False(context.Settings.Email.HasActiveEmail);
         Assert.False(context.Settings.CanSave);
 

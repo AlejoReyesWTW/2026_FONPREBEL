@@ -57,9 +57,8 @@ public sealed class SettingsSavedNoticeTests
         await context.LoadAsync();
         context.FillValidValues();
 
-        // Sin correo ni contraseña no hay con qué enviar: es el grupo que falta.
+        // Sin correo no hay con qué enviar: es el grupo que falta.
         context.Settings.Email.Account.Value = string.Empty;
-        context.Settings.Email.Password.Value = string.Empty;
 
         bool saved = await context.Settings.SaveAsync();
 

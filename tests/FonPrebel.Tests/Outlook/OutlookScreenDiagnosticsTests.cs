@@ -1,5 +1,6 @@
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
+using FonPrebel.Infrastructure.Outlook;
 
 namespace FonPrebel.Tests.Outlook;
 
@@ -80,12 +81,13 @@ public sealed class OutlookScreenDiagnosticsTests
                 "Microsoft account",
                 "https://login.microsoftonline.com/common/resume?ctx=SECRETO123&code=999999"),
         };
-        browser.Outcomes.Enqueue(OutlookSignInOutcome.Rejected);
-        browser.Outcomes.Enqueue(OutlookSignInOutcome.Rejected);
+        // S180: el motor ya no automatiza el ingreso; la persona cerró la ventana sin entrar.
+        browser.WindowClosed = true;
 
         OutlookSessionResult result = await context.ServiceFor(browser).EnsureSessionAsync();
 
         Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
+        Assert.Equal(0, browser.SignInCalls);
 
         string log = Join(context.ExecutionLogLines());
         Assert.Contains("Pantalla de Outlook no reconocida", log, StringComparison.Ordinal);
@@ -111,11 +113,28 @@ public sealed class OutlookScreenDiagnosticsTests
                 "Outlook",
                 "https://outlook.office.com/mail/inbox?state=privado"),
         };
-        browser.Outcomes.Enqueue(OutlookSignInOutcome.SignedIn);
+        // S180: la persona deja la sesión en la ventana visible y confirma con el botón; el bucle espera
+        // a que la página sea el buzón (la primera inspección abre el flujo, la segunda ya es la espera).
+        browser.MenuIdentity = Account;
+        bool firstInspect = true;
+        browser.OnInspect = () =>
+        {
+            if (firstInspect)
+            {
+                firstInspect = false;
 
-        OutlookSessionResult result = await context.ServiceFor(browser).EnsureSessionAsync();
+                return;
+            }
+
+            browser.Gate = OutlookBrowserGate.SessionActive;
+        };
+
+        OutlookSessionResult result = await context
+            .ServiceFor(browser, new RecordingConfirmationDialog { Response = true })
+            .EnsureSessionAsync();
 
         Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
+        Assert.Equal(0, browser.SignInCalls);
 
         string log = Join(context.ExecutionLogLines());
         Assert.Contains("Pantalla de Outlook no reconocida", log, StringComparison.Ordinal);
@@ -137,12 +156,13 @@ public sealed class OutlookScreenDiagnosticsTests
                 "Iniciar sesión",
                 "https://login.live.com/oauth20_authorize.srf?client_id=secreto&username=cuenta"),
         };
-        browser.Outcomes.Enqueue(OutlookSignInOutcome.Rejected);
-        browser.Outcomes.Enqueue(OutlookSignInOutcome.Rejected);
+        // S180: el motor ya no automatiza el ingreso; la persona cerró la ventana antes de entrar.
+        browser.WindowClosed = true;
 
         OutlookSessionResult result = await context.ServiceFor(browser).EnsureSessionAsync();
 
         Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
+        Assert.Equal(0, browser.SignInCalls);
 
         string log = Join(context.ExecutionLogLines());
         Assert.Contains("Pantalla de Outlook no reconocida", log, StringComparison.Ordinal);
@@ -154,26 +174,40 @@ public sealed class OutlookScreenDiagnosticsTests
     }
 
     [Fact]
-    public async Task A_two_factor_wait_that_ends_without_a_session_logs_the_last_screen()
+    public async Task S180_la_espera_que_arranca_en_pantalla_sin_reconocer_deja_el_diagnostico()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
         DiagnosticOutlookBrowser browser = new()
         {
-            Gate = OutlookBrowserGate.LoginRequired,
+            Gate = OutlookBrowserGate.Unknown,
             LastScreen = OutlookScreenSnapshot.Create(
-                OutlookBrowserGate.TwoFactorRequired,
+                OutlookBrowserGate.Unknown,
                 "Compruebe su identidad",
                 "https://login.microsoftonline.com/common/resume?sso_reload=true"),
         };
-        browser.Outcomes.Enqueue(OutlookSignInOutcome.TwoFactorRequired);
-        browser.Outcomes.Enqueue(OutlookSignInOutcome.SignedIn);
-        browser.Watches.Enqueue(false);
+        // S180: la verificación en dos pasos se completa en la ventana visible y el analista confirma.
+        browser.MenuIdentity = Account;
+        bool firstInspect = true;
+        browser.OnInspect = () =>
+        {
+            if (firstInspect)
+            {
+                firstInspect = false;
 
-        OutlookSessionResult result = await context.ServiceFor(browser).EnsureSessionAsync();
+                return;
+            }
+
+            browser.Gate = OutlookBrowserGate.SessionActive;
+        };
+
+        OutlookSessionResult result = await context
+            .ServiceFor(browser, new RecordingConfirmationDialog { Response = true })
+            .EnsureSessionAsync();
 
         Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
-        Assert.Equal(1, result.FailedAttempts);
+        Assert.Equal(0, result.FailedAttempts);
+        Assert.Equal(0, browser.SignInCalls);
 
         string log = Join(context.ExecutionLogLines());
         Assert.Contains("Pantalla de Outlook no reconocida", log, StringComparison.Ordinal);
@@ -189,15 +223,24 @@ public sealed class OutlookScreenDiagnosticsTests
     /// Doble del navegador que además expone el diagnóstico opcional de la última pantalla vista. El doble de
     /// siempre (<see cref="FakeOutlookBrowser"/>) no lo implementa y sigue funcionando igual.
     /// </summary>
-    private sealed class DiagnosticOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagnostics
+    private sealed class DiagnosticOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagnostics, IOutlookManualSignInMonitor
     {
         public OutlookBrowserGate Gate { get; set; } = OutlookBrowserGate.Unknown;
 
         public OutlookScreenSnapshot? LastScreen { get; set; }
 
+        /// <summary>S180: la identidad que el elemento dedicado del menú de la cuenta muestra.</summary>
+        public string? MenuIdentity { get; set; }
+
         public Queue<OutlookSignInOutcome> Outcomes { get; } = new();
 
         public Queue<bool> Watches { get; } = new();
+
+        /// <summary>S180: cambia la pantalla entre sondeos, como la dejaría la persona al entrar.</summary>
+        public Action? OnInspect { get; set; }
+
+        /// <summary>S180: la ventana del camino manual se cerró antes de entrar.</summary>
+        public bool WindowClosed { get; set; }
 
         public int SignInCalls { get; private set; }
 
@@ -215,9 +258,14 @@ public sealed class OutlookScreenDiagnosticsTests
         public Task<OutlookBrowserGate> InspectAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            OnInspect?.Invoke();
 
             return Task.FromResult(Gate);
         }
+
+        /// <inheritdoc />
+        public Task<bool> IsWindowOpenAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(!WindowClosed);
 
         public Task<OutlookSignInOutcome> SignInAsync(
             string account,

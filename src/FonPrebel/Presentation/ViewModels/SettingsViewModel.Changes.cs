@@ -160,11 +160,11 @@ public sealed partial class SettingsViewModel
     }
 
     /// <summary>
-    /// Los datos del correo están completos cuando hay con qué enviar: una cuenta activa y su contraseña
-    /// guardada o recién escrita (§2.9.3). Sin eso el proceso corre igual, pero no se envían correos.
+    /// Los datos del correo están completos cuando hay una cuenta activa escrita (§2.9.3, spec 0.73, S180):
+    /// la pantalla ya no pide la contraseña —el ingreso a Outlook es manual en la ventana de Edge—. Sin eso el
+    /// proceso corre igual, pero no se envían correos.
     /// </summary>
-    private bool HasEmailData() =>
-        Email.Account.IsFilled && (Email.Password.IsFilled || Email.Credentials.HasStoredPassword);
+    private bool HasEmailData() => Email.Account.IsFilled;
 
     /// <summary>§2.9.2 r10: verdadero sólo si algún valor difiere del almacenado, incluida la hoja elegida.</summary>
     public bool HasChanges =>

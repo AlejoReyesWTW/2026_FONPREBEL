@@ -30,10 +30,10 @@ internal static class OutlookSendTestClock
 /// <summary>
 /// §2.30 r1-r6 (spec 0.31): doble del navegador. Ninguna prueba de la suite abre Edge de verdad: este doble
 /// anota lo que el motor le pidió y responde lo que la prueba preparó, igual que lo haría la ventana real.
-/// S177 (spec 0.70): también implementa el cierre de sesión de Microsoft, para que las pruebas preparen
-/// lo que la ventana muestra después del cierre (el ingreso, otra vez sesión activa, o un cierre fallido).
+/// S180 (spec 0.73): también implementa el monitor del camino manual —la prueba dice si la ventana sigue
+/// viva— y su <c>OnInspect</c> deja cambiar la pantalla entre sondeos, como la haría la persona al entrar.
 /// </summary>
-internal sealed class FakeOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagnostics, IOutlookMicrosoftSignOut, IOutlookSessionPageAccountReader
+internal sealed class FakeOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagnostics, IOutlookManualSignInMonitor, IOutlookSessionAccountIdentityReader
 {
     private readonly Queue<OutlookSignInOutcome> _signInOutcomes = new();
     private readonly Queue<bool> _waitResults = new();
@@ -52,20 +52,6 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagno
 
     /// <summary>S150: se ejecuta al descartar la sesión, por si la prueba quiere preparar el estado siguiente.</summary>
     public Action? OnDiscard { get; set; }
-
-    /// <summary>S177: cuántas veces el motor pidió cerrar la sesión de Microsoft; una operación pide una sola.</summary>
-    public int SignOutCalls { get; private set; }
-
-    /// <summary>S177: se ejecuta al cerrar la sesión de Microsoft, por si la prueba quiere cambiar la pantalla.</summary>
-    public Action? OnSignOut { get; set; }
-
-    /// <summary>
-    /// S177: el estado que el cierre de sesión de Microsoft deja en la ventana; por omisión, la pantalla de
-    /// ingreso (como pasa de verdad cuando el cierre rompe la firma silenciosa). Nulo simula un cierre que
-    /// no se pudo hacer; <see cref="OutlookBrowserGate.SessionActive"/> simula la sesión de Windows que
-    /// volvió a abrir el buzón a pesar del cierre.
-    /// </summary>
-    public OutlookBrowserGate? SignOutGate { get; set; } = OutlookBrowserGate.LoginRequired;
 
     /// <summary>Se completa cuando el motor entra a esperar el doble factor (§2.30 r4).</summary>
     public TaskCompletionSource<bool> WaitStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -139,14 +125,26 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagno
     public OutlookScreenSnapshot? LastScreen { get; set; }
 
     /// <summary>
-    /// S179: correos que el barrido del contenido de la página entrega; los prepara la prueba. La lectura
-    /// del doble combina la cuenta de los marcadores (<see cref="SignedInAccount"/>) con estos correos,
-    /// como el navegador real combina los marcadores con el barrido del contenido.
+    /// S180 (spec 0.73): se ejecuta al inspeccionar la ventana, por si la prueba quiere cambiar la pantalla
+    /// entre sondeos del camino manual —como la haría la persona al terminar de iniciar sesión—.
     /// </summary>
-    public List<string> PageAccountEmails { get; } = [];
+    public Action? OnInspect { get; set; }
 
-    /// <summary>S179: cuántas veces el motor pidió la lectura de la cuenta de la página.</summary>
-    public int PageAccountReadCalls { get; private set; }
+    /// <summary>S180: la ventana del camino manual se cerró antes de entrar (la persona la cerró).</summary>
+    public bool WindowClosed { get; set; }
+
+    /// <summary>S180: cuántas veces el camino manual preguntó si la ventana sigue viva.</summary>
+    public int WindowOpenCheckCalls { get; private set; }
+
+    /// <summary>
+    /// S180 (spec 0.73): la identidad que el elemento dedicado del menú de la cuenta muestra; nula es «no se
+    /// pudo leer». Es la fuente oficial de identidad: avala la aceptación de la sesión ya activa y la
+    /// validación después del «Sí» del analista.
+    /// </summary>
+    public string? MenuIdentity { get; set; }
+
+    /// <summary>S180: cuántas veces el motor pidió la lectura de la identidad del menú de la cuenta.</summary>
+    public int MenuReadCalls { get; private set; }
 
     /// <summary>Resultados de ingreso, en orden: el primero es el intento 1 y el segundo el intento 2.</summary>
     public void EnqueueSignIn(params OutlookSignInOutcome[] outcomes)
@@ -201,8 +199,27 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagno
     public Task<OutlookBrowserGate> InspectAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        OnInspect?.Invoke();
 
         return Task.FromResult(Gate);
+    }
+
+    /// <inheritdoc />
+    public Task<bool> IsWindowOpenAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        WindowOpenCheckCalls++;
+
+        return Task.FromResult(!WindowClosed);
+    }
+
+    /// <inheritdoc />
+    public Task<string?> ReadSignedInAccountIdentityAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        MenuReadCalls++;
+
+        return Task.FromResult(MenuIdentity);
     }
 
     public Task<string?> GetSignedInAccountAsync(CancellationToken cancellationToken = default)
@@ -210,24 +227,6 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagno
         cancellationToken.ThrowIfCancellationRequested();
 
         return Task.FromResult(SignedInAccount);
-    }
-
-    /// <inheritdoc />
-    public Task<IReadOnlyList<string>> ReadSessionAccountEmailsAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        PageAccountReadCalls++;
-
-        List<string> emails = [];
-
-        if (SignedInAccount is not null)
-        {
-            emails.Add(SignedInAccount);
-        }
-
-        emails.AddRange(PageAccountEmails);
-
-        return Task.FromResult<IReadOnlyList<string>>(emails);
     }
 
     /// <summary>
@@ -243,19 +242,6 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagno
         OnDiscard?.Invoke();
 
         return Task.CompletedTask;
-    }
-
-    /// <summary>
-    /// S177: cerrar la sesión de Microsoft deja la ventana en la pantalla de ingreso y sin cuenta reportada,
-    /// como pasa de verdad cuando el cierre rompe la firma silenciosa de la cuenta de Windows.
-    /// </summary>
-    public Task<OutlookBrowserGate?> SignOutMicrosoftAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        SignOutCalls++;
-        OnSignOut?.Invoke();
-
-        return Task.FromResult(SignOutGate);
     }
 
     public Task<OutlookSignInOutcome> SignInAsync(

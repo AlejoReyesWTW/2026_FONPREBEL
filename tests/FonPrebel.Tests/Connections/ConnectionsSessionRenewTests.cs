@@ -88,7 +88,7 @@ public sealed class ConnectionsSessionRenewTests
             Result = new OutlookSessionResult(
                 OutlookSessionOutcome.Failed,
                 0,
-                OutlookSessionService.SessionDiscardFailedMessage
+                "No se pudo comprobar la sesión de Outlook en Edge."
                 + " Se vio: título «Bandeja de entrada», sitio outlook.cloud.microsoft, "
                 + "ninguno de los marcadores esperados."),
         };
@@ -113,6 +113,22 @@ public sealed class ConnectionsSessionRenewTests
 
         Assert.False(files.HasRenewAction);
         Assert.False(files.RenewCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task S180_mientras_el_motor_espera_el_ingreso_manual_la_tarjeta_del_correo_lo_dice()
+    {
+        FakeOutlookSessionService session = new();
+        RecordingConnectionMonitor monitor = new();
+        using ConnectionsViewModel viewModel = new(monitor, new FakeSessionRenewal(), session);
+        ConnectionTargetViewModel email = EmailCard(viewModel);
+
+        session.Publish(OutlookSessionPhase.SigningIn, OutlookSessionService.ManualSignInWaitNotice);
+
+        // El estado visible de la tarjeta dice que la aplicación espera el inicio de sesión en la ventana.
+        Assert.Contains(
+            email.LogLines,
+            line => line.Contains("esperando el inicio de sesión", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -4,32 +4,29 @@ using Microsoft.Playwright;
 namespace FonPrebel.Infrastructure.Outlook;
 
 /// <summary>
-/// S177 (spec 0.70): capacidad opcional del navegador de cerrar la sesión de Microsoft —no la del perfil de
-/// Edge ni la de Outlook— desde el extremo de cierre de sesión de Microsoft 365. La implementa el navegador
-/// real con Playwright; los dobles de prueba la implementan cuando la prueba quiere el camino del cierre.
+/// S180 (spec 0.73): capacidad opcional del navegador de decir si su ventana de Edge sigue viva mientras el
+/// motor espera el ingreso manual. La implementa el navegador real con Playwright; los dobles de prueba la
+/// implementan para simular la ventana que la persona cierra antes de entrar.
 /// </summary>
-public interface IOutlookMicrosoftSignOut
+public interface IOutlookManualSignInMonitor
 {
-    /// <summary>
-    /// Cierra la sesión de Microsoft en la ventana abierta y vuelve a navegar a Outlook web. Devuelve el
-    /// estado reconocible de la pantalla al volver —ingreso o «Selección de la cuenta»
-    /// (<see cref="OutlookBrowserGate.LoginRequired"/>), doble factor, sesión activa— y nulo cuando el
-    /// cierre no se pudo hacer (por ejemplo un fallo de red al llegar al extremo de cierre).
-    /// </summary>
-    Task<OutlookBrowserGate?> SignOutMicrosoftAsync(CancellationToken cancellationToken = default);
+    /// <summary>Verdadero mientras la ventana de Edge sigue viva; falso cuando se cerró o murió.</summary>
+    Task<bool> IsWindowOpenAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>
-/// S179 (spec 0.72): capacidad opcional del navegador de leer los correos con forma de cuenta que la página
-/// de Outlook muestra —los marcadores del control de cuenta y un barrido del contenido de la página, mejor
-/// esfuerzo—. La lectura no decide nada: devuelve el conjunto de correos hallados y la decisión la toma el
-/// motor de sesión con la cuenta configurada. La lista queda vacía cuando no se leyó nada: nunca devuelve
-/// una cuenta inventada.
+/// S180 (spec 0.73): capacidad opcional del navegador de leer la <b>identidad de la sesión</b> desde el
+/// elemento dedicado del menú de la cuenta de Outlook —el control «mectrl» de Microsoft con el DOM real que
+/// capturó el analista: <c>#mectrl_currentAccount_secondary</c> muestra el correo completo de la sesión—.
+/// Abre el menú con su disparador, espera el elemento, lee su texto y cierra el menú con Escape. Mejor
+/// esfuerzo: si el menú no aparece o el elemento no deja leer una dirección, devuelve nulo — nunca inventa
+/// una cuenta. Es la fuente de identidad oficial: avala la aceptación de la sesión ya activa y la
+/// validación inmediata después del «Sí» del analista.
 /// </summary>
-public interface IOutlookSessionPageAccountReader
+public interface IOutlookSessionAccountIdentityReader
 {
-    /// <summary>Correos con forma de cuenta que la página muestra, sin duplicar; vacío si no se leyó nada.</summary>
-    Task<IReadOnlyList<string>> ReadSessionAccountEmailsAsync(CancellationToken cancellationToken = default);
+    /// <summary>Correo de la sesión leído del elemento dedicado del menú de la cuenta; nulo si no se leyó.</summary>
+    Task<string?> ReadSignedInAccountIdentityAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -46,12 +43,6 @@ public sealed partial class PlaywrightOutlookBrowser
 
     /// <summary>S166: cuántas líneas de forma de candidatos se escriben como máximo en la bitácora.</summary>
     private const int MaxCandidateShapes = 12;
-
-    /// <summary>
-    /// S177 (spec 0.70): extremo de cierre de sesión de Microsoft 365. Sin <c>post_logout_redirect_uri</c>,
-    /// para no depender de un registro de aplicación; tras el cierre la aplicación vuelve a navegar a Outlook.
-    /// </summary>
-    public const string MicrosoftLogoutUrl = "https://login.microsoftonline.com/common/oauth2/v2.0/logout";
 
     /// <summary>S166: longitud máxima de cada valor del diagnóstico antes de recortarlo.</summary>
     private const int MaxShapeValueLength = 48;
@@ -71,6 +62,73 @@ public sealed partial class PlaywrightOutlookBrowser
         LogAccountDiagnostics(account, shapes);
 
         return account;
+    }
+
+    /// <inheritdoc />
+    /// <summary>
+    /// S180 (spec 0.73): la identidad oficial de la sesión se lee del menú de la cuenta. Abre el menú con su
+    /// disparador —el toggle <c>#mectrl_main_toggle</c> o el botón/ancestro del avatar—, espera a que el
+    /// elemento dedicado esté visible, lee su texto (la dirección completa; la elipsis es sólo CSS) y cierra
+    /// el menú con Escape antes de devolver. Si el menú no aparece o el elemento no deja leer una dirección,
+    /// devuelve nulo sin inventar nada. Mejor esfuerzo: una ventana que se cierra o navega mientras se lee
+    /// deja la lectura sin resultado, sin romper el flujo.
+    /// </summary>
+    public async Task<string?> ReadSignedInAccountIdentityAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            IPage page = RequirePage();
+
+            foreach (string trigger in OutlookAccountSelectors.AccountMenuTriggers)
+            {
+                if (!await AnyVisibleAsync([trigger]).ConfigureAwait(false))
+                {
+                    continue;
+                }
+
+                await ClickFirstVisibleAsync([trigger]).ConfigureAwait(false);
+
+                if (!await WaitForAnyVisibleAsync(
+                        OutlookAccountSelectors.AccountIdentityMarkers,
+                        cancellationToken).ConfigureAwait(false))
+                {
+                    // El disparador no abrió el menú: se cierra por si quedó a medio abrir y se prueba el siguiente.
+                    await TryCloseAccountMenuAsync(page).ConfigureAwait(false);
+
+                    continue;
+                }
+
+                string? identity = await ReadEmailFromMarkersAsync(
+                        OutlookAccountSelectors.AccountIdentityMarkers,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+
+                await TryCloseAccountMenuAsync(page).ConfigureAwait(false);
+
+                return identity;
+            }
+
+            return null;
+        }
+        catch (Exception exception) when (IsBrowserGone(exception))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>S180: cierra el menú de la cuenta con Escape, mejor esfuerzo —si la ventana se cerró o navegó
+    /// mientras se leía, no hay nada que cerrar y el flujo sigue—.</summary>
+    private async Task TryCloseAccountMenuAsync(IPage page)
+    {
+        try
+        {
+            await page.Keyboard.PressAsync("Escape").ConfigureAwait(false);
+        }
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
+        {
+        }
     }
 
     /// <inheritdoc />
@@ -140,63 +198,20 @@ public sealed partial class PlaywrightOutlookBrowser
         await EdgeProfileInitializer.ResetForDiscardAsync(_profileDirectory).ConfigureAwait(false);
     }
 
+    /// <inheritdoc />
     /// <summary>
-    /// S177 (spec 0.70): cierra la sesión de Microsoft —no la del perfil de Edge— para romper la firma
-    /// silenciosa de la cuenta de Windows (SSO/WAM) que vuelve a abrir el buzón después del descarte del
-    /// perfil. Navega al extremo de cierre de sesión de Microsoft 365 (<see cref="MicrosoftLogoutUrl"/>,
-    /// sin <c>post_logout_redirect_uri</c>), espera a que termine, vuelve a navegar a Outlook web y espera el
-    /// asentamiento de S175 antes de mirar la pantalla. Devuelve el estado reconocible de la pantalla, o
-    /// nulo cuando el cierre no se pudo hacer (por ejemplo un fallo de red): el llamador lo dice, no lo
-    /// esconde. Una llamada es un solo cierre; el reintento jamás lo decide este método.
+    /// S180 (spec 0.73): la ventana sigue viva mientras exista un contexto con una página que no esté
+    /// cerrada —la persona pudo cerrar la ventana de Edge a mano o el proceso pudo morir—. Mejor esfuerzo:
+    /// el estado se lee de la instancia de Playwright, sin tocar la página.
     /// </summary>
-    /// <remarks>
-    /// S178 (spec 0.71): la página de cierre es una <b>confirmación con botón</b> —título «Sign out»/
-    /// «Cerrar sesión», <c>fShowButtons</c> y un envío a <c>logoutsession</c>—: tras cargarla se pulsa su
-    /// botón visible (en español o inglés, o el primario de esa página) y se espera a que termine; si no hay
-    /// botón, se sigue igual. Las navegaciones abortadas por la propia redirección del cierre se toleran con
-    /// un reintento único. Si el cierre no se pudo hacer, la causa real queda en la bitácora de errores
-    /// (tipo y mensaje saneados) y el llamador conserva el «Se vio: …».
-    /// S179 (spec 0.72): la vía <b>principal</b> ya no es la URL de cierre sino el <b>menú de la cuenta de
-    /// Outlook</b> (control «mectrl» de Microsoft, con el DOM real que dio el analista): abrir el menú y
-    /// pulsar «Sign in with a different account» o «Sign out» (parcial <c>Wait</c>); la URL de cierre queda
-    /// como <b>respaldo</b> cuando el menú no aparece.
-    /// </remarks>
-    public async Task<OutlookBrowserGate?> SignOutMicrosoftAsync(CancellationToken cancellationToken = default)
+    public Task<bool> IsWindowOpenAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        try
-        {
-            IPage page = RequirePage();
+        IBrowserContext? context = _context;
+        IPage? page = _page;
 
-            // S179 (spec 0.72): vía principal — el menú de la cuenta de Outlook. Si el menú no aparece, el
-            // respaldo es la vía de la URL de cierre con su botón de confirmación (S177/S178).
-            if (await SignOutFromAccountMenuAsync(cancellationToken).ConfigureAwait(false))
-            {
-                await NavigateToleratingAbortedNavigationAsync(page, OutlookMailUrl, cancellationToken)
-                    .ConfigureAwait(false);
-
-                return await WaitForGateAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            await NavigateToleratingAbortedNavigationAsync(page, MicrosoftLogoutUrl, cancellationToken)
-                .ConfigureAwait(false);
-            await WaitUntilLoadedAsync(page, cancellationToken).ConfigureAwait(false);
-
-            await ConfirmMicrosoftSignOutAsync(cancellationToken).ConfigureAwait(false);
-
-            await NavigateToleratingAbortedNavigationAsync(page, OutlookMailUrl, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch (Exception exception) when (IsBrowserGone(exception))
-        {
-            // S178: nunca se silencia la causa —el tipo y el mensaje saneados quedan en la bitácora de errores.
-            LogSignOutFailure(exception);
-
-            return null;
-        }
-
-        return await WaitForGateAsync(cancellationToken).ConfigureAwait(false);
+        return Task.FromResult(context is not null && page is not null && !page.IsClosed);
     }
 
     /// <summary>

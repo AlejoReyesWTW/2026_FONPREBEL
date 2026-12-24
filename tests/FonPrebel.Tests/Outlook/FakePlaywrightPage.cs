@@ -1,5 +1,6 @@
 using System.IO;
 using System.Reflection;
+using System.Text.Json;
 using FonPrebel.Infrastructure.Outlook;
 using Microsoft.Playwright;
 
@@ -13,6 +14,12 @@ namespace FonPrebel.Tests.Outlook;
 public sealed partial class FakeOutlookPageState
 {
     public string Url { get; set; } = "https://outlook.office.com/mail/";
+
+    /// <summary>
+    /// S175 (spec 0.68): la página de mentira responde «complete» a <c>document.readyState</c>, como una
+    /// página que terminó de cargar; la prueba lo pone en falso cuando quiere una página que sigue cargando.
+    /// </summary>
+    public bool ReadyStateComplete { get; set; } = true;
 
     public string Title { get; set; } = "Outlook";
 
@@ -236,6 +243,8 @@ public class FakePageProxy : DispatchProxy
         return name switch
         {
             "get_Url" => State.Url,
+            // S175: el descarte de la sesión lee el contexto de la página de mentira (limpia sus cookies).
+            "get_Context" => FakeContextProxy.From(State),
             "get_Keyboard" => FakeLocatorFactory.Keyboard(State),
             "TitleAsync" => Task.FromResult(State.Title),
             "GotoAsync" => Goto((string)args![0]!),
@@ -250,6 +259,28 @@ public class FakePageProxy : DispatchProxy
     {
         State.Goto(url);
         return Task.FromResult<IResponse?>(null);
+    }
+}
+
+public class FakeContextProxy : DispatchProxy
+{
+    public FakeOutlookPageState State { get; set; } = new();
+
+    public static IBrowserContext From(FakeOutlookPageState state)
+    {
+        IBrowserContext context = DispatchProxy.Create<IBrowserContext, FakeContextProxy>();
+        ((FakeContextProxy)(object)context).State = state;
+
+        return context;
+    }
+
+    protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+    {
+        return targetMethod!.Name switch
+        {
+            "ClearCookiesAsync" => Task.CompletedTask,
+            _ => throw new NotSupportedException($"IContext.{targetMethod.Name}"),
+        };
     }
 }
 
@@ -382,6 +413,12 @@ internal static class FakeLocatorFactory
         {
             string target = argument?.ToString() ?? string.Empty;
             return Task.FromResult(state.EvaluateBoolScript(expression, target));
+        }
+
+        // S175: la lectura del estado de carga de la página del descarte no espera ningún valor de vuelta.
+        if (resultType == typeof(JsonElement) || resultType == typeof(JsonElement?))
+        {
+            return Task.FromResult((JsonElement?)null);
         }
 
         if (resultType == typeof(string))

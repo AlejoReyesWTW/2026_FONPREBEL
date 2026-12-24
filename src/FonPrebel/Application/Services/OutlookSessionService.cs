@@ -172,11 +172,17 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
         if (gate == OutlookBrowserGate.SessionActive)
         {
             // S166: tras el descarte la ventana sigue con una sesión abierta, no hay pantalla de ingreso.
+            // S175 (spec 0.68): el diagnóstico dice qué se vio —título enmascarado, sólo el dominio y el
+            // primer control reconocible— y acompaña al motivo que llega al mini-log de la tarjeta.
+            LogDiscardScreen(browser);
             _logger.LogWarning(
                 "Sesión de Outlook: el descarte no dejó una pantalla de ingreso; el envío de correos se detiene.");
             await MarkSessionAsync(EmailSessionState.CADUCADA, cancellationToken).ConfigureAwait(false);
 
-            return new OutlookSessionResult(OutlookSessionOutcome.Failed, 0, SessionDiscardFailedMessage);
+            return new OutlookSessionResult(
+                OutlookSessionOutcome.Failed,
+                0,
+                AppendScreenSeen(SessionDiscardFailedMessage));
         }
         if (mode == OutlookSessionMode.Validation)
         {
@@ -263,6 +269,30 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
     /// </summary>
     private string AppendScreenSeen(string message) =>
         _screenSeen.Length == 0 ? message : $"{message} Se vio: {_screenSeen}.";
+
+    /// <summary>
+    /// S175 (spec 0.68): cuando después del descarte la ventana sigue con una sesión abierta —no quedó una
+    /// pantalla de ingreso—, la bitácora dice qué se vio, en el mismo formato corto y seguro del diagnóstico
+    /// de S174 (título enmascarado, sólo el dominio y el primer control reconocible, o «ninguno de los
+    /// marcadores esperados»), y ese texto acompaña al motivo que llega al mini-log de la tarjeta.
+    /// </summary>
+    private void LogDiscardScreen(IOutlookBrowser browser)
+    {
+        if (browser is IOutlookScreenDiagnostics { LastScreen: { } screen })
+        {
+            _screenSeen = PlaywrightOutlookBrowser.DescribeSeenScreen(
+                screen.Title,
+                screen.Url,
+                screen.Labels.Count > 0 ? screen.Labels[0] : null);
+
+            _logger.LogWarning(
+                "Pantalla de Outlook tras el descarte: título «{Titulo:l}», dirección {Direccion:l} (estado {Estado:l}); se vio {Visto:l}.",
+                OutlookSessionAccountRules.MaskEmails(screen.Title),
+                screen.Url,
+                screen.StateLabel,
+                _screenSeen);
+        }
+    }
 
     /// <summary>
     /// §2.30 r5 (S150): anota la sesión Activa. La cuenta que reporta el motor la fijan los caminos que saben

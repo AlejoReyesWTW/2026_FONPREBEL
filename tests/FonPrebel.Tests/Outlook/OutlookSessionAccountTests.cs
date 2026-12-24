@@ -176,6 +176,41 @@ public sealed class OutlookSessionAccountTests
         Assert.Equal(EmailSessionState.CADUCADA, (await context.ReadEmailAsync()).SessionState);
     }
 
+    /// <summary>
+    /// S175 (spec 0.68): cuando después del descarte la ventana sigue con una sesión abierta, el diagnóstico
+    /// dice qué se vio —título enmascarado, sólo el dominio, sin la cuenta ni rutas ni parámetros— y acompaña
+    /// al motivo que llega a la tarjeta, en el mismo formato «Se vio: …» del diagnóstico de S174.
+    /// </summary>
+    [Fact]
+    public async Task S175_si_tras_el_descarte_sigue_la_sesion_activa_el_diagnostico_dice_que_se_vio()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        context.Browser.Gate = OutlookBrowserGate.SessionActive;
+        context.Browser.OnDiscard = () => context.Browser.Gate = OutlookBrowserGate.SessionActive;
+        context.Browser.LastScreen = OutlookScreenSnapshot.Create(
+            OutlookBrowserGate.SessionActive,
+            "Bandeja de seguros.fonprebel@ejemplo.test",
+            "https://outlook.cloud.microsoft/mail/?auth=2",
+            []);
+
+        OutlookSessionResult result = await context.Service.EnsureSessionAsync();
+
+        Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
+
+        Assert.Contains("Se vio: título «Bandeja de usuario@dominio»", result.Message, StringComparison.Ordinal);
+        Assert.Contains("sitio outlook.cloud.microsoft", result.Message, StringComparison.Ordinal);
+        Assert.Contains("ninguno de los marcadores esperados", result.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(Account, result.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("auth=2", result.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("\\", result.Message, StringComparison.Ordinal);
+
+        string log = Join(context.ExecutionLogLines());
+        Assert.Contains("el descarte no dejó una pantalla de ingreso", log, StringComparison.Ordinal);
+        Assert.Contains("se vio título «Bandeja de usuario@dominio»", log, StringComparison.Ordinal);
+        Assert.DoesNotContain(Account, log, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("seguros.fonprebel@ejemplo.test", "seguros.fonprebel@ejemplo.test", true, false)]
     [InlineData(" SEGUROS.FONPREBEL@ejemplo.test ", "seguros.fonprebel@ejemplo.test", true, false)]

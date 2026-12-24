@@ -65,7 +65,8 @@ public sealed partial class PlaywrightOutlookBrowser
         IPage page,
         Serilog.ILogger? logger = null,
         TimeSpan? stepTimeout = null,
-        TimeSpan? pollInterval = null)
+        TimeSpan? pollInterval = null,
+        TimeSpan? hostSettle = null)
         : this(profileDirectory)
     {
         _page = page;
@@ -73,6 +74,7 @@ public sealed partial class PlaywrightOutlookBrowser
         _sendStepTimeout = stepTimeout ?? StepTimeout;
         _sendPollInterval = pollInterval ?? PollInterval;
         _gateStepTimeout = stepTimeout ?? StepTimeout;
+        _hostSettleTime = hostSettle ?? HostSettleTime;
     }
 
     /// <summary>

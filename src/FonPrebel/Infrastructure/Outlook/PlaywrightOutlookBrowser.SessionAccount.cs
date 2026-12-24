@@ -43,6 +43,12 @@ public sealed partial class PlaywrightOutlookBrowser
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        // S175 (spec 0.68): después de un descarte la redirección del servidor hacia la pantalla de ingreso
+        // puede tardar más que la ventana de siempre, así que la ventana de asentamiento del atajo del host
+        // se alarga en este navegador: sin eso, una lectura a destiempo daba la sesión por activa mientras
+        // la página todavía iba hacia el ingreso.
+        _hostSettleTime = DiscardHostSettleTime;
+
         // §2.30 r27: se limpia sólo la sesión guardada en el perfil propio de la aplicación —las cookies y el
         // almacenamiento del sitio—; el perfil no se borra y el Edge personal del usuario no se toca.
         IBrowserContext? context = _context;

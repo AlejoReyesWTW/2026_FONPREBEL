@@ -87,6 +87,12 @@ public sealed partial class FakeOutlookPageState
 
     public bool EvaluateBoolScript(string expression, string target)
     {
+        // S175 (spec 0.68): el atajo del host pregunta por el estado de carga de la página.
+        if (expression.Contains("readyState", StringComparison.Ordinal))
+        {
+            return ReadyStateComplete;
+        }
+
         if (expression.Contains("s110-send-blocked", StringComparison.OrdinalIgnoreCase))
         {
             return SendBlockedByOverlay;

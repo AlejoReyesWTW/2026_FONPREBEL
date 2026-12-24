@@ -81,6 +81,31 @@ public sealed class ConnectionsSessionRenewTests
     }
 
     [Fact]
+    public async Task S175_el_reingreso_que_no_dejo_pantalla_de_ingreso_deja_en_el_mini_log_lo_que_se_vio()
+    {
+        FakeSessionRenewal renewal = new()
+        {
+            Result = new OutlookSessionResult(
+                OutlookSessionOutcome.Failed,
+                0,
+                OutlookSessionService.SessionDiscardFailedMessage
+                + " Se vio: título «Bandeja de entrada», sitio outlook.cloud.microsoft, "
+                + "ninguno de los marcadores esperados."),
+        };
+        using ConnectionsViewModel viewModel = new(new RecordingConnectionMonitor(), renewal);
+        ConnectionTargetViewModel email = EmailCard(viewModel);
+
+        await email.RenewCommand.ExecuteAsync(null);
+
+        string miniLog = string.Join('\n', email.LogLines);
+        Assert.Contains("Reingreso:", miniLog, StringComparison.Ordinal);
+        Assert.Contains("Se vio:", miniLog, StringComparison.Ordinal);
+        Assert.Contains("sitio outlook.cloud.microsoft", miniLog, StringComparison.Ordinal);
+        Assert.DoesNotContain("@", miniLog, StringComparison.Ordinal);
+        Assert.DoesNotContain("\\", miniLog, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task S166_la_tarjeta_de_archivos_no_ofrece_renovar()
     {
         using ConnectionsViewModel viewModel = new(new RecordingConnectionMonitor(), new FakeSessionRenewal());
@@ -132,16 +157,19 @@ public sealed class ConnectionsSessionRenewTests
             IsChecking: false,
             []);
 
-    /// <summary>Doble del reingreso: cuenta las veces que la pantalla lo pidió.</summary>
+    /// <summary>Doble del reingreso: cuenta las veces que la pantalla lo pidió y responde lo que la prueba deja.</summary>
     private sealed class FakeSessionRenewal : IOutlookSessionRenewal
     {
         public int Calls { get; private set; }
+
+        /// <summary>S175: el resultado que devuelve el reingreso; por omisión, la sesión activa.</summary>
+        public OutlookSessionResult Result { get; set; } = FakeOutlookSessionService.ActiveResult;
 
         public Task<OutlookSessionResult> RenewAsync(CancellationToken cancellationToken = default)
         {
             Calls++;
 
-            return Task.FromResult(FakeOutlookSessionService.ActiveResult);
+            return Task.FromResult(Result);
         }
     }
 

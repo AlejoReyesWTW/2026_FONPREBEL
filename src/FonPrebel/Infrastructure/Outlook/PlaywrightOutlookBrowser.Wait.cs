@@ -64,4 +64,77 @@ public sealed partial class PlaywrightOutlookBrowser
 
         return false;
     }
+
+    /// <summary>
+    /// S175 (spec 0.68): ventana de asentamiento del atajo del host de Outlook. La dirección tiene que
+    /// seguir siendo de un host de Outlook durante toda la ventana para que el atajo dé la sesión por
+    /// activa; mientras la página redirige, no.
+    /// </summary>
+    internal static readonly TimeSpan HostSettleTime = TimeSpan.FromMilliseconds(1500);
+
+    /// <summary>
+    /// S175 (spec 0.68): ventana más larga después de un descarte, porque la redirección del servidor
+    /// hacia la pantalla de ingreso puede tardar más que la ventana de siempre.
+    /// </summary>
+    internal static readonly TimeSpan DiscardHostSettleTime = TimeSpan.FromSeconds(5);
+
+    /// <summary>S175: sondeo de la dirección durante el asentamiento.</summary>
+    private static readonly TimeSpan SettlePollInterval = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>S175: la página terminó de cargar cuando el documento llegó a «complete».</summary>
+    private const string PageLoadedScript = "() => document.readyState === 'complete'";
+
+    /// <summary>S175: la ventana de asentamiento vigente de esta instancia; el descarte la alarga.</summary>
+    private TimeSpan _hostSettleTime = HostSettleTime;
+
+    /// <summary>
+    /// S175 (spec 0.68): el atajo del host de Outlook sólo cuenta con la página cargada y con la dirección
+    /// estable durante toda la ventana de asentamiento. Si la dirección no es de un host de Outlook, si la
+    /// página no terminó de cargar o si la dirección se mueve durante la ventana —la redirección al ingreso
+    /// aterrizó—, el atajo no cuenta y la pantalla se sigue mirando con sus marcadores.
+    /// </summary>
+    private async Task<bool> IsMailboxHostSettledAsync(CancellationToken cancellationToken)
+    {
+        IPage page = RequirePage();
+        string url = page.Url;
+
+        if (!OutlookScreenMarkers.IsMailboxHost(url)
+            || !await IsPageLoadedAsync(page).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        DateTime deadline = DateTime.UtcNow.Add(_hostSettleTime);
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await Task.Delay(SettlePollInterval, cancellationToken).ConfigureAwait(false);
+
+            if (!string.Equals(page.Url, url, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (DateTime.UtcNow >= deadline)
+            {
+                break;
+            }
+        }
+
+        return await IsPageLoadedAsync(page).ConfigureAwait(false);
+    }
+
+    /// <summary>S175: mejor esfuerzo —una ventana que se cierra mientras se lee deja el atajo sin contar.</summary>
+    private static async Task<bool> IsPageLoadedAsync(IPage page)
+    {
+        try
+        {
+            return await page.EvaluateAsync<bool>(PageLoadedScript).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
+        {
+            return false;
+        }
+    }
 }

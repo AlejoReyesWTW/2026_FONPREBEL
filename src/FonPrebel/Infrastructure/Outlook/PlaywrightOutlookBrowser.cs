@@ -198,9 +198,12 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
                 || await AnyVisibleAsync(OutlookAccountChooser.PageSelectors).ConfigureAwait(false));
         // S78 (T26): en un host de Outlook web sin pantalla de ingreso la sesión está activa aunque el DOM
         // real de la bandeja no coincida con los marcadores; los marcadores quedan como camino rápido.
+        // S175 (spec 0.68): el atajo del host sólo cuenta con la página cargada y la dirección estable
+        // durante la ventana de asentamiento (más larga después de un descarte): mientras la página sigue
+        // redirigiendo al ingreso, el atajo no da la sesión por activa.
         bool mailbox = !twoFactor && !login
             && (await AnyVisibleAsync(MailboxMarkers).ConfigureAwait(false)
-                || OutlookScreenMarkers.IsMailboxHost(RequirePage().Url));
+                || await IsMailboxHostSettledAsync(cancellationToken).ConfigureAwait(false));
 
         OutlookBrowserGate gate = OutlookScreenMarkers.ClassifyScreen(twoFactor, login, mailbox);
         await RecordLastScreenAsync(gate).ConfigureAwait(false);

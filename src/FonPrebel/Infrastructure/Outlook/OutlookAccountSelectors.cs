@@ -70,8 +70,6 @@ internal static class OutlookAccountSelectors
     [
         "[data-automationid=\"fromButton\"]",
         "[data-automationid=\"fromField\"]",
-        "[data-automationid*=\"from\" i]",
-        "button[id*=\"from\" i]",
         "button[aria-label=\"De\"]",
         "button[aria-label=\"From\"]",
         "[role=\"button\"][aria-label=\"De\"]",

@@ -76,7 +76,13 @@ public sealed class EmailConnectionProbe : IConnectionProbe, IEmailAccountProbe
     }
 
     /// <inheritdoc />
-    public async Task<ConnectionProbeResult> ProbeAsync(CancellationToken cancellationToken = default)
+    public Task<ConnectionProbeResult> ProbeAsync(CancellationToken cancellationToken = default) =>
+        ProbeAsync(automaticCheck: false, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<ConnectionProbeResult> ProbeAsync(
+        bool automaticCheck,
+        CancellationToken cancellationToken = default)
     {
         DateTimeOffset attemptedAt = DateTimeOffset.UtcNow;
 
@@ -108,7 +114,7 @@ public sealed class EmailConnectionProbe : IConnectionProbe, IEmailAccountProbe
 
         Stopwatch stopwatch = Stopwatch.StartNew();
         ConnectionProbeResult result = await _connectionCheck
-            .CheckAsync(settings, cancellationToken)
+            .CheckAsync(settings, cancellationToken, automaticCheck)
             .ConfigureAwait(false);
 
         stopwatch.Stop();

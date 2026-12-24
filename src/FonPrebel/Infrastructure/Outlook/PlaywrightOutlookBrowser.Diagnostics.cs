@@ -53,6 +53,12 @@ public sealed partial class PlaywrightOutlookBrowser
 
     private readonly Serilog.ILogger? _logger;
 
+    /// <summary>
+    /// S172: conductor de Playwright que la apertura usa en vez del real, para las pruebas del ciclo de vida
+    /// del contexto propio. Nulo usa <see cref="Playwright.CreateAsync"/>, el camino de siempre.
+    /// </summary>
+    internal IPlaywright? PlaywrightOverride { get; set; }
+
     /// <summary>Constructor de prueba: usa una página de Playwright ya preparada y tiempos cortos.</summary>
     internal PlaywrightOutlookBrowser(
         string profileDirectory,

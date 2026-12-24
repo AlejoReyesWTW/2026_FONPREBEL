@@ -432,6 +432,78 @@ public sealed class OutlookConnectionCheckTests : IDisposable
     }
 
     /// <summary>
+    /// S172 (T119): la verificación automática con la sesión confirmada y vigente —estado ACTIVA comprobado
+    /// dentro de la ventana del intervalo configurado y con la cuenta registrada igual a la configurada—
+    /// devuelve «activa» leyendo el estado guardado, sin abrir Edge (el analista: «ya no se abre más para la
+    /// verificación»; antes cada ciclo de dos minutos lanzaba Edge en segundo plano).
+    /// </summary>
+    [Fact]
+    public async Task S172_la_verificacion_automatica_con_sesion_activa_y_vigente_no_abre_edge()
+    {
+        await SetRegisteredAsync(Account);
+        EmailSettings settings = new(Account, true, EmailSessionState.ACTIVA, DateTime.UtcNow.AddSeconds(-30));
+
+        ConnectionProbeResult result = await CheckAutomatic(settings);
+
+        Assert.Equal(ConnectionProbeStatus.Online, result.Status);
+        Assert.True(result.Responded);
+        Assert.Contains("la sesión de Outlook está activa", result.Message, StringComparison.Ordinal);
+        Assert.Equal(0, _session.EnsureCalls);
+    }
+
+    [Fact]
+    public async Task S172_la_verificacion_automatica_con_sesion_vieja_comprueba_de_verdad_por_edge()
+    {
+        await SetRegisteredAsync(Account);
+        EmailSettings settings = new(Account, true, EmailSessionState.ACTIVA, DateTime.UtcNow.AddMinutes(-10));
+
+        ConnectionProbeResult result = await CheckAutomatic(settings);
+
+        Assert.Equal(1, _session.EnsureCalls);
+        Assert.Equal(OutlookSessionMode.Validation, _session.LastMode);
+    }
+
+    [Fact]
+    public async Task S172_la_verificacion_automatica_con_estado_desconocido_comprueba_de_verdad_por_edge()
+    {
+        await SetRegisteredAsync(Account);
+        EmailSettings settings = new(Account, true, SessionState: null, SessionCheckedAtUtc: null);
+
+        ConnectionProbeResult result = await CheckAutomatic(settings);
+
+        Assert.Equal(1, _session.EnsureCalls);
+    }
+
+    [Fact]
+    public async Task S172_la_verificacion_automatica_sin_cuenta_registrada_coincidente_comprueba_de_verdad()
+    {
+        await SetRegisteredAsync(OtherAccount);
+        EmailSettings settings = new(Account, true, EmailSessionState.ACTIVA, DateTime.UtcNow.AddSeconds(-30));
+
+        ConnectionProbeResult result = await CheckAutomatic(settings);
+
+        // La sesión guardada no está confirmada con la cuenta configurada: no hay atajo.
+        Assert.Equal(1, _session.EnsureCalls);
+        Assert.True(result.SessionAccountMismatch);
+    }
+
+    [Fact]
+    public async Task S172_la_comprobacion_manual_nunca_usa_el_atajo_de_estado_guardado()
+    {
+        await SetRegisteredAsync(Account);
+        EmailSettings settings = new(Account, true, EmailSessionState.ACTIVA, DateTime.UtcNow.AddSeconds(-30));
+
+        ConnectionProbeResult result = await _check.CheckAsync(settings);
+
+        // «Comprobar conexión» es del analista: valida de verdad por Edge aunque la sesión guardada esté vigente.
+        Assert.Equal(1, _session.EnsureCalls);
+    }
+
+    /// <summary>Llama a la comprobación como la llama el ciclo automático del monitor (S172).</summary>
+    private Task<ConnectionProbeResult> CheckAutomatic(EmailSettings settings) =>
+        _check.CheckAsync(settings, CancellationToken.None, automaticCheck: true);
+
+    /// <summary>
     /// Doble de la sesión que se queda esperando dentro de <see cref="EnsureSessionAsync"/>: la prueba decide
     /// cuándo termina la comprobación real.
     /// </summary>

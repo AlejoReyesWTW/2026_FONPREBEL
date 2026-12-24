@@ -118,5 +118,14 @@ internal sealed class ConnectionProbeTestContext : IDisposable
         Assert.True(result.Succeeded, "El intervalo de verificación debe guardarse en la base temporal.");
     }
 
+    public async Task SetAutoCheckEnabledAsync(bool? enabled)
+    {
+        ConfigurationWriteResult result = await ConfigurationStore.WriteBoolAsync(
+            AppConfigurationKeys.AutoCheckEnabled,
+            enabled);
+
+        Assert.True(result.Succeeded, "El interruptor de verificación automática debe guardarse en la base temporal.");
+    }
+
     public void Dispose() => Database.Dispose();
 }

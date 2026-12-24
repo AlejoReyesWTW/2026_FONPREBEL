@@ -15,20 +15,16 @@ namespace FonPrebel.Infrastructure.Outlook;
 /// </summary>
 /// <remarks>
 /// <para>
-/// El estado de la sesión lo anota el motor (<see cref="OutlookSessionService"/>) cada vez que comprueba la
-/// sesión (§2.30 r5), y también cada comprobación real de esta clase, porque pasa por el mismo motor.
-/// </para>
-/// <para>
-/// La comprobación tiene tope de espera (R4-001, S69): si no termina dentro de <see cref="ValidationWaitLimit"/>,
-/// se cancela y lo informa en vez de esperar para siempre; el envío conserva su espera sin tope (§2.30 r4).
+/// El estado de la sesión lo anota el motor cada vez que la comprueba (§2.30 r5). La comprobación tiene tope
+/// de espera (R4-001, S69); el envío conserva su espera sin tope (§2.30 r4).
 /// </para>
 /// <para>
 /// La regla es la misma de siempre: nunca verde sin comprobación real. Sin correo activo es «sin configurar»
 /// y no se pide la sesión; si la sesión queda activa, el correo responde; si no queda activa tras los intentos
-/// de ingreso o si Edge falla, falla con su motivo; sin contraseña utilizable sigue desconocido en vez de
-/// afirmar que funciona. S102: la validación corre headless; si Outlook pide verificación en dos pasos informa
-/// gris «requiere verificación en dos pasos» de inmediato, sin abrir ventana visible ni esperar. Sólo el camino
-/// de respaldo —con el perfil de Edge tomado por una tanda de envío— informa lo que la base ya tenía guardado.
+/// de ingreso o si Edge falla, falla con su motivo; sin contraseña utilizable sigue desconocido. S102: la
+/// validación corre headless; si Outlook pide verificación en dos pasos informa gris de inmediato. Sólo el
+/// camino de respaldo —con el perfil tomado por una tanda de envío— informa lo que la base ya tenía guardado,
+/// y desde S172 (spec 0.66) también la verificación automática con la sesión confirmada y vigente.
 /// </para>
 /// </remarks>
 public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
@@ -54,11 +50,7 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
     /// <summary>S102: motivo gris cuando la comprobación headless encontró verificación en dos pasos.</summary>
     public const string VerificationRequiredReason = "requiere verificación en dos pasos";
 
-    /// <summary>
-    /// Tope de espera de la validación de la conexión (R4-001, S69): si Outlook pide verificación en dos pasos
-    /// o Edge se cuelga, la comprobación no puede bloquear el rechequeo de cada dos minutos ni la tanda de envío
-    /// que espera el perfil. Sólo acota esta comprobación; el envío conserva su espera sin tope (§2.30 r4).
-    /// </summary>
+    /// <summary>Tope de espera de la validación (R4-001, S69): el envío conserva su espera sin tope (§2.30 r4).</summary>
     public static readonly TimeSpan ValidationWaitLimit = TimeSpan.FromMinutes(2);
 
     private const string TargetKey = "email";
@@ -71,10 +63,8 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
     private readonly TimeSpan _waitLimit;
 
     /// <param name="session">Motor de la sesión de Outlook: es quien valida de verdad la sesión por Edge.</param>
-    /// <param name="profileLock">Arriendo del perfil de Edge: mientras una tanda de envío lo tiene tomado, la
-    /// comprobación lee el estado guardado y no abre otro navegador sobre la misma carpeta.</param>
-    /// <param name="configurationStore">Configuración local: acá vive la cuenta registrada de la sesión
-    /// (<c>Outlook.SessionAccount</c>, S166) que la comprobación nombra y compara con la configurada.</param>
+    /// <param name="profileLock">Arriendo del perfil: con una tanda de envío tomado, la comprobación lee el estado guardado.</param>
+    /// <param name="configurationStore">Configuración local: acá vive la cuenta registrada de la sesión (S166).</param>
     /// <param name="waitLimit">Tope de espera de la validación; por omisión <see cref="ValidationWaitLimit"/>.</param>
     public OutlookSessionConnectionCheck(
         IOutlookSessionService session,
@@ -98,7 +88,8 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
     /// <inheritdoc />
     public async Task<ConnectionProbeResult> CheckAsync(
         EmailSettings settings,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool automaticCheck = false)
     {
         ArgumentNullException.ThrowIfNull(settings);
         cancellationToken.ThrowIfCancellationRequested();
@@ -119,6 +110,14 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
         using IDisposable? lease = _profileLock.TryEnter();
 
         if (lease is null)
+        {
+            return await StoredState(settings, attemptedAt).ConfigureAwait(false);
+        }
+
+        // S172: la verificación automática con la sesión confirmada y vigente (ACTIVA, comprobada dentro de
+        // la ventana del intervalo configurado y con la cuenta registrada igual a la configurada) lee el
+        // estado guardado sin abrir Edge; la manual y la del envío nunca usan ese atajo.
+        if (automaticCheck && await HasConfirmedFreshSessionAsync(settings, account, attemptedAt).ConfigureAwait(false))
         {
             return await StoredState(settings, attemptedAt).ConfigureAwait(false);
         }
@@ -198,6 +197,36 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
         }, mismatch);
     }
 
+    /// <summary>
+    /// S172: la sesión guardada está confirmada y vigente cuando el estado es ACTIVA, se comprobó dentro de
+    /// la ventana del intervalo configurado (el mismo que cubre el ciclo automático; sin valor se usa el
+    /// confirmado por el spec, 2 minutos) y la cuenta registrada coincide con la configurada.
+    /// </summary>
+    private async Task<bool> HasConfirmedFreshSessionAsync(EmailSettings settings, string account, DateTimeOffset attemptedAt)
+    {
+        if (settings.SessionState is not EmailSessionState.ACTIVA
+            || settings.SessionCheckedAtUtc is not DateTime checkedAtUtc)
+        {
+            return false;
+        }
+
+        ConfigurationDurationResult read = await _configurationStore
+            .ReadDurationAsync(AppConfigurationKeys.AutoCheckMinutes, ConfigurationTimeUnit.Minutes)
+            .ConfigureAwait(false);
+        TimeSpan interval = read.Succeeded && read.Value is TimeSpan configured && configured > TimeSpan.Zero
+            ? configured
+            : TimeSpan.FromMinutes(2);
+
+        if (DateTime.UtcNow - checkedAtUtc > interval)
+        {
+            return false;
+        }
+
+        string? registered = await ReadRegisteredSessionAccountAsync(CancellationToken.None, attemptedAt).ConfigureAwait(false);
+
+        return OutlookSessionAccountRules.Matches(registered, account);
+    }
+
     /// <summary>Sin correo activo no hay sesión que comprobar: no se abre el navegador.</summary>
     private static ConnectionProbeResult NotConfigured(DateTimeOffset attemptedAt) =>
         ConnectionProbeResult.Unchecked(
@@ -207,10 +236,7 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
             NotConfiguredReason,
             "Sin comprobar: sin configurar. Falta el correo activo en Configuración.");
 
-    /// <summary>
-    /// Lectura pasiva del estado que la base ya guarda: es el camino de respaldo mientras una tanda de envío
-    /// tiene tomado el perfil de Edge. Como no hay red que medir, informa cero.
-    /// </summary>
+    /// <summary>Lectura pasiva del estado guardado: el camino de respaldo con el perfil tomado; informa cero.</summary>
     private async Task<ConnectionProbeResult> StoredState(EmailSettings settings, DateTimeOffset attemptedAt)
     {
         const long durationMilliseconds = 0;
@@ -258,16 +284,12 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
             account);
     }
 
-    /// <summary>
-    /// La cuenta que se está probando, tal como la guarda Configuración (S71). Las líneas del chequeo
-    /// nombran la cuenta y nunca la contraseña.
-    /// </summary>
+    /// <summary>La cuenta que se está probando, tal como la guarda Configuración (S71); nunca la contraseña.</summary>
     private static string AccountOf(EmailSettings settings) => settings.Account?.Trim() ?? string.Empty;
 
     /// <summary>
-    /// §2.30 r29 (spec 0.61, S166): la cuenta con la que corresponde la sesión es la que la aplicación registró
-    /// al iniciar sesión en su perfil propio. Si coincide con la configurada, la línea la nombra como cuenta de
-    /// la sesión; si no hay registro o la registrada es otra, la línea lo dice con honestidad y nombra la
+    /// §2.30 r29 (spec 0.61, S166): la cuenta de la sesión es la registrada al iniciar sesión en el perfil
+    /// propio. Si coincide con la configurada, la línea la nombra; si no, lo dice con honestidad y nombra la
     /// configurada sólo como configurada (nunca la cuenta ajena).
     /// </summary>
     internal static string SessionAccountNote(string? registered, string configured)
@@ -282,10 +304,7 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
             : "la cuenta registrada de la sesión no es la configurada; la configurada es " + configured;
     }
 
-    /// <summary>
-    /// S166: verdadero sólo cuando hay una cuenta registrada distinta de la configurada. Sin registro no hay
-    /// desajuste: el primer ingreso lo deja registrado.
-    /// </summary>
+    /// <summary>S166: verdadero sólo con una cuenta registrada distinta de la configurada; sin registro no hay desajuste.</summary>
     internal static bool IsSessionMismatch(string? registered, string configured) =>
         !string.IsNullOrWhiteSpace(registered)
         && !string.IsNullOrWhiteSpace(configured)
@@ -340,10 +359,7 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
         }
     }
 
-    /// <summary>
-    /// Tope legible para el mensaje: minutos cuando llega a un minuto, segundos cuando es menor, con singular
-    /// y plural.
-    /// </summary>
+    /// <summary>Tope legible: minutos desde un minuto, segundos por debajo, con singular y plural.</summary>
     private static string Minutes(TimeSpan limit)
     {
         if (limit >= TimeSpan.FromMinutes(1))
@@ -356,10 +372,7 @@ public sealed class OutlookSessionConnectionCheck : IEmailConnectionCheck
         return seconds == 1 ? "1 segundo" : seconds.ToString(CultureInfo.InvariantCulture) + " segundos";
     }
 
-    /// <summary>
-    /// Pasa a minúscula sólo la primera letra, para encadenar el texto del motor tras «Responde: » o
-    /// «Sin comprobar: » sin tocar el resto del mensaje.
-    /// </summary>
+    /// <summary>Pasa a minúscula sólo la primera letra, para encadenar el texto del motor sin tocar el resto.</summary>
     private static string LowerFirst(string text)
     {
         if (string.IsNullOrEmpty(text) || !char.IsLetter(text[0]))

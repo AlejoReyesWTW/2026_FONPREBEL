@@ -41,6 +41,54 @@ public sealed class ConnectionMonitorTests
         await monitor.StopAsync(CancellationToken.None);
     }
 
+    /// <summary>
+    /// S172 (T119): el interruptor «Verificar la conexión automáticamente» apagado detiene el ciclo
+    /// automático (ninguna sonda corre, así que no se abre Edge cada dos minutos); la comprobación manual
+    /// del botón «Comprobar conexión» sigue funcionando.
+    /// </summary>
+    [Fact]
+    public async Task S172_con_el_interruptor_apagado_el_ciclo_automatico_no_comprueba_y_la_manual_si()
+    {
+        using ConnectionProbeTestContext context = new();
+        await context.SetAutoCheckEnabledAsync(false);
+        using StepConnectionMonitorDelay delay = new();
+        FakeConnectionProbe files = new("file-server", "Servidor de archivos");
+        FakeConnectionProbe mail = new("email", "Correo");
+        using ConnectionMonitor monitor = CreateMonitor(new IConnectionProbe[] { files, mail }, context, delay);
+
+        await monitor.StartAsync(CancellationToken.None);
+        await StepConnectionMonitorDelay.WaitUntilAsync(() => monitor.LastCycleAtUtc is not null, WaitBudget);
+
+        // El ciclo corrió, pero con el interruptor apagado ninguna sonda se comprueba sola.
+        Assert.NotNull(monitor.LastCycleAtUtc);
+        Assert.Equal(0, files.Calls);
+        Assert.Equal(0, mail.Calls);
+
+        // La comprobación manual del analista sigue, con el interruptor apagado.
+        await monitor.CheckNowAsync("file-server");
+        Assert.Equal(1, files.Calls);
+
+        await monitor.StopAsync(CancellationToken.None);
+    }
+
+    /// <summary>S172: con el interruptor encendido, o sin valor guardado, el ciclo automático corre como siempre.</summary>
+    [Fact]
+    public async Task S172_el_interruptor_encendido_deja_el_ciclo_automatico_como_siempre()
+    {
+        using ConnectionProbeTestContext context = new();
+        await context.SetAutoCheckEnabledAsync(true);
+        using StepConnectionMonitorDelay delay = new();
+        FakeConnectionProbe files = new("file-server", "Servidor de archivos");
+        using ConnectionMonitor monitor = CreateMonitor(new IConnectionProbe[] { files }, context, delay);
+
+        await monitor.StartAsync(CancellationToken.None);
+        await StepConnectionMonitorDelay.WaitUntilAsync(() => files.Calls >= 1, WaitBudget);
+
+        Assert.Equal(1, files.Calls);
+
+        await monitor.StopAsync(CancellationToken.None);
+    }
+
     [Fact]
     public async Task The_interval_is_read_from_the_configuration_on_every_cycle()
     {

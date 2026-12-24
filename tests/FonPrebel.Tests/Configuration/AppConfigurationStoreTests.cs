@@ -22,6 +22,7 @@ public sealed class AppConfigurationStoreTests
         "Output.ReportsFolder",
         "Output.DiscardedFolder",
         "Connections.AutoCheckMinutes",
+        "Connections.AutoCheckEnabled",
         "Mail.ProxyEnabled",
         "Mail.ProxyText",
         "Mail.SendTimeoutSeconds",
@@ -32,7 +33,7 @@ public sealed class AppConfigurationStoreTests
     };
 
     [Fact]
-    public async Task EnsureDefaults_seeds_only_the_two_confirmed_values()
+    public async Task EnsureDefaults_seeds_only_the_three_confirmed_values()
     {
         using TestDatabase database = new();
         database.Migrate();
@@ -48,8 +49,13 @@ public sealed class AppConfigurationStoreTests
         Assert.Equal("2", rows["Connections.AutoCheckMinutes"]);
         Assert.Equal("true", rows["Database.WalEnabled"]);
 
+        // S172 (T119): el interruptor de la verificación automática llega encendido por omisión.
+        Assert.Equal("true", rows["Connections.AutoCheckEnabled"]);
+
         string?[] pending = rows
-            .Where(row => row.Key is not ("Connections.AutoCheckMinutes" or "Database.WalEnabled"))
+            .Where(row => row.Key is not ("Connections.AutoCheckMinutes"
+                or "Database.WalEnabled"
+                or "Connections.AutoCheckEnabled"))
             .Select(row => row.Value)
             .ToArray();
 

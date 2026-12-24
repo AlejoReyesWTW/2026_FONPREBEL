@@ -288,14 +288,23 @@
                 </StackPanel>
             </shared:SettingsCard>
 
-            <!-- Intervalos y concurrencia: sólo la verificación automática trae valor confirmado. -->
+            <!-- Intervalos y concurrencia: el intervalo confirmado y el interruptor de la verificación automática (S172). -->
             <shared:SettingsCard Section="{Binding Intervals}"
                                  IsMandatory="{Binding Intervals.IsMandatoryCard}"
                                  IsComplete="{Binding Intervals.IsComplete}">
                 <StackPanel>
                     <TextBlock Style="{StaticResource PageSectionNote}" TextWrapping="Wrap"
-                               Text="La verificación automática corre cada 2 minutos." />
-                    <ItemsControl ItemsSource="{Binding Intervals.Fields}" ItemTemplate="{StaticResource ValidatedFieldTemplate}" />
+                               Text="La verificación automática corre cada 2 minutos mientras el interruptor esté encendido." />
+                    <!-- S172: los campos se muestran de a uno; el interruptor no lleva caja de texto, sólo el switch. -->
+                    <ContentControl Content="{Binding Intervals.AutoCheckMinutes}" ContentTemplate="{StaticResource ValidatedFieldTemplate}" />
+                    <layout:ResponsiveColumnsPanel Style="{StaticResource PageFormRow}">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource PageFormLabel}" Text="Verificar la conexión automáticamente" />
+                            <TextBlock Style="{StaticResource PageFormHint}" TextWrapping="Wrap"
+                                       Text="Encendido, la conexión se comprueba automáticamente cada intervalo; apagado, sólo con «Comprobar conexión» y al enviar correos." />
+                        </StackPanel>
+                        <ui:ToggleSwitch IsChecked="{Binding Intervals.IsAutoCheckEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </layout:ResponsiveColumnsPanel>
                 </StackPanel>
             </shared:SettingsCard>
         </layout:SpacedStackPanel>

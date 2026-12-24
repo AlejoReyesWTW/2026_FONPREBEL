@@ -174,16 +174,36 @@ public sealed class EmailConnectionProbeTests
         Assert.NotNull(result.DurationMilliseconds);
     }
 
+    /// <summary>S172: la sonda transmite al mecanismo si la comprobación es automática o no.</summary>
+    [Fact]
+    public async Task S172_la_sonda_transmite_la_comprobacion_automatica_al_mecanismo()
+    {
+        using ConnectionProbeTestContext context = new();
+        await context.SetEmailAsync(Account, "contrasena-de-prueba");
+        FakeEmailConnectionCheck check = new();
+
+        await context.CreateEmailProbe(check).ProbeAsync(automaticCheck: true);
+        Assert.True(check.ReceivedAutomatic);
+
+        await context.CreateEmailProbe(check).ProbeAsync();
+        Assert.False(check.ReceivedAutomatic);
+    }
+
     /// <summary>Comprobación de mentira: devuelve un resultado propio para ver que la sonda la usa y lo reestampa.</summary>
     private sealed class FakeEmailConnectionCheck : IEmailConnectionCheck
     {
         public EmailSettings? Received { get; private set; }
 
+        /// <summary>S172: la marca automática/manual que la sonda le entregó en la última llamada.</summary>
+        public bool ReceivedAutomatic { get; private set; }
+
         public Task<ConnectionProbeResult> CheckAsync(
             EmailSettings settings,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool automaticCheck = false)
         {
             Received = settings;
+            ReceivedAutomatic = automaticCheck;
 
             return Task.FromResult(ConnectionProbeResult.Online(
                 "mecanismo",

@@ -125,6 +125,27 @@ public sealed class OutlookOrphanWindowsTests
     /// El cierre de huérfanas vive antes del lanzamiento de Edge: así el arranque ya encuentra el perfil
     /// libre y el fallo real (si queda alguno) sale con su motivo accionable.
     /// </summary>
+    /// <summary>
+    /// S172 (T119): la ventana viva de la propia aplicación —la del reingreso y la espera del doble factor—
+    /// no la cierra el limpiador. Los procesos de la instancia viva no se pueden identificar con certeza
+    /// por fuera de Playwright (no hay un PID consultable del contexto vivo), así que con una instancia
+    /// viva declarada el limpiador no cierra nada y lo registra; el Edge personal tampoco se toca nunca.
+    /// </summary>
+    [Fact]
+    public void S172_con_la_instancia_viva_de_la_app_declarada_no_se_cierra_nada()
+    {
+        FakeEdgeProcessSource source = new(
+            new OutlookEdgeProcessSnapshot(600, $@"msedge.exe --user-data-dir=\""{Profile}\"""),
+            new OutlookEdgeProcessSnapshot(601, $@"msedge.exe --type=renderer --user-data-dir=\""{Profile}\"""),
+            new OutlookEdgeProcessSnapshot(602, PersonalEdgeCommandLine));
+        OutlookProfileWindowCleaner cleaner = new(source);
+
+        cleaner.CloseOrphanWindows(Profile, appHasLiveBrowser: true);
+
+        Assert.Empty(source.Closed);
+        Assert.Empty(source.Killed);
+    }
+
     [Fact]
     public void S168_antes_de_lanzar_edge_se_cerraran_las_huerfanas_del_perfil()
     {

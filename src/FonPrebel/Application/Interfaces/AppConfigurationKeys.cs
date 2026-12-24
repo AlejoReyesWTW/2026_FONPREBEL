@@ -6,8 +6,9 @@ namespace FonPrebel.Application.Interfaces;
 /// claves desde la interfaz (S6).
 /// </summary>
 /// <remarks>
-/// Sólo dos claves tienen un valor confirmado por el spec: el intervalo de verificación automática de
-/// 2 minutos y el modo WAL activado (§2.9.1 y §3.6). El resto arranca con <c>Value</c> nulo, que
+/// Sólo tres claves tienen un valor confirmado por el spec: el intervalo de verificación automática de
+/// 2 minutos, el interruptor de la verificación automática encendido (S172, versión 0.66) y el modo WAL
+/// activado (§2.9.1 y §3.6). El resto arranca con <c>Value</c> nulo, que
 /// significa "pendiente de configurar", y la pantalla lo muestra vacío.
 /// <para>
 /// S31, S32, S35 y S36 (versiones 0.15 y 0.16) retiraron las cuatro claves <c>FileServer.Route1..Route4</c>,
@@ -54,6 +55,13 @@ public static class AppConfigurationKeys
     /// <summary>Intervalo de verificación automática en minutos; único valor confirmado: 2 (§2.9.1).</summary>
     public const string AutoCheckMinutes = "Connections.AutoCheckMinutes";
 
+    /// <summary>
+    /// S172 (spec 0.66): interruptor «Verificar la conexión automáticamente» de la tarjeta «Intervalos y
+    /// concurrencia». El spec lo confirma encendido: apagado, la comprobación automática no ocurre y quedan
+    /// la manual —el botón «Comprobar conexión»— y la del envío.
+    /// </summary>
+    public const string AutoCheckEnabled = "Connections.AutoCheckEnabled";
+
     /// <summary>Interruptor de proxy (§2.9.1).</summary>
     public const string ProxyEnabled = "Mail.ProxyEnabled";
 
@@ -97,6 +105,7 @@ public static class AppConfigurationKeys
         ReportsFolder,
         DiscardedFolder,
         AutoCheckMinutes,
+        AutoCheckEnabled,
         ProxyEnabled,
         ProxyText,
         SendTimeoutSeconds,
@@ -116,6 +125,7 @@ public static class AppConfigurationKeys
     public static string? ConfirmedInitialValue(string key) => key switch
     {
         AutoCheckMinutes => "2",
+        AutoCheckEnabled => "true",
         WalEnabled => "true",
         _ => null,
     };

@@ -15,6 +15,19 @@ public sealed partial class ConnectionMonitor
         bool manualCheck,
         CancellationToken cancellationToken)
     {
+        // S172: con el interruptor «Verificar la conexión automáticamente» apagado el ciclo automático no
+        // comprueba (así no se abre Edge cada intervalo con la sesión confirmada y vigente); la comprobación
+        // manual del botón «Comprobar conexión» y la del envío siguen. Sin valor guardado queda encendido:
+        // es el valor que el spec confirma (§2.9.1 y S172).
+        if (!manualCheck && !await AutoCheckEnabledAsync(cancellationToken).ConfigureAwait(false))
+        {
+            _logger.LogInformation(
+                "Verificación automática desactivada en Configuración: no se comprueba {Destino}.",
+                state.Probe.TargetName);
+
+            return;
+        }
+
         // Un destino se comprueba de a uno por vez: la comprobación manual espera su turno y el ciclo
         // automático salta el destino ocupado y lo reintenta en el ciclo siguiente.
         if (manualCheck)
@@ -50,7 +63,9 @@ public sealed partial class ConnectionMonitor
 
             try
             {
-                result = await state.Probe.ProbeAsync(cancellationToken).ConfigureAwait(false);
+                // S172: la sonda recibe si la comprobación es automática o manual, para que la del correo
+                // decida el atajo del estado guardado; las demás sondas siguen su camino de siempre.
+                result = await state.Probe.ProbeAsync(!manualCheck, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -115,6 +130,19 @@ public sealed partial class ConnectionMonitor
 
             return null;
         }
+    }
+
+    /// <summary>
+    /// S172: verdadero cuando la verificación automática está encendida en Configuración. Sin valor guardado
+    /// —o sin poder leer la clave— queda encendida, que es el valor que el spec confirma.
+    /// </summary>
+    private async Task<bool> AutoCheckEnabledAsync(CancellationToken cancellationToken)
+    {
+        ConfigurationBoolResult read = await _configurationStore
+            .ReadBoolAsync(AppConfigurationKeys.AutoCheckEnabled, cancellationToken)
+            .ConfigureAwait(false);
+
+        return read.Succeeded ? read.Value ?? true : true;
     }
 
     /// <summary>Intervalo vigente leído de SQLite; si no se puede leer, el confirmado por la spec.</summary>

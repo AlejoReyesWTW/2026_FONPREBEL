@@ -18,7 +18,17 @@ namespace FonPrebel.Application.Interfaces;
 public interface IEmailConnectionCheck
 {
     /// <summary>Comprueba el correo con la configuración guardada y devuelve el resultado tipado.</summary>
-    Task<ConnectionProbeResult> CheckAsync(EmailSettings settings, CancellationToken cancellationToken = default);
+    /// <param name="settings">Configuración guardada del correo activo.</param>
+    /// <param name="cancellationToken">Cancelación del llamador.</param>
+    /// <param name="automaticCheck">
+    /// S172 (spec 0.66): verdadero sólo cuando la comprobación la pide el ciclo automático del monitor.
+    /// La comprobación automática con la sesión confirmada y vigente lee el estado guardado sin abrir Edge;
+    /// la manual —el botón «Comprobar conexión»— y la del envío nunca usan ese atajo.
+    /// </param>
+    Task<ConnectionProbeResult> CheckAsync(
+        EmailSettings settings,
+        CancellationToken cancellationToken = default,
+        bool automaticCheck = false);
 }
 
 /// <summary>

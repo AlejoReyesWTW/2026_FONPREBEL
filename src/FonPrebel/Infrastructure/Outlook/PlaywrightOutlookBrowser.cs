@@ -126,7 +126,12 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
     {
         Directory.CreateDirectory(_profileDirectory);
 
-        _playwright ??= await Playwright.CreateAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+        // S172: la apertura cierra primero el contexto anterior con su cierre normal (el reingreso y el
+        // descarte vuelven a abrir Edge sobre el mismo objeto): sin esto, cada re-apertura dejaba el Edge
+        // anterior vivo y el limpiador de huérfanas terminaba cerrando la ventana viva de la propia app.
+        await ClosePreviousContextAsync().ConfigureAwait(false);
+
+        _playwright ??= PlaywrightOverride ?? await Playwright.CreateAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
 
         // S169 (spec 0.63): antes de lanzar Edge, el perfil propio se inicializa si todavía no lo
         // está: la pre-semilla evita la importación de bienvenida del primer arranque (el
@@ -164,9 +169,8 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
             .WaitAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        // S169 (spec 0.63): si aun así Edge muestra su pantalla de bienvenida/importación, la
-        // aplicación la cierra sola y sigue; si el botón no está, continúa igual: nunca queda
-        // esperando a una persona.
+        // S169 (spec 0.63): si aun así Edge muestra su pantalla de bienvenida/importación, la aplicación
+        // la cierra sola y sigue; si el botón no está, continúa igual: nunca queda esperando a una persona.
         await TryDismissWelcomeScreenAsync(cancellationToken).ConfigureAwait(false);
 
         // La página de Outlook termina de armarse después de cargar: se espera a que diga algo reconocible.
@@ -178,16 +182,16 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        // El orden importa: el doble factor puede convivir con el campo de la cuenta, y el buzón nunca se mira
-        // antes que el ingreso para no confundir la pantalla de inicio con una sesión activa. La «Selección de
-        // la cuenta» (§2.30 r16) también es ingreso: no trae campo de correo, sólo azulejos y «Usar otra cuenta».
+        // El orden importa: el doble factor puede convivir con el campo de la cuenta, y el buzón nunca se
+        // mira antes que el ingreso. La «Selección de la cuenta» (§2.30 r16) también es ingreso: no trae
+        // campo de correo, sólo azulejos y «Usar otra cuenta».
         bool twoFactor = await AnyVisibleAsync(OutlookScreenMarkers.TwoFactorMarkers).ConfigureAwait(false);
         bool login = !twoFactor
             && (await AnyVisibleAsync(AccountFields).ConfigureAwait(false)
                 || await AnyVisibleAsync(PasswordFields).ConfigureAwait(false)
                 || await AnyVisibleAsync(OutlookAccountChooser.PageSelectors).ConfigureAwait(false));
-        // S78 (T26): en un host de Outlook web sin pantalla de ingreso la sesión está activa aunque el DOM real de
-        // la bandeja no coincida con los marcadores; los marcadores quedan como camino rápido.
+        // S78 (T26): en un host de Outlook web sin pantalla de ingreso la sesión está activa aunque el DOM
+        // real de la bandeja no coincida con los marcadores; los marcadores quedan como camino rápido.
         bool mailbox = !twoFactor && !login
             && (await AnyVisibleAsync(MailboxMarkers).ConfigureAwait(false)
                 || OutlookScreenMarkers.IsMailboxHost(RequirePage().Url));
@@ -282,14 +286,7 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
     {
         try
         {
-            if (_context is not null)
-            {
-                await _context.CloseAsync().ConfigureAwait(false);
-            }
-        }
-        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
-        {
-            // El analista pudo cerrar la ventana de Edge a mano: no hay nada que cerrar y la corrida sigue.
+            await ClosePreviousContextAsync().ConfigureAwait(false);
         }
         finally
         {
@@ -301,9 +298,34 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
     }
 
     /// <summary>
-    /// §2.30 r1-r2 y S102: Edge instalado, mismo perfil persistente. En headless: sin ventana, viewport fijo y
-    /// argumentos de segundo plano; en visible conserva la ventana maximizada actual para el analista.
+    /// S172: cierra el contexto abierto de este navegador, si lo hay, con su cierre normal y sin lanzar por
+    /// un fallo —la ventana pudo cerrarse o morir a la mitad—: la re-apertura y la destrucción continúan
+    /// igual. Deja el estado sin página ni contexto antes de cerrar, para que el limpiador de huérfanas
+    /// (que corre después, dentro de <see cref="OpenAsync"/>) sepa que esta instancia ya no tiene ventana
+    /// viva y no confunda sus propios procesos con una ventana ajena.
     /// </summary>
+    private async Task ClosePreviousContextAsync()
+    {
+        IBrowserContext? previous = _context;
+        _page = null;
+        _context = null;
+
+        if (previous is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await previous.CloseAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception))
+        {
+            // El analista pudo cerrar la ventana de Edge a mano: no hay nada que cerrar y la corrida sigue.
+        }
+    }
+
+    /// <summary>§2.30 r1-r2 y S102: Edge instalado, mismo perfil persistente; en headless sin ventana.</summary>
     private static BrowserTypeLaunchPersistentContextOptions LaunchOptions(bool headless) => new()
     {
         Channel = EdgeChannel,
@@ -317,12 +339,8 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
     private IPage RequirePage() =>
         _page ?? throw new InvalidOperationException("El navegador de Outlook no está abierto.");
 
-    /// <summary>
-    /// S168: cierra las ventanas de Edge huérfanas del perfil propio antes de lanzar Edge. Nunca toca el
-    /// Edge personal del analista: la regla de propiedad exige el perfil completo en el argumento
-    /// <c>user-data-dir</c> del proceso (OutlookProfileWindowCleaner.OwnsProfile).
-    /// </summary>
-    private void CloseOrphanEdgeWindows() => _orphanWindows.CloseOrphanWindows(_profileDirectory);
+    /// <summary>S168: cierra las ventanas huérfanas del perfil propio antes de lanzar; jamás el Edge personal.</summary>
+    private void CloseOrphanEdgeWindows() => _orphanWindows.CloseOrphanWindows(_profileDirectory, _context is not null);
 
     /// <summary>Espera a que la ventana muestre un estado reconocible o a que venza el plazo del paso.</summary>
     private async Task<OutlookBrowserGate> WaitForGateAsync(CancellationToken cancellationToken)

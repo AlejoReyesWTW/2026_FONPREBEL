@@ -35,7 +35,13 @@ public sealed class SettingsFieldInteractionTests
                 .Where(textBox => textBox.DataContext is ValidatedFieldViewModel)
                 .ToList();
 
-            Assert.Equal(context.Settings.AllFields.Count, fields.Count);
+            // S172: el interruptor «Verificar la conexión automáticamente» es un switch, no una caja de
+            // texto, así que su campo de seguimiento no se muestra como TextBox del formulario.
+            List<ValidatedFieldViewModel> renderedFields = context.Settings.AllFields
+                .Where(field => !ReferenceEquals(field, context.Settings.Intervals.AutoCheckEnabled))
+                .ToList();
+
+            Assert.Equal(renderedFields.Count, fields.Count);
             Assert.All(fields, field => Assert.True(field.IsReadOnly, "Al abrir la sección los campos están en sólo lectura."));
 
             // §2.9.2 r19: en sólo lectura el campo sigue recibiendo el clic, así el cursor sale del campo
@@ -85,7 +91,13 @@ public sealed class SettingsFieldInteractionTests
                 .Where(element => AutomationProperties.GetName(element) == "Validando la ruta")
                 .ToList();
 
-            Assert.Equal(context.Settings.AllFields.Count, rings.Count);
+            // S172: el interruptor «Verificar la conexión automáticamente» no muestra caja de texto ni
+            // indicador de comprobación: su campo de seguimiento queda fuera de las cajas del formulario.
+            List<ValidatedFieldViewModel> renderedFields = context.Settings.AllFields
+                .Where(field => !ReferenceEquals(field, context.Settings.Intervals.AutoCheckEnabled))
+                .ToList();
+
+            Assert.Equal(renderedFields.Count, rings.Count);
             Assert.All(rings, ring =>
             {
                 Assert.True(VisualTreeHelper.GetParent(ring) is Grid);

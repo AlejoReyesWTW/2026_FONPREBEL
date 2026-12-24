@@ -19,6 +19,19 @@ public interface IConnectionProbe
 
     /// <summary>Comprueba el destino y devuelve el resultado tipado, sin lanzar por un fallo de red.</summary>
     Task<ConnectionProbeResult> ProbeAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// S172 (spec 0.66): la misma comprobación con la marca de quién la pide. Verdadero sólo cuando la pide el
+    /// ciclo automático del monitor; la comprobación manual del analista la deja en falso. Las sondas que no
+    /// distinguen —la de archivos, por ejemplo— siguen el camino de siempre con esta implementación por
+    /// omisión; la sonda del correo lo transmite a su comprobación para el atajo del estado guardado.
+    /// </summary>
+    async Task<ConnectionProbeResult> ProbeAsync(bool automaticCheck, CancellationToken cancellationToken = default)
+    {
+        _ = automaticCheck;
+
+        return await ProbeAsync(cancellationToken).ConfigureAwait(false);
+    }
 }
 
 /// <summary>

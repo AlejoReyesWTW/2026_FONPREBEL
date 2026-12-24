@@ -93,7 +93,8 @@ public sealed partial class PlaywrightOutlookBrowser
 
                 if (!await WaitForAnyVisibleAsync(
                         OutlookAccountSelectors.AccountIdentityMarkers,
-                        cancellationToken).ConfigureAwait(false))
+                        cancellationToken,
+                        TimeSpan.FromMilliseconds(2500)).ConfigureAwait(false))
                 {
                     // El disparador no abrió el menú: se cierra por si quedó a medio abrir y se prueba el siguiente.
                     await TryCloseAccountMenuAsync(page).ConfigureAwait(false);

@@ -49,9 +49,12 @@ public sealed partial class PlaywrightOutlookBrowser
     }
 
     /// <summary>Espera a que uno de los campos esté visible en la ventana; falso si venció el plazo del paso.</summary>
-    private async Task<bool> WaitForAnyVisibleAsync(string[] selectors, CancellationToken cancellationToken)
+    private async Task<bool> WaitForAnyVisibleAsync(
+        string[] selectors,
+        CancellationToken cancellationToken,
+        TimeSpan? limit = null)
     {
-        DateTime deadline = DateTime.UtcNow.Add(_gateStepTimeout);
+        DateTime deadline = DateTime.UtcNow.Add(limit ?? _gateStepTimeout);
 
         while (DateTime.UtcNow < deadline)
         {

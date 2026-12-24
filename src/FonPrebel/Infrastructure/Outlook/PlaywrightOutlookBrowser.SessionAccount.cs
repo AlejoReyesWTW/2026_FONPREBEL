@@ -282,7 +282,18 @@ public sealed partial class PlaywrightOutlookBrowser
             return true;
         }
 
-        return OutlookSessionAccountRules.Matches(from, message.ExpectedFrom);
+        bool matches = OutlookSessionAccountRules.Matches(from, message.ExpectedFrom);
+
+        if (!matches)
+        {
+            Serilog.ILogger logger = _logger ?? Serilog.Log.Logger;
+            logger.Warning(
+                "Envío de correo: el campo «De» del compositor no coincide con la cuenta configurada; leído = {Leido:l}, esperado = {Esperado:l}.",
+                OutlookSessionAccountRules.MaskEmails(from),
+                OutlookSessionAccountRules.MaskEmails(message.ExpectedFrom));
+        }
+
+        return matches;
     }
 
     /// <summary>

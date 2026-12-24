@@ -82,6 +82,35 @@ public static class OutlookScreenMarkers
     ];
 
     /// <summary>
+    /// S178 (spec 0.71): textos del botón de la página de confirmación del cierre de sesión de Microsoft,
+    /// en español y en inglés.
+    /// </summary>
+    public static readonly string[] MicrosoftSignOutPhrases =
+    [
+        "Cerrar sesión",
+        "Sign out",
+        "Cerrar sesión en todas las cuentas",
+        "Sign out of all accounts",
+    ];
+
+    /// <summary>
+    /// S178 (spec 0.71): botones de la página de confirmación del cierre de sesión de Microsoft —título
+    /// «Sign out»/«Cerrar sesión», con <c>fShowButtons</c> y un envío a <c>logoutsession</c>—. Sólo se pulsan
+    /// desde el camino del cierre de sesión de Microsoft (§2.30 r52 y r53), nunca en otra pantalla: el botón
+    /// primario del flujo de Microsoft (<c>#idSIButton9</c>) entra aquí sólo porque la aplicación está en esa
+    /// página del cierre.
+    /// </summary>
+    public static readonly string[] MicrosoftSignOutButtons =
+    [
+        "button:has-text(\"Cerrar sesión\")",
+        "button:has-text(\"Sign out\")",
+        "input[type=\"submit\"][value=\"Cerrar sesión\"]",
+        "input[type=\"submit\"][value=\"Sign out\"]",
+        "#idSIButton9",
+        .. TextSelectors(MicrosoftSignOutPhrases),
+    ];
+
+    /// <summary>
     /// Hosts de Outlook web autenticado (§2.30 r3 y r5, S78/T26): si la ventana de Edge está en uno de estos
     /// hosts y no muestra pantalla de ingreso, la sesión de Outlook está activa aunque el DOM de la bandeja no
     /// coincida con los marcadores. Fuera de estos hosts (o en un parecido) no cuenta.

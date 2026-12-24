@@ -136,6 +136,14 @@ public sealed partial class PlaywrightOutlookBrowser
     /// nulo cuando el cierre no se pudo hacer (por ejemplo un fallo de red): el llamador lo dice, no lo
     /// esconde. Una llamada es un solo cierre; el reintento jamás lo decide este método.
     /// </summary>
+    /// <remarks>
+    /// S178 (spec 0.71): la página de cierre es una <b>confirmación con botón</b> —título «Sign out»/
+    /// «Cerrar sesión», <c>fShowButtons</c> y un envío a <c>logoutsession</c>—: tras cargarla se pulsa su
+    /// botón visible (en español o inglés, o el primario de esa página) y se espera a que termine; si no hay
+    /// botón, se sigue igual. Las navegaciones abortadas por la propia redirección del cierre se toleran con
+    /// un reintento único. Si el cierre no se pudo hacer, la causa real queda en la bitácora de errores
+    /// (tipo y mensaje saneados) y el llamador conserva el «Se vio: …».
+    /// </remarks>
     public async Task<OutlookBrowserGate?> SignOutMicrosoftAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -144,19 +152,20 @@ public sealed partial class PlaywrightOutlookBrowser
         {
             IPage page = RequirePage();
 
-            await page
-                .GotoAsync(MicrosoftLogoutUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded })
-                .WaitAsync(cancellationToken)
+            await NavigateToleratingAbortedNavigationAsync(page, MicrosoftLogoutUrl, cancellationToken)
                 .ConfigureAwait(false);
             await WaitUntilLoadedAsync(page, cancellationToken).ConfigureAwait(false);
 
-            await page
-                .GotoAsync(OutlookMailUrl, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded })
-                .WaitAsync(cancellationToken)
+            await ConfirmMicrosoftSignOutAsync(cancellationToken).ConfigureAwait(false);
+
+            await NavigateToleratingAbortedNavigationAsync(page, OutlookMailUrl, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (Exception exception) when (IsBrowserGone(exception))
         {
+            // S178: nunca se silencia la causa —el tipo y el mensaje saneados quedan en la bitácora de errores.
+            LogSignOutFailure(exception);
+
             return null;
         }
 

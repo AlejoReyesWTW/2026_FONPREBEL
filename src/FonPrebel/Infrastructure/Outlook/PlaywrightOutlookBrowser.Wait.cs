@@ -158,4 +158,99 @@ public sealed partial class PlaywrightOutlookBrowser
             return false;
         }
     }
+
+    /// <summary>S178: recortes y marcas del camino tolerante del cierre de sesión de Microsoft.</summary>
+    private const int MaxSignOutDetailLength = 200;
+
+    /// <summary>S178: textos que delatan una navegación abortada o interrumpida por la propia página.</summary>
+    private static readonly string[] AbortedNavigationMarkers =
+    [
+        "ERR_ABORTED",
+        "navigation interrupted",
+        "frame was detached",
+        "ns_binding_aborted",
+    ];
+
+    /// <summary>
+    /// S178 (spec 0.71): navega tolerando las navegaciones abortadas —la redirección del propio cierre de
+    /// sesión de Microsoft puede abortar la navegación siguiente—: ante un error abortado se espera un
+    /// instante y se reintenta una sola vez; cualquier otro fallo sube tal cual.
+    /// </summary>
+    private async Task NavigateToleratingAbortedNavigationAsync(
+        IPage page,
+        string url,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await NavigateAsync(page, url, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsAbortedNavigation(exception))
+        {
+            await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
+            await NavigateAsync(page, url, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task NavigateAsync(IPage page, string url, CancellationToken cancellationToken)
+    {
+        await page
+            .GotoAsync(url, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded })
+            .WaitAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private static bool IsAbortedNavigation(Exception exception)
+    {
+        string message = exception.Message ?? string.Empty;
+
+        return AbortedNavigationMarkers.Any(marker =>
+            message.Contains(marker, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// S178 (spec 0.71): la página de cierre de Microsoft es una confirmación —título «Sign out»/«Cerrar
+    /// sesión», botón visible y un envío a <c>logoutsession</c>—. Si hay un botón visible de cierre, se
+    /// pulsa y se espera a que la página termine; si no lo hay —el envío es automático—, se sigue igual. El
+    /// botón primario del flujo de Microsoft sólo se pulsa aquí: la aplicación ya está en esa página.
+    /// </summary>
+    private async Task ConfirmMicrosoftSignOutAsync(CancellationToken cancellationToken)
+    {
+        if (await AnyVisibleAsync(OutlookScreenMarkers.MicrosoftSignOutButtons).ConfigureAwait(false))
+        {
+            await ClickFirstVisibleAsync(OutlookScreenMarkers.MicrosoftSignOutButtons).ConfigureAwait(false);
+            await WaitUntilLoadedAsync(RequirePage(), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// S178 (spec 0.71): cuando el cierre no se pudo hacer, la causa real queda en la bitácora de errores
+    /// —tipo y mensaje saneados: sin correos, sin rutas del usuario y sin secretos— para que un fallo así
+    /// no vuelva a perderse en silencio. El llamador sigue recibiendo nulo y conserva el «Se vio: …».
+    /// </summary>
+    private void LogSignOutFailure(Exception exception)
+    {
+        Serilog.ILogger logger = _logger ?? Serilog.Log.Logger;
+
+        logger.Error(
+            "Sesión de Outlook: el cierre de sesión de Microsoft no se pudo hacer. {Tipo:l}: {Detalle:l}",
+            exception.GetType().Name,
+            SanitizeSignOutDetail(exception.Message));
+    }
+
+    /// <summary>S178: el detalle del fallo queda sin correos, sin rutas del usuario y recortado.</summary>
+    private static string SanitizeSignOutDetail(string? message)
+    {
+        string masked = OutlookSessionAccountRules.MaskEmails(message);
+
+        // Rutas del usuario fuera: ningún segmento con barra invertida sobrevive en la bitácora.
+        string safe = string.Join(
+            " ",
+            masked.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Where(token => !token.Contains('\\', StringComparison.Ordinal)));
+
+        return safe.Length <= MaxSignOutDetailLength
+            ? safe
+            : safe[..(MaxSignOutDetailLength - 1)] + "…";
+    }
 }

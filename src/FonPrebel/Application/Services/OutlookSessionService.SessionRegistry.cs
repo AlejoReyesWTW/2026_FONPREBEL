@@ -258,55 +258,72 @@ public sealed partial class OutlookSessionService
     }
 
     /// <summary>
-    /// S169 (spec 0.63): el camino del primer arranque de un perfil que nunca se inicializó. La
-    /// apertura headless muere al instante (la importación de bienvenida de Edge, exitCode 21); la
-    /// aplicación avisa sin pedirle nada al analista, reintenta una sola vez con ventana visible —la
-    /// apertura cierra él mismo la pantalla de bienvenida si aparece— y continúa con el flujo de
-    /// siempre. Un segundo fallo sale con el motivo del arranque, sin bucle.
+    /// S169 (spec 0.63) y S170 (spec 0.64): el camino del primer arranque de un perfil que nunca se
+    /// inicializó. La apertura headless muere al instante (la importación de bienvenida de Edge,
+    /// exitCode 21); la aplicación avisa sin pedirle nada al analista, reintenta una sola vez con
+    /// ventana visible —la apertura cierra él mismo la pantalla de bienvenida si aparece— y continúa
+    /// con el flujo de siempre. Un segundo fallo sale con el motivo del arranque, sin bucle.
+    /// S170: el navegador lo usa y lo destruye <b>quien lo recibe</b> —<c>RunAsync</c> lo declara con su
+    /// propio <c>await using</c> al recibirlo—, así que este método <b>no</b> lo declara con
+    /// <c>await using</c>: el <c>await using</c> de aquí destruía Edge al salir del método y quien lo
+    /// recibía llegaba un navegador ya cerrado («El navegador de Outlook no está abierto.»; defecto
+    /// visto en producción el 23/12/2026: la comprobación fallaba sin que Edge se abriera a la vista,
+    /// porque en realidad se abría headless y se cerraba al instante). Si el flujo falla, el navegador
+    /// se destruye antes de propagar para no dejar una ventana de Edge huérfana.
     /// </summary>
     private async Task<IOutlookBrowser> OpenWithFirstRunRecoveryAsync(
         OutlookSessionMode mode,
         CancellationToken cancellationToken)
     {
-        await using IOutlookBrowser browser = _browserFactory.Create();
+        IOutlookBrowser browser = _browserFactory.Create();
         Publish(OutlookSessionPhase.Checking, "Comprobando la sesión de Outlook en Edge.");
 
         try
         {
-            await browser.OpenAsync(cancellationToken, headless: true).ConfigureAwait(false);
-
-            return browser;
-        }
-        catch (Exception exception) when (OutlookLaunchDiedAtStartup(exception))
-        {
-            if (await IsProfileInitializedAsync(cancellationToken).ConfigureAwait(false))
-            {
-                // S169: el perfil ya funciona; un fallo de arranque ya no es primer arranque y no se
-                // reabre visible: el motivo del lanzamiento sigue su camino de siempre.
-                throw;
-            }
-
-            _logger.LogWarning(
-                "Sesión de Outlook: el primer arranque de Edge murió al instante ({Tipo:l}); se reintenta una " +
-                "vez con ventana visible para que la aplicación cierre su pantalla de bienvenida.",
-                exception.GetType().Name);
-            _recoveredFromFirstRun = true;
-            Publish(OutlookSessionPhase.Checking, WelcomeWindowNotice);
-
             try
             {
-                await browser.OpenAsync(cancellationToken, headless: false).ConfigureAwait(false);
+                await browser.OpenAsync(cancellationToken, headless: true).ConfigureAwait(false);
 
                 return browser;
             }
-            catch (Exception retryFailure)
+            catch (Exception exception) when (OutlookLaunchDiedAtStartup(exception))
             {
-                // Máximo un reintento: el segundo fallo sale con el motivo del arranque, sin bucle,
-                // y nunca se confunde con el fallo del descarte de la sesión.
-                throw new OutlookLaunchDiedException(
-                    OutlookSessionFailureReason.ProfileUnopenable,
-                    retryFailure);
+                if (await IsProfileInitializedAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    // S169: el perfil ya funciona; un fallo de arranque ya no es primer arranque y no se
+                    // reabre visible: el motivo del lanzamiento sigue su camino de siempre.
+                    throw;
+                }
+
+                _logger.LogWarning(
+                    "Sesión de Outlook: el primer arranque de Edge murió al instante ({Tipo:l}); se reintenta una " +
+                    "vez con ventana visible para que la aplicación cierre su pantalla de bienvenida.",
+                    exception.GetType().Name);
+                _recoveredFromFirstRun = true;
+                Publish(OutlookSessionPhase.Checking, WelcomeWindowNotice);
+
+                try
+                {
+                    await browser.OpenAsync(cancellationToken, headless: false).ConfigureAwait(false);
+
+                    return browser;
+                }
+                catch (Exception retryFailure)
+                {
+                    // Máximo un reintento: el segundo fallo sale con el motivo del arranque, sin bucle,
+                    // y nunca se confunde con el fallo del descarte de la sesión.
+                    throw new OutlookLaunchDiedException(
+                        OutlookSessionFailureReason.ProfileUnopenable,
+                        retryFailure);
+                }
             }
+        }
+        catch (Exception)
+        {
+            // S170: el navegador nunca llegó a su dueño (RunAsync), así que si la apertura falla se
+            // destruye antes de propagar el fallo, para no dejar una ventana de Edge huérfana.
+            await browser.DisposeAsync().ConfigureAwait(false);
+            throw;
         }
     }
 

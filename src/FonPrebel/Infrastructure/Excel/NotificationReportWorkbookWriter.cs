@@ -30,6 +30,8 @@ public sealed class NotificationReportWorkbookWriter : INotificationReportWriter
 
     private const string ExecutedLabel = "Ejecutado el: ";
 
+    private const string SenderLabel = "Enviado desde: ";
+
     private const string NoValue = "—";
 
     /// <inheritdoc />
@@ -113,6 +115,7 @@ public sealed class NotificationReportWorkbookWriter : INotificationReportWriter
         data.Append(BuildRow(rowIndex++, [TitlePrefix + report.BatchCode], NotificationReportStyles.TitleStyleIndex));
         data.Append(BuildRow(rowIndex++, [DataLabel + TextOrDash(report.PeriodLabel)], null));
         data.Append(BuildRow(rowIndex++, [ExecutedLabel + TextOrDash(report.GeneratedAt)], null));
+        data.Append(BuildRow(rowIndex++, [SenderLabel + TextOrDash(report.SenderAccount)], null));
 
         uint headerRow = rowIndex++;
         data.Append(BuildRow(headerRow, headers, NotificationReportStyles.HeaderStyleIndex));

@@ -33,6 +33,9 @@ public sealed record NotificationReport(
 
     /// <summary>Fecha y hora de generación del informe, legible (S128).</summary>
     public string GeneratedAt { get; init; } = string.Empty;
+
+    /// <summary>Correo electrónico desde el que salieron los envíos del lote.</summary>
+    public string SenderAccount { get; init; } = string.Empty;
 }
 
 /// <summary>
@@ -70,7 +73,8 @@ public static class NotificationReportData
         IReadOnlyList<BatchRecipient> recipients,
         int? periodYear = null,
         int? periodMonth = null,
-        DateTime? generatedAt = null)
+        DateTime? generatedAt = null,
+        string? senderAccount = null)
     {
         ArgumentNullException.ThrowIfNull(recipients);
 
@@ -102,6 +106,7 @@ public static class NotificationReportData
         {
             PeriodLabel = PeriodLabel(periodYear, periodMonth),
             GeneratedAt = (generatedAt ?? DateTime.Now).ToString("dd/MM/yyyy HH:mm", Spanish),
+            SenderAccount = senderAccount?.Trim() ?? string.Empty,
         };
     }
 

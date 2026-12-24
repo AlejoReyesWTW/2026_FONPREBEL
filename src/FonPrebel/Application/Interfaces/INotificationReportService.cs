@@ -30,7 +30,8 @@ public sealed record NotificationReportRequest(
     string? ReportsFolder,
     IReadOnlyList<BatchRecipient> Recipients,
     DateTime BatchCreatedAtUtc,
-    DateTime? GeneratedAt = null);
+    DateTime? GeneratedAt = null,
+    string? SenderAccount = null);
 
 /// <summary>
 /// Resultado de generar el informe: datos, nombre y ruta cuando se escribió. S158: cuando no se escribió archivo,

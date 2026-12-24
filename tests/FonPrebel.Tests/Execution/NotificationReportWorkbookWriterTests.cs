@@ -234,6 +234,7 @@ public sealed class NotificationReportWorkbookWriterTests
 
             Assert.Contains("Datos de: agosto de 2026", identification, StringComparison.Ordinal);
             Assert.Contains("Ejecutado el: 17/12/2026 10:45", identification, StringComparison.Ordinal);
+            Assert.Contains("Enviado desde: envios@ejemplo.test", identification, StringComparison.Ordinal);
             Assert.DoesNotContain("Período:", identification, StringComparison.Ordinal);
             Assert.DoesNotContain("Generado:", identification, StringComparison.Ordinal);
         }
@@ -277,6 +278,7 @@ public sealed class NotificationReportWorkbookWriterTests
     {
         PeriodLabel = "agosto de 2026",
         GeneratedAt = "17/12/2026 10:45",
+        SenderAccount = "envios@ejemplo.test",
     };
 
     private static WorksheetPart WorksheetPartOf(SpreadsheetDocument document, string sheetName)

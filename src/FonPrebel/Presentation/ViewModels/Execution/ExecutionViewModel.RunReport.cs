@@ -110,6 +110,7 @@ public sealed partial class ExecutionViewModel
             string? planillaSheet = await ReadSettingAsync(AppConfigurationKeys.PlanillaSheet).ConfigureAwait(true);
             EmailSendPeriod period = EmailSendText.PeriodFromSheet(planillaSheet, DateTime.Now);
             INotificationReportService service = ResolveNotificationReportService();
+            EmailSettings? reportSender = await ReadEmailSettingsAsync().ConfigureAwait(true);
 
             // S163: la ruta configurada manda; sin ella el informe se genera igual en «Reportes» de la raíz de salida (o de la salida local) y la fase 5 no se bloquea.
             string? reportsRoot = BatchFolderResolver.ReportsRoot(
@@ -126,7 +127,8 @@ public sealed partial class ExecutionViewModel
                 reportsRoot,
                 recipients,
                 recorder.CreatedAtUtc,
-                DateTime.Now);
+                DateTime.Now,
+                reportSender?.Account);
 
             NotificationReport? report = await BuildTablesAsync(service, request, writing, total).ConfigureAwait(true);
 

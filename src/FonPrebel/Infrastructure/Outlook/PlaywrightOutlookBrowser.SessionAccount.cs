@@ -11,7 +11,7 @@ namespace FonPrebel.Infrastructure.Outlook;
 /// </summary>
 public sealed partial class PlaywrightOutlookBrowser
 {
-    /// <summary>Almacenamiento del sitio que se limpia al descartar una sesión; el perfil no se borra.</summary>
+    /// <summary>Almacenamiento del sitio que se limpia al descartar una sesión, como acompañe del borrado del perfil propio (S176).</summary>
     private const string ClearSiteStorageScript =
         "() => { try { window.localStorage.clear(); window.sessionStorage.clear(); } catch (e) { } }";
 
@@ -39,6 +39,16 @@ public sealed partial class PlaywrightOutlookBrowser
     }
 
     /// <inheritdoc />
+    /// <para>
+    /// S176 (spec 0.69): el descarte no termina en las cookies. El perfil de Edge está firmado con una
+    /// cuenta Microsoft y esa sesión del navegador vuelve a autenticar Outlook por SSO —evidencia del
+    /// 24/12/2026: tras limpiar cookies y almacenamiento, Edge reabría directo en el buzón de la otra
+    /// cuenta—, así que el descarte cierra Edge y borra la carpeta del perfil propio de la aplicación
+    /// completa, que se vuelve a crear con la pre-semilla (S169). Sólo se borra esa carpeta exacta
+    /// (jamás el Edge personal del analista ni una ruta parecida); si el perfil no se puede borrar, el
+    /// descarte falla con su motivo real y no se sigue como si la sesión hubiera quedado descartada.
+    /// </para>
+    /// </summary>
     public async Task DiscardSessionAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -81,6 +91,18 @@ public sealed partial class PlaywrightOutlookBrowser
         {
             // La ventana pudo cerrarse mientras se descartaba la sesión: no hay nada más que limpiar.
         }
+
+        // S176 (spec 0.69): con la limpieza del sitio hecha, Edge se cierra —el perfil no se puede borrar
+        // con la ventana abierta— y el perfil propio se borra y se vuelve a crear con la pre-semilla. Si
+        // el borrado falla, la excepción sube: el descarte no se finge (§2.30 r51). Sin contexto abierto
+        // no hay ventana propia que cerrar (el navegador de diagnóstico sigue sirviendo) y el perfil se
+        // borra igual: la sesión vive en el disco, no en la ventana.
+        if (_context is not null)
+        {
+            await ClosePreviousContextAsync().ConfigureAwait(false);
+        }
+
+        await EdgeProfileInitializer.ResetForDiscardAsync(_profileDirectory).ConfigureAwait(false);
     }
 
     /// <summary>

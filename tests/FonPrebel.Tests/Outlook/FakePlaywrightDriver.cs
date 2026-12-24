@@ -120,6 +120,8 @@ public sealed class FakeBrowserContext
                 "get_Pages" => (IReadOnlyList<IPage>)[Context!.Page],
                 "NewPageAsync" => Task.FromResult(Context!.Page),
                 "CloseAsync" => Close(),
+                // S176: el descarte de la sesión limpia las cookies del contexto antes de borrar el perfil.
+                "ClearCookiesAsync" => Task.CompletedTask,
                 _ => throw new NotSupportedException($"IBrowserContext.{targetMethod.Name}"),
             };
 

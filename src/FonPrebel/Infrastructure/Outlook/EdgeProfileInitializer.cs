@@ -26,6 +26,19 @@ public static class EdgeProfileInitializer
     /// <summary>Preferencias de Chromium.</summary>
     private const string PreferencesFile = "Preferences";
 
+    /// <summary>S176: cuántas veces se intenta borrar el perfil cuando Edge tarda en soltar sus archivos.</summary>
+    private const int ResetAttempts = 3;
+
+    /// <summary>S176: pausa entre los intentos de borrado del perfil.</summary>
+    private static readonly TimeSpan ResetRetryDelay = TimeSpan.FromMilliseconds(750);
+
+    /// <summary>
+    /// S176: motivo corto y seguro cuando el perfil propio no se pudo borrar, sin rutas del usuario; es
+    /// el que puede llegar a la tarjeta (§2.30 r33). El detalle técnico queda en la excepción interna.
+    /// </summary>
+    public const string ResetFailureReason =
+        "No se pudo borrar el perfil propio de Edge de la aplicación para descartar la sesión de Outlook; hay archivos del perfil ocupados y la sesión no se descartó.";
+
     /// <summary>
     /// Prepara el perfil propio para su primer arranque. Devuelve verdadero sólo cuando escribió la
     /// pre-semilla; falso si el perfil ya estaba inicializado o si el sistema no lo permitió. Nunca
@@ -104,5 +117,95 @@ public static class EdgeProfileInitializer
 
         File.WriteAllText(temporary, content);
         File.Move(temporary, path, overwrite: true);
+    }
+
+    /// <summary>
+    /// S176 (spec 0.69): borra <b>exactamente</b> la carpeta del perfil propio de la aplicación —con sus
+    /// cookies, su <c>Local State</c>, sus <c>Login Data</c> y todo lo demás, porque el perfil de Edge
+    /// está firmado con una cuenta Microsoft y esa sesión del navegador vuelve a autenticar Outlook por
+    /// SSO después de limpiar sólo cookies— y la vuelve a crear con la pre-semilla (S169). Las reglas
+    /// son innegociables: sólo se borra la carpeta cuyo camino llega exacto —nunca el Edge personal del
+    /// analista, jamás una carpeta parecida (<c>Outlook2</c>, <c>Outlook_Bak</c>) y jamás una raíz de
+    /// disco—; el borrado es tolerante a archivos que Edge tarda en soltar (reintenta unos instantes);
+    /// y si aun así no se puede borrar, <b>el descarte no se finge</b>: lanza <see
+    /// cref="OutlookProfileResetException"/> con el motivo corto y seguro de <see
+    /// cref="ResetFailureReason"/> —el detalle técnico queda en su excepción interna— y el flujo de la
+    /// sesión se detiene en vez de seguir con el perfil viejo a medias.
+    /// </summary>
+    public static async Task ResetForDiscardAsync(string profileDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(profileDirectory))
+        {
+            throw new ArgumentException("El perfil de Edge no puede estar vacío.", nameof(profileDirectory));
+        }
+
+        string fullPath = Path.GetFullPath(profileDirectory);
+
+        if (IsFileSystemRoot(fullPath))
+        {
+            throw new OutlookProfileResetException(
+                "No se pudo borrar el perfil propio de Edge de la aplicación para descartar la sesión: la carpeta indicada no puede ser una raíz de disco.",
+                new ArgumentException("La carpeta del perfil propio no puede ser una raíz de disco.", nameof(profileDirectory)));
+        }
+
+        Exception? lastFailure = null;
+
+        for (int attempt = 1; attempt <= ResetAttempts; attempt++)
+        {
+            try
+            {
+                if (Directory.Exists(fullPath))
+                {
+                    Directory.Delete(fullPath, recursive: true);
+                }
+
+                // La carpeta vuelve a existir, vacía y con la pre-semilla de siempre (S169): el siguiente
+                // arranque de Edge no muestra su pantalla de bienvenida ni importación.
+                Directory.CreateDirectory(fullPath);
+                Initialize(fullPath);
+
+                return;
+            }
+            catch (Exception exception) when (exception is IOException
+                or UnauthorizedAccessException
+                or System.Security.SecurityException)
+            {
+                lastFailure = exception;
+
+                if (attempt < ResetAttempts)
+                {
+                    await Task.Delay(ResetRetryDelay).ConfigureAwait(false);
+                }
+            }
+        }
+
+        throw new OutlookProfileResetException(
+            ResetFailureReason,
+            lastFailure ?? new InvalidOperationException("No se pudo borrar la carpeta del perfil propio de Edge."));
+    }
+
+    /// <summary>S176: una raíz de disco («C:\», «\\servidor\share») jamás puede ser un perfil que se borre.</summary>
+    private static bool IsFileSystemRoot(string fullPath)
+    {
+        string root = Path.GetPathRoot(fullPath) ?? string.Empty;
+
+        return string.Equals(
+            fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+/// <summary>
+/// S176 (spec 0.69): el descarte de la sesión no pudo borrar el perfil propio de Edge de la aplicación —
+/// Edge tardó en soltar sus archivos o el sistema no dejó borrar—. El motivo público es corto y seguro,
+/// sin rutas del usuario: es el que puede llegar a la tarjeta; el detalle técnico real queda en la
+/// excepción interna, para la bitácora de errores (§2.29 r3).
+/// </summary>
+public sealed class OutlookProfileResetException : Exception
+{
+    public OutlookProfileResetException(string reason, Exception innerException)
+        : base(reason, innerException)
+    {
     }
 }

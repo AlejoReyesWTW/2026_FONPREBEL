@@ -52,10 +52,17 @@ public sealed partial class OutlookSessionService
     }
 
     /// <summary>
-    /// Descarta la sesión guardada del perfil propio (cookies y almacenamiento del sitio; nunca el perfil
-    /// completo ni el Edge personal del usuario) y vuelve a abrir Edge en segundo plano, avisando en la
-    /// bitácora con el motivo exacto. Nunca nombra la cuenta ajena.
+    /// Descarta la sesión guardada del perfil propio (cookies y almacenamiento del sitio) y vuelve a abrir Edge
+    /// en segundo plano, avisando en la bitácora con el motivo exacto. Nunca nombra la cuenta ajena.
     /// </summary>
+    /// <remarks>
+    /// S176 (spec 0.69): desde esta versión el descarte es el <b>borrado del perfil propio de la aplicación</b>
+    /// —la carpeta exacta que la app usa, borrada completa y recreada con la pre-semilla de S169— porque el
+    /// perfil de Edge está firmado con una cuenta Microsoft y esa sesión del navegador vuelve a autenticar
+    /// Outlook por SSO después de limpiar sólo cookies; las cookies y el almacenamiento del sitio quedan como
+    /// acompañe, y el borrado fallido detiene el flujo con su motivo real (nunca se sigue como si la sesión
+    /// hubiera quedado descartada). El Edge personal del analista y toda carpeta parecida jamás se tocan.
+    /// </remarks>
     private async Task<OutlookBrowserGate> DiscardAndReopenAsync(
         IOutlookBrowser browser,
         string notice,

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using FonPrebel.Application.Interfaces;
 using Microsoft.Playwright;
 
@@ -110,9 +111,52 @@ public sealed partial class PlaywrightOutlookBrowser
                 return identity;
             }
 
-            return null;
+            // S180: el menú no dio la identidad (no abrió o no estaba el elemento): se busca la dirección
+            // del buzón en las cookies de la sesión, que Playwright sí puede leer.
+            return await ReadIdentityFromCookiesAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsBrowserGone(exception))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// S180: respaldo de identidad cuando el menú de la cuenta no deja leer el correo — las cookies de la
+    /// sesión de Outlook que Playwright sí puede leer (incluidas las HttpOnly) suelen traer la dirección del
+    /// buzón. Devuelve sólo el correo cuando el conjunto es único; si hay varios o ninguno, nulo.
+    /// </summary>
+    private async Task<string?> ReadIdentityFromCookiesAsync(CancellationToken cancellationToken)
+    {
+        IBrowserContext? context = _context;
+
+        if (context is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            IReadOnlyList<BrowserContextCookiesResult> cookies = await context.CookiesAsync()
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
+            HashSet<string> emails = new(StringComparer.OrdinalIgnoreCase);
+
+            foreach (BrowserContextCookiesResult cookie in cookies)
+            {
+                string value = Uri.UnescapeDataString(cookie.Value ?? string.Empty);
+
+                foreach (Match match in Regex.Matches(
+                             value,
+                             @"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+"))
+                {
+                    emails.Add(match.Value);
+                }
+            }
+
+            return emails.Count == 1 ? emails.First() : null;
+        }
+        catch (Exception exception) when (IsBrowserGone(exception) || exception is TimeoutException)
         {
             return null;
         }

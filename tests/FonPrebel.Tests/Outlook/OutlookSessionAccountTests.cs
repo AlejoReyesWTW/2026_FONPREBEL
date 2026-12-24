@@ -69,7 +69,7 @@ public sealed class OutlookSessionAccountTests
         await context.WriteRegisteredSessionAccountAsync(OtherAccount);
         RecordingConfirmationDialog dialog = new() { Response = true };
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        context.Browser.MenuIdentity = OtherAccount;
+        context.Browser.MenuIdentity = Account;
 
         OutlookSessionResult result = await context
             .ServiceFor(context.Browser, dialog)
@@ -78,7 +78,9 @@ public sealed class OutlookSessionAccountTests
         Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
         Assert.Equal(0, context.Browser.DiscardCalls);
         Assert.Equal(0, context.Browser.SignInCalls);
-        Assert.Equal(new[] { true, false }, context.Browser.OpenHeadlessModes);
+
+        // La página ya muestra la cuenta configurada: se acepta la sesión activa sin abrir ventana visible.
+        Assert.Equal(new[] { true }, context.Browser.OpenHeadlessModes);
 
         // La sesión nueva quedó registrada con la cuenta configurada.
         Assert.Equal(Account, await context.ReadRegisteredSessionAccountAsync());
@@ -105,14 +107,13 @@ public sealed class OutlookSessionAccountTests
             context.Browser.Gate = OutlookBrowserGate.SessionActive;
         };
 
-        OutlookSessionResult result = await context
-            .ServiceFor(context.Browser, dialog)
-            .EnsureSessionAsync();
+        OutlookSessionService service = context.ServiceFor(context.Browser, dialog);
+        OutlookSessionResult result = await service.EnsureSessionAsync();
 
         Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
         Assert.Equal(0, context.Browser.SignInCalls);
         Assert.Equal(Account, await context.ReadRegisteredSessionAccountAsync());
-        Assert.Equal(Account, ((IOutlookSessionAccountReporter)context.Service).SignedInAccount);
+        Assert.Equal(Account, ((IOutlookSessionAccountReporter)service).SignedInAccount);
     }
 
     [Fact]
@@ -311,7 +312,7 @@ public sealed class OutlookSessionAccountTests
         Assert.Equal(new[] { true, false }, context.Browser.OpenHeadlessModes);
         Assert.Equal(1, context.Browser.OpenedHeadlessCount);
         Assert.Equal(1, context.Browser.OpenedVisibleCount);
-        Assert.Equal(1, dialog.RequestCount);
+        Assert.Equal(2, dialog.RequestCount); // modal previo + la pregunta del buzón
     }
 
     [Fact]

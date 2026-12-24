@@ -145,28 +145,28 @@ public sealed partial class OutlookSessionService
                             .ConfigureAwait(false);
                     }
 
-                    string reason;
-
                     if (OutlookSessionAccountRules.IsForeign(identity, account))
                     {
-                        reason = $"La sesión abierta es de otra cuenta; pulsa «Iniciar sesión de nuevo» cuando estés dentro de {account}.";
+                        string reason = $"La sesión abierta es de otra cuenta; pulsa «Iniciar sesión de nuevo» cuando estés dentro de {account}.";
                         _logger.LogWarning(
                             "Sesión de Outlook: {Motivo:l} La lectura del menú de la cuenta da una cuenta distinta (enmascarada como {Identidad:l}).",
                             reason,
                             OutlookSessionAccountRules.MaskEmails(identity));
-                    }
-                    else
-                    {
-                        reason = $"No se pudo comprobar la cuenta de la sesión; pulsa «Iniciar sesión de nuevo» cuando estés dentro de {account}.";
-                        _logger.LogWarning(
-                            "Sesión de Outlook: {Motivo:l} La lectura del menú de la cuenta no dejó leer la identidad.",
-                            reason);
+                        await MarkSessionAsync(EmailSessionState.CADUCADA, cancellationToken).ConfigureAwait(false);
+                        Publish(OutlookSessionPhase.Unavailable, reason);
+
+                        return new OutlookSessionResult(OutlookSessionOutcome.Failed, 0, reason);
                     }
 
-                    await MarkSessionAsync(EmailSessionState.CADUCADA, cancellationToken).ConfigureAwait(false);
-                    Publish(OutlookSessionPhase.Unavailable, reason);
+                    // S180: sin identidad legible (el menú no dio el correo y las cookies tampoco), vale
+                    // la confirmación del analista — así funcionaba antes: se registra la cuenta y sigue.
+                    _logger.LogWarning(
+                        "Sesión de Outlook: el analista confirmó el ingreso y no se pudo leer la identidad del menú de la cuenta; se registra la cuenta configurada.");
+                    await RegisterSignedInAccountAsync(account, cancellationToken).ConfigureAwait(false);
 
-                    return new OutlookSessionResult(OutlookSessionOutcome.Failed, 0, reason);
+                    return await ActivateAsync(
+                            browser, 0, "La sesión de Outlook quedó activa.", cancellationToken)
+                        .ConfigureAwait(false);
                 }
             }
 

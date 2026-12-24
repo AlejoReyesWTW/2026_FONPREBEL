@@ -110,30 +110,26 @@ public sealed class OutlookManualSignInTests
     }
 
     [Fact]
-    public async Task S180_con_el_si_y_la_identidad_ilegible_avisa_y_se_detiene()
+    public async Task S180_con_el_si_y_la_identidad_ilegible_vale_la_confirmacion_y_conecta()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
         RecordingConfirmationDialog dialog = new() { Response = true };
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        // El menú no dejó leer la identidad: tampoco se confía — avisa y se detiene.
+        // El menú no dejó leer la identidad (y las cookies tampoco): vale la confirmación del analista.
         context.Browser.MenuIdentity = null;
 
         OutlookSessionResult result = await context
             .ServiceFor(context.Browser, dialog)
             .EnsureSessionAsync();
 
-        Assert.Equal(2, dialog.RequestCount); // el modal previo + UNA sola pregunta (no repite)
-        Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
+        Assert.Equal(2, dialog.RequestCount); // modal previo + la pregunta
+        Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
         Assert.Contains(
-            "No se pudo comprobar la cuenta de la sesión",
-            result.Message,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "No se pudo comprobar la cuenta de la sesión",
+            "no se pudo leer la identidad del menú de la cuenta",
             Join(context.ExecutionLogLines()),
             StringComparison.Ordinal);
-        Assert.Null(await context.ReadRegisteredSessionAccountAsync());
+        Assert.Equal(Account, await context.ReadRegisteredSessionAccountAsync());
     }
 
     [Fact]

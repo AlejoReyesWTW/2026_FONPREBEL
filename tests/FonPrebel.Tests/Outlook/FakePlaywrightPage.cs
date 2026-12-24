@@ -406,6 +406,12 @@ internal static class FakeLocatorFactory
                     : Task.FromResult(state.ComposerDiagnostics);
             }
 
+            // S179: el barrido del contenido de la página devuelve los correos que la prueba preparó.
+            if (state.IsPageEmailSweepScript(expression))
+            {
+                return Task.FromResult(state.PageEmails.ToArray());
+            }
+
             return Task.FromResult(state.Labels);
         }
 

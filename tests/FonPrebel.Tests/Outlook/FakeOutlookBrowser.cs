@@ -33,7 +33,7 @@ internal static class OutlookSendTestClock
 /// S177 (spec 0.70): también implementa el cierre de sesión de Microsoft, para que las pruebas preparen
 /// lo que la ventana muestra después del cierre (el ingreso, otra vez sesión activa, o un cierre fallido).
 /// </summary>
-internal sealed class FakeOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagnostics, IOutlookMicrosoftSignOut
+internal sealed class FakeOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagnostics, IOutlookMicrosoftSignOut, IOutlookSessionPageAccountReader
 {
     private readonly Queue<OutlookSignInOutcome> _signInOutcomes = new();
     private readonly Queue<bool> _waitResults = new();
@@ -138,6 +138,16 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagno
     /// </summary>
     public OutlookScreenSnapshot? LastScreen { get; set; }
 
+    /// <summary>
+    /// S179: correos que el barrido del contenido de la página entrega; los prepara la prueba. La lectura
+    /// del doble combina la cuenta de los marcadores (<see cref="SignedInAccount"/>) con estos correos,
+    /// como el navegador real combina los marcadores con el barrido del contenido.
+    /// </summary>
+    public List<string> PageAccountEmails { get; } = [];
+
+    /// <summary>S179: cuántas veces el motor pidió la lectura de la cuenta de la página.</summary>
+    public int PageAccountReadCalls { get; private set; }
+
     /// <summary>Resultados de ingreso, en orden: el primero es el intento 1 y el segundo el intento 2.</summary>
     public void EnqueueSignIn(params OutlookSignInOutcome[] outcomes)
     {
@@ -200,6 +210,24 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagno
         cancellationToken.ThrowIfCancellationRequested();
 
         return Task.FromResult(SignedInAccount);
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<string>> ReadSessionAccountEmailsAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        PageAccountReadCalls++;
+
+        List<string> emails = [];
+
+        if (SignedInAccount is not null)
+        {
+            emails.Add(SignedInAccount);
+        }
+
+        emails.AddRange(PageAccountEmails);
+
+        return Task.FromResult<IReadOnlyList<string>>(emails);
     }
 
     /// <summary>

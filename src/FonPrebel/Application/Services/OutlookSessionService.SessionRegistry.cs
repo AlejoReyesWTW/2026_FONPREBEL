@@ -52,8 +52,8 @@ public sealed partial class OutlookSessionService
     }
 
     /// <summary>
-    /// Descarta la sesión guardada del perfil propio (cookies y almacenamiento del sitio) y vuelve a abrir Edge
-    /// en segundo plano, avisando en la bitácora con el motivo exacto. Nunca nombra la cuenta ajena.
+    /// Descarta la sesión guardada del perfil propio (cookies y almacenamiento del sitio) y vuelve a abrir Edge,
+    /// avisando en la bitácora con el motivo exacto. Nunca nombra la cuenta ajena.
     /// </summary>
     /// <remarks>
     /// S176 (spec 0.69): desde esta versión el descarte es el <b>borrado del perfil propio de la aplicación</b>
@@ -62,17 +62,20 @@ public sealed partial class OutlookSessionService
     /// Outlook por SSO después de limpiar sólo cookies; las cookies y el almacenamiento del sitio quedan como
     /// acompañe, y el borrado fallido detiene el flujo con su motivo real (nunca se sigue como si la sesión
     /// hubiera quedado descartada). El Edge personal del analista y toda carpeta parecida jamás se tocan.
+    /// S179 (spec 0.72): la reapertura respeta el modo — el reingreso (<c>Renew</c>) vuelve a abrir con
+    /// ventana visible, para que el analista vea el proceso; el envío y la validación, en segundo plano.
     /// </remarks>
     private async Task<OutlookBrowserGate> DiscardAndReopenAsync(
         IOutlookBrowser browser,
         string notice,
+        OutlookSessionMode mode,
         CancellationToken cancellationToken)
     {
         _logger.LogWarning("{Aviso:l}", notice);
         Publish(OutlookSessionPhase.Checking, notice);
         await browser.DiscardSessionAsync(cancellationToken).ConfigureAwait(false);
         SignedInAccount = null;
-        await browser.OpenAsync(cancellationToken, headless: true).ConfigureAwait(false);
+        await browser.OpenAsync(cancellationToken, headless: mode != OutlookSessionMode.Renew).ConfigureAwait(false);
 
         return await browser.InspectAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -296,7 +299,11 @@ public sealed partial class OutlookSessionService
 
             try
             {
-                await browser.OpenAsync(cancellationToken, headless: true).ConfigureAwait(false);
+                // S179 (spec 0.72): el reingreso (Renew) abre visible desde la primera apertura, para que el
+                // analista vea el proceso y complete el doble factor en la misma ventana; el envío y la
+                // validación siguen abriendo en segundo plano (S102).
+                await browser.OpenAsync(cancellationToken, headless: mode != OutlookSessionMode.Renew)
+                    .ConfigureAwait(false);
 
                 return browser;
             }

@@ -6,7 +6,9 @@ namespace FonPrebel.Infrastructure.Outlook;
 /// <summary>
 /// La espera de un estado reconocible de Outlook web (§2.30 r3-r4): sondeo de la ventana, «¿Mantener la
 /// sesión iniciada?» (S74) y el tope del paso. Vive aparte de <c>PlaywrightOutlookBrowser.cs</c> para
-/// respetar el límite de líneas de S2, como el resto de las parciales del navegador.
+/// respetar el límite de líneas de S2, como el resto de las parciales del navegador. S179 (spec 0.72):
+/// también vive acá la lectura de la cuenta de la página —marcadores y barrido del contenido—, por el
+/// mismo límite de S2.
 /// </summary>
 public sealed partial class PlaywrightOutlookBrowser
 {
@@ -252,5 +254,131 @@ public sealed partial class PlaywrightOutlookBrowser
         return safe.Length <= MaxSignOutDetailLength
             ? safe
             : safe[..(MaxSignOutDetailLength - 1)] + "…";
+    }
+
+    /// <summary>
+    /// S179 (spec 0.72): guion del barrido del contenido de la página. Busca correos con forma válida en el
+    /// título del documento, en el HTML completo del documento y en los textos visibles del cuerpo, y
+    /// devuelve sólo las direcciones que halla: la página nunca entrega su contenido a la aplicación, sólo
+    /// los correos que el barrido encuentra.
+    /// </summary>
+    private const string PageEmailSweepScript = """
+        () => {
+          const emails = [];
+          const add = (text) => {
+            if (typeof text !== 'string' || text.length === 0) return;
+            const matches = text.match(/[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+/g) || [];
+            for (const match of matches) emails.push(match);
+          };
+          try { add(document.title); } catch (e) { }
+          try { add(document.documentElement ? document.documentElement.innerHTML : null); } catch (e) { }
+          try { add(document.body ? document.body.innerText : null); } catch (e) { }
+          return emails;
+        }
+        """;
+
+    /// <summary>
+    /// S179 (spec 0.72): el barrido del contenido de la página, mejor esfuerzo: una ventana que se cierra o
+    /// navega mientras se lee deja el barrido sin resultados, sin romper el flujo. Sin lecturas, vacío.
+    /// </summary>
+    private async Task<List<string>> SweepPageEmailsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            string[] found = await RequirePage()
+                .EvaluateAsync<string[]>(PageEmailSweepScript)
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            return found
+                .Where(value => OutlookSessionAccountRules.Knows(value))
+                .Select(value => value.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        catch (Exception exception) when (IsBrowserGone(exception))
+        {
+            return [];
+        }
+    }
+
+    /// <inheritdoc />
+    /// <summary>
+    /// S179 (spec 0.72): los marcadores del control de cuenta primero —con su diagnóstico enmascarado de
+    /// siempre, vía <see cref="GetSignedInAccountAsync"/>— y después el barrido del contenido de la
+    /// página, sin duplicar. Mejor esfuerzo: sin lecturas, la lista queda vacía y nunca se inventa cuenta.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ReadSessionAccountEmailsAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        List<string> emails = [];
+
+        string? marker = await GetSignedInAccountAsync(cancellationToken).ConfigureAwait(false);
+
+        if (OutlookSessionAccountRules.Knows(marker))
+        {
+            emails.Add(marker.Trim());
+        }
+
+        foreach (string email in await SweepPageEmailsAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (OutlookSessionAccountRules.Knows(email)
+                && !emails.Contains(email, StringComparer.OrdinalIgnoreCase))
+            {
+                emails.Add(email.Trim());
+            }
+        }
+
+        return emails;
+    }
+
+    /// <summary>
+    /// S179 (spec 0.72): cierra la sesión desde el menú de la cuenta de Outlook —el control «mectrl» de
+    /// Microsoft, con el DOM real que dio el analista—: abre el menú con su disparador (el toggle, el avatar
+    /// #mectrl_headerPicture que va dentro de él o el botón de la cuenta), espera el botón de cierre y pulsa
+    /// la opción «Sign in with a different account» («Iniciar sesión con otra cuenta», la vía directa al
+    /// ingreso para otra cuenta) o, si no está, el botón de cierre («Sign out»/«Cerrar sesión",
+    /// #mectrl_body_signOut) y espera a que la página termine. Devuelve verdadero cuando el menú apareció y
+    /// se pulsó una opción; falso cuando el menú no apareció: el llamador usa el respaldo de la URL de
+    /// cierre (S177/S178). Mejor esfuerzo: un disparador que no abre el menú deja pasar al siguiente.
+    /// </summary>
+    private async Task<bool> SignOutFromAccountMenuAsync(CancellationToken cancellationToken)
+    {
+        foreach (string trigger in OutlookAccountSelectors.AccountMenuTriggers)
+        {
+            if (!await AnyVisibleAsync([trigger]).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            await ClickFirstVisibleAsync([trigger]).ConfigureAwait(false);
+
+            if (!await WaitForAnyVisibleAsync(OutlookAccountSelectors.AccountMenuSignOutButtons, cancellationToken)
+                    .ConfigureAwait(false))
+            {
+                // El disparador no abrió el menú: se prueba el siguiente.
+                continue;
+            }
+
+            await ClickAccountMenuOptionAsync(cancellationToken).ConfigureAwait(false);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>S179: dentro del menú, la opción de otra cuenta manda —es la vía directa al ingreso—; sin
+    /// ella, el botón de cierre de la cuenta. Tras pulsar, la página queda en su redirección.</summary>
+    private async Task ClickAccountMenuOptionAsync(CancellationToken cancellationToken)
+    {
+        string[] selectors = await AnyVisibleAsync(OutlookAccountSelectors.AccountMenuOtherAccountOptions)
+                .ConfigureAwait(false)
+            ? OutlookAccountSelectors.AccountMenuOtherAccountOptions
+            : OutlookAccountSelectors.AccountMenuSignOutButtons;
+
+        await ClickFirstVisibleAsync(selectors).ConfigureAwait(false);
+        await WaitUntilLoadedAsync(RequirePage(), cancellationToken).ConfigureAwait(false);
     }
 }

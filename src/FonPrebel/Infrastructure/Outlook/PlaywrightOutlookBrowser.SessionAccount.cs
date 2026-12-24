@@ -20,6 +20,19 @@ public interface IOutlookMicrosoftSignOut
 }
 
 /// <summary>
+/// S179 (spec 0.72): capacidad opcional del navegador de leer los correos con forma de cuenta que la página
+/// de Outlook muestra —los marcadores del control de cuenta y un barrido del contenido de la página, mejor
+/// esfuerzo—. La lectura no decide nada: devuelve el conjunto de correos hallados y la decisión la toma el
+/// motor de sesión con la cuenta configurada. La lista queda vacía cuando no se leyó nada: nunca devuelve
+/// una cuenta inventada.
+/// </summary>
+public interface IOutlookSessionPageAccountReader
+{
+    /// <summary>Correos con forma de cuenta que la página muestra, sin duplicar; vacío si no se leyó nada.</summary>
+    Task<IReadOnlyList<string>> ReadSessionAccountEmailsAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// S166 (spec 0.61): la cuenta con la que está iniciada la sesión de Outlook, el descarte de una sesión y la
 /// comprobación del «De» del mensaje ya compuesto. La lectura del DOM <b>ya no decide</b> nada: la regla es la
 /// cuenta registrada por la aplicación al iniciar sesión; esta lectura quedó como diagnóstico de apoyo que
@@ -143,6 +156,10 @@ public sealed partial class PlaywrightOutlookBrowser
     /// botón, se sigue igual. Las navegaciones abortadas por la propia redirección del cierre se toleran con
     /// un reintento único. Si el cierre no se pudo hacer, la causa real queda en la bitácora de errores
     /// (tipo y mensaje saneados) y el llamador conserva el «Se vio: …».
+    /// S179 (spec 0.72): la vía <b>principal</b> ya no es la URL de cierre sino el <b>menú de la cuenta de
+    /// Outlook</b> (control «mectrl» de Microsoft, con el DOM real que dio el analista): abrir el menú y
+    /// pulsar «Sign in with a different account» o «Sign out» (parcial <c>Wait</c>); la URL de cierre queda
+    /// como <b>respaldo</b> cuando el menú no aparece.
     /// </remarks>
     public async Task<OutlookBrowserGate?> SignOutMicrosoftAsync(CancellationToken cancellationToken = default)
     {
@@ -151,6 +168,16 @@ public sealed partial class PlaywrightOutlookBrowser
         try
         {
             IPage page = RequirePage();
+
+            // S179 (spec 0.72): vía principal — el menú de la cuenta de Outlook. Si el menú no aparece, el
+            // respaldo es la vía de la URL de cierre con su botón de confirmación (S177/S178).
+            if (await SignOutFromAccountMenuAsync(cancellationToken).ConfigureAwait(false))
+            {
+                await NavigateToleratingAbortedNavigationAsync(page, OutlookMailUrl, cancellationToken)
+                    .ConfigureAwait(false);
+
+                return await WaitForGateAsync(cancellationToken).ConfigureAwait(false);
+            }
 
             await NavigateToleratingAbortedNavigationAsync(page, MicrosoftLogoutUrl, cancellationToken)
                 .ConfigureAwait(false);
@@ -223,7 +250,7 @@ public sealed partial class PlaywrightOutlookBrowser
                     shapes.Add(await DescribeCandidateAsync(candidate).ConfigureAwait(false));
                 }
 
-                foreach (string? attribute in new string?[] { null, "aria-label", "title" })
+                foreach (string? attribute in new string?[] { null, "aria-label", "title", "data-user" })
                 {
                     string? text = attribute is null
                         ? await candidate.TextContentAsync().ConfigureAwait(false)

@@ -62,6 +62,11 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
     public const string WelcomeWindowNotice =
         "Edge se abrió con su pantalla de bienvenida y la aplicación la cerró sola; continúa el ingreso con el correo configurado.";
 
+    /// <summary>S179 (spec 0.72): aviso en la bitácora de la sesión activa aceptada por la lectura de la
+    /// página —con la cuenta configurada a la vista y sin cuenta registrada que la avale.</summary>
+    public const string SessionAlreadyActiveWithConfiguredAccountNotice =
+        "Sesión de Outlook: ya estaba activa con la cuenta configurada; se registra la cuenta de la sesión.";
+
     private readonly IEmailCredentialService _credentials;
     private readonly IAppConfigurationStore _configurationStore;
     private readonly IOutlookBrowserFactory _browserFactory;
@@ -162,7 +167,7 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
         if (mode == OutlookSessionMode.Renew)
         {
             // S166: el reingreso pedido por el analista descarta la sesión guardada, sin mirar a quién pertenece.
-            gate = await DiscardAndReopenAsync(browser, RenewSessionNotice, cancellationToken).ConfigureAwait(false);
+            gate = await DiscardAndReopenAsync(browser, RenewSessionNotice, mode, cancellationToken).ConfigureAwait(false);
         }
         else if (gate == OutlookBrowserGate.SessionActive)
         {
@@ -177,12 +182,24 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
                     .ConfigureAwait(false);
             }
 
-            // S166: sin cuenta registrada, o con la registrada distinta de la configurada, la sesión no se
-            // puede garantizar: se descarta y se vuelve a entrar con la cuenta configurada.
+            // S166: sin cuenta registrada, o con la registrada distinta de la configurada, la cuenta registrada
+            // no avala la sesión. S179 (spec 0.72): antes de descartar, la página de Outlook decide — si
+            // muestra la cuenta configurada, la sesión ya estaba activa con ella y se acepta (parcial SignIn).
+            OutlookSessionResult? accepted = await AcceptSessionShownForAccountAsync(
+                browser, account, cancellationToken).ConfigureAwait(false);
+
+            if (accepted is not null)
+            {
+                return accepted;
+            }
+
+            // S166: sin aval de la cuenta registrada ni de la página, la sesión no se puede garantizar: se
+            // descarta y se vuelve a entrar con la cuenta configurada.
             bool hadRegisteredAccount = !string.IsNullOrWhiteSpace(registered);
             gate = await DiscardAndReopenAsync(
                     browser,
                     hadRegisteredAccount ? ForeignSessionNotice : UnregisteredSessionNotice,
+                    mode,
                     cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -313,30 +330,6 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
     /// </summary>
     private string AppendScreenSeen(string message) =>
         _screenSeen.Length == 0 ? message : $"{message} Se vio: {_screenSeen}.";
-
-    /// <summary>
-    /// S175 (spec 0.68): cuando después del descarte la ventana sigue con una sesión abierta —no quedó una
-    /// pantalla de ingreso—, la bitácora dice qué se vio, en el mismo formato corto y seguro del diagnóstico
-    /// de S174 (título enmascarado, sólo el dominio y el primer control reconocible, o «ninguno de los
-    /// marcadores esperados»), y ese texto acompaña al motivo que llega al mini-log de la tarjeta.
-    /// </summary>
-    private void LogDiscardScreen(IOutlookBrowser browser)
-    {
-        if (browser is IOutlookScreenDiagnostics { LastScreen: { } screen })
-        {
-            _screenSeen = PlaywrightOutlookBrowser.DescribeSeenScreen(
-                screen.Title,
-                screen.Url,
-                screen.Labels.Count > 0 ? screen.Labels[0] : null);
-
-            _logger.LogWarning(
-                "Pantalla de Outlook tras el descarte: título «{Titulo:l}», dirección {Direccion:l} (estado {Estado:l}); se vio {Visto:l}.",
-                OutlookSessionAccountRules.MaskEmails(screen.Title),
-                screen.Url,
-                screen.StateLabel,
-                _screenSeen);
-        }
-    }
 
     /// <summary>
     /// S177 (spec 0.70): cierra la sesión de Microsoft —no la del perfil de Edge— una sola vez por operación,

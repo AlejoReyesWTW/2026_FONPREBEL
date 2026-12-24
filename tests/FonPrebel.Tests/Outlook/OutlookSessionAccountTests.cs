@@ -222,6 +222,171 @@ public sealed class OutlookSessionAccountTests
         Assert.DoesNotContain(Account, log, StringComparison.Ordinal);
     }
 
+    // ------------------------------------------------------------------
+    // S179 (T126, spec 0.72): con la sesión activa y sin cuenta registrada que la avale —sin registro o
+    // con una registrada distinta—, la app lee la cuenta de la página de Outlook (marcadores y barrido del
+    // contenido, mejor esfuerzo) y acepta la sesión si la página muestra la cuenta configurada, sin
+    // descartar ni pedir credenciales; si muestra una sola cuenta distinta sigue el descarte, y si no se
+    // pudo leer nada, el camino prudente de siempre. La bitácora enmascara cualquier correo.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public async Task S179_sesion_activa_sin_registro_y_la_pagina_muestra_la_cuenta_configurada_se_acepta()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        context.Browser.Gate = OutlookBrowserGate.SessionActive;
+        // La página de Outlook muestra la cuenta configurada (marcadores y barrido del contenido).
+        context.Browser.PageAccountEmails.Add(Account);
+
+        OutlookSessionResult result = await context.Service.EnsureSessionAsync();
+
+        Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
+        Assert.Contains("ya estaba activa", result.Message, StringComparison.Ordinal);
+
+        // Se acepta sin descartar, sin aperturas nuevas y sin pedir credenciales.
+        Assert.Equal(0, context.Browser.DiscardCalls);
+        Assert.Equal(0, context.Browser.SignInCalls);
+        Assert.Equal(1, context.Browser.OpenedHeadlessCount);
+        Assert.Equal(0, context.Browser.OpenedVisibleCount);
+
+        // La cuenta queda registrada y la sesión marcada ACTIVA.
+        Assert.Equal(EmailSessionState.ACTIVA, (await context.ReadEmailAsync()).SessionState);
+        Assert.Equal(Account, await context.ReadRegisteredSessionAccountAsync());
+        Assert.Equal(Account, ((IOutlookSessionAccountReporter)context.Service).SignedInAccount);
+
+        Assert.Contains(
+            OutlookSessionService.SessionAlreadyActiveWithConfiguredAccountNotice,
+            Join(context.ExecutionLogLines()),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task S179_sesion_activa_sin_registro_y_la_pagina_muestra_otra_cuenta_sigue_el_descarte()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        context.Browser.Gate = OutlookBrowserGate.SessionActive;
+        context.Browser.PageAccountEmails.Add(OtherAccount);
+        context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+
+        OutlookSessionResult result = await context.Service.EnsureSessionAsync();
+
+        // Una sola cuenta distinta de la configurada: sesión ajena — el camino de siempre.
+        Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
+        Assert.Equal(1, context.Browser.DiscardCalls);
+        Assert.Equal(1, context.Browser.SignInCalls);
+        Assert.Equal(Account, await context.ReadRegisteredSessionAccountAsync());
+    }
+
+    [Fact]
+    public async Task S179_sesion_activa_sin_registro_y_la_pagina_sin_correos_sigue_el_camino_prudente()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        context.Browser.Gate = OutlookBrowserGate.SessionActive;
+        // La página no muestra ningún correo: no se inventa nada — camino prudente de siempre.
+        context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+
+        OutlookSessionResult result = await context.Service.EnsureSessionAsync();
+
+        Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
+        Assert.Equal(1, context.Browser.DiscardCalls);
+        Assert.Equal(1, context.Browser.SignInCalls);
+        Assert.Equal(Account, await context.ReadRegisteredSessionAccountAsync());
+    }
+
+    [Fact]
+    public async Task S179_cuenta_registrada_distinta_y_la_pagina_muestra_la_configurada_se_acepta()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        await context.WriteRegisteredSessionAccountAsync(OtherAccount);
+        context.Browser.Gate = OutlookBrowserGate.SessionActive;
+        context.Browser.PageAccountEmails.Add(Account);
+
+        OutlookSessionResult result = await context.Service.EnsureSessionAsync();
+
+        // La página muestra la cuenta configurada: la sesión se acepta y se registra la cuenta nueva.
+        Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
+        Assert.Equal(0, context.Browser.DiscardCalls);
+        Assert.Equal(0, context.Browser.SignInCalls);
+        Assert.Equal(EmailSessionState.ACTIVA, (await context.ReadEmailAsync()).SessionState);
+        Assert.Equal(Account, await context.ReadRegisteredSessionAccountAsync());
+        Assert.Contains(
+            OutlookSessionService.SessionAlreadyActiveWithConfiguredAccountNotice,
+            Join(context.ExecutionLogLines()),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task S179_la_bitacora_de_la_lectura_de_la_pagina_nunca_escribe_un_correo_completo()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        context.Browser.Gate = OutlookBrowserGate.SessionActive;
+        context.Browser.PageAccountEmails.Add(OtherAccount);
+        context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+
+        await context.Service.EnsureSessionAsync();
+
+        string log = Join(context.ExecutionLogLines());
+        string errors = Join(context.ErrorLogLines());
+
+        Assert.Contains("usuario@dominio", log, StringComparison.Ordinal);
+        Assert.DoesNotContain(OtherAccount, log, StringComparison.Ordinal);
+        Assert.DoesNotContain(OtherAccount, errors, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, log, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, errors, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task S179_el_reingreso_abre_la_ventana_visible_desde_la_primera_apertura()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        await context.WriteRegisteredSessionAccountAsync(Account);
+        context.Browser.Gate = OutlookBrowserGate.SessionActive;
+        context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+
+        await context.Service.EnsureSessionAsync(mode: OutlookSessionMode.Renew);
+
+        // La primera apertura es visible y la reapertura tras el descarte también: el analista ve el proceso.
+        Assert.Equal(new[] { false, false }, context.Browser.OpenHeadlessModes);
+        Assert.Equal(0, context.Browser.OpenedHeadlessCount);
+        Assert.Equal(2, context.Browser.OpenedVisibleCount);
+    }
+
+    [Fact]
+    public async Task S179_envio_y_validacion_mantienen_la_primera_apertura_en_segundo_plano()
+    {
+        // S102: el envío sigue abriendo en segundo plano; visible sólo si hace falta 2FA.
+        using (OutlookTestContext context = new())
+        {
+            await context.SetEmailAsync(Account, Secret);
+            context.Browser.Gate = OutlookBrowserGate.LoginRequired;
+            context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+
+            await context.Service.EnsureSessionAsync();
+
+            Assert.Equal(new[] { true }, context.Browser.OpenHeadlessModes);
+            Assert.Equal(0, context.Browser.OpenedVisibleCount);
+        }
+
+        // S102/S174: la validación periódica tampoco abre ventana visible.
+        using (OutlookTestContext context = new())
+        {
+            await context.SetEmailAsync(Account, Secret);
+            context.Browser.Gate = OutlookBrowserGate.LoginRequired;
+            context.Browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+
+            await context.Service.EnsureSessionAsync(mode: OutlookSessionMode.Validation);
+
+            Assert.Equal(new[] { true }, context.Browser.OpenHeadlessModes);
+            Assert.Equal(0, context.Browser.OpenedVisibleCount);
+        }
+    }
+
     [Theory]
     [InlineData("seguros.fonprebel@ejemplo.test", "seguros.fonprebel@ejemplo.test", true, false)]
     [InlineData(" SEGUROS.FONPREBEL@ejemplo.test ", "seguros.fonprebel@ejemplo.test", true, false)]

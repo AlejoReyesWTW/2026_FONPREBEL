@@ -10,20 +10,23 @@ namespace FonPrebel.Application.Services;
 /// del sitio; nunca el perfil completo ni el Edge personal) y vuelve a entrar con la cuenta configurada.
 /// </summary>
 /// <remarks>
-/// S168: el arriendo se espera con tope. Si el perfil sigue ocupado (una tanda de envío larga, por ejemplo),
-/// el reingreso **termina** con su motivo accionable y el botón vuelve a habilitarse: el analista no queda
-/// con el botón muerto para nunca. La espera del ingreso y del doble factor dentro del reingreso conserva su
-/// regla propia (sin tope, §2.30 r4).
+/// S174 (T121, spec 0.67): si el perfil de Edge de la aplicación está ocupado —por una comprobación o por un
+/// envío en curso— el reingreso <b>espera a que se libere</b> en vez de rendirse y deja su aviso en la
+/// bitácora cada intervalo mientras espera («… se sigue esperando a que termine la comprobación o el envío
+/// de correos…»), para que el botón del analista nunca se quede pegado en silencio ni se rinda a los
+/// primeros segundos. La espera del ingreso y del doble factor dentro del reingreso conserva su regla
+/// propia (sin tope, §2.30 r4); la cancelación del llamador se respeta siempre.
 /// </remarks>
 public sealed class OutlookSessionRenewal : IOutlookSessionRenewal
 {
-    /// <summary>Tope de espera del arriendo del perfil de Edge, para que el botón nunca quede muerto (S168).</summary>
+    /// <summary>
+    /// S174: cada cuánto el reingreso vuelve a avisar en la bitácora mientras el perfil de Edge de la
+    /// aplicación sigue ocupado. Ya no es un tope de espera: la espera no se rinde.
+    /// </summary>
     public static readonly TimeSpan LeaseWaitLimit = TimeSpan.FromSeconds(15);
 
-    /// <summary>S168: motivo cuando el perfil de Edge sigue ocupado y el reingreso no pudo empezar.</summary>
-    public const string ProfileBusyMessage =
-        "El reingreso no empezó: el perfil de Edge de la aplicación está ocupado por una comprobación " +
-        "o por un envío de correos. Espera a que termine e inténtalo de nuevo.";
+    /// <summary>S174: sondeo del arriendo del perfil mientras espera que se libere.</summary>
+    private static readonly TimeSpan LeasePollInterval = TimeSpan.FromMilliseconds(100);
 
     private readonly IOutlookSessionService _session;
     private readonly IOutlookProfileLock _profileLock;
@@ -45,33 +48,46 @@ public sealed class OutlookSessionRenewal : IOutlookSessionRenewal
     /// <inheritdoc />
     public async Task<OutlookSessionResult> RenewAsync(CancellationToken cancellationToken = default)
     {
-        IDisposable lease;
-
-        try
-        {
-            lease = await _profileLock
-                .EnterAsync(cancellationToken)
-                .WaitAsync(_leaseWaitLimit, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (TimeoutException)
-        {
-            Serilog.Log.Logger.Warning(
-                "Reingreso de la sesión de Outlook: el perfil de Edge de la aplicación siguió ocupado {Segundos:l}; no se pidió la sesión.",
-                WaitLimitText(_leaseWaitLimit));
-
-            return new OutlookSessionResult(OutlookSessionOutcome.Failed, 0, ProfileBusyMessage);
-        }
+        IDisposable lease = await WaitForLeaseAsync(cancellationToken).ConfigureAwait(false);
 
         using IDisposable held = lease;
 
         return await _session
             .EnsureSessionAsync(cancellationToken, OutlookSessionMode.Renew)
             .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// S174: espera el arriendo del perfil sin tope y sin robárselo a quien lo tiene: sondea el puesto libre
+    /// y, mientras siga ocupado, avisa en la bitácora cada <see cref="LeaseWaitLimit"/>. Sondea con
+    /// <see cref="IOutlookProfileLock.TryEnter"/> y no encola esperas abandonadas sobre el semáforo: un
+    /// sondeo que no gana el puesto no se queda debiendo un turno que nunca suelta.
+    /// </summary>
+    private async Task<IDisposable> WaitForLeaseAsync(CancellationToken cancellationToken)
+    {
+        DateTimeOffset nextNotice = DateTimeOffset.UtcNow + _leaseWaitLimit;
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (_profileLock.TryEnter() is IDisposable lease)
+            {
+                return lease;
+            }
+
+            if (DateTimeOffset.UtcNow >= nextNotice)
+            {
+                Serilog.Log.Logger.Warning(
+                    "Reingreso de la sesión de Outlook: el perfil de Edge de la aplicación sigue ocupado por una " +
+                    "comprobación o por un envío de correos; se sigue esperando a que termine " +
+                    "(aviso cada {CadaSegundos:l})…",
+                    WaitLimitText(_leaseWaitLimit));
+                nextNotice = DateTimeOffset.UtcNow + _leaseWaitLimit;
+            }
+
+            await Task.Delay(LeasePollInterval, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private static string WaitLimitText(TimeSpan limit)

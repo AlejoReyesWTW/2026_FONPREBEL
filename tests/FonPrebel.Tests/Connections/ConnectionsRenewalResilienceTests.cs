@@ -73,49 +73,88 @@ public sealed class ConnectionsRenewalResilienceTests
 
         await email.RenewCommand.ExecuteAsync(null);
 
-        // El reingreso no puede fallar en silencio ni dejar el botón muerto: el resultado se pide de nuevo
-        // y el botón vuelve a estar disponible.
+        // El reingreso no puede fallar en silencio ni dejar el botón muerto: el resultado queda en el mini-log
+        // (S174: la línea del reingreso) y el botón vuelve a estar disponible.
         Assert.Equal(1, renewal.Calls);
         Assert.True(email.RenewCommand.CanExecute(null));
-        Assert.Single(email.LogLines);
+        Assert.Equal(2, email.LogLines.Count);
+        Assert.Contains(email.LogLines, line => line.Contains("Reingreso:", StringComparison.Ordinal));
     }
 
     /// <summary>
-    /// El camino completo del defecto del analista: Edge no abre (perfil ocupado), el servicio devuelve el
-    /// motivo accionable, la comprobación lo traduce y el mini-log de la tarjeta lo muestra tal cual.
+    /// S174 (T121, spec 0.67): el motivo corto y accionable del motor —por ejemplo «Hay otra ventana de Edge
+    /// usando el perfil de la aplicación.» cuando un envío o el reingreso no pudo abrir Edge— llega al
+    /// mini-log de la tarjeta con el resultado del reingreso que la aplicación reporta ahora mismo, sin
+    /// rutas del usuario, sin correos y sin detalle técnico largo.
     /// </summary>
     [Fact]
-    public async Task S168_con_el_perfil_ocupado_el_mini_log_de_la_tarjeta_muestra_el_motivo_accionable()
+    public async Task S174_el_motivo_accionable_del_reingreso_llega_al_mini_log_sin_datos_sensibles()
     {
-        using OutlookTestContext context = new();
-        await context.SetEmailAsync(Account, Secret);
-        context.Browser.OpenFailure = () => new OutlookEdgeLaunchFailure(
-            OutlookSessionFailureReason.EdgeBusy,
-            new PlaywrightException(
-                @"Failed to launch msedge.exe because the user data directory C:\Users\Nadie\AppData\Local\FonPrebel\Edge\Outlook is already in use"));
-        OutlookSessionConnectionCheck check = new(
-            context.Service,
-            new OutlookProfileLock(),
-            context.ConfigurationStore);
-        EmailSettings settings = await context.ReadEmailAsync();
+        RecordingConnectionMonitor monitor = new();
+        using ConnectionsViewModel viewModel = new(monitor, new FixedResultSessionRenewal(new OutlookSessionResult(
+            OutlookSessionOutcome.Failed,
+            0,
+            OutlookSessionFailureReason.EdgeBusy)));
+        ConnectionTargetViewModel email = viewModel.Targets.Single(target => target.TargetKey == EmailKey);
 
-        ConnectionProbeResult result = await check.CheckAsync(settings);
+        await email.RenewCommand.ExecuteAsync(null);
 
-        // La línea que arma el mini-log de la tarjeta (ConnectionTargetViewModel.ReplaceLog).
-        string cardLine =
-            $"{result.AttemptedAtUtc.ToLocalTime():HH:mm:ss} · {ConnectionStatusText.For(result.Status)}: {result.Message}";
+        string cardLine = email.LogLines.Single(line => line.Contains("Reingreso:", StringComparison.Ordinal));
 
-        Assert.Equal(ConnectionProbeStatus.Offline, result.Status);
-        // El motivo de siempre queda como respaldo en el campo de motivo de la tarjeta.
-        Assert.Equal(OutlookSessionConnectionCheck.BrowserFailureReason, result.Reason);
+        Assert.Contains("Reingreso:", cardLine, StringComparison.Ordinal);
         Assert.Contains("otra ventana de Edge usando el perfil", cardLine, StringComparison.Ordinal);
-        Assert.DoesNotContain("C:", cardLine, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"C:" + System.IO.Path.DirectorySeparatorChar, cardLine, StringComparison.Ordinal);
         Assert.DoesNotContain("\\", cardLine, StringComparison.Ordinal);
-        Assert.DoesNotContain("msedge.exe", cardLine, StringComparison.Ordinal);
-        Assert.DoesNotContain("user data directory", cardLine, StringComparison.Ordinal);
-        // La regla de siempre se conserva: la línea nombra la cuenta que se probó y nunca la contraseña.
-        Assert.Contains(Account, cardLine, StringComparison.Ordinal);
-        Assert.DoesNotContain(Secret, cardLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("@", cardLine, StringComparison.Ordinal);
+        Assert.True(email.RenewCommand.CanExecute(null));
+    }
+
+    /// <summary>S174: el reingreso que entra bien también deja su línea en el mini-log de la tarjeta.</summary>
+    [Fact]
+    public async Task S174_el_reingreso_con_exito_tambien_deja_su_linea_en_el_mini_log()
+    {
+        RecordingConnectionMonitor monitor = new();
+        using ConnectionsViewModel viewModel = new(monitor, new FixedResultSessionRenewal(FakeOutlookSessionService.ActiveResult));
+        ConnectionTargetViewModel email = viewModel.Targets.Single(target => target.TargetKey == EmailKey);
+
+        await email.RenewCommand.ExecuteAsync(null);
+
+        string cardLine = email.LogLines.Single(line => line.Contains("Reingreso:", StringComparison.Ordinal));
+
+        Assert.Contains("Reingreso:", cardLine, StringComparison.Ordinal);
+        Assert.Contains("ya estaba activa", cardLine, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// S174: cuando la pantalla quedó sin reconocer, el mini-log de la tarjeta dice qué se vio —título,
+    /// sólo el dominio y el control visto— de forma corta y sin datos sensibles.
+    /// </summary>
+    [Fact]
+    public async Task S174_el_mini_log_dice_que_se_vio_cuando_la_pantalla_no_se_reconoce()
+    {
+        RecordingConnectionMonitor monitor = new();
+        using ConnectionsViewModel viewModel = new(monitor, new FixedResultSessionRenewal(new OutlookSessionResult(
+            OutlookSessionOutcome.Failed,
+            2,
+            "Outlook no quedó con la sesión activa después de dos intentos: el envío de correos se detiene. " +
+            "Se vio: título «Panel desconocido de usuario@dominio», sitio paginarara.ejemplo, se vio «el botón Comenzar».")));
+        ConnectionTargetViewModel email = viewModel.Targets.Single(target => target.TargetKey == EmailKey);
+
+        await email.RenewCommand.ExecuteAsync(null);
+
+        string cardLine = email.LogLines.Single(line => line.Contains("Reingreso:", StringComparison.Ordinal));
+
+        Assert.Contains("Reingreso:", cardLine, StringComparison.Ordinal);
+        Assert.Contains("se vio «el botón Comenzar»", cardLine, StringComparison.Ordinal);
+        Assert.DoesNotContain(Account, cardLine, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"C:" + System.IO.Path.DirectorySeparatorChar, cardLine, StringComparison.Ordinal);
+    }
+
+    /// <summary>Doble del reingreso que responde con un resultado fijo, como deja el motor.</summary>
+    private sealed class FixedResultSessionRenewal(OutlookSessionResult result) : IOutlookSessionRenewal
+    {
+        public Task<OutlookSessionResult> RenewAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(result);
     }
 
     /// <summary>Doble del reingreso que falla con su resultado, como deja el motor cuando Edge no abre.</summary>

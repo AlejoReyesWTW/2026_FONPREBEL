@@ -51,6 +51,13 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
     private readonly SemaphoreSlim _sessionGate = new(1, 1);
     private OutlookSessionStatus _status = OutlookSessionStatus.Idle;
 
+    /// <summary>
+    /// S174 (spec 0.67): qué se vio en la ventana la última vez que la pantalla quedó sin reconocer en esta
+    /// operación —título, dominio y control visto—. Vacío cuando ninguna pantalla quedó sin reconocer; es
+    /// lo que acompaña al motivo del fallo en la bitácora y en el mini-log.
+    /// </summary>
+    private string _screenSeen = string.Empty;
+
     public OutlookSessionService(
         IEmailCredentialService credentials,
         IAppConfigurationStore configurationStore,
@@ -102,6 +109,7 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
         string account = login.Account;
         string password = login.Password;
         _recoveredFromFirstRun = false;
+        _screenSeen = string.Empty;
         try
         {
             return await RunAsync(account, password, mode, cancellationToken).ConfigureAwait(false);
@@ -217,155 +225,44 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
             .ConfigureAwait(false);
     }
 
-    private async Task<OutlookSessionResult> WaitVisibleTwoFactorAfterSignInAsync(
-        IOutlookBrowser browser,
-        string account,
-        string password,
-        int failedAttempts,
-        CancellationToken cancellationToken)
-    {
-        if (await WaitForTwoFactorAsync(browser, cancellationToken).ConfigureAwait(false))
-        {
-            await RegisterSignedInAccountAsync(account, cancellationToken).ConfigureAwait(false);
-            return await ActivateAsync(
-                    browser, failedAttempts, "La sesión de Outlook quedó activa después de la verificación en dos pasos.",
-                    cancellationToken)
-                .ConfigureAwait(false);
-        }
-        _logger.LogWarning(
-            "Ingreso a Outlook: intento {Intento} de {Total} fallido — la verificación en dos pasos " +
-            "terminó sin una sesión activa.",
-            failedAttempts + 1, MaxSignInAttempts);
-        return await SignInAsync(browser, account, password, failedAttempts + 1, visible: true, cancellationToken)
-            .ConfigureAwait(false);
-    }
-
-    private async Task<OutlookSessionResult> SignInAsync(
-        IOutlookBrowser browser,
-        string account,
-        string password,
-        int failedAttempts,
-        bool visible,
-        CancellationToken cancellationToken)
-    {
-        while (failedAttempts < MaxSignInAttempts)
-        {
-            int attempt = failedAttempts + 1;
-            OutlookSignInOutcome outcome = await SignInAttemptAsync(browser, account, password, attempt, cancellationToken)
-                .ConfigureAwait(false);
-            if (outcome == OutlookSignInOutcome.SignedIn)
-            {
-                LogSignedIn(attempt);
-                await RegisterSignedInAccountAsync(account, cancellationToken).ConfigureAwait(false);
-                return await ActivateAsync(browser, failedAttempts, "La sesión de Outlook quedó activa.", cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            if (outcome == OutlookSignInOutcome.TwoFactorRequired)
-            {
-                if (!visible)
-                {
-                    return VerificationRequired();
-                }
-                if (await WaitForTwoFactorAsync(browser, cancellationToken).ConfigureAwait(false))
-                {
-                    await RegisterSignedInAccountAsync(account, cancellationToken).ConfigureAwait(false);
-                    return await ActivateAsync(
-                            browser, failedAttempts, "La sesión de Outlook quedó activa después de la verificación en dos pasos.",
-                            cancellationToken)
-                        .ConfigureAwait(false);
-                }
-                _logger.LogWarning(
-                    "Ingreso a Outlook: intento {Intento} de {Total} fallido — la verificación en dos pasos " +
-                    "terminó sin una sesión activa.",
-                    attempt, MaxSignInAttempts);
-                failedAttempts++;
-                continue;
-            }
-            LogRejectedAttempt(browser, attempt);
-            failedAttempts++;
-        }
-        return await FailTwoAttemptsAsync(browser, failedAttempts, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<OutlookSignInOutcome> SignInAttemptAsync(
-        IOutlookBrowser browser,
-        string account,
-        string password,
-        int attempt,
-        CancellationToken cancellationToken)
-    {
-        Publish(OutlookSessionPhase.SigningIn, $"Ingresando a Outlook: intento {attempt} de {MaxSignInAttempts}.");
-        _logger.LogInformation("Ingreso a Outlook: intento {Intento} de {Total}.", attempt, MaxSignInAttempts);
-        return await browser.SignInAsync(account, password, cancellationToken).ConfigureAwait(false);
-    }
-
-    private void LogSignedIn(int attempt) =>
-        _logger.LogInformation(
-            "Ingreso a Outlook: intento {Intento} de {Total} con resultado correcto; la sesión quedó activa.", attempt, MaxSignInAttempts);
-
-    private void LogRejectedAttempt(IOutlookBrowser browser, int attempt)
-    {
-        _logger.LogWarning(
-            "Ingreso a Outlook: intento {Intento} de {Total} fallido — Outlook no aceptó las credenciales y " +
-            "no quedó una sesión activa.",
-            attempt, MaxSignInAttempts);
-        LogUnrecognizedScreen(browser, $"intento {attempt} sin sesión activa");
-    }
-
-    private OutlookSessionResult VerificationRequired()
-    {
-        _logger.LogWarning(
-            "Ingreso a Outlook: la comprobación en segundo plano encontró verificación en dos pasos; " +
-            "no se abre la ventana ni se espera.");
-        Publish(OutlookSessionPhase.Unavailable, VerificationRequiredMessage);
-        return new OutlookSessionResult(OutlookSessionOutcome.VerificationRequired, 0, VerificationRequiredMessage);
-    }
-
-    private static async Task ReopenVisibleAsync(IOutlookBrowser browser, CancellationToken cancellationToken)
-    {
-        await browser.DisposeAsync().ConfigureAwait(false);
-        await browser.OpenAsync(cancellationToken, headless: false).ConfigureAwait(false);
-    }
-
-    private async Task<OutlookSessionResult> FailTwoAttemptsAsync(
-        IOutlookBrowser browser,
-        int failedAttempts,
-        CancellationToken cancellationToken)
-    {
-        LogUnrecognizedScreen(browser, "dos intentos fallidos");
-        await MarkSessionAsync(EmailSessionState.CADUCADA, cancellationToken).ConfigureAwait(false);
-        _logger.LogWarning(
-            "Ingreso a Outlook: dos intentos fallidos; la sesión queda Caducada y el envío de correos se detiene.");
-        return new OutlookSessionResult(OutlookSessionOutcome.Failed, failedAttempts, FailedMessage);
-    }
-
-    private async Task<bool> WaitForTwoFactorAsync(IOutlookBrowser browser, CancellationToken cancellationToken)
-    {
-        _logger.LogWarning(
-            "{Aviso:l}. La corrida espera sin tope de tiempo hasta que se complete o se cancele.",
-            TwoFactorNotice);
-        Publish(OutlookSessionPhase.TwoFactorPending, TwoFactorNotice);
-        bool active = await browser.WaitForSessionAsync(cancellationToken).ConfigureAwait(false);
-        if (active)
-        {
-            _logger.LogInformation(
-                "Verificación en dos pasos completada por el analista: la sesión de Outlook quedó activa.");
-            return true;
-        }
-        _logger.LogWarning("La verificación en dos pasos terminó sin una sesión activa en Outlook.");
-        LogUnrecognizedScreen(browser, "la verificación en dos pasos terminó sin sesión activa");
-        return false;
-    }
-
     private void LogUnrecognizedScreen(IOutlookBrowser browser, string context)
     {
         if (browser is IOutlookScreenDiagnostics { LastScreen: { } screen })
         {
+            // S174 (spec 0.67): cuando la pantalla quedó sin reconocer, la bitácora dice además qué se vio
+            // —título, sólo el dominio y el primer control reconocible— de forma corta y sin datos sensibles.
+            // El título queda enmascarado (ningún correo completo en la bitácora, como S166).
+            string maskedTitle = OutlookSessionAccountRules.MaskEmails(screen.Title);
+            string seen = screen.Gate == OutlookBrowserGate.Unknown
+                ? PlaywrightOutlookBrowser.DescribeSeenScreen(
+                    screen.Title,
+                    screen.Url,
+                    screen.Labels.Count > 0 ? screen.Labels[0] : null)
+                : string.Empty;
+
+            if (seen.Length > 0)
+            {
+                _screenSeen = seen;
+
+                _logger.LogWarning(
+                    "Pantalla de Outlook no reconocida: título «{Titulo:l}», dirección {Direccion:l} (estado {Estado:l}; {Contexto:l}); se vio {Visto:l}.",
+                    maskedTitle, screen.Url, screen.StateLabel, context, seen);
+
+                return;
+            }
+
             _logger.LogWarning(
                 "Pantalla de Outlook no reconocida: título «{Titulo:l}», dirección {Direccion:l} (estado {Estado:l}; {Contexto:l}).",
-                screen.Title, screen.Url, screen.StateLabel, context);
+                maskedTitle, screen.Url, screen.StateLabel, context);
         }
     }
+
+    /// <summary>
+    /// S174 (spec 0.67): el motivo del fallo llega acompañado de qué se vio en la ventana cuando alguna
+    /// pantalla quedó sin reconocer, para que el analista pueda decir qué hay delante sin idas y venidas.
+    /// </summary>
+    private string AppendScreenSeen(string message) =>
+        _screenSeen.Length == 0 ? message : $"{message} Se vio: {_screenSeen}.";
 
     /// <summary>
     /// §2.30 r5 (S150): anota la sesión Activa. La cuenta que reporta el motor la fijan los caminos que saben

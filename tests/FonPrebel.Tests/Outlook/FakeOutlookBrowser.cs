@@ -30,7 +30,7 @@ internal static class OutlookSendTestClock
 /// §2.30 r1-r6 (spec 0.31): doble del navegador. Ninguna prueba de la suite abre Edge de verdad: este doble
 /// anota lo que el motor le pidió y responde lo que la prueba preparó, igual que lo haría la ventana real.
 /// </summary>
-internal sealed class FakeOutlookBrowser : IOutlookBrowser
+internal sealed class FakeOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagnostics
 {
     private readonly Queue<OutlookSignInOutcome> _signInOutcomes = new();
     private readonly Queue<bool> _waitResults = new();
@@ -114,6 +114,12 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser
 
     /// <summary>Se ejecuta al cerrarse el navegador: sirve para observar el orden de la reautenticación (B6).</summary>
     public Action? OnDispose { get; set; }
+
+    /// <summary>
+    /// S174 (spec 0.67): la última pantalla inspeccionada, como la deja el navegador real; la prueba la
+    /// prepara para comprobar el diagnóstico de «qué se vio» cuando la pantalla quedó sin reconocer.
+    /// </summary>
+    public OutlookScreenSnapshot? LastScreen { get; set; }
 
     /// <summary>Resultados de ingreso, en orden: el primero es el intento 1 y el segundo el intento 2.</summary>
     public void EnqueueSignIn(params OutlookSignInOutcome[] outcomes)

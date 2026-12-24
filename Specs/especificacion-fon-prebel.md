@@ -1,9 +1,9 @@
 # Fon Prebel - Manejo de Pólizas de Jubilados
 
-**Versión 0.66 -- El navegador propio no se mata a sí misma: la apertura cierra su contexto anterior, el limpiador no toca la ventana viva, la verificación automática con la sesión confirmada no abre Edge y su interruptor se configura**\
+**Versión 0.67 -- La verificación nunca inicia sesión: sólo consulta el estado guardado; el reingreso espera el perfil en vez de rendirse; la bienvenida de Edge se reconoce y se cierra tras el descarte; el diagnóstico dice qué se vio**\
 **Estado:** Borrador en construcción.\
-**Documento base:** Versión 0.65.\
-**Fecha de actualización:** 23 de diciembre de 2026.
+**Documento base:** Versión 0.66.\
+**Fecha de actualización:** 24 de diciembre de 2026.
 
 > Este documento conserva los requisitos funcionales de la versión 0.2 e
 > incorpora las decisiones acordadas durante la revisión. Los puntos no
@@ -1054,15 +1054,21 @@ guardada meses atrás no prueba nada sobre el archivo de hoy.
     2.30 r42, versión 0.66).
 -   La apertura de Edge cierra primero el contexto anterior con su cierre normal: reabrir Edge —reingreso,
     descarte, reintento— no deja el Edge anterior vivo ni deja procesos huérfanos (apartado 2.30 r42, versión 0.66).
--   La verificación automática, con la sesión confirmada y vigente, lee el estado guardado y **no abre Edge**
-    (apartado 2.30 r43, versión 0.66); el interruptor «Verificar la conexión automáticamente» vive en
-    Configuración, en la tarjeta de intervalos, encendido por omisión (apartado 2.30 r44, versión 0.66).
+-   La comprobación del correo —la automática de cada intervalo y la manual del botón «Comprobar conexión»— **nunca inicia sesión ni abre el navegador** (apartado 2.30 r45 y r47, versión 0.67): sólo consulta el estado de la sesión que la base local guarda (apartado 2.30 r5) y lo informa —activa ⇒ «la sesión de Outlook está activa para la cuenta … (comprobada …)»; caducada o desconocida ⇒ «hay que ingresar de nuevo al enviar correos»—. El envío y el reingreso explícito (el botón) sí inician sesión por Edge; la verificación tampoco toma el perfil de Edge de la aplicación (versión 0.67).
+-   La verificación automática y el interruptor «Verificar la conexión automáticamente» viven en
+    Configuración, en la tarjeta de intervalos, encendido por omisión (apartado 2.30 r46, versión 0.66); con el interruptor apagado la comprobación automática no ocurre y quedan la manual y la del envío.
 -   Cuando Edge no se pudo abrir, el mini-log de la tarjeta muestra el **motivo real del fallo** —corto y
     accionable, sin rutas del usuario, sin correos ni detalle técnico largo— y el motivo de siempre queda como
     respaldo (apartado 2.30 r33, versión 0.62).
 -   La comprobación **siempre termina** —éxito, fallo o cancelación—: la tarjeta no queda en «Comprobando…» y el
-    botón de reingreso vuelve a habilitarse; y el reingreso que no puede abrir Edge deja su motivo en el
-    mini-log (apartados 2.30 r34 y r35, versión 0.62).
+    botón de reingreso vuelve a habilitarse; el reingreso deja su resultado —y, cuando la pantalla quedó sin
+    reconocer, qué se vio— en el mini-log (apartados 2.30 r34, r35 y r49, versiones 0.62 y 0.67).
+-   Si el perfil de Edge de la aplicación está ocupado —por una comprobación o por un envío en curso— el
+    reingreso **espera a que se libere** y avisa en la bitácora mientras espera, sin rendirse ni quedarse pegado
+    en silencio (apartado 2.30 r47, versión 0.67).
+-   Tras el descarte, si la ventana quedó en la **pantalla de bienvenida de Edge**, se la reconoce por su DOM
+    real, se la cierra sola y se vuelve a navegar a Outlook, para que el ingreso aparezca de verdad (apartado
+    2.30 r48, versión 0.67).
 -   Mientras la sesión no se haya entrado con el correo configurado, **la aplicación no puede garantizar que el
     envío salga desde ese correo**; por eso existen el aviso y el botón de reingreso. **No se usa una ventana
     de incógnito**: en incógnito la sesión no se conserva, habría que autenticarse (clave y verificación en dos
@@ -2456,15 +2462,13 @@ reemplaza al servidor SMTP.
     «Comprobando…» de la tarjeta se limpia siempre —éxito, fallo o cancelación— y tras un reingreso que
     termina (bien, con fallo o con el perfil ocupado) el botón **«Iniciar sesión de nuevo con la cuenta
     configurada»** vuelve a habilitarse: el analista puede actuar, y el botón no queda muerto para nunca.
-    El reingreso espera su turno del perfil de Edge con un **tope de espera** (la espera del ingreso y del
-    doble factor conserva su regla propia, sin tope, apartado 2.30 r4); si el perfil sigue ocupado —por una
-    comprobación o por una tanda de envío—, el reingreso termina con el motivo «El reingreso no empezó: el
-    perfil de Edge de la aplicación está ocupado por una comprobación o por un envío de correos. Espera a
-    que termine e inténtalo de nuevo.» y la comprobación que sigue lleva el estado real al mini-log.
-35. **El reingreso no falla en silencio (S168, versión 0.62).** Si el reingreso no puede abrir Edge, la
-    comprobación que corre después repite el mismo camino y su motivo accionable (regla 33) aparece en el
-    mini-log de la tarjeta; la bitácora de ejecución anota además el resultado del reingreso cuando no
-    quedó activo.
+    El reingreso espera su turno del perfil de Edge **sin rendirse** (la espera del ingreso y del
+    doble factor conserva su regla propia, sin tope, apartado 2.30 r4; la espera del perfil es la de
+    la regla 47, versión 0.67).
+35. **El reingreso no falla en silencio (S168, versión 0.62 y S174, versión 0.67).** Si el reingreso no
+    puede abrir Edge, el resultado del reingreso —con su motivo accionable (regla 33) y, cuando la pantalla
+    quedó sin reconocer, qué se vio (regla 49)— aparece en el mini-log de la tarjeta; la bitácora de
+    ejecución anota además el resultado del reingreso cuando no quedó activo.
 36. **La aplicación inicializa su propio perfil de Edge por sí sola (S169, versión 0.63).** El primer
     arranque de un perfil de Edge que nunca se usó ofrece la importación de ajustes de otro navegador y, sin
     ventana que la muestre (headless), el proceso muere al instante (exitCode 21). Para que eso no vuelva a
@@ -2570,27 +2574,48 @@ reemplaza al servidor SMTP.
     pantalla que aparece es la de bienvenida de Edge, se aplica el cierre automático ya existente
     (regla 37). Los avisos de la tarjeta, el registro de la cuenta de la sesión y el aviso ámbar no
     cambian.
-45. **La verificación automática con la sesión confirmada y vigente no abre Edge (S172, versión 0.66).**
-    El analista lo pidió: «si la idea es que si pide 2FA pues el navegador queda abierto mientras se
-    loguea, si ya se confirma el logueo entonces ya no se abre más para la verificación que configuren
-    en la sección de configuración». La verificación automática (el rechequeo de cada intervalo, §2.14)
-    con la sesión **confirmada y vigente** —estado `ACTIVA` comprobado dentro de la ventana del
-    intervalo configurado y con la **cuenta registrada** igual a la configurada (regla 27)— **lee el
-    estado guardado** y devuelve «activa» **sin abrir Edge**: antes, cada ciclo de dos minutos lanzaba
-    Edge en segundo plano y eso molestaba. Con la sesión **caducada o desconocida**, la verificación
-    automática se comporta como siempre: abre Edge headless y comprueba de verdad. La comprobación
-    **manual** —el botón «Comprobar conexión»— y la del **envío** nunca usan el atajo: validan la
-    sesión de verdad por Edge. Con 2FA el navegador **queda abierto** mientras el analista completa el
-    ingreso, sin tope de espera (§2.30 r4); una vez confirmado, la verificación no abre ventana
-    (S102).
+45. **La verificación —automática y manual— nunca inicia sesión ni abre Edge (S174, versión 0.67).** El
+    analista fijó la regla: **la verificación no abre el navegador ni inicia sesión**. La comprobación del
+    correo —la automática de cada intervalo y la manual del botón «Comprobar conexión»— **sólo consulta el
+    estado de la sesión que la base local guarda** (apartado 2.30 r5) y lo informa: **activa** ⇒ «la sesión
+    de Outlook está activa para la cuenta … (comprobada …)», **sin abrir Edge**; **caducada o desconocida**
+    ⇒ «hay que ingresar de nuevo al enviar correos», sin abrir Edge, sin 2FA y sin esperar. La verificación
+    tampoco toma el perfil de Edge de la aplicación, así que **nunca estorba al reingreso ni al envío**. El
+    **envío** y el **reingreso explícito** (el botón) **sí** inician sesión por Edge, igual que siempre.
+    Antes (versión 0.66, S172) la comprobación automática con la sesión confirmada y vigente leía el estado
+    guardado, pero con la sesión caducada o desconocida —y siempre la manual— abría Edge headless y, con la
+    cuenta sin registrar, el motor descartaba la sesión y volvía a entrar: la verificación tomaba el perfil
+    de Edge y el reingreso del analista se quedaba esperando sin poder empezar (evidencia del analista del
+    24/12/2026: «sigue sin abrir el navegador, se queda pegado el botón y no hace nada»). El parámetro
+    automático/manual que viaja del monitor al mecanismo (S172) se conserva; ya no cambia nada en la
+    comprobación.
 46. **El interruptor «Verificar la conexión automáticamente» (S172, versión 0.66).** En Configuración,
     tarjeta de intervalos, está el interruptor **«Verificar la conexión automáticamente»**, **encendido
     por omisión** (valor confirmado por el analista, clave `Connections.AutoCheckEnabled`). Encendido,
-    la conexión se comprueba automáticamente cada intervalo (§2.14). Apagado, la comprobación
-    automática **no ocurre** —ningún destino se comprueba solo, así que no se abre Edge cada dos
-    minutos— y quedan la comprobación **manual** del botón «Comprobar conexión» y la del **envío**.
-    El interruptor entra por el mismo camino de siempre de Configuración: carga, guardado con el botón
-    Guardar (§2.9.2 r10-r11) y cancelación (r13).
+    la conexión se comprueba automáticamente cada intervalo (§2.14) —leyendo el estado guardado, regla
+    45—. Apagado, la comprobación automática **no ocurre** y quedan la comprobación **manual** del botón
+    «Comprobar conexión» y la del **envío**. El interruptor entra por el mismo camino de siempre de
+    Configuración: carga, guardado con el botón Guardar (§2.9.2 r10-r11) y cancelación (r13).
+47. **El reingreso espera el perfil en vez de rendirse (S174, versión 0.67).** Si el perfil de Edge de la
+    aplicación está ocupado —por una comprobación o por un envío en curso—, el reingreso **espera a que se
+    libere** y **entra** cuando llega su turno: ya no se rinde a los 15 segundos con «El reingreso no
+    empezó…» (el botón del analista se quedaba sin hacer nada). Mientras espera, el reingreso deja en la
+    bitácora, cada intervalo, su aviso «… se sigue esperando a que termine la comprobación o el envío de
+    correos…», así que **no queda pegado en silencio**. La espera sondea el puesto libre y no encola
+    esperas abandonadas sobre el semáforo del perfil; la cancelación del llamador se respeta siempre.
+48. **Tras el descarte, la pantalla de bienvenida de Edge se reconoce y se cierra sola (S174, versión
+    0.67).** Si después del descarte y la re-apertura la pantalla no se reconoce (marcador desconocido) y
+    lo que se ve es la **pantalla de bienvenida de Edge** —por su DOM real: la dirección (edge://welcome,
+    edge://first-run), el título y los botones propios de la bienvenida—, la aplicación la **cierra sola**
+    con el mecanismo de la regla 37 (el botón de no importar) y **vuelve a navegar a Outlook web**, para
+    que el ingreso aparezca de verdad. Si no es la bienvenida, no se toca nada. Best-effort: si la
+    bienvenida no se deja cerrar, el flujo sigue y el diagnóstico (regla 49) dice qué se vio.
+49. **Cuando la pantalla no se reconoce, el diagnóstico dice qué se vio (S174, versión 0.67).** La
+    bitácora anota y el mini-log de la tarjeta muestra —corto y seguro: sin correos (enmascarados como
+    «usuario@dominio»), sin rutas del usuario y sin la contraseña— **qué se vio**: por ejemplo «Se vio:
+    título «Panel desconocido de usuario@dominio», sitio paginarara.ejemplo, se vio «el botón
+    Comenzar».» o, sin controles reconocibles, «… ninguno de los marcadores esperados». Con ese renglón el
+    analista puede decir qué hay delante sin idas y venidas.
 
 #### El botón «Nueva ejecución» después de una corrida
 
@@ -3303,7 +3328,8 @@ Estas reglas aplican al implementar esta especificación:
 | 0.63 | **El primer arranque del perfil de Edge se resuelve solo** (apartado 2.30 r36-r39): antes de cada apertura de Edge la aplicación prepara su perfil propio si todavía no está inicializado —`Default/Preferences` con las banderas de primera ejecución ya vistas (`exit_type=Normal`, `exited_cleanly=true`, `has_seen_welcome_page=true`, `has_seen_welcome_page_2=true`, `import.ask=false`) y el centinela `Default/First Run`—, sólo dentro del perfil de la aplicación, sin tocar un perfil con datos (cookies, historial, preferencias), con escritura atómica, idempotente y jamás el registro de Windows ni el Edge personal (r36); si aun así Edge muestra su pantalla de bienvenida/importación, la aplicación la cierra sola pulsando el botón de no importar («No ahora»/«Not now»/«Skip»/«Omitir»/«Más tarde»/«Later» con selectores reales del DOM) y sigue, sin esperar a una persona (r37); el arranque headless que muere al instante (el exitCode 21 de la importación de bienvenida) se reabre una sola vez con ventana visible, con el aviso «Edge se abrió con su pantalla de bienvenida y la aplicación la cerró sola; continúa el ingreso con el correo configurado.» que nunca pide una acción manual, y el flujo sigue navegador vivo → descarte → ingreso, con el motivo del arranque («El perfil de Edge no se pudo abrir.») cuando el segundo intento también falla y sin bucle; la marca `Outlook.ProfileInitialized` recuerda el perfil inicializado y el camino headless de siempre no cambia (r38); y el botón «Iniciar sesión de nuevo con la cuenta configurada» queda disponible siempre que haya correo configurado, sin depender de la comprobación de conexión, deshabilitado sólo durante la operación (r39). La 0.62 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.62.md`. | Congelada |
 | 0.64 | **La propiedad del navegador de Outlook** (apartado 2.30 r40): el navegador que la aplicación abre para una operación de sesión —comprobación, reingreso o envío— lo usa y lo destruye **quien lo recibe** (el flujo de la sesión lo declara con su propio `await using` al recibirlo); el método que lo abre **no lo destruye al devolverlo** —un `await using` en la apertura cerraba Edge antes de entregarlo y la comprobación fallaba con «El navegador de Outlook no está abierto.» sin que Edge se abriera a la vista, porque se abría headless y se cerraba al instante (defecto visto en producción el 23/12/2026)—; si la apertura falla, el navegador se destruye antes de propagar el fallo, para no dejar una ventana de Edge huérfana. Nada del comportamiento previsto cambia: la comprobación sigue headless, el envío sigue abriendo ventana visible para el 2FA, el reingreso sigue abriendo Edge visible y el primer arranque se sigue resolviendo solo. La **prueba de regresión** queda en la suite: el navegador entregado llega vivo a quien lo usa (la marca de «destruido» en falso al inspeccionarlo), el flujo comprobación → inspección → sesión llega a la sesión activa sin el mensaje del defecto, y un fallo de apertura deja el navegador destruido. La 0.63 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.63.md`. | Congelada |
 | 0.65 | **La propiedad del navegador, blindada** (apartado 2.30 r41): la destrucción del navegador queda garantizada en **toda salida en la que todavía no tiene dueño** —el aviso de la fase «Comprobando» se publica dentro del `try` cuyo `catch` lo destruye, así que también si un suscriptor de esa fase lanza una excepción antes del primer intento de apertura no queda una ventana de Edge huérfana—; cuando la apertura falla, el **motivo real del arranque siempre gana** —un fallo al destruir el navegador nunca reemplaza a la excepción original (el «El perfil de Edge no se pudo abrir.» sigue llegando a la tarjeta y a la bitácora) y una fábrica que no entrega navegador no rompe la salida—; la **vía de recuperación del primer arranque** entrega el navegador **vivo** a quien lo recibe, igual que la apertura directa; y la suite ata el **contrato completo de propiedad**: el navegador entregado llega vivo a quien lo usa y, al terminar la operación, quedó destruido por quien lo recibió. La 0.64 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.64.md`. | Congelada |
-| 0.66 | **El navegador propio no se mata a sí misma; la verificación automática con la sesión confirmada no abre Edge** (apartados 2.14, 2.9.1 y 2.30 r42-r46): la apertura de Edge cierra **primero** el contexto anterior con su cierre normal y tolera su fallo —así reabrir Edge no deja el anterior vivo (los 9-10 procesos huérfanos que la bitácora del analista mostró el 23/12/2026 a las 22:45, con el síntoma «no abre el edge»: el limpiador cerraba la ventana viva del reingreso que la propia app tenía abierta)—; el limpiador de huérfanas conserva su regla de seguridad intacta (sólo procesos con el perfil exacto en su `user-data-dir`; jamás el Edge personal) y, con la instancia viva de la app declarada, **no cierra nada y lo registra**, porque los procesos de esa instancia no se pueden identificar con certeza por fuera de Playwright; el motivo que se informa cuando el navegador no queda vivo tras un descarte es **el real** (el del arranque de Edge), no el del descarte; y la **verificación automática** con la sesión confirmada y vigente (`ACTIVA`, comprobada dentro de la ventana del intervalo configurado y con la cuenta registrada igual a la configurada) **lee el estado guardado sin abrir Edge**, mientras que con la sesión caducada o desconocida comprueba de verdad por Edge headless, y la comprobación manual y la del envío nunca usan el atajo; en Configuración, tarjeta de intervalos, llega el interruptor **«Verificar la conexión automáticamente»**, encendido por omisión (clave `Connections.AutoCheckEnabled`): apagado, la comprobación automática no ocurre y quedan la manual y la del envío. La comprobación sigue siendo headless (S102); el reingreso deja la ventana visible viva para el 2FA. La 0.65 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.65.md`. | Vigente |
+| 0.66 | **El navegador propio no se mata a sí misma; la verificación automática con la sesión confirmada no abre Edge** (apartados 2.14, 2.9.1 y 2.30 r42-r46): la apertura de Edge cierra **primero** el contexto anterior con su cierre normal y tolera su fallo —así reabrir Edge no deja el anterior vivo (los 9-10 procesos huérfanos que la bitácora del analista mostró el 23/12/2026 a las 22:45, con el síntoma «no abre el edge»: el limpiador cerraba la ventana viva del reingreso que la propia app tenía abierta)—; el limpiador de huérfanas conserva su regla de seguridad intacta (sólo procesos con el perfil exacto en su `user-data-dir`; jamás el Edge personal) y, con la instancia viva de la app declarada, **no cierra nada y lo registra**, porque los procesos de esa instancia no se pueden identificar con certeza por fuera de Playwright; el motivo que se informa cuando el navegador no queda vivo tras un descarte es **el real** (el del arranque de Edge), no el del descarte; y la **verificación automática** con la sesión confirmada y vigente (`ACTIVA`, comprobada dentro de la ventana del intervalo configurado y con la cuenta registrada igual a la configurada) **lee el estado guardado sin abrir Edge**, mientras que con la sesión caducada o desconocida comprueba de verdad por Edge headless, y la comprobación manual y la del envío nunca usan el atajo; en Configuración, tarjeta de intervalos, llega el interruptor **«Verificar la conexión automáticamente»**, encendido por omisión (clave `Connections.AutoCheckEnabled`): apagado, la comprobación automática no ocurre y quedan la manual y la del envío. La comprobación sigue siendo headless (S102); el reingreso deja la ventana visible viva para el 2FA. La 0.65 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.65.md`. | Congelada |
+| 0.67 | **La verificación nunca inicia sesión; el reingreso espera el perfil; la bienvenida de Edge se cierra tras el descarte; el diagnóstico dice qué se vio** (apartados 2.14 y 2.30 r45 y r47-r49): la comprobación del correo —la automática de cada intervalo y la manual del botón «Comprobar conexión»— **nunca inicia sesión ni abre el navegador**: sólo consulta el estado de la sesión que la base local guarda y lo informa —activa ⇒ «la sesión de Outlook está activa para la cuenta … (comprobada …)»; caducada o desconocida ⇒ «hay que ingresar de nuevo al enviar correos»—, sin abrir Edge, sin 2FA y **sin tomar el perfil de Edge de la aplicación** (con la cuenta sin registrar, la verificación de antes descartaba la sesión, volvía a entrar y tomaba el perfil: el reingreso del analista se quedaba esperando sin poder empezar, evidencia del 24/12/2026, «sigue sin abrir el navegador, se queda pegado el botón y no hace nada»); el **envío** y el **reingreso explícito** (el botón) **sí** inician sesión, y el reingreso con el perfil ocupado —por una comprobación o por un envío— **espera a que se libere** y entra, con su aviso en la bitácora mientras espera, en vez de rendirse a los 15 segundos con «El reingreso no empezó…»; tras el descarte, si la ventana quedó en la **pantalla de bienvenida de Edge** (por su DOM real: dirección, título y botones), se la **cierra sola** con el mecanismo de S169 y se **vuelve a navegar a Outlook web**; y cuando la pantalla no se reconoce, la bitácora y el mini-log de la tarjeta dicen **qué se vio** —título, sólo el dominio y el primer control reconocible, o «ninguno de los marcadores esperados»— sin correos, sin rutas del usuario y sin la contraseña. La 0.66 queda congelada en `Specs/historico/especificacion-fon-prebel-v0.66.md`. | Vigente |
 **La versión 0.9 no representa todavía una especificación cerrada ni
 autorización para comenzar todas las funcionalidades.** Los pendientes
 de la sección 5 deben resolverse progresivamente antes de implementar

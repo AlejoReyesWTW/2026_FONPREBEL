@@ -73,9 +73,11 @@ public sealed class ConnectionsSessionRenewTests
         await email.RenewCommand.ExecuteAsync(null);
 
         Assert.Equal(1, renewal.Calls);
-        // La renovación deja su resultado a la vista: la tarjeta vuelve a comprobar la conexión del correo.
-        Assert.Single(email.LogLines);
-        Assert.Contains("Responde", email.LogLines[0], StringComparison.Ordinal);
+        // La renovación deja su resultado a la vista: la tarjeta lo anota en el mini-log (S174) y vuelve a
+        // comprobar la conexión del correo, cuyo intento también aparece.
+        Assert.Equal(2, email.LogLines.Count);
+        Assert.Contains(email.LogLines, line => line.Contains("Reingreso:", StringComparison.Ordinal));
+        Assert.Contains(email.LogLines, line => line.Contains("Responde", StringComparison.Ordinal));
     }
 
     [Fact]

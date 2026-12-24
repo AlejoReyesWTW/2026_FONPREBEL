@@ -59,6 +59,12 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
     /// <summary>Espera máxima de un paso de la página (campo de contraseña o resultado del ingreso).</summary>
     private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// S174: el tope del paso de la página de esta instancia. Las pruebas de la apertura usan tiempos cortos
+    /// con el doble de página; por omisión es el de siempre (<see cref="StepTimeout"/>).
+    /// </summary>
+    private TimeSpan _gateStepTimeout;
+
     // Campo de la cuenta. El flujo nuevo usa #i0116 / name="loginfmt" y el clásico un campo de correo.
     private static readonly string[] AccountFields =
     [
@@ -119,6 +125,7 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
         _profileDirectory = profileDirectory;
         _edgeProcesses = edgeProcesses ?? new WindowsOutlookEdgeProcessSource();
         _orphanWindows = new OutlookProfileWindowCleaner(_edgeProcesses);
+        _gateStepTimeout = StepTimeout;
     }
 
     /// <inheritdoc />
@@ -170,11 +177,10 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
             .ConfigureAwait(false);
 
         // S169 (spec 0.63): si aun así Edge muestra su pantalla de bienvenida/importación, la aplicación
-        // la cierra sola y sigue; si el botón no está, continúa igual: nunca queda esperando a una persona.
-        await TryDismissWelcomeScreenAsync(cancellationToken).ConfigureAwait(false);
-
-        // La página de Outlook termina de armarse después de cargar: se espera a que diga algo reconocible.
-        await WaitForGateAsync(cancellationToken).ConfigureAwait(false);
+        // la cierra sola y sigue. S174 (spec 0.67): si la pantalla queda sin reconocer —tras el descarte
+        // la ventana pudo quedar en la bienvenida de Edge— se la reconoce por su DOM real, se la cierra
+        // sola y se vuelve a navegar a Outlook; nunca queda esperando a una persona.
+        await OpenTailAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -342,58 +348,4 @@ public sealed partial class PlaywrightOutlookBrowser : IOutlookBrowser, IOutlook
     /// <summary>S168: cierra las ventanas huérfanas del perfil propio antes de lanzar; jamás el Edge personal.</summary>
     private void CloseOrphanEdgeWindows() => _orphanWindows.CloseOrphanWindows(_profileDirectory, _context is not null);
 
-    /// <summary>Espera a que la ventana muestre un estado reconocible o a que venza el plazo del paso.</summary>
-    private async Task<OutlookBrowserGate> WaitForGateAsync(CancellationToken cancellationToken)
-    {
-        DateTime deadline = DateTime.UtcNow.Add(StepTimeout);
-        OutlookBrowserGate gate = OutlookBrowserGate.Unknown;
-        bool sawLogin = false;
-
-        while (DateTime.UtcNow < deadline)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            // §2.30 r4 (S74): la página «¿Mantener la sesión iniciada?» puede salir después de la contraseña o
-            // de la verificación; se pulsa «Sí» y se sigue esperando el estado reconocible.
-            if (await TryAcceptKeepSignedInAsync().ConfigureAwait(false))
-            {
-                await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
-                continue;
-            }
-
-            gate = await InspectAsync(cancellationToken).ConfigureAwait(false);
-
-            if (gate is OutlookBrowserGate.SessionActive or OutlookBrowserGate.TwoFactorRequired)
-            {
-                return gate;
-            }
-
-            // El ingreso puede verse un instante antes de que Outlook muestre el error: se le da una vuelta más.
-            sawLogin |= gate == OutlookBrowserGate.LoginRequired;
-
-            await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
-        }
-
-        return sawLogin ? OutlookBrowserGate.LoginRequired : gate;
-    }
-
-    /// <summary>Espera a que uno de los campos esté visible en la ventana; falso si venció el plazo del paso.</summary>
-    private async Task<bool> WaitForAnyVisibleAsync(string[] selectors, CancellationToken cancellationToken)
-    {
-        DateTime deadline = DateTime.UtcNow.Add(StepTimeout);
-
-        while (DateTime.UtcNow < deadline)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if (await AnyVisibleAsync(selectors).ConfigureAwait(false))
-            {
-                return true;
-            }
-
-            await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
-        }
-
-        return false;
-    }
 }

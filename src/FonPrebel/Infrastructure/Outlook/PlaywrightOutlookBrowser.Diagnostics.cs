@@ -72,6 +72,7 @@ public sealed partial class PlaywrightOutlookBrowser
         _logger = logger;
         _sendStepTimeout = stepTimeout ?? StepTimeout;
         _sendPollInterval = pollInterval ?? PollInterval;
+        _gateStepTimeout = stepTimeout ?? StepTimeout;
     }
 
     /// <summary>
@@ -275,4 +276,95 @@ public sealed partial class PlaywrightOutlookBrowser
         || await AnyVisibleAsync(OutlookComposerSelectors.ToFields).ConfigureAwait(false)
         || await AnyVisibleAsync(OutlookComposerSelectors.BodyFields).ConfigureAwait(false)
         || await AnyVisibleSendButtonAsync().ConfigureAwait(false);
+
+    /// <summary>
+    /// S174 (spec 0.67): qué se vio en la ventana cuando la pantalla no se reconoce —título de la página,
+    /// sólo el dominio de la dirección y el primer control reconocible, o «ninguno de los marcadores
+    /// esperados»—. Corto y seguro: sin correos (enmascarados), sin rutas del usuario y sin la contraseña;
+    /// es el texto que la bitácora y el mini-log le muestran al analista.
+    /// </summary>
+    /// <param name="title">Título de la página, tal como se leyó; puede venir vacío.</param>
+    /// <param name="url">Dirección de la página, ya saneada (host y ruta) o cruda.</param>
+    /// <param name="seen">
+    /// Primer control reconocible que se vio, con su nombre corto (por ejemplo «Comenzar»); nulo o vacío
+    /// cuando no se vio ninguno de los marcadores esperados.
+    /// </param>
+    internal static string DescribeSeenScreen(string? title, string? url, string? seen)
+    {
+        string cleanTitle = CleanSeenTitle(title);
+        string titlePart = cleanTitle.Length == 0 ? string.Empty : $"título «{cleanTitle}», ";
+        string seenPart = string.IsNullOrWhiteSpace(seen)
+            ? "ninguno de los marcadores esperados"
+            : $"se vio «{seen.Trim()}»";
+
+        return $"{titlePart}sitio {HostOnly(url)}, {seenPart}";
+    }
+
+    /// <summary>S174: el título del diagnóstico queda corto, sin correos y sin rutas del usuario.</summary>
+    private static string CleanSeenTitle(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return string.Empty;
+        }
+
+        string masked = OutlookSessionAccountRules.MaskEmails(title)
+            .Replace("/", " ", StringComparison.Ordinal);
+
+        // Un título con barras invertidas parece una ruta del usuario: no se escribe, se descarta entera.
+        if (masked.Contains('\\', StringComparison.Ordinal))
+        {
+            return string.Empty;
+        }
+
+        masked = Regex.Replace(masked.Trim(), @"\s+", " ");
+
+        return masked.Length <= 60 ? masked : masked[..59] + "…";
+    }
+
+    /// <summary>S174: sólo el dominio de la dirección; sin esquema, sin ruta, sin consulta ni fragmento.</summary>
+    internal static string HostOnly(string? url)
+    {
+        string trimmed = (url ?? string.Empty).Trim();
+
+        int cut = trimmed.IndexOfAny(['?', '#']);
+
+        if (cut >= 0)
+        {
+            trimmed = trimmed[..cut];
+        }
+
+        // El esquema sale primero (https://…, edge://…), así que el dominio es lo que sigue hasta la barra.
+        System.Text.RegularExpressions.Match scheme = System.Text.RegularExpressions.Regex.Match(
+            trimmed,
+            "^([a-zA-Z][a-zA-Z0-9+.\\-]*):\\/\\/");
+        string prefix = scheme.Success ? scheme.Groups[1].Value + "://" : string.Empty;
+        string body = scheme.Success ? trimmed[(scheme.Index + scheme.Length)..] : trimmed;
+
+        int slash = body.IndexOf('/');
+        string candidate = slash >= 0 ? body[..slash] : body;
+
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            return "(sin dirección)";
+        }
+
+        return candidate.Contains('.', StringComparison.Ordinal) ? candidate : prefix + candidate;
+    }
+
+    /// <summary>Título de la página, tolerando el fallo de una ventana que se cierra o navega: cadena vacía.</summary>
+    private async Task<string> SafeTitleAsync()
+    {
+        try
+        {
+            string? title = await RequirePage().TitleAsync().ConfigureAwait(false);
+
+            return title ?? string.Empty;
+        }
+        catch (Exception exception) when (OutlookPlaywrightWait.IsCandidateFailure(exception)
+            || exception is InvalidOperationException)
+        {
+            return string.Empty;
+        }
+    }
 }

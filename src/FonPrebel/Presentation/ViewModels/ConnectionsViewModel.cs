@@ -228,6 +228,12 @@ public sealed partial class ConnectionTargetViewModel : ObservableObject
     private DateTimeOffset? _clearedThroughUtc;
     private DateTimeOffset? _newestShownUtc;
 
+    /// <summary>S174: cuántos avisos propios de la tarjeta se conservan como máximo en el mini-log.</summary>
+    private const int MaxAdvisories = 10;
+
+    /// <summary>S174: avisos propios de la tarjeta (por ejemplo, el resultado del reingreso).</summary>
+    private readonly List<string> _advisories = [];
+
     public ConnectionTargetViewModel(
         string targetKey,
         string targetName,
@@ -286,7 +292,26 @@ public sealed partial class ConnectionTargetViewModel : ObservableObject
     {
         _clearedThroughUtc = _newestShownUtc;
         _newestShownUtc = null;
+        _advisories.Clear();
         LogLines.Clear();
+    }
+
+    /// <summary>
+    /// S174 (spec 0.67): deja en el mini-log un aviso propio de la tarjeta —el resultado del reingreso y,
+    /// cuando la pantalla quedó sin reconocer, qué se vio en la ventana—. El aviso sobrevive al refresco
+    /// del monitor y se limpia con «Limpiar la vista».
+    /// </summary>
+    public void ReportAdvisory(string message)
+    {
+        string line = $"{DateTimeOffset.Now:HH:mm:ss} · {message}";
+        _advisories.Add(line);
+
+        while (_advisories.Count > MaxAdvisories)
+        {
+            _advisories.RemoveAt(0);
+        }
+
+        LogLines.Add(line);
     }
 
     /// <summary>Vuelca el estado del monitor en la tarjeta.</summary>
@@ -330,6 +355,12 @@ public sealed partial class ConnectionTargetViewModel : ObservableObject
                 $"{entry.AttemptedAtUtc.ToLocalTime():HH:mm:ss} · {ConnectionStatusText.For(entry.Status)}: {entry.Message}");
 
             _newestShownUtc = entry.AttemptedAtUtc;
+        }
+
+        // S174: los avisos propios de la tarjeta (p. ej. el resultado del reingreso) sobreviven al refresco.
+        foreach (string advisory in _advisories)
+        {
+            LogLines.Add(advisory);
         }
     }
 

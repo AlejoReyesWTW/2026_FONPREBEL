@@ -225,20 +225,16 @@ public sealed class EdgeFirstRunRecoveryTests : IDisposable
     [Fact]
     public void S169_el_navegador_declara_el_cierre_automatico_de_la_pantalla_de_bienvenida()
     {
-        // La llamada vive en OpenAsync (PlaywrightOutlookBrowser.cs) y el cierre en su parcial (Welcome.cs).
+        // La llamada vive en el final de OpenAsync y el cierre en su parcial (Welcome.cs), donde también
+        // vive el reconocimiento y cierre de la bienvenida de Edge tras el descarte (S174).
         string browser = ReadSource("src/Fonprebel/Infrastructure/Outlook/PlaywrightOutlookBrowser.cs");
         string welcome = ReadSource("src/Fonprebel/Infrastructure/Outlook/PlaywrightOutlookBrowser.Welcome.cs");
 
-        Assert.Contains("TryDismissWelcomeScreenAsync", browser, StringComparison.Ordinal);
-        Assert.Contains("TryDismissWelcomeScreenAsync", welcome, StringComparison.Ordinal);
+        Assert.Contains("OpenTailAsync", browser, StringComparison.Ordinal);
+        Assert.Contains("await TryDismissWelcomeScreenAsync(cancellationToken)", welcome, StringComparison.Ordinal);
         Assert.Contains("Not now", welcome, StringComparison.Ordinal);
         Assert.Contains("No ahora", welcome, StringComparison.Ordinal);
         Assert.Contains("Omitir", welcome, StringComparison.Ordinal);
-        // El botón se busca en la apertura visible: la pantalla de bienvenida de Edge no aparece en headless.
-        Assert.Contains(
-            "await TryDismissWelcomeScreenAsync(cancellationToken)",
-            browser,
-            StringComparison.Ordinal);
     }
 
     private static string ReadSource(string relativePath)

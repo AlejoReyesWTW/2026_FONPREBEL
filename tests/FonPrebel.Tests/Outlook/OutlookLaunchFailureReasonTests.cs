@@ -148,24 +148,54 @@ public sealed class OutlookLaunchFailureReasonTests
         Assert.Contains("fallo al abrir con ***", errors, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// S174 (T121, spec 0.67): el reingreso con el perfil de Edge ocupado por una comprobación o por un
+    /// envío <b>no se rinde</b>: espera a que se libere y entra cuando llega su turno, en vez de terminar a
+    /// los 15 segundos con «El reingreso no empezó…» (el botón del analista se quedaba sin hacer nada).
+    /// Mientras espera deja su aviso en la bitácora, así que no queda pegado en silencio.
+    /// </summary>
     [Fact]
-    public async Task S168_el_reingreso_no_espera_para_siempre_un_perfil_ocupado()
+    public async Task S174_con_el_perfil_ocupado_el_reingreso_espera_en_lugar_de_rendirse()
     {
         FakeOutlookSessionService session = new();
         OutlookProfileLock profile = new();
         using IDisposable lease = await profile.EnterAsync();
-        OutlookSessionRenewal renewal = new(session, profile, TimeSpan.FromMilliseconds(150));
+        OutlookSessionRenewal renewal = new(session, profile, TimeSpan.FromMilliseconds(50));
 
-        OutlookSessionResult result = await renewal.RenewAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Task<OutlookSessionResult> running = renewal.RenewAsync();
 
-        Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
-        Assert.Equal(OutlookSessionRenewal.ProfileBusyMessage, result.Message);
-        Assert.DoesNotContain("\\", result.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("@", result.Message, StringComparison.Ordinal);
+        // Pasado lo que antes era el tope de 15 segundos (aquí 50 ms de aviso), el reingreso sigue esperando
+        // y no se rinde con el motivo del perfil ocupado.
+        await Task.Delay(150);
+        Assert.False(running.IsCompleted);
         Assert.Equal(0, session.EnsureCalls);
 
-        // El perfil queda con su dueño: el reingreso no lo robó ni lo soltó.
+        lease.Dispose();
+
+        OutlookSessionResult result = await running.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
+        Assert.Equal(1, session.EnsureCalls);
+        Assert.Equal(OutlookSessionMode.Renew, Assert.Single(session.Modes));
+    }
+
+    /// <summary>S174: el reingreso que espera el perfil no lo roba: el arriendo sigue siendo de quien lo tiene.</summary>
+    [Fact]
+    public async Task S174_mientras_el_reingreso_espera_el_perfil_no_se_lo_roba_a_quien_lo_tiene()
+    {
+        FakeOutlookSessionService session = new();
+        OutlookProfileLock profile = new();
+        using IDisposable lease = await profile.EnterAsync();
+        OutlookSessionRenewal renewal = new(session, profile, TimeSpan.FromMilliseconds(50));
+
+        Task<OutlookSessionResult> running = renewal.RenewAsync();
+        await Task.Delay(120);
+
+        // El dueño del arriendo sigue teniéndolo: el reingreso espera sin forzarlo.
         Assert.Null(profile.TryEnter());
+
+        lease.Dispose();
+        await running.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     /// <summary>Doble de la fuente de procesos que recuerda si se le preguntó.</summary>

@@ -74,7 +74,7 @@ public sealed class ConnectionsRenewalAvailabilityTests
                 key == EmailKey ? "Correo" : "Servidor de archivos",
                 DateTimeOffset.UtcNow,
                 5,
-                OutlookSessionConnectionCheck.BrowserFailureReason,
+                "no se pudo comprobar la sesión en Edge",
                 "No responde: no se pudo comprobar la sesión de Outlook en Edge."),
             IsChecking: false,
             []);

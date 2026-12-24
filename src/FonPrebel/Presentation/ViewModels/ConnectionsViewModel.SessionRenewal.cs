@@ -34,6 +34,13 @@ public sealed partial class ConnectionsViewModel
         {
             OutlookSessionResult renewal = await _sessionRenewal.RenewAsync().ConfigureAwait(true);
 
+            // S174 (spec 0.67): el resultado del reingreso —y, cuando la pantalla quedó sin reconocer, qué
+            // se vio en la ventana— queda en el mini-log de la tarjeta, corto y sin datos sensibles.
+            if (_targetsByKey.TryGetValue(EmailTargetKey, out ConnectionTargetViewModel? emailCard))
+            {
+                emailCard.ReportAdvisory("Reingreso: " + renewal.Message);
+            }
+
             if (!renewal.SessionActive)
             {
                 Log.Warning("Reingreso de la sesión de Outlook: {Motivo:l}", renewal.Message);

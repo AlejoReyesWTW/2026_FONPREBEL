@@ -2,6 +2,7 @@ using System.IO;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
 using FonPrebel.Domain.Entities;
+using FonPrebel.Domain.Enums;
 using FonPrebel.Infrastructure.Database;
 using FonPrebel.Infrastructure.Security;
 using FonPrebel.Infrastructure.Email;
@@ -52,8 +53,6 @@ internal sealed class ConnectionProbeTestContext : IDisposable
         new(
             EmailStore,
             check ?? new OutlookSessionConnectionCheck(
-                session ?? new FakeOutlookSessionService(),
-                profile ?? new OutlookProfileLock(),
                 ConfigurationStore));
 
     /// <summary>Crea un archivo real dentro de la raíz y devuelve su ruta.</summary>
@@ -107,6 +106,20 @@ internal sealed class ConnectionProbeTestContext : IDisposable
         ConfigurationWriteResult result = await EmailStore.WriteAsync(account, secret);
 
         Assert.True(result.Succeeded, "La configuración de correo debe guardarse en la base temporal.");
+    }
+
+    /// <summary>S174: deja el estado de la sesión guardado, como lo deja el motor al enviar o al reingresar.</summary>
+    public async Task SetSessionStateAsync(EmailSessionState state)
+    {
+        EmailCredentialService credentials = new(
+            EmailStore,
+            Database.Factory,
+            new DpapiCredentialProvider(),
+            NullLogger<EmailCredentialService>.Instance);
+
+        ConfigurationWriteResult result = await credentials.UpdateSessionStateAsync(state, DateTime.UtcNow);
+
+        Assert.True(result.Succeeded, "El estado de la sesión debe guardarse en la base temporal.");
     }
 
     public async Task SetAutoCheckMinutesAsync(int? minutes)

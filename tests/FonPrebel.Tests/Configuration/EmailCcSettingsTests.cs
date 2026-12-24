@@ -96,7 +96,9 @@ public sealed class EmailCcSettingsTests
 
         Assert.Equal(Account, stored.Account);
         Assert.Equal(expected, stored.Cc);
-        Assert.Equal(Secret, stored.StoredPassword);
+
+        // S180: el campo de contraseña está oculto y ya no se guarda desde la pantalla.
+        Assert.Null(stored.StoredPassword);
         Assert.Equal(expected, Assert.Single(ReadRows(context)).Cc);
         Assert.Equal(expected, context.Settings.Email.Cc.Value);
         Assert.True(context.Settings.Email.Cc.IsReadOnly);

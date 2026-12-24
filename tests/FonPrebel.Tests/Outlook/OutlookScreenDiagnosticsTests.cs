@@ -144,7 +144,7 @@ public sealed class OutlookScreenDiagnosticsTests
     }
 
     [Fact]
-    public async Task Each_rejected_attempt_and_the_final_failure_log_the_screen_it_saw()
+    public async Task S180_con_la_pantalla_de_ingreso_y_la_ventana_cerrada_no_hay_intentos_y_el_motivo_es_claro()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
@@ -159,15 +159,15 @@ public sealed class OutlookScreenDiagnosticsTests
         // S180: el motor ya no automatiza el ingreso; la persona cerró la ventana antes de entrar.
         browser.WindowClosed = true;
 
-        OutlookSessionResult result = await context.ServiceFor(browser).EnsureSessionAsync();
+        OutlookSessionResult result = await context
+            .ServiceFor(browser, new RecordingConfirmationDialog { Response = true })
+            .EnsureSessionAsync();
 
         Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
         Assert.Equal(0, browser.SignInCalls);
+        Assert.Equal(OutlookSessionService.WindowClosedBeforeSignInMessage, result.Message);
 
         string log = Join(context.ExecutionLogLines());
-        Assert.Contains("Pantalla de Outlook no reconocida", log, StringComparison.Ordinal);
-        Assert.Contains("título «Iniciar sesión»", log, StringComparison.Ordinal);
-        Assert.Contains("dirección login.live.com/oauth20_authorize.srf", log, StringComparison.Ordinal);
         Assert.DoesNotContain("client_id", log, StringComparison.Ordinal);
         Assert.DoesNotContain("username", log, StringComparison.Ordinal);
         Assert.DoesNotContain(Secret, log, StringComparison.Ordinal);

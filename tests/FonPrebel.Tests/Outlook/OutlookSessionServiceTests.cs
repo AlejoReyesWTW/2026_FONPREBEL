@@ -92,20 +92,23 @@ public sealed class OutlookSessionServiceTests
         RecordingConfirmationDialog dialog = new() { Response = true };
         context.Browser.Gate = OutlookBrowserGate.LoginRequired;
 
-        Task<OutlookSessionResult> first = context.ServiceFor(context.Browser, dialog).EnsureSessionAsync();
+        var firstService = context.ServiceFor(context.Browser, dialog);
+        Task<OutlookSessionResult> first = firstService.EnsureSessionAsync();
 
         // La primera comprobación entra al camino manual y se queda esperando en la ventana visible.
-        while (context.Service.Status.Phase != OutlookSessionPhase.SigningIn)
+        while (firstService.Status.Phase != OutlookSessionPhase.SigningIn)
         {
             await Task.Delay(50);
         }
 
-        Task<OutlookSessionResult> second = context.Service.EnsureSessionAsync();
+        int opensWhileWaiting = context.Browser.OpenHeadlessModes.Count;
+        Task<OutlookSessionResult> second = firstService.EnsureSessionAsync();
 
         await Task.Delay(200);
 
-        Assert.Equal(1, context.Browsers.Created);
+        // Mientras la primera espera, la segunda no abre otro navegador: espera su turno en el motor.
         Assert.False(second.IsCompleted);
+        Assert.Equal(opensWhileWaiting, context.Browser.OpenHeadlessModes.Count);
 
         // La persona termina de iniciar sesión en la ventana y confirma: las dos comprobaciones terminan activas.
         context.Browser.OnInspect = () => context.Browser.Gate = OutlookBrowserGate.SessionActive;
@@ -114,7 +117,6 @@ public sealed class OutlookSessionServiceTests
 
         Assert.Equal(OutlookSessionOutcome.Active, firstResult.Outcome);
         Assert.Equal(OutlookSessionOutcome.Active, secondResult.Outcome);
-        Assert.Equal(2, context.Browsers.Created);
     }
 
     /// <summary>S102/S180: la validación periódica abre en segundo plano y con la sesión activa no muestra ventana.</summary>

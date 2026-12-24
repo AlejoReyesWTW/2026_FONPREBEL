@@ -65,6 +65,13 @@ public sealed class EdgeFirstRunRecoveryTests : IDisposable
             set => _inner.SignedInAccount = value;
         }
 
+        /// <summary>S180: la identidad que devuelve la lectura del menú de la cuenta (la que decide la aceptación).</summary>
+        public string? MenuIdentity
+        {
+            get => _inner.MenuIdentity;
+            set => _inner.MenuIdentity = value;
+        }
+
         public Task OpenAsync(CancellationToken cancellationToken = default, bool headless = false)
         {
             Modes.Add(headless);
@@ -129,6 +136,7 @@ public sealed class EdgeFirstRunRecoveryTests : IDisposable
             {
                 browser.Gate = OutlookBrowserGate.SessionActive;
                 browser.SignedInAccount = account;
+                browser.MenuIdentity = account;
             }
         };
 

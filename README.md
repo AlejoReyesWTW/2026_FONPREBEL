@@ -179,12 +179,12 @@ No hay archivo `.env`: la configuración vive en la base SQLite y se edita desde
 
 | Tarjeta | Qué se configura |
 |---|---|
-| **Correo y credenciales** | El correo de envío, la contraseña (enmascarada, con botón de ojo) y la copia visible (CC), opcional. Los campos de proxy también viven acá, opcionales. Sin correo activo la fase de envío queda inactiva |
+| **Correo y credenciales** | El correo de envío y la copia visible (CC), opcional. Desde la 0.73 el campo de contraseña no se muestra: el ingreso a Outlook es manual en la ventana de Edge (la clave guardada se conserva, pero ya no se pide). Los campos de proxy también viven acá, opcionales. Sin correo activo la fase de envío queda inactiva |
 | **Lectura de la BASE y completado de la PLANILLA** | La ruta de la BASE y su hoja, la ruta de la PLANILLA y su hoja |
 | **Carpetas de PDFs y Reportes de salida** | La carpeta de salida (raíz), la carpeta donde se guardan los reportes y la carpeta de descartados, todas opcionales. La ruta de la bitácora aparece como dato de **solo lectura**: la crea y la mantiene la aplicación |
 | **Intervalos y concurrencia** | El intervalo de la verificación automática de conexiones, por omisión **2 minutos** |
 
-La **contraseña del correo se guarda cifrada con DPAPI** de Windows antes de ir a la base: nunca en texto claro, ni en la base, ni en pantalla, ni en la bitácora. El botón Guardar de la pantalla valida cada campo en el momento: una ruta que no existe deja el campo en rojo con su motivo y el guardado no se completa.
+La contraseña del correo, cuando exista, **se guarda cifrada con DPAPI** de Windows antes de ir a la base: nunca en texto claro, ni en la base, ni en pantalla, ni en la bitácora. Desde la 0.73 el ingreso es manual y la contraseña no se pide en pantalla (la clave almacenada se conserva). El botón Guardar de la pantalla valida cada campo en el momento: una ruta que no existe deja el campo en rojo con su motivo y el guardado no se completa.
 
 Para dejar la base en ceros: cierra la aplicación, borra el archivo `FonPrebel.db` y vuelve a abrirla — la base se crea de nuevo sola, desde las migraciones, al iniciar.
 
@@ -210,11 +210,15 @@ La bitácora **no registra contraseñas ni secretos**, y tampoco direcciones de 
 El envío de correos no usa SMTP: la aplicación maneja **Outlook web con Microsoft Edge y Playwright**.
 
 - Usa **su propio perfil de Edge**, aparte del Edge personal del usuario, en `%LOCALAPPDATA%\FonPrebel\Edge\Outlook`. Por eso la **sesión de Outlook es persistente**: si el analista ya inició sesión, los envíos y las comprobaciones corren en segundo plano, sin abrir ventana ni robar el foco.
-- **La cuenta con la que se inicia sesión en el perfil de Edge de la aplicación es la que usa para enviar.** La aplicación **registra** esa cuenta, así que en las corridas siguientes no vuelve a pedir la clave. Si cambias el correo de envío en Configuración, la próxima corrida **descarta la sesión y abre Edge** para que inicies sesión con el correo nuevo (con su verificación en dos pasos si Outlook la pide); también puedes pedirlo a mano con **«Iniciar sesión de nuevo con la cuenta configurada»**, en la tarjeta del correo de la pantalla Conexiones.
+- **La cuenta con la que se inicia sesión en el perfil de Edge de la aplicación es la que usa para enviar.** La regla es una sola:
+  - Si la sesión de Outlook **ya es la cuenta configurada**, la aplicación la acepta **sin abrir ventana** y todo corre en segundo plano.
+  - Si es **otra cuenta** (o no hay sesión, caducó o pide verificación en dos pasos), se muestra primero un **modal de confirmación** («Iniciar sesión en Outlook», con **Continuar** / **Cancelar**). Al continuar se **abre Edge visible** en Outlook y se espera **sin límite de tiempo** a que la persona inicie sesión (con el doble factor, en esa ventana).
+  - Cuando la página ya muestra el buzón, la aplicación pregunta **una sola vez** «¿Ya iniciaste sesión con <correo configurado>?» (**Sí** / **No**). Con **Sí** valida la identidad en el menú de la cuenta (o en las cookies de la sesión; si no se puede leer, vale la confirmación del analista); si la cuenta es otra, avisa y se detiene. Con **No** sigue esperando sin volver a preguntar.
+  - Después de registrada la cuenta, la sesión queda activa y la aplicación **cierra Edge**; las siguientes corridas ya no abren ventana.
 - **No se usa una ventana de incógnito**: allí la sesión no se conserva y habría que autenticarse con la clave y la verificación en dos pasos **en cada corrida**, que es justo lo que el perfil propio evita.
 - La aplicación **prepara sola su perfil de Edge** la primera vez (sin pantalla de bienvenida ni importación) y, si la pantalla de bienvenida de Edge llega a aparecer, **la cierra sola** y sigue con el ingreso.
-- Si Outlook pide **verificación en dos pasos** o una comprobación de identidad, la ventana de Edge se abre y **espera sin límite de tiempo** a que el analista la complete; luego la corrida sigue sola.
-- Tras **dos intentos fallidos** de ingreso, la aplicación registra, marca la sesión caducada y detiene el envío del lote, que queda reanudable.
+- Si Outlook pide **verificación en dos pasos** o una comprobación de identidad, la ventana de Edge se abre y **espera sin límite de tiempo** a que el analista la complete; luego la corrida sigue sola. «Comprobar conexión» nunca abre el navegador: si la sesión no está confirmada, lo dice y ofrece el ingreso manual; los botones «Comprobar conexión» e «Iniciar sesión de nuevo con la cuenta configurada» quedan siempre habilitados al terminar cualquier operación.
+- **La aplicación ya no automatiza** el cierre de sesión de Microsoft ni el ingreso con contraseña y doble factor: cuando la sesión no es la cuenta configurada, abre la ventana y la persona inicia sesión una vez. El botón **«Iniciar sesión de nuevo con la cuenta configurada»** (Conexiones → tarjeta del Correo) usa ese mismo camino manual.
 - La pantalla **Conexiones** valida la conexión del correo de verdad, automáticamente cada intervalo (2 minutos por omisión) y a mano con «Comprobar conexión». Si la sesión está confirmada y vigente, la **verificación automática no abre el navegador**: lee el estado guardado; la comprobación manual y la del envío **sí comprueban de verdad**. El interruptor **«Verificar la conexión automáticamente»** (Configuración → Intervalos) apaga el ciclo automático por completo: quedan la comprobación manual y la del envío.
 
 ## 11. Convenciones del código
@@ -231,7 +235,7 @@ Reglas que se aplican en todo el repositorio:
 
 ## 12. La especificación y el registro de tareas
 
-- **`Specs/especificacion-fon-prebel.md`** es la **fuente de la verdad**: todo requisito y toda decisión viven ahí. Hoy es la versión **0.66**.
+- **`Specs/especificacion-fon-prebel.md`** es la **fuente de la verdad**: todo requisito y toda decisión viven ahí. Hoy es la versión **0.73**.
 - **`Specs/historico/`** guarda cada versión anterior congelada, con su número.
 - **`odd/tasks/fonprebel-app.md`** es el **registro de tareas y decisiones**: qué se pidió, quién lo decidió y con qué evidencia se cerró.
 

@@ -91,8 +91,7 @@ public sealed partial class OutlookSessionService
         _logger.LogWarning("{Aviso:l}", ManualSignInWaitNotice);
         Publish(OutlookSessionPhase.SigningIn, ManualSignInWaitNotice);
 
-        DateTimeOffset nextQuestionAt = DateTimeOffset.UtcNow;
-        bool mailboxLastTime = false;
+        bool askedForMailbox = false;
 
         while (true)
         {
@@ -108,22 +107,26 @@ public sealed partial class OutlookSessionService
 
             OutlookBrowserGate gate = await browser.InspectAsync(cancellationToken).ConfigureAwait(false);
             bool mailboxNow = gate == OutlookBrowserGate.SessionActive;
+
+            if (!mailboxNow)
+            {
+                // Fuera del buzón (ingreso, 2FA, selección de cuenta) la pregunta vuelve a habilitarse.
+                askedForMailbox = false;
+            }
+
             IConfirmationDialog? dialog = _confirmationDialog;
 
-            // S180: sólo con la página ya siendo el buzón se pregunta; un «No» no rinde la espera — vuelve a
-            // preguntar pasado el intervalo mientras la ventana siga viva. Tras el «Sí» la aplicación valida
-            // de inmediato leyendo la identidad oficial del menú de la cuenta: no confía a ciegas en la
-            // confirmación, porque el analista puede confirmar y la sesión seguir siendo otra.
-            if (mailboxNow
-                && (!mailboxLastTime || DateTimeOffset.UtcNow >= nextQuestionAt)
-                && dialog is not null)
+            // S180: la pregunta se hace UNA vez por buzón: un «No» no la repite; con ella se sigue esperando.
+            // Tras el «Sí» la aplicación valida leyendo la identidad oficial del menú de la cuenta; si no
+            // coincide o no se pudo leer, avisa y se detiene —no se queda preguntando en bucle.
+            if (mailboxNow && !askedForMailbox && dialog is not null)
             {
+                askedForMailbox = true;
                 bool confirmed = dialog.Confirm(
                     ManualSignInDialogTitle,
                     $"{ManualSignInQuestionPrefix} {account}?",
                     ManualSignInYesLabel,
                     ManualSignInNoLabel);
-                nextQuestionAt = DateTimeOffset.UtcNow.Add(ManualSignInReAskInterval);
 
                 if (confirmed)
                 {
@@ -142,27 +145,31 @@ public sealed partial class OutlookSessionService
                             .ConfigureAwait(false);
                     }
 
+                    string reason;
+
                     if (OutlookSessionAccountRules.IsForeign(identity, account))
                     {
-                        string foreign = $"La sesión abierta es de otra cuenta; sigue esperando a que entres con {account}.";
+                        reason = $"La sesión abierta es de otra cuenta; pulsa «Iniciar sesión de nuevo» cuando estés dentro de {account}.";
                         _logger.LogWarning(
                             "Sesión de Outlook: {Motivo:l} La lectura del menú de la cuenta da una cuenta distinta (enmascarada como {Identidad:l}).",
-                            foreign,
+                            reason,
                             OutlookSessionAccountRules.MaskEmails(identity));
-                        Publish(OutlookSessionPhase.SigningIn, foreign);
                     }
                     else
                     {
-                        string unreadable = $"No se pudo comprobar la cuenta de la sesión; vuelve a intentarlo cuando estés dentro de {account}.";
+                        reason = $"No se pudo comprobar la cuenta de la sesión; pulsa «Iniciar sesión de nuevo» cuando estés dentro de {account}.";
                         _logger.LogWarning(
                             "Sesión de Outlook: {Motivo:l} La lectura del menú de la cuenta no dejó leer la identidad.",
-                            unreadable);
-                        Publish(OutlookSessionPhase.SigningIn, unreadable);
+                            reason);
                     }
+
+                    await MarkSessionAsync(EmailSessionState.CADUCADA, cancellationToken).ConfigureAwait(false);
+                    Publish(OutlookSessionPhase.Unavailable, reason);
+
+                    return new OutlookSessionResult(OutlookSessionOutcome.Failed, 0, reason);
                 }
             }
 
-            mailboxLastTime = mailboxNow;
             await Task.Delay(ManualSignInPollInterval, cancellationToken).ConfigureAwait(false);
         }
     }

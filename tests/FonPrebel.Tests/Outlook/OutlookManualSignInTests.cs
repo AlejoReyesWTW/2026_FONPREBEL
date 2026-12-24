@@ -79,7 +79,7 @@ public sealed class OutlookManualSignInTests
     }
 
     [Fact]
-    public async Task S180_con_el_si_y_otra_cuenta_en_el_menú_no_cierra_avisa_y_sigue_esperando()
+    public async Task S180_con_el_si_y_otra_cuenta_en_el_menú_avisa_y_se_detiene()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
@@ -87,35 +87,20 @@ public sealed class OutlookManualSignInTests
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
         // El analista dice Sí, pero el menú de la cuenta sigue mostrando la otra cuenta: no se confía.
         context.Browser.MenuIdentity = OtherAccount;
-        bool firstInspect = true;
-        context.Browser.OnInspect = () =>
-        {
-            if (firstInspect)
-            {
-                firstInspect = false;
-
-                return;
-            }
-
-            context.Browser.WindowClosed = true;
-        };
 
         OutlookSessionResult result = await context
             .ServiceFor(context.Browser, dialog)
             .EnsureSessionAsync();
 
-        // No se cerró por el «Sí»: la aplicación avisó y siguió esperando hasta que la ventana se cerró.
-        Assert.Equal(2, dialog.RequestCount);
+        // Tras el «Sí» y la validación fallida avisa y se detiene: no repite la pregunta en bucle.
+        Assert.Equal(2, dialog.RequestCount); // el modal previo + UNA sola pregunta (no repite)
         Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
-        Assert.Equal(
-            OutlookSessionService.WindowClosedBeforeSignInMessage,
-            result.Message);
         Assert.Contains(
             "La sesión abierta es de otra cuenta",
-            Join(context.ExecutionLogLines()),
+            result.Message,
             StringComparison.Ordinal);
         Assert.Contains(
-            $"sigue esperando a que entres con {Account}",
+            "La sesión abierta es de otra cuenta",
             Join(context.ExecutionLogLines()),
             StringComparison.Ordinal);
 
@@ -125,33 +110,25 @@ public sealed class OutlookManualSignInTests
     }
 
     [Fact]
-    public async Task S180_con_el_si_y_la_identidad_ilegible_no_cierra_avisa_y_sigue_esperando()
+    public async Task S180_con_el_si_y_la_identidad_ilegible_avisa_y_se_detiene()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
         RecordingConfirmationDialog dialog = new() { Response = true };
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        // El menú no dejó leer la identidad: tampoco se confía — aviso y la espera sigue.
+        // El menú no dejó leer la identidad: tampoco se confía — avisa y se detiene.
         context.Browser.MenuIdentity = null;
-        bool firstInspect = true;
-        context.Browser.OnInspect = () =>
-        {
-            if (firstInspect)
-            {
-                firstInspect = false;
-
-                return;
-            }
-
-            context.Browser.WindowClosed = true;
-        };
 
         OutlookSessionResult result = await context
             .ServiceFor(context.Browser, dialog)
             .EnsureSessionAsync();
 
-        Assert.Equal(2, dialog.RequestCount);
+        Assert.Equal(2, dialog.RequestCount); // el modal previo + UNA sola pregunta (no repite)
         Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
+        Assert.Contains(
+            "No se pudo comprobar la cuenta de la sesión",
+            result.Message,
+            StringComparison.Ordinal);
         Assert.Contains(
             "No se pudo comprobar la cuenta de la sesión",
             Join(context.ExecutionLogLines()),
@@ -327,7 +304,7 @@ public sealed class OutlookManualSignInTests
         // Sondeó varias veces (~2 segundos entre sondeos) sin rendirse por un tope de tiempo, sin preguntar
         // nada mientras la página sigue siendo de ingreso.
         Assert.True(context.Browser.WindowOpenCheckCalls >= 2);
-        Assert.Equal(1, dialog.RequestCount);
+        Assert.Equal(1, dialog.RequestCount); // sólo el modal previo: en la página de ingreso no hay pregunta
         Assert.True(context.Browser.Disposed);
 
         // Cancelar no es un intento fallido: la sesión no queda marcada en la base.

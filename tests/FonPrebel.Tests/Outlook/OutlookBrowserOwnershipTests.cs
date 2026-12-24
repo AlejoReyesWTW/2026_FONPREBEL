@@ -15,6 +15,15 @@ namespace FonPrebel.Tests.Outlook;
 /// está abierto.» sin que Edge se abriera a la vista (se abría headless y moría al instante). Si la
 /// apertura falla, el navegador se destruye antes de propagar el fallo, para no dejar una ventana de
 /// Edge huérfana.
+///
+/// S171 (T118, spec 0.65): el blindaje de ese contrato. La destrucción queda garantizada en **toda**
+/// salida en la que el navegador todavía no tiene dueño —también si un suscriptor de la fase
+/// «Comprobando» lanza una excepción antes del primer intento de apertura—; cuando la apertura falla,
+/// el **motivo real del arranque siempre gana** (un fallo al destruir el navegador no reemplaza la
+/// excepción original) y una fábrica que no entrega navegador no rompe la salida; la vía de
+/// recuperación del primer arranque entrega el navegador **vivo** a quien lo recibe, igual que la
+/// apertura directa; y las pruebas de éxito comprueban el contrato completo: llega vivo a quien lo
+/// usa y, al terminar la operación, **quedó destruido por quien lo recibió**.
 /// </summary>
 public sealed class OutlookBrowserOwnershipTests : IDisposable
 {
@@ -36,6 +45,11 @@ public sealed class OutlookBrowserOwnershipTests : IDisposable
 
         /// <summary>Falla a pedido al abrir Edge, como el lanzamiento real.</summary>
         public Func<bool, Exception?>? OpenFailure { get; set; }
+
+        /// <summary>
+        /// Falla a pedido al destruir el navegador (S171): el motivo real del arranque no lo puede pisar.
+        /// </summary>
+        public Func<Exception?>? DisposeFailure { get; set; }
 
         public OutlookBrowserGate Gate
         {
@@ -92,7 +106,15 @@ public sealed class OutlookBrowserOwnershipTests : IDisposable
             CancellationToken cancellationToken = default) =>
             _inner.SendEmailAsync(message, cancellationToken);
 
-        public ValueTask DisposeAsync() => _inner.DisposeAsync();
+        public ValueTask DisposeAsync()
+        {
+            if (DisposeFailure?.Invoke() is Exception failure)
+            {
+                throw failure;
+            }
+
+            return _inner.DisposeAsync();
+        }
     }
 
     /// <summary>
@@ -112,6 +134,107 @@ public sealed class OutlookBrowserOwnershipTests : IDisposable
         Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
         Assert.NotEmpty(browser.DisposedAtInspection);
         Assert.All(browser.DisposedAtInspection, disposed => Assert.False(disposed));
+        // S171: el contrato completo —quien lo recibe lo destruye al terminar la operación.
+        Assert.True(browser.Disposed);
+    }
+
+    /// <summary>
+    /// S171 (R3-001): el aviso de la fase «Comprobando» se publica dentro del <c>try</c> cuyo
+    /// <c>catch</c> destruye el navegador, así que si un suscriptor de fase lanza antes del primer
+    /// intento de apertura, el navegador <b>queda destruido</b>: no hay ninguna salida con una ventana
+    /// de Edge huérfana entre la creación y el primer intento.
+    /// </summary>
+    [Fact]
+    public async Task S171_si_un_suscriptor_de_fase_lanza_el_navegador_queda_destruido()
+    {
+        await _context.SetEmailAsync(Account, Secret);
+        OwnershipBrowser browser = new() { Gate = OutlookBrowserGate.LoginRequired };
+        OutlookSessionService service = _context.ServiceFor(browser);
+        bool alreadyThrew = false;
+        service.StatusChanged += (_, _) =>
+        {
+            if (alreadyThrew)
+            {
+                return;
+            }
+
+            alreadyThrew = true;
+            throw new InvalidOperationException("Suscriptor que lanza.");
+        };
+
+        OutlookSessionResult result = await service.EnsureSessionAsync(
+            CancellationToken.None,
+            OutlookSessionMode.Send);
+
+        Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
+        Assert.True(browser.Disposed);
+    }
+
+    /// <summary>
+    /// S171 (R3-002): si destruir el navegador falla, ese fallo <b>no</b> reemplaza la excepción
+    /// original de la apertura: el motivo real del arranque —el «El perfil de Edge no se pudo
+    /// abrir.» que la vía de reintento arma para contar por qué no arrancó— sigue llegando a la
+    /// tarjeta. La excepción primaria siempre gana.
+    /// </summary>
+    [Fact]
+    public async Task S171_si_destruir_el_navegador_falla_el_motivo_real_del_arranque_sigue_ganando()
+    {
+        await _context.SetEmailAsync(Account, Secret);
+        // S169: el perfil ya funciona, así que el fallo del arranque no dispara el reintento visible.
+        await _context.WriteInitializedMarkAsync();
+        OwnershipBrowser browser = new()
+        {
+            OpenFailure = _ => new OutlookEdgeLaunchFailure(
+                OutlookSessionFailureReason.ProfileUnopenable,
+                new PlaywrightException("Target page, context or browser has been closed")),
+            DisposeFailure = () => new InvalidOperationException("El navegador no se pudo cerrar."),
+        };
+
+        OutlookSessionResult result = await _context.ServiceFor(browser)
+            .EnsureSessionAsync(CancellationToken.None, OutlookSessionMode.Send);
+
+        Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
+        Assert.Equal(OutlookSessionFailureReason.ProfileUnopenable, result.Message);
+    }
+
+    /// <summary>
+    /// S171 (R3-003): la vía de recuperación del primer arranque de S169 —el arranque headless muere
+    /// al instante en un perfil sin inicializar y el reintento visible tiene éxito— entrega el
+    /// navegador <b>vivo</b> a quien lo recibe, igual que la apertura directa: la marca de
+    /// «destruido» sigue en falso en el momento de la inspección, y quien lo recibe lo destruye al
+    /// terminar la operación.
+    /// </summary>
+    [Fact]
+    public async Task S171_la_via_de_recuperacion_del_primer_arranque_entrega_el_navegador_vivo()
+    {
+        await _context.SetEmailAsync(Account, Secret);
+        // Sin marca de perfil inicializado: el arranque headless muere y la app reabre visible una vez.
+        bool headlessAlreadyFailed = false;
+        OwnershipBrowser browser = new()
+        {
+            OpenFailure = headless =>
+            {
+                if (headless && !headlessAlreadyFailed)
+                {
+                    headlessAlreadyFailed = true;
+                    return new PlaywrightException("Target page, context or browser has been closed");
+                }
+
+                return null;
+            },
+            Gate = OutlookBrowserGate.LoginRequired,
+        };
+        browser.EnqueueSignIn(OutlookSignInOutcome.SignedIn);
+
+        OutlookSessionResult result = await _context.ServiceFor(browser)
+            .EnsureSessionAsync(CancellationToken.None, OutlookSessionMode.Send);
+
+        Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
+        Assert.Equal([true, false], browser.Modes);
+        Assert.NotEmpty(browser.DisposedAtInspection);
+        Assert.All(browser.DisposedAtInspection, disposed => Assert.False(disposed));
+        // S171: el contrato completo —quien lo recibe lo destruye al terminar la operación.
+        Assert.True(browser.Disposed);
     }
 
     /// <summary>
@@ -134,6 +257,8 @@ public sealed class OutlookBrowserOwnershipTests : IDisposable
             result.Message,
             StringComparison.Ordinal);
         Assert.All(browser.DisposedAtInspection, disposed => Assert.False(disposed));
+        // S171: el contrato completo —quien lo recibe lo destruye al terminar la operación.
+        Assert.True(browser.Disposed);
     }
 
     /// <summary>

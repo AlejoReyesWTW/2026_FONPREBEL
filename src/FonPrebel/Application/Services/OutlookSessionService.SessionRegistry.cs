@@ -268,18 +268,25 @@ public sealed partial class OutlookSessionService
     /// <c>await using</c>: el <c>await using</c> de aquí destruía Edge al salir del método y quien lo
     /// recibía llegaba un navegador ya cerrado («El navegador de Outlook no está abierto.»; defecto
     /// visto en producción el 23/12/2026: la comprobación fallaba sin que Edge se abriera a la vista,
-    /// porque en realidad se abría headless y se cerraba al instante). Si el flujo falla, el navegador
-    /// se destruye antes de propagar para no dejar una ventana de Edge huérfana.
+    /// porque en realidad se abría headless y se cerraba al instante). S171: la destrucción queda
+    /// garantizada en <b>toda</b> salida en la que el navegador todavía no tiene dueño —el aviso de la
+    /// fase «Comprobando» se publica dentro del <c>try</c> cuyo <c>catch</c> destruye, así que también
+    /// si un suscriptor de fase lanza antes del primer intento— y cuando la apertura falla el
+    /// <b>motivo real del arranque siempre gana</b>: un fallo al destruir el navegador no reemplaza la
+    /// excepción original, y una fábrica que no entrega navegador no rompe la salida.
     /// </summary>
     private async Task<IOutlookBrowser> OpenWithFirstRunRecoveryAsync(
         OutlookSessionMode mode,
         CancellationToken cancellationToken)
     {
         IOutlookBrowser browser = _browserFactory.Create();
-        Publish(OutlookSessionPhase.Checking, "Comprobando la sesión de Outlook en Edge.");
 
         try
         {
+            // S171: el aviso vive dentro del try cuyo catch destruye el navegador: si un suscriptor de
+            // fase lanza antes del primer intento de apertura, no queda una ventana de Edge huérfana.
+            Publish(OutlookSessionPhase.Checking, "Comprobando la sesión de Outlook en Edge.");
+
             try
             {
                 await browser.OpenAsync(cancellationToken, headless: true).ConfigureAwait(false);
@@ -322,7 +329,22 @@ public sealed partial class OutlookSessionService
         {
             // S170: el navegador nunca llegó a su dueño (RunAsync), así que si la apertura falla se
             // destruye antes de propagar el fallo, para no dejar una ventana de Edge huérfana.
-            await browser.DisposeAsync().ConfigureAwait(false);
+            // S171: la destrucción no puede pisar el motivo real del fallo —su excepción nunca
+            // reemplaza a la original— y un producto nulo de la fábrica no rompe la salida.
+            try
+            {
+                if (browser is not null)
+                {
+                    await browser.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+            catch (Exception disposalFailure)
+            {
+                _logger.LogWarning(
+                    "Sesión de Outlook: no se pudo destruir el navegador tras el fallo del arranque ({Tipo:l}); el motivo del fallo de la apertura sigue su camino.",
+                    disposalFailure.GetType().Name);
+            }
+
             throw;
         }
     }

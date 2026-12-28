@@ -140,7 +140,7 @@ Cada corrida abre **un lote** con su código (`LOT-048`, por ejemplo), guarda la
 2. **Cruce y llenado de la PLANILLA.** Cruza las dos hojas por cédula + número de póliza, escribe las cuotas en las filas de póliza y asegura el total del grupo como fórmula con su resultado. Un grupo con incongruencia se deja intacto, se registra y la corrida sigue con los demás. Antes de escribir respalda el archivo y pide confirmación; después verifica lo escrito y reemplaza el archivo en un solo paso.
 3. **Generación de PDFs.** Un PDF por jubilado con sus rubros en dos tablas, cifrado con la cédula. Se guarda en la carpeta de PDFs de la corrida. Un jubilado con datos incompletos no recibe documento: queda registrado con su motivo y la fase informa cuántos quedaron sin documento.
 4. **Envío por correo.** Cada PDF sale en un correo individual al correo del jubilado, uno por uno, en segundo plano. Cada destinatario queda en la base en el momento: Pendiente, Enviando, Enviado o Fallido con su motivo. Un fallo no frena la tanda; si la sesión de Outlook se cae, reintenta y, si tras dos intentos no recupera, detiene el lote dejándolo reanudable.
-5. **Informe de notificaciones.** Al terminar el envío **arranca sola**: primero hace el segundo intento automático de los que quedaron Fallidos o Inciertos y después genera el Excel del informe, con dos hojas («Notificados» y «No notificados», esta última con el motivo). Lo que no salió ni en el segundo intento se reporta con la frase «no se pudo enviar después del segundo intento». Existe además un reintento manual (tercer intento) con aviso de que puede duplicar un correo.
+5. **Informe de notificaciones.** Al terminar el envío **arranca sola**: primero hace el segundo intento automático de los que quedaron Fallidos o Inciertos y después genera el Excel del informe, con dos hojas («Notificados» y «No notificados», esta última con el motivo). Lo que no salió ni en el segundo intento se reporta con la frase «no se pudo enviar después del segundo intento». Existe además un reintento manual (tercer intento) con aviso de que puede duplicar un correo. La cabecera de cada hoja lleva el lote, el mes de los datos («Datos de:»), la fecha de ejecución («Ejecutado el:») y el correo desde el que salieron («Enviado desde:»).
 
 Al terminar la corrida, la pantalla de Ejecución conserva el resultado; los anillos y el progreso general vuelven a cero cuando el analista empieza otra corrida o cancela y deshace.
 
@@ -213,7 +213,9 @@ El envío de correos no usa SMTP: la aplicación maneja **Outlook web con Micros
 - **La cuenta con la que se inicia sesión en el perfil de Edge de la aplicación es la que usa para enviar.** La regla es una sola:
   - Si la sesión de Outlook **ya es la cuenta configurada**, la aplicación la acepta **sin abrir ventana** y todo corre en segundo plano.
   - Si es **otra cuenta** (o no hay sesión, caducó o pide verificación en dos pasos), se muestra primero un **modal de confirmación** («Iniciar sesión en Outlook», con **Continuar** / **Cancelar**). Al continuar se **abre Edge visible** en Outlook y se espera **sin límite de tiempo** a que la persona inicie sesión (con el doble factor, en esa ventana).
-  - Cuando la página ya muestra el buzón, la aplicación pregunta **una sola vez** «¿Ya iniciaste sesión con <correo configurado>?» (**Sí** / **No**). Con **Sí** valida la identidad en el menú de la cuenta (o en las cookies de la sesión; si no se puede leer, vale la confirmación del analista); si la cuenta es otra, avisa y se detiene. Con **No** sigue esperando sin volver a preguntar.
+  - Cuando la página ya muestra el buzón, la aplicación pregunta «¿Ya iniciaste sesión con <correo configurado>?» (**Sí** / **No**). Con **Sí** **valida la cuenta** —por el nombre del buzón del título (en español o inglés), o por el correo del menú de la cuenta o de las cookies de la sesión—: si coincide se registra y **cierra Edge**; si es **otra cuenta** avisa y se detiene; y si **no se puede comprobar** avisa («No se pudo comprobar la cuenta de la sesión…»), **no** registra y sigue esperando. Con **No** sigue esperando sin volver a preguntar.
+  - **El idioma de Outlook debe ser español o inglés**: con otro idioma la aplicación no puede leer el nombre del buzón y lo dice en la bitácora y en la leyenda de Conexiones.
+  - Antes de usar una sesión para enviar, la aplicación vuelve a mirar el buzón: si muestra otra cuenta, **no se envía**.
   - Después de registrada la cuenta, la sesión queda activa y la aplicación **cierra Edge**; las siguientes corridas ya no abren ventana.
 - **No se usa una ventana de incógnito**: allí la sesión no se conserva y habría que autenticarse con la clave y la verificación en dos pasos **en cada corrida**, que es justo lo que el perfil propio evita.
 - La aplicación **prepara sola su perfil de Edge** la primera vez (sin pantalla de bienvenida ni importación) y, si la pantalla de bienvenida de Edge llega a aparecer, **la cierra sola** y sigue con el ingreso.
@@ -235,7 +237,7 @@ Reglas que se aplican en todo el repositorio:
 
 ## 12. La especificación y el registro de tareas
 
-- **`Specs/especificacion-fon-prebel.md`** es la **fuente de la verdad**: todo requisito y toda decisión viven ahí. Hoy es la versión **0.73**.
+- **`Specs/especificacion-fon-prebel.md`** es la **fuente de la verdad**: todo requisito y toda decisión viven ahí. Hoy es la versión **0.74**.
 - **`Specs/historico/`** guarda cada versión anterior congelada, con su número.
 - **`odd/tasks/fonprebel-app.md`** es el **registro de tareas y decisiones**: qué se pidió, quién lo decidió y con qué evidencia se cerró.
 

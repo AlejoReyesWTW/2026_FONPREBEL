@@ -186,7 +186,19 @@ public sealed partial class PlaywrightOutlookBrowser
 
             // S181: el título cambia con el idioma («Email - X - Outlook» / «Correo: X - Outlook»);
             // el nombre se extrae de forma agnóstica del idioma y del prefijo.
-            return OutlookSessionAccountRules.DisplayNameFromTitle(title);
+            string? name = OutlookSessionAccountRules.DisplayNameFromTitle(title);
+
+            if (name is null)
+            {
+                Serilog.ILogger logger = _logger ?? Serilog.Log.Logger;
+                logger.Warning(
+                    "Sesión de Outlook: el título de la página no deja leer el nombre del buzón (título «{Titulo:l}»). "
+                    + "Si Outlook está en un idioma distinto de español o inglés, cámbialo a uno de esos dos para que "
+                    + "la aplicación pueda comprobar la cuenta de la sesión.",
+                    OutlookSessionAccountRules.MaskEmails(title));
+            }
+
+            return name;
         }
         catch (Exception exception) when (IsBrowserGone(exception))
         {

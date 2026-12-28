@@ -35,6 +35,7 @@ public sealed partial class ConnectionTargetViewModel
         "Cuando se abra la ventana de Edge, completa el ingreso hasta que veas el buzón de esa cuenta: si Microsoft " +
         "ofrece crear una llave de acceso o un paso extra, omítelo o cancélalo, y no cierres la ventana antes de " +
         "llegar al buzón; la aplicación detecta el ingreso cuando la página ya es el buzón. " +
+        "El idioma de Outlook debe ser español o inglés: con otro idioma la aplicación no puede comprobar la cuenta. " +
         "No se usa una ventana de incógnito: ahí la sesión no se conserva y habría que autenticarse con la clave " +
         "y la verificación en dos pasos en cada corrida.";
 

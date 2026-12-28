@@ -456,5 +456,17 @@ public sealed class OutlookSessionAccountTests
         Assert.Null(((IOutlookSessionAccountReporter)service).SignedInAccount);
     }
 
+    [Theory]
+    [InlineData("Email - Jhonatan Pedraza - Outlook", "Jhonatan Pedraza")]
+    [InlineData("Correo: Edwin Madrid - Outlook", "Edwin Madrid")]
+    [InlineData("Bandeja de entrada - Edwin Madrid - Outlook", "Edwin Madrid")]
+    [InlineData("Outlook", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void S181_el_nombre_del_buzon_se_extrae_del_titulo_en_ingles_y_en_espanol(string? title, string? expected)
+    {
+        Assert.Equal(expected, OutlookSessionAccountRules.DisplayNameFromTitle(title));
+    }
+
     private static string Join(string[] lines) => string.Join('\n', lines);
 }

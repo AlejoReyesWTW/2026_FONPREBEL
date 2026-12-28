@@ -95,6 +95,43 @@ public static class OutlookSessionAccountRules
         && string.Equals(reported!.Trim(), configured!.Trim(), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// S181: nombre visible del buzón a partir del título de Outlook. Reconoce el formato inglés
+    /// («Email - Jhonatan Pedraza - Outlook») y el español («Correo: Edwin Madrid - Outlook») y cualquier
+    /// prefijo de la página («Bandeja de entrada - …»). Nulo si el título no trae nombre.
+    /// </summary>
+    public static string? DisplayNameFromTitle(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return null;
+        }
+
+        string text = title.Trim();
+        int outlook = text.LastIndexOf("Outlook", StringComparison.OrdinalIgnoreCase);
+
+        if (outlook > 0)
+        {
+            text = text[..outlook].TrimEnd(' ', '-', '–', '—', '|', ':');
+        }
+
+        if (text.Length == 0 || string.Equals(text, "Outlook", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        string[] parts = text.Split(" - ", StringSplitOptions.RemoveEmptyEntries);
+        string candidate = parts.Length > 0 ? parts[^1].Trim() : text;
+        int colon = candidate.LastIndexOf(':');
+
+        if (colon >= 0)
+        {
+            candidate = candidate[(colon + 1)..].Trim();
+        }
+
+        return candidate.Length == 0 ? null : candidate;
+    }
+
+    /// <summary>
     /// ¿El nombre visible del buzón (el del título de Outlook, «Email - Jhonatan Pedraza - Outlook») corresponde
     /// al correo configurado? Compara las palabras del nombre con las del usuario del correo (sin puntos ni
     /// mayúsculas), en cualquier orden. Es la verificación de respaldo cuando el correo no se puede leer del

@@ -184,21 +184,9 @@ public sealed partial class PlaywrightOutlookBrowser
             IPage page = RequirePage();
             string? title = await page.TitleAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
 
-            if (string.IsNullOrWhiteSpace(title))
-            {
-                return null;
-            }
-
-            string[] parts = title.Split(" - ");
-
-            if (parts.Length >= 3 && parts[^1].Contains("Outlook", StringComparison.OrdinalIgnoreCase))
-            {
-                string name = string.Join(" - ", parts[1..^1]).Trim();
-
-                return name.Length == 0 ? null : name;
-            }
-
-            return null;
+            // S181: el título cambia con el idioma («Email - X - Outlook» / «Correo: X - Outlook»);
+            // el nombre se extrae de forma agnóstica del idioma y del prefijo.
+            return OutlookSessionAccountRules.DisplayNameFromTitle(title);
         }
         catch (Exception exception) when (IsBrowserGone(exception))
         {

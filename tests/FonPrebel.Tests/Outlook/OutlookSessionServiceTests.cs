@@ -91,6 +91,8 @@ public sealed class OutlookSessionServiceTests
         await context.SetEmailAsync(Account, Secret);
         RecordingConfirmationDialog dialog = new() { Response = true };
         context.Browser.Gate = OutlookBrowserGate.LoginRequired;
+        // S181: al terminar el ingreso, el nombre visible del buzón avala la cuenta configurada.
+        context.Browser.SessionDisplayName = "Seguros Fonprebel";
 
         var firstService = context.ServiceFor(context.Browser, dialog);
         Task<OutlookSessionResult> first = firstService.EnsureSessionAsync();

@@ -32,6 +32,9 @@ public sealed partial class ConnectionTargetViewModel
     public const string RenewHint =
         "La cuenta con la que se inicia sesión en el perfil de Edge de la aplicación es la que usa para enviar. " +
         "Si cambias el correo de envío, la próxima corrida abrirá Edge para iniciar sesión con el correo nuevo. " +
+        "Cuando se abra la ventana de Edge, completa el ingreso hasta que veas el buzón de esa cuenta: si Microsoft " +
+        "ofrece crear una llave de acceso o un paso extra, omítelo o cancélalo, y no cierres la ventana antes de " +
+        "llegar al buzón; la aplicación detecta el ingreso cuando la página ya es el buzón. " +
         "No se usa una ventana de incógnito: ahí la sesión no se conserva y habría que autenticarse con la clave " +
         "y la verificación en dos pasos en cada corrida.";
 

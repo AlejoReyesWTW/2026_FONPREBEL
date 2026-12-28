@@ -31,6 +31,17 @@ public interface IOutlookSessionAccountIdentityReader
 }
 
 /// <summary>
+/// S181 (spec 0.74): capacidad del navegador de decir el <b>nombre visible del buzón</b> —el del título de la
+/// página («Email - Jhonatan Pedraza - Outlook»)— como verificación de respaldo cuando el correo no se puede
+/// leer del menú de la cuenta ni de las cookies: un título con otro nombre es otra cuenta.
+/// </summary>
+public interface IOutlookSessionDisplayNameReader
+{
+    /// <summary>Nombre visible del buzón (la parte central del título de Outlook); nulo si no se leyó.</summary>
+    Task<string?> ReadSessionDisplayNameAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// S166 (spec 0.61): la cuenta con la que está iniciada la sesión de Outlook, el descarte de una sesión y la
 /// comprobación del «De» del mensaje ya compuesto. La lectura del DOM <b>ya no decide</b> nada: la regla es la
 /// cuenta registrada por la aplicación al iniciar sesión; esta lectura quedó como diagnóstico de apoyo que
@@ -158,6 +169,38 @@ public sealed partial class PlaywrightOutlookBrowser
             return emails.Count == 1 ? emails.First() : null;
         }
         catch (Exception exception) when (IsBrowserGone(exception) || exception is TimeoutException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>S181: lee el nombre visible del buzón desde el título de la página («Email - Jhonatan Pedraza - Outlook»).</summary>
+    public async Task<string?> ReadSessionDisplayNameAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            IPage page = RequirePage();
+            string? title = await page.TitleAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                return null;
+            }
+
+            string[] parts = title.Split(" - ");
+
+            if (parts.Length >= 3 && parts[^1].Contains("Outlook", StringComparison.OrdinalIgnoreCase))
+            {
+                string name = string.Join(" - ", parts[1..^1]).Trim();
+
+                return name.Length == 0 ? null : name;
+            }
+
+            return null;
+        }
+        catch (Exception exception) when (IsBrowserGone(exception))
         {
             return null;
         }

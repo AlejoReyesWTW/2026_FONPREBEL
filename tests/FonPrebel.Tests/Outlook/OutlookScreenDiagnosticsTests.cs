@@ -223,14 +223,26 @@ public sealed class OutlookScreenDiagnosticsTests
     /// Doble del navegador que además expone el diagnóstico opcional de la última pantalla vista. El doble de
     /// siempre (<see cref="FakeOutlookBrowser"/>) no lo implementa y sigue funcionando igual.
     /// </summary>
-    private sealed class DiagnosticOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagnostics, IOutlookManualSignInMonitor
+    private sealed class DiagnosticOutlookBrowser :
+        IOutlookBrowser,
+        IOutlookScreenDiagnostics,
+        IOutlookManualSignInMonitor,
+        IOutlookSessionAccountIdentityReader
     {
         public OutlookBrowserGate Gate { get; set; } = OutlookBrowserGate.Unknown;
 
         public OutlookScreenSnapshot? LastScreen { get; set; }
 
-        /// <summary>S180: la identidad que el elemento dedicado del menú de la cuenta muestra.</summary>
+        /// <summary>S180/S181: la identidad que el elemento dedicado del menú de la cuenta muestra.</summary>
         public string? MenuIdentity { get; set; }
+
+        /// <inheritdoc />
+        public Task<string?> ReadSignedInAccountIdentityAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            return Task.FromResult(MenuIdentity);
+        }
 
         public Queue<OutlookSignInOutcome> Outcomes { get; } = new();
 

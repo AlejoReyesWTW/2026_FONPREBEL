@@ -95,6 +95,70 @@ public static class OutlookSessionAccountRules
         && string.Equals(reported!.Trim(), configured!.Trim(), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// ¿El nombre visible del buzón (el del título de Outlook, «Email - Jhonatan Pedraza - Outlook») corresponde
+    /// al correo configurado? Compara las palabras del nombre con las del usuario del correo (sin puntos ni
+    /// mayúsculas), en cualquier orden. Es la verificación de respaldo cuando el correo no se puede leer del
+    /// menú de la cuenta ni de las cookies: un título con otro nombre es otra cuenta.
+    /// </summary>
+    public static bool MatchesDisplayName(string? displayName, string? configured)
+    {
+        if (string.IsNullOrWhiteSpace(displayName) || string.IsNullOrWhiteSpace(configured))
+        {
+            return false;
+        }
+
+        string local = configured.Trim().Split('@')[0];
+        string whole = NormalizeName(local);
+        string shown = NormalizeName(displayName);
+
+        if (whole.Length == 0 || shown.Length == 0)
+        {
+            return false;
+        }
+
+        if (string.Equals(whole, shown, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        string[] localWords = local
+            .Split(['.', '_', '-', ' '], StringSplitOptions.RemoveEmptyEntries)
+            .Select(NormalizeName)
+            .Where(word => word.Length > 0)
+            .OrderBy(word => word, StringComparer.Ordinal)
+            .ToArray();
+        string[] displayWords = displayName!
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(NormalizeName)
+            .Where(word => word.Length > 0)
+            .OrderBy(word => word, StringComparer.Ordinal)
+            .ToArray();
+
+        return localWords.Length > 0 && localWords.SequenceEqual(displayWords, StringComparer.Ordinal);
+    }
+
+    private static string NormalizeName(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
+        string decomposed = text.Normalize(System.Text.NormalizationForm.FormD);
+        System.Text.StringBuilder builder = new(decomposed.Length);
+
+        foreach (char character in decomposed)
+        {
+            if (char.IsLetterOrDigit(character))
+            {
+                builder.Append(char.ToLowerInvariant(character));
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
     /// Verdadero sólo cuando la sesión reportó una cuenta legible y <b>no</b> es la configurada. Una cuenta
     /// desconocida no es «ajena»: no se inventa ni se descarta nada a ciegas (§2.30 r27).
     /// </summary>

@@ -56,6 +56,20 @@ public sealed partial class OutlookSessionService
                 OutlookSessionAccountRules.MaskEmails(identity));
         }
 
+        // S181: sin correo legible, el nombre visible del buzón decide: si corresponde a la cuenta configurada,
+        // la sesión es suya y se acepta; si es de otro nombre, no se acepta.
+        string? display = await ReadDisplayNameAsync(browser, cancellationToken).ConfigureAwait(false);
+
+        if (OutlookSessionAccountRules.MatchesDisplayName(display, account))
+        {
+            await RegisterSignedInAccountAsync(account, cancellationToken).ConfigureAwait(false);
+            _logger.LogInformation(
+                "Sesión de Outlook: el nombre del buzón corresponde a la cuenta configurada; se registra la cuenta de la sesión.");
+
+            return await ActivateAsync(browser, 0, "La sesión de Outlook ya estaba activa.", cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         return null;
     }
 
@@ -92,6 +106,7 @@ public sealed partial class OutlookSessionService
         Publish(OutlookSessionPhase.SigningIn, ManualSignInWaitNotice);
 
         bool askedForMailbox = false;
+        DateTimeOffset nextQuestionAt = DateTimeOffset.MinValue;
 
         while (true)
         {
@@ -119,7 +134,7 @@ public sealed partial class OutlookSessionService
             // S180: la pregunta se hace UNA vez por buzón: un «No» no la repite; con ella se sigue esperando.
             // Tras el «Sí» la aplicación valida leyendo la identidad oficial del menú de la cuenta; si no
             // coincide o no se pudo leer, avisa y se detiene —no se queda preguntando en bucle.
-            if (mailboxNow && !askedForMailbox && dialog is not null)
+            if (mailboxNow && !askedForMailbox && dialog is not null && DateTimeOffset.UtcNow >= nextQuestionAt)
             {
                 askedForMailbox = true;
                 bool confirmed = dialog.Confirm(
@@ -158,15 +173,40 @@ public sealed partial class OutlookSessionService
                         return new OutlookSessionResult(OutlookSessionOutcome.Failed, 0, reason);
                     }
 
-                    // S180: sin identidad legible (el menú no dio el correo y las cookies tampoco), vale
-                    // la confirmación del analista — así funcionaba antes: se registra la cuenta y sigue.
-                    _logger.LogWarning(
-                        "Sesión de Outlook: el analista confirmó el ingreso y no se pudo leer la identidad del menú de la cuenta; se registra la cuenta configurada.");
-                    await RegisterSignedInAccountAsync(account, cancellationToken).ConfigureAwait(false);
+                    // S181: sin correo legible, el nombre visible del buzón decide. Si corresponde a la cuenta
+                    // configurada se registra; si es de otro nombre, es otra cuenta y se avisa; y si no hay
+                    // nada que compruebe la cuenta, NO se acepta a ciegas: se sigue esperando con un aviso.
+                    string? display = await ReadDisplayNameAsync(browser, cancellationToken).ConfigureAwait(false);
 
-                    return await ActivateAsync(
-                            browser, 0, "La sesión de Outlook quedó activa.", cancellationToken)
-                        .ConfigureAwait(false);
+                    if (OutlookSessionAccountRules.MatchesDisplayName(display, account))
+                    {
+                        _logger.LogInformation(
+                            "Sesión de Outlook: el analista confirmó el ingreso y el nombre del buzón corresponde a la cuenta configurada; se registra la cuenta y la sesión queda activa.");
+                        await RegisterSignedInAccountAsync(account, cancellationToken).ConfigureAwait(false);
+
+                        return await ActivateAsync(
+                                browser, 0, "La sesión de Outlook quedó activa.", cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(display))
+                    {
+                        string otherReason = $"La sesión abierta es de otra cuenta; pulsa «Iniciar sesión de nuevo» cuando estés dentro de {account}.";
+                        _logger.LogWarning(
+                            "Sesión de Outlook: {Motivo:l} El nombre del buzón no corresponde a la cuenta configurada (enmascarado como {Nombre:l}).",
+                            otherReason,
+                            OutlookSessionAccountRules.MaskEmails(display));
+                        await MarkSessionAsync(EmailSessionState.CADUCADA, cancellationToken).ConfigureAwait(false);
+                        Publish(OutlookSessionPhase.Unavailable, otherReason);
+
+                        return new OutlookSessionResult(OutlookSessionOutcome.Failed, 0, otherReason);
+                    }
+
+                    string pendingReason = $"No se pudo comprobar la cuenta de la sesión; asegúrate de estar dentro del buzón de {account} y vuelve a pulsar «Sí».";
+                    _logger.LogWarning("Sesión de Outlook: {Motivo:l}", pendingReason);
+                    Publish(OutlookSessionPhase.SigningIn, pendingReason);
+                    askedForMailbox = false;
+                    nextQuestionAt = DateTimeOffset.UtcNow.Add(TimeSpan.FromSeconds(8));
                 }
             }
 
@@ -182,6 +222,12 @@ public sealed partial class OutlookSessionService
         Publish(OutlookSessionPhase.Unavailable, VerificationRequiredMessage);
         return new OutlookSessionResult(OutlookSessionOutcome.VerificationRequired, 0, VerificationRequiredMessage);
     }
+
+    /// <summary>S181: nombre visible del buzón (la parte central del título de Outlook), si el navegador lo sabe leer.</summary>
+    private static async Task<string?> ReadDisplayNameAsync(IOutlookBrowser browser, CancellationToken cancellationToken) =>
+        browser is IOutlookSessionDisplayNameReader reader
+            ? await reader.ReadSessionDisplayNameAsync(cancellationToken).ConfigureAwait(false)
+            : null;
 
     private static async Task ReopenVisibleAsync(IOutlookBrowser browser, CancellationToken cancellationToken)
     {

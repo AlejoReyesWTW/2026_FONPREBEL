@@ -33,7 +33,7 @@ internal static class OutlookSendTestClock
 /// S180 (spec 0.73): también implementa el monitor del camino manual —la prueba dice si la ventana sigue
 /// viva— y su <c>OnInspect</c> deja cambiar la pantalla entre sondeos, como la haría la persona al entrar.
 /// </summary>
-internal sealed class FakeOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagnostics, IOutlookManualSignInMonitor, IOutlookSessionAccountIdentityReader
+internal sealed class FakeOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagnostics, IOutlookManualSignInMonitor, IOutlookSessionAccountIdentityReader, IOutlookSessionDisplayNameReader
 {
     private readonly Queue<OutlookSignInOutcome> _signInOutcomes = new();
     private readonly Queue<bool> _waitResults = new();
@@ -142,6 +142,17 @@ internal sealed class FakeOutlookBrowser : IOutlookBrowser, IOutlookScreenDiagno
     /// validación después del «Sí» del analista.
     /// </summary>
     public string? MenuIdentity { get; set; }
+
+    /// <summary>S181: nombre visible del buzón (la parte central del título de Outlook); nulo es «no se pudo leer».</summary>
+    public string? SessionDisplayName { get; set; }
+
+    /// <inheritdoc />
+    public Task<string?> ReadSessionDisplayNameAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return Task.FromResult(SessionDisplayName);
+    }
 
     /// <summary>S180: cuántas veces el motor pidió la lectura de la identidad del menú de la cuenta.</summary>
     public int MenuReadCalls { get; private set; }

@@ -177,7 +177,20 @@ public sealed partial class OutlookSessionService : IOutlookSessionService, IOut
 
         if (gate == OutlookBrowserGate.SessionActive)
         {
-            if (registeredOk)
+            // S181: aunque la cuenta registrada coincida, si el buzón abierto muestra OTRO nombre de cuenta,
+            // no se acepta a ciegas: sigue el camino manual (modal → ventana visible → ingreso).
+            string? shownName = await ReadDisplayNameAsync(browser, cancellationToken).ConfigureAwait(false);
+            bool shownIsOther = !string.IsNullOrWhiteSpace(shownName)
+                && !OutlookSessionAccountRules.MatchesDisplayName(shownName, account);
+
+            if (shownIsOther)
+            {
+                _logger.LogWarning(
+                    "Sesión de Outlook: el buzón abierto no corresponde a la cuenta configurada (enmascarado como {Nombre:l}); no se usa esa sesión.",
+                    OutlookSessionAccountRules.MaskEmails(shownName));
+            }
+
+            if (registeredOk && !shownIsOther)
             {
                 // S166: la cuenta registrada es la configurada; la sesión del perfil propio se usa como está.
                 SignedInAccount = registered.Trim();

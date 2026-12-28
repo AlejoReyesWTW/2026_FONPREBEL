@@ -26,6 +26,20 @@ public sealed class OutlookSessionAccountTests
         await context.SetEmailAsync(Account, Secret);
         RecordingConfirmationDialog dialog = new() { Response = true };
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
+        // S181: al abrir no hay nada legible que avale la sesión (ni menú, ni nombre del buzón); cuando la
+        // persona termina de entrar en la ventana visible, el nombre del buzón corresponde a la cuenta.
+        bool firstInspect = true;
+        context.Browser.OnInspect = () =>
+        {
+            if (firstInspect)
+            {
+                firstInspect = false;
+
+                return;
+            }
+
+            context.Browser.SessionDisplayName = "Seguros Fonprebel";
+        };
 
         OutlookSessionResult result = await context
             .ServiceFor(context.Browser, dialog)
@@ -93,6 +107,8 @@ public sealed class OutlookSessionAccountTests
         await context.SetEmailAsync(Account, Secret);
         RecordingConfirmationDialog dialog = new() { Response = true };
         context.Browser.Gate = OutlookBrowserGate.LoginRequired;
+        // S181: al terminar el ingreso, el nombre visible del buzón avala la cuenta configurada.
+        context.Browser.SessionDisplayName = "Seguros Fonprebel";
         // La persona termina de entrar: la página pasa a ser el buzón y el analista confirma con el botón.
         bool firstInspect = true;
         context.Browser.OnInspect = () =>
@@ -325,6 +341,8 @@ public sealed class OutlookSessionAccountTests
             await context.SetEmailAsync(Account, Secret);
             RecordingConfirmationDialog dialog = new() { Response = true };
             context.Browser.Gate = OutlookBrowserGate.SessionActive;
+            // S181: sin correo legible, el nombre visible del buzón avala la sesión.
+            context.Browser.SessionDisplayName = "Jhonatan Pedraza";
 
             await context.ServiceFor(context.Browser, dialog).EnsureSessionAsync();
 
@@ -389,6 +407,53 @@ public sealed class OutlookSessionAccountTests
         Assert.Contains(from, selector => selector.Contains("data-automationid", StringComparison.Ordinal));
         Assert.Contains(from, selector => selector.Contains("aria-label=\"From\"", StringComparison.Ordinal));
         Assert.Contains(from, selector => selector.Contains("aria-label=\"De\"", StringComparison.Ordinal));
+    }
+
+    // ------------------------------------------------------------------
+    // S181 (T129, spec 0.74): el nombre visible del buzón es la verificación de respaldo cuando el correo no
+    // se puede leer del menú de la cuenta ni de las cookies.
+    // ------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Jhonatan Pedraza", "jhonatan.pedraza@ejemplo.test", true)]
+    [InlineData("Viviana Nino", "viviana.nino@ejemplo.test", true)]
+    [InlineData("Viviana Niño", "viviana.nino@ejemplo.test", true)]
+    [InlineData("Jhonatan Pedraza", "viviana.nino@ejemplo.test", false)]
+    [InlineData(null, "jhonatan.pedraza@ejemplo.test", false)]
+    [InlineData("   ", "jhonatan.pedraza@ejemplo.test", false)]
+    [InlineData("Jhonatan Pedraza", null, false)]
+    [InlineData("Jhonatan Pedraza", "   ", false)]
+    public void S181_el_nombre_visible_del_buzon_se_compara_con_el_usuario_del_correo_configurado(
+        string? displayName,
+        string? configured,
+        bool expected)
+    {
+        Assert.Equal(expected, OutlookSessionAccountRules.MatchesDisplayName(displayName, configured));
+    }
+
+    [Fact]
+    public async Task S181_con_la_cuenta_registrada_igual_pero_el_buzon_de_otra_cuenta_no_se_usa_esa_sesion()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        await context.WriteRegisteredSessionAccountAsync(Account);
+        RecordingConfirmationDialog dialog = new() { Response = true };
+        context.Browser.Gate = OutlookBrowserGate.SessionActive;
+        // La cuenta registrada coincide con la configurada, pero el buzón abierto muestra OTRO nombre.
+        context.Browser.SessionDisplayName = "Jhonatan Pedraza";
+
+        OutlookSessionService service = context.ServiceFor(context.Browser, dialog);
+        OutlookSessionResult result = await service.EnsureSessionAsync();
+
+        // No se acepta esa sesión: se avisa en la bitácora y sigue el camino manual (ventana visible).
+        Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
+        Assert.Equal(new[] { true, false }, context.Browser.OpenHeadlessModes);
+        Assert.Contains(
+            "el buzón abierto no corresponde a la cuenta configurada",
+            Join(context.ExecutionLogLines()),
+            StringComparison.Ordinal);
+        Assert.Equal(EmailSessionState.CADUCADA, (await context.ReadEmailAsync()).SessionState);
+        Assert.Null(((IOutlookSessionAccountReporter)service).SignedInAccount);
     }
 
     private static string Join(string[] lines) => string.Join('\n', lines);

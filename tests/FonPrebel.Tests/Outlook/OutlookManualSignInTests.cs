@@ -110,26 +110,120 @@ public sealed class OutlookManualSignInTests
     }
 
     [Fact]
-    public async Task S180_con_el_si_y_la_identidad_ilegible_vale_la_confirmacion_y_conecta()
+    public async Task S181_con_el_si_y_la_identidad_ilegible_el_nombre_del_buzon_coincide_y_conecta()
     {
         using OutlookTestContext context = new();
         await context.SetEmailAsync(Account, Secret);
         RecordingConfirmationDialog dialog = new() { Response = true };
         context.Browser.Gate = OutlookBrowserGate.SessionActive;
-        // El menú no dejó leer la identidad (y las cookies tampoco): vale la confirmación del analista.
+        // El menú no dejó leer la identidad; el nombre visible del buzón corresponde al correo configurado.
         context.Browser.MenuIdentity = null;
+        context.Browser.SessionDisplayName = "Seguros Fonprebel";
 
         OutlookSessionResult result = await context
             .ServiceFor(context.Browser, dialog)
             .EnsureSessionAsync();
 
-        Assert.Equal(2, dialog.RequestCount); // modal previo + la pregunta
+        Assert.Equal(1, dialog.RequestCount); // sólo el modal previo: el nombre del buzón ya avala la sesión
         Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
         Assert.Contains(
-            "no se pudo leer la identidad del menú de la cuenta",
+            "el nombre del buzón corresponde a la cuenta configurada",
             Join(context.ExecutionLogLines()),
             StringComparison.Ordinal);
         Assert.Equal(Account, await context.ReadRegisteredSessionAccountAsync());
+    }
+
+    [Fact]
+    public async Task S181_con_el_si_y_la_identidad_ilegible_el_nombre_del_buzon_es_de_otra_cuenta_avisa_y_se_detiene()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        RecordingConfirmationDialog dialog = new() { Response = true };
+        context.Browser.Gate = OutlookBrowserGate.SessionActive;
+        // El menú no dejó leer la identidad y el buzón abierto es de otra persona: no se acepta a ciegas.
+        context.Browser.MenuIdentity = null;
+        context.Browser.SessionDisplayName = "Jhonatan Pedraza";
+
+        OutlookSessionResult result = await context
+            .ServiceFor(context.Browser, dialog)
+            .EnsureSessionAsync();
+
+        Assert.Equal(OutlookSessionOutcome.Failed, result.Outcome);
+        Assert.Contains("La sesión abierta es de otra cuenta", result.Message, StringComparison.Ordinal);
+        Assert.Null(await context.ReadRegisteredSessionAccountAsync());
+    }
+
+    [Fact]
+    public async Task S181_tras_el_si_con_el_nombre_del_buzon_coincidente_acepta_registra_y_activa()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        RecordingConfirmationDialog dialog = new() { Response = true };
+        // La página arranca en el ingreso; la persona entra y el buzón muestra el nombre de la cuenta.
+        context.Browser.Gate = OutlookBrowserGate.LoginRequired;
+        context.Browser.MenuIdentity = null;
+        context.Browser.SessionDisplayName = "Seguros Fonprebel";
+        bool firstInspect = true;
+        context.Browser.OnInspect = () =>
+        {
+            if (firstInspect)
+            {
+                firstInspect = false;
+
+                return;
+            }
+
+            context.Browser.Gate = OutlookBrowserGate.SessionActive;
+        };
+
+        OutlookSessionResult result = await context
+            .ServiceFor(context.Browser, dialog)
+            .EnsureSessionAsync();
+
+        // Hubo modal previo y la pregunta del buzón; el nombre visible del buzón avala la sesión.
+        Assert.Equal(2, dialog.RequestCount);
+        Assert.Equal(OutlookSessionOutcome.Active, result.Outcome);
+        Assert.Contains(
+            "el nombre del buzón corresponde a la cuenta configurada",
+            Join(context.ExecutionLogLines()),
+            StringComparison.Ordinal);
+        Assert.Equal(Account, await context.ReadRegisteredSessionAccountAsync());
+        Assert.Equal(EmailSessionState.ACTIVA, (await context.ReadEmailAsync()).SessionState);
+    }
+
+    [Fact]
+    public async Task S181_tras_el_si_sin_nada_legible_avisa_el_motivo_y_sigue_esperando()
+    {
+        using OutlookTestContext context = new();
+        await context.SetEmailAsync(Account, Secret);
+        RecordingConfirmationDialog dialog = new() { Response = true };
+        context.Browser.Gate = OutlookBrowserGate.SessionActive;
+        // Ni el menú de la cuenta ni el título del buzón dejan leer nada: no se acepta a ciegas.
+        context.Browser.MenuIdentity = null;
+        context.Browser.SessionDisplayName = null;
+        // Después del «Sí» la persona cierra la ventana: así termina la espera, que sigue sin tope.
+        context.Browser.OnInspect = () =>
+        {
+            if (dialog.RequestCount >= 2)
+            {
+                context.Browser.WindowClosed = true;
+            }
+        };
+
+        OutlookSessionResult result = await context
+            .ServiceFor(context.Browser, dialog)
+            .EnsureSessionAsync()
+            .WaitAsync(TimeSpan.FromSeconds(30));
+
+        // No se acepta: el motivo queda a la vista y la espera sigue sin repetir la pregunta de inmediato.
+        Assert.Equal(OutlookSessionService.WindowClosedBeforeSignInMessage, result.Message);
+        Assert.Equal(2, dialog.RequestCount);
+        Assert.Contains(
+            $"No se pudo comprobar la cuenta de la sesión; asegúrate de estar dentro del buzón de {Account} y vuelve a pulsar «Sí».",
+            Join(context.ExecutionLogLines()),
+            StringComparison.Ordinal);
+        Assert.Null(await context.ReadRegisteredSessionAccountAsync());
+        Assert.Equal(EmailSessionState.CADUCADA, (await context.ReadEmailAsync()).SessionState);
     }
 
     [Fact]

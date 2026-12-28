@@ -29,6 +29,29 @@ public sealed partial class OutlookSessionService
         string account,
         CancellationToken cancellationToken)
     {
+        // S181: primero el nombre visible del buzón (el título): barato e instantáneo. Si trae un nombre
+        // que no corresponde a la cuenta configurada, es otra cuenta: no se sondea el menú.
+        string? display = await ReadDisplayNameAsync(browser, cancellationToken).ConfigureAwait(false);
+
+        if (OutlookSessionAccountRules.MatchesDisplayName(display, account))
+        {
+            await RegisterSignedInAccountAsync(account, cancellationToken).ConfigureAwait(false);
+            _logger.LogInformation(
+                "Sesión de Outlook: el nombre del buzón corresponde a la cuenta configurada; se registra la cuenta de la sesión.");
+
+            return await ActivateAsync(browser, 0, "La sesión de Outlook ya estaba activa.", cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (!string.IsNullOrWhiteSpace(display))
+        {
+            _logger.LogInformation(
+                "Sesión de Outlook: el nombre del buzón no corresponde a la cuenta configurada (enmascarado como {Nombre:l}); la sesión no se acepta sola.",
+                OutlookSessionAccountRules.MaskEmails(display));
+
+            return null;
+        }
+
         if (browser is not IOutlookSessionAccountIdentityReader reader)
         {
             return null;
@@ -54,20 +77,6 @@ public sealed partial class OutlookSessionService
                 "Sesión de Outlook: la lectura del menú de la cuenta muestra una cuenta distinta de la configurada "
                 + "(enmascarada como {Identidad:l}); la sesión no se acepta sola.",
                 OutlookSessionAccountRules.MaskEmails(identity));
-        }
-
-        // S181: sin correo legible, el nombre visible del buzón decide: si corresponde a la cuenta configurada,
-        // la sesión es suya y se acepta; si es de otro nombre, no se acepta.
-        string? display = await ReadDisplayNameAsync(browser, cancellationToken).ConfigureAwait(false);
-
-        if (OutlookSessionAccountRules.MatchesDisplayName(display, account))
-        {
-            await RegisterSignedInAccountAsync(account, cancellationToken).ConfigureAwait(false);
-            _logger.LogInformation(
-                "Sesión de Outlook: el nombre del buzón corresponde a la cuenta configurada; se registra la cuenta de la sesión.");
-
-            return await ActivateAsync(browser, 0, "La sesión de Outlook ya estaba activa.", cancellationToken)
-                .ConfigureAwait(false);
         }
 
         return null;
@@ -145,37 +154,9 @@ public sealed partial class OutlookSessionService
 
                 if (confirmed)
                 {
-                    string? identity = browser is IOutlookSessionAccountIdentityReader reader
-                        ? await reader.ReadSignedInAccountIdentityAsync(cancellationToken).ConfigureAwait(false)
-                        : null;
-
-                    if (OutlookSessionAccountRules.Matches(identity, account))
-                    {
-                        _logger.LogInformation(
-                            "Sesión de Outlook: el analista confirmó el ingreso y la lectura del menú de la cuenta lo avala; se registra la cuenta y la sesión queda activa.");
-                        await RegisterSignedInAccountAsync(account, cancellationToken).ConfigureAwait(false);
-
-                        return await ActivateAsync(
-                                browser, 0, "La sesión de Outlook quedó activa.", cancellationToken)
-                            .ConfigureAwait(false);
-                    }
-
-                    if (OutlookSessionAccountRules.IsForeign(identity, account))
-                    {
-                        string reason = $"La sesión abierta es de otra cuenta; pulsa «Iniciar sesión de nuevo» cuando estés dentro de {account}.";
-                        _logger.LogWarning(
-                            "Sesión de Outlook: {Motivo:l} La lectura del menú de la cuenta da una cuenta distinta (enmascarada como {Identidad:l}).",
-                            reason,
-                            OutlookSessionAccountRules.MaskEmails(identity));
-                        await MarkSessionAsync(EmailSessionState.CADUCADA, cancellationToken).ConfigureAwait(false);
-                        Publish(OutlookSessionPhase.Unavailable, reason);
-
-                        return new OutlookSessionResult(OutlookSessionOutcome.Failed, 0, reason);
-                    }
-
-                    // S181: sin correo legible, el nombre visible del buzón decide. Si corresponde a la cuenta
-                    // configurada se registra; si es de otro nombre, es otra cuenta y se avisa; y si no hay
-                    // nada que compruebe la cuenta, NO se acepta a ciegas: se sigue esperando con un aviso.
+                    // S181: primero el nombre visible del buzón (el título): barato e instantáneo. Si
+                    // corresponde a la cuenta configurada se registra; si trae otro nombre, es otra cuenta
+                    // y se avisa; sólo si no trae nombre se prueba la identidad del menú/cookies.
                     string? display = await ReadDisplayNameAsync(browser, cancellationToken).ConfigureAwait(false);
 
                     if (OutlookSessionAccountRules.MatchesDisplayName(display, account))
@@ -200,6 +181,34 @@ public sealed partial class OutlookSessionService
                         Publish(OutlookSessionPhase.Unavailable, otherReason);
 
                         return new OutlookSessionResult(OutlookSessionOutcome.Failed, 0, otherReason);
+                    }
+
+                    string? identity = browser is IOutlookSessionAccountIdentityReader reader
+                        ? await reader.ReadSignedInAccountIdentityAsync(cancellationToken).ConfigureAwait(false)
+                        : null;
+
+                    if (OutlookSessionAccountRules.Matches(identity, account))
+                    {
+                        _logger.LogInformation(
+                            "Sesión de Outlook: el analista confirmó el ingreso y la lectura del menú de la cuenta lo avala; se registra la cuenta y la sesión queda activa.");
+                        await RegisterSignedInAccountAsync(account, cancellationToken).ConfigureAwait(false);
+
+                        return await ActivateAsync(
+                                browser, 0, "La sesión de Outlook quedó activa.", cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+
+                    if (OutlookSessionAccountRules.IsForeign(identity, account))
+                    {
+                        string otherIdentity = $"La sesión abierta es de otra cuenta; pulsa «Iniciar sesión de nuevo» cuando estés dentro de {account}.";
+                        _logger.LogWarning(
+                            "Sesión de Outlook: {Motivo:l} La lectura del menú de la cuenta da una cuenta distinta (enmascarada como {Identidad:l}).",
+                            otherIdentity,
+                            OutlookSessionAccountRules.MaskEmails(identity));
+                        await MarkSessionAsync(EmailSessionState.CADUCADA, cancellationToken).ConfigureAwait(false);
+                        Publish(OutlookSessionPhase.Unavailable, otherIdentity);
+
+                        return new OutlookSessionResult(OutlookSessionOutcome.Failed, 0, otherIdentity);
                     }
 
                     string pendingReason = $"No se pudo comprobar la cuenta de la sesión; asegúrate de estar dentro del buzón de {account} y vuelve a pulsar «Sí».";

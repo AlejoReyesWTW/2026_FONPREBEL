@@ -39,6 +39,8 @@
          documento (iconoapp): va en el ejecutable, en la ventana y como marca pequeña junto al rótulo de la
          barra superior. El logo con texto (LogoFonprebel.png) se queda en Assets como logo de la marca, sin
          usarse; la marca de agua del contenido no cambia. -->
+    <!-- S184 (T132): el saludo sonoro del arranque. Va como recurso para que el ejecutable lo lleve dentro. -->
+    <Resource Include="Assets\arranque.wav" />
     <Resource Include="Assets\iconoapp.ico" />
     <Resource Include="Assets\iconoapp.png" />
     <Resource Include="Assets\iconoapp-44.png" />

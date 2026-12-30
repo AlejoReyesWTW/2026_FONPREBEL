@@ -144,6 +144,38 @@ public partial class App : System.Windows.Application
     {
         DispatcherUnhandledException += OnDispatcherUnhandledException;
 
+        // S184 (T132): el arranque abre la pantalla de bienvenida —el logo aparece de lo desenfocado a lo
+        // definido— mientras prepara el host, la base y la configuración. La ventana principal se muestra
+        // cuando terminaron las dos cosas: la animación del splash y la inicialización.
+        SplashWindow splash = new();
+        SplashStartupGate gate = new(() => ShowMainWindow(splash));
+        splash.AnimationCompleted += (_, _) => gate.AnimationCompleted();
+        splash.Show();
+
+        StartupInitialization initialization = await InitializeAsync();
+        gate.InitializationCompleted(initialization.Succeeded);
+
+        if (!initialization.Succeeded)
+        {
+            // S184: el splash no se queda colgado en pantalla; el error sigue su camino de siempre y
+            // Shutdown cierra también la ventana de bienvenida.
+            ShowDatabaseStartupError(initialization.Failure);
+            Shutdown(1);
+            base.OnStartup(e);
+
+            return;
+        }
+
+        base.OnStartup(e);
+    }
+
+    /// <summary>
+    /// S184 (T132): lo que el arranque prepara mientras el splash está en pantalla. Deja el host andando, la base
+    /// lista, los parámetros sembrados y la configuración cargada. Si la base no se pudo preparar devuelve el
+    /// fallo para que la aplicación lo muestre y se cierre igual que antes.
+    /// </summary>
+    private async Task<StartupInitialization> InitializeAsync()
+    {
         await _host.StartAsync();
 
         Log.Information("Aplicación iniciada — versión {Version}", typeof(App).Assembly.GetName().Version?.ToString() ?? "desconocida");
@@ -153,11 +185,7 @@ public partial class App : System.Windows.Application
         DatabaseStartupService database = _host.Services.GetRequiredService<DatabaseStartupService>();
         if (!database.Succeeded)
         {
-            ShowDatabaseStartupError(database.Failure);
-            Shutdown(1);
-            base.OnStartup(e);
-
-            return;
+            return new StartupInitialization(false, database.Failure);
         }
 
         // S6: se registran las claves del diseño de datos y se siembran sólo los dos valores que el
@@ -174,8 +202,20 @@ public partial class App : System.Windows.Application
         SettingsViewModel settings = _host.Services.GetRequiredService<SettingsViewModel>();
         await settings.LoadAsync();
 
+        return new StartupInitialization(true, null);
+    }
+
+    /// <summary>
+    /// S184 (T132): muestra la ventana principal y cierra el splash en el mismo paso, para que no haya ni un
+    /// instante sin ventanas en pantalla.
+    /// </summary>
+    private void ShowMainWindow(SplashWindow splash)
+    {
         MainWindow window = _host.Services.GetRequiredService<MainWindow>();
+
+        this.MainWindow = window;
         window.Show();
+        splash.Close();
 
         // S160 (spec 0.57, §2.29 regla 3): cada corrida respalda la bitácora del día antes de escribir su primera
         // línea, de modo que la carpeta de respaldos acumula una copia por cada vez que se borra o se ejecuta.
@@ -185,8 +225,6 @@ public partial class App : System.Windows.Application
             execution,
             nameof(ExecutionViewModel.IsRunning),
             () => execution.IsRunning);
-
-        base.OnStartup(e);
     }
 
     protected override async void OnExit(ExitEventArgs e)
@@ -230,5 +268,56 @@ public partial class App : System.Windows.Application
             "Base de datos no disponible",
             MessageBoxButton.OK,
             MessageBoxImage.Error);
+    }
+}
+
+/// <summary>S184 (T132): resultado de la inicialización que corre mientras se ve el splash.</summary>
+internal readonly record struct StartupInitialization(bool Succeeded, Exception? Failure);
+
+/// <summary>
+/// S184 (T132): encadena la pantalla de bienvenida con el arranque. La ventana principal se muestra cuando
+/// terminaron las dos cosas —la animación de aparición y la inicialización— y nunca antes; si la inicialización
+/// falla no se muestra, aunque la animación haya terminado.
+/// </summary>
+internal sealed class SplashStartupGate
+{
+    private readonly Action _showMainWindow;
+
+    private bool _animationFinished;
+    private bool _initializationFinished;
+    private bool _initializationFailed;
+    private bool _mainWindowShown;
+
+    internal SplashStartupGate(Action showMainWindow)
+    {
+        ArgumentNullException.ThrowIfNull(showMainWindow);
+
+        _showMainWindow = showMainWindow;
+    }
+
+    /// <summary>Avisa que la animación del splash terminó.</summary>
+    internal void AnimationCompleted()
+    {
+        _animationFinished = true;
+        ShowMainWindowWhenReady();
+    }
+
+    /// <summary>Avisa que la inicialización terminó, con su resultado.</summary>
+    internal void InitializationCompleted(bool succeeded)
+    {
+        _initializationFinished = true;
+        _initializationFailed = !succeeded;
+        ShowMainWindowWhenReady();
+    }
+
+    private void ShowMainWindowWhenReady()
+    {
+        if (_mainWindowShown || !_animationFinished || !_initializationFinished || _initializationFailed)
+        {
+            return;
+        }
+
+        _mainWindowShown = true;
+        _showMainWindow();
     }
 }

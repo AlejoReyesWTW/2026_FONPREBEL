@@ -8,6 +8,8 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/FonPrebel;component/Presentation/Resources/ExecutionStyles.xaml" />
+                <!-- S184 (T132): el estilo de la barra de progreso general con el verde de la marca. -->
+                <ResourceDictionary Source="/FonPrebel;component/Presentation/Views/Resources/ExecutionProgressStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
@@ -320,6 +322,7 @@
                             <ProgressBar Margin="0,10,0,0"
                                          Height="8"
                                          Maximum="100"
+                                         Style="{StaticResource GeneralProgressBar}"
                                          Value="{Binding RunProgress.Percent, Mode=OneWay}" />
                             <TextBlock Margin="0,6,0,0"
                                        Text="{Binding RunProgress.PercentText, Mode=OneWay, StringFormat={}{0} % de la corrida}" />

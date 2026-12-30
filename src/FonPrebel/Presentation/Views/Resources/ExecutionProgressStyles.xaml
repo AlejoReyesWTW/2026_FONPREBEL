@@ -1,0 +1,35 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        S184 (T132): la barra de progreso general de Ejecución se veía con el color de acento del sistema
+        —rojo/rosado en el equipo del analista— y «chillaba mucho». Queda con el verde de la marca (#107C10, el
+        mismo del botón de iniciar y de la fase completada) sobre una pista de ese verde al 15 % (#DBEBDB).
+
+        La plantilla es propia para que el relleno y la pista sean estos colores y no los que herede del acento
+        del sistema o de otro estilo del proyecto; WPF sigue midiendo el avance con las partes PART_Track y
+        PART_Indicator.
+    -->
+    <Style x:Key="GeneralProgressBar" TargetType="ProgressBar">
+        <Setter Property="Foreground" Value="#107C10" />
+        <Setter Property="Background" Value="#DBEBDB" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid>
+                        <Border x:Name="PART_Track"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4" />
+                        <Border x:Name="PART_Indicator"
+                                Background="{TemplateBinding Foreground}"
+                                CornerRadius="4"
+                                HorizontalAlignment="Left" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

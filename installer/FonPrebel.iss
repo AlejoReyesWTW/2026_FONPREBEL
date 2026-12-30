@@ -45,12 +45,12 @@ VersionInfoDescription={#AppName} - Instalador
 UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\{#AppExe}
 
-; Program Files por omision, con la carpeta editable en el asistente. Escribir
-; ahi exige permisos de administrador, asi que el instalador los pide.
+; Instalacion por usuario, SIN administrador: la carpeta va a los programas del
+; usuario (%LOCALAPPDATA%\Programs\Fon Prebel) y el instalador nunca pide UAC.
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
-PrivilegesRequired=admin
+PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 

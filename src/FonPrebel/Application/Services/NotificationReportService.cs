@@ -81,7 +81,8 @@ public sealed class NotificationReportService : INotificationReportService
             request.PeriodYear,
             request.PeriodMonth,
             request.GeneratedAt,
-            request.SenderAccount);
+            request.SenderAccount,
+            request.Duration);
 
         return WithSecondAttemptRemark(report, request.Recipients);
     }

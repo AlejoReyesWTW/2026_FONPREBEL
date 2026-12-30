@@ -72,6 +72,7 @@ public sealed partial class ExecutionViewModel
     /// <summary>Mientras el proceso corre, la acción principal es pausa y su tooltip lo dice.</summary>
     partial void OnIsRunningChanged(bool value)
     {
+        OnRunClockActiveChanged(value);
         OnPropertyChanged(nameof(CanStart));
         OnPropertyChanged(nameof(StartToolTip));
         OnPropertyChanged(nameof(CanRequestStop));
@@ -324,6 +325,7 @@ public sealed partial class ExecutionViewModel
         PdfPhase.Reset();
         EmailPhase.Reset();
         ResetReportPhase();
+        ResetRunClock();
         RunProgress = new RunProgress();
         PdfProgressText = string.Empty;
         HasPdfProgress = false;

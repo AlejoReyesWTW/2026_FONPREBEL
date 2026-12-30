@@ -231,6 +231,8 @@ public sealed partial class ExecutionViewModel
     /// <summary>S88: empieza a vigilar los dos insumos configurados; se llama al mostrarse la sección.</summary>
     internal void WatchStartChecks()
     {
+        ResumeRunClockTimerIfActive();
+
         if (!_disposed && _startProbe is not null)
         {
             _watchingStartChecks = true;

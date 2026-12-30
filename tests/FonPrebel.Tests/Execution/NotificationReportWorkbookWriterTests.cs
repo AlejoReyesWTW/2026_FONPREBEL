@@ -241,6 +241,47 @@ public sealed class NotificationReportWorkbookWriterTests
     }
 
     [Fact]
+    public void Every_sheet_writes_the_batch_duration_line_like_the_other_identification_lines()
+    {
+        using TempDirectory folder = new();
+        NotificationReport report = SampleReport() with { Duration = new TimeSpan(0, 4, 12) };
+        string path = WriteReport(folder, report);
+
+        foreach ((string sheet, string firstHeader) in new[]
+                 {
+                     (NotifiedSheet, "CÉDULA"),
+                     (NotNotifiedSheet, "CÉDULA"),
+                 })
+        {
+            IReadOnlyList<IReadOnlyList<string>> rows = ReadSheet(path, sheet);
+            int header = HeaderIndex(rows, firstHeader);
+            string identification = string.Join(" | ", rows.Take(header).Select(row => string.Join(" ", row)));
+
+            Assert.Contains("Duración: 00:04:12", identification, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Every_sheet_shows_a_dash_when_the_batch_has_no_duration()
+    {
+        using TempDirectory folder = new();
+        string path = WriteReport(folder, SampleReport());
+
+        foreach ((string sheet, string firstHeader) in new[]
+                 {
+                     (NotifiedSheet, "CÉDULA"),
+                     (NotNotifiedSheet, "CÉDULA"),
+                 })
+        {
+            IReadOnlyList<IReadOnlyList<string>> rows = ReadSheet(path, sheet);
+            int header = HeaderIndex(rows, firstHeader);
+            string identification = string.Join(" | ", rows.Take(header).Select(row => string.Join(" ", row)));
+
+            Assert.Contains("Duración: —", identification, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void The_written_workbook_has_no_schema_errors()
     {
         using TempDirectory folder = new();

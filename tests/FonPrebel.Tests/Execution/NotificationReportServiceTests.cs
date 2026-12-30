@@ -242,6 +242,27 @@ public sealed class NotificationReportServiceTests
         Assert.Equal("17/08/2026 10:45", writer.Report!.GeneratedAt);
     }
 
+    [Fact]
+    public void The_service_passes_the_batch_duration_to_the_report()
+    {
+        using TempDirectory folder = new();
+        RecordingWriter writer = new();
+        NotificationReportService service = new(writer);
+
+        NotificationReportResult result = service.Generate(new NotificationReportRequest(
+            "2026-08-001",
+            2026,
+            8,
+            folder.Path,
+            [Recipient("1", "ANA PEREZ", "ana@ejemplo.test", SendStatus.ENVIADO, confirmedAt: Confirmed)],
+            new DateTime(2026, 8, 15, 12, 0, 0, DateTimeKind.Local),
+            GeneratedAt: Generated,
+            Duration: new TimeSpan(0, 4, 12)));
+
+        Assert.Equal(new TimeSpan(0, 4, 12), result.Report.Duration);
+        Assert.Equal(new TimeSpan(0, 4, 12), writer.Report!.Duration);
+    }
+
     private static BatchRecipient Recipient(
         string cedula,
         string? fullName,

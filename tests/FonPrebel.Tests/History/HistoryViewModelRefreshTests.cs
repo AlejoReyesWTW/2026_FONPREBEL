@@ -58,7 +58,10 @@ public sealed class HistoryViewModelRefreshTests
         };
 
         await WaitUntilAsync(
-            () => viewModel.Batches.Any(row => row.BatchId == 12 && row.Recipients[0].StatusLabel == "Fallido"),
+            () => viewModel.Batches.Any(row => row.BatchId == 12
+                && row.Recipients.Count > 0
+                && row.Recipients[0].StatusLabel == "Fallido"
+                && row.EmailsText.Contains("1 fallido", StringComparison.Ordinal)),
             timeoutMilliseconds: 3000);
 
         HistoryBatchRow updated = viewModel.Batches.Single(row => row.BatchId == 12);

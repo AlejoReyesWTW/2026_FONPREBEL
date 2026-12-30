@@ -325,6 +325,15 @@
                                        Text="{Binding RunProgress.PercentText, Mode=OneWay, StringFormat={}{0} % de la corrida}" />
                         </StackPanel>
                     </ui:Card>
+
+                    <!-- S182 (T130): tiempo general de la corrida, corre mientras está en curso y se congela al terminar. -->
+                    <ui:Card Margin="0,16,0,0" Padding="20,16">
+                        <StackPanel>
+                            <TextBlock Text="Tiempo de la corrida" Style="{StaticResource BlockTitleText}" />
+                            <TextBlock x:Name="RunElapsedText" Margin="0,8,0,0" FontSize="20" FontWeight="SemiBold"
+                                       Text="{Binding RunElapsedText, Mode=OneWay}" />
+                        </StackPanel>
+                    </ui:Card>
                 </StackPanel>
             </Grid>
         </ScrollViewer>

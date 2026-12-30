@@ -62,7 +62,8 @@ public sealed record BatchHistoryEntry(
     int PdfGeneratedCount,
     int TotalRecipientCount,
     BatchEmailCounts Emails,
-    IReadOnlyList<BatchHistoryRecipient> Recipients);
+    IReadOnlyList<BatchHistoryRecipient> Recipients,
+    TimeSpan? Duration = null);
 
 /// <summary>Conteos de correo del lote, uno por cada estado de envío (§4.4): un incierto no cuenta como enviado.</summary>
 public sealed record BatchEmailCounts(int Sent, int Pending, int Sending, int Failed, int Uncertain);

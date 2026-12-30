@@ -114,6 +114,7 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="1.1*" />
                                 <ColumnDefinition Width="1.3*" />
+                                <ColumnDefinition Width="0.9*" />
                                 <ColumnDefinition Width="1.3*" />
                                 <ColumnDefinition Width="1.8*" />
                                 <ColumnDefinition Width="1*" />
@@ -129,7 +130,10 @@
                             <TextBox Grid.Column="1"
                                      Style="{StaticResource HistoryCell}"
                                      Text="{Binding DateText, Mode=OneWay}" />
-                            <StackPanel Grid.Column="2"
+                            <TextBox Grid.Column="2"
+                                     Style="{StaticResource HistoryCell}"
+                                     Text="{Binding DurationText, Mode=OneWay}" />
+                            <StackPanel Grid.Column="3"
                                         Orientation="Horizontal"
                                         VerticalAlignment="Center">
                                 <Ellipse Width="10"
@@ -141,15 +145,15 @@
                                          Foreground="{Binding StatusColor}"
                                          Text="{Binding StatusText, Mode=OneWay}" />
                             </StackPanel>
-                            <TextBox Grid.Column="3"
+                            <TextBox Grid.Column="4"
                                      Style="{StaticResource HistoryCell}"
                                      Text="{Binding EmailsText, Mode=OneWay}" />
-                            <TextBox Grid.Column="4"
+                            <TextBox Grid.Column="5"
                                      Style="{StaticResource HistoryCell}"
                                      Text="{Binding PdfsText, Mode=OneWay}" />
 
                             <!-- S121: botón de Excel con flecha; su texto emergente nombra el lote. -->
-                            <ui:Button Grid.Column="5"
+                            <ui:Button Grid.Column="6"
                                        Margin="8,0,0,0"
                                        Padding="6"
                                        Appearance="Secondary"
@@ -165,7 +169,7 @@
                             </ui:Button>
 
                             <!-- S130: aparece en toda fila no terminal; se oculta en completadas y canceladas. -->
-                            <ui:Button Grid.Column="6"
+                            <ui:Button Grid.Column="7"
                                        Margin="8,0,0,0"
                                        Padding="10,6"
                                        VerticalAlignment="Center"
@@ -175,7 +179,7 @@
                                        AutomationProperties.Name="Cancelar lote"
                                        Visibility="{Binding CanCancel, Converter={StaticResource HistoryVisibility}}" />
 
-                            <ToggleButton Grid.Column="7"
+                            <ToggleButton Grid.Column="8"
                                           Margin="8,0,0,0"
                                           Padding="6"
                                           Background="Transparent"
@@ -338,6 +342,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="1.1*" />
                         <ColumnDefinition Width="1.3*" />
+                        <ColumnDefinition Width="0.9*" />
                         <ColumnDefinition Width="1.3*" />
                         <ColumnDefinition Width="1.8*" />
                         <ColumnDefinition Width="1*" />
@@ -348,9 +353,10 @@
 
                     <TextBlock Grid.Column="0" Style="{StaticResource HistoryHeaderCell}" Text="Código" />
                     <TextBlock Grid.Column="1" Style="{StaticResource HistoryHeaderCell}" Text="Fecha" />
-                    <TextBlock Grid.Column="2" Style="{StaticResource HistoryHeaderCell}" Text="Estado" />
-                    <TextBlock Grid.Column="3" Style="{StaticResource HistoryHeaderCell}" Text="Correos" />
-                    <TextBlock Grid.Column="4" Style="{StaticResource HistoryHeaderCell}" Text="PDFs" />
+                    <TextBlock Grid.Column="2" Style="{StaticResource HistoryHeaderCell}" Text="Duración" />
+                    <TextBlock Grid.Column="3" Style="{StaticResource HistoryHeaderCell}" Text="Estado" />
+                    <TextBlock Grid.Column="4" Style="{StaticResource HistoryHeaderCell}" Text="Correos" />
+                    <TextBlock Grid.Column="5" Style="{StaticResource HistoryHeaderCell}" Text="PDFs" />
                 </Grid>
 
                 <ItemsControl x:Name="HistoryList"

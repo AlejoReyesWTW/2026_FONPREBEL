@@ -36,6 +36,9 @@ public sealed record NotificationReport(
 
     /// <summary>Correo electrónico desde el que salieron los envíos del lote.</summary>
     public string SenderAccount { get; init; } = string.Empty;
+
+    /// <summary>S182 (T130): lo que tardó el lote; nulo cuando no hay un fin guardado.</summary>
+    public TimeSpan? Duration { get; init; }
 }
 
 /// <summary>
@@ -74,7 +77,8 @@ public static class NotificationReportData
         int? periodYear = null,
         int? periodMonth = null,
         DateTime? generatedAt = null,
-        string? senderAccount = null)
+        string? senderAccount = null,
+        TimeSpan? duration = null)
     {
         ArgumentNullException.ThrowIfNull(recipients);
 
@@ -107,6 +111,7 @@ public static class NotificationReportData
             PeriodLabel = PeriodLabel(periodYear, periodMonth),
             GeneratedAt = (generatedAt ?? DateTime.Now).ToString("dd/MM/yyyy HH:mm", Spanish),
             SenderAccount = senderAccount?.Trim() ?? string.Empty,
+            Duration = duration,
         };
     }
 

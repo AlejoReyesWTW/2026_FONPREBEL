@@ -245,6 +245,7 @@ public sealed partial class HistoryBatchRow : ObservableObject
         CanCancel = !BatchStatusRules.IsTerminal(entry.Status);
         EmailsText = ComposeEmails(entry.Emails);
         PdfsText = ComposePdfs(entry.PdfGeneratedCount, entry.TotalRecipientCount);
+        DurationText = FonPrebel.Domain.ValueObjects.ElapsedTimeText.Format(entry.Duration);
         SummaryText = $"Lote {Code} · {PeriodText} · {StatusText} · {EmailsText} · {PdfsText}";
 
         // S140: los agregados del lote se actualizan en el sitio, pero las personas no vienen en la página.

@@ -98,6 +98,7 @@ public sealed class BatchPeriodAndReportLabelsTests
 
             Assert.Contains("Datos de: agosto de 2025", identification, StringComparison.Ordinal);
             Assert.Matches(new Regex(@"Ejecutado el: \d{2}/\d{2}/\d{4} \d{2}:\d{2}"), identification);
+            Assert.Matches(new Regex(@"Duración: \d{2}:\d{2}:\d{2}"), identification);
             Assert.DoesNotContain("Período:", identification, StringComparison.Ordinal);
             Assert.DoesNotContain("Generado:", identification, StringComparison.Ordinal);
         }

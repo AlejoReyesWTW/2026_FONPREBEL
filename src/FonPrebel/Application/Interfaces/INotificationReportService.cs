@@ -23,6 +23,7 @@ namespace FonPrebel.Application.Interfaces;
 /// lote —año, mes en letras y día de la ejecución (S143).
 /// </param>
 /// <param name="GeneratedAt">Momento del informe; nulo usa la hora del equipo.</param>
+/// <param name="Duration">S182 (T130): lo que tardó el lote; nulo lo muestra como «—».</param>
 public sealed record NotificationReportRequest(
     string BatchCode,
     int PeriodYear,
@@ -31,7 +32,8 @@ public sealed record NotificationReportRequest(
     IReadOnlyList<BatchRecipient> Recipients,
     DateTime BatchCreatedAtUtc,
     DateTime? GeneratedAt = null,
-    string? SenderAccount = null);
+    string? SenderAccount = null,
+    TimeSpan? Duration = null);
 
 /// <summary>
 /// Resultado de generar el informe: datos, nombre y ruta cuando se escribió. S158: cuando no se escribió archivo,

@@ -628,7 +628,7 @@ public sealed class HistoryViewTests
             view.UpdateLayout();
 
             // Los encabezados siguen siendo TextBlock de sólo lectura y sin menú de copia.
-            string[] headers = ["Código", "Fecha", "Estado", "Correos", "PDFs", "Nombre", "Cédula", "Correo", "Tiempo", "Motivo"];
+            string[] headers = ["Código", "Fecha", "Duración", "Estado", "Correos", "PDFs", "Nombre", "Cédula", "Correo", "Tiempo", "Motivo"];
 
             foreach (string header in headers)
             {
@@ -641,7 +641,7 @@ public sealed class HistoryViewTests
                 .Where(box => box.Name != "SearchBox")
                 .ToArray();
 
-            Assert.Equal(11, cells.Length);
+            Assert.Equal(12, cells.Length);
             Assert.All(cells, cell => Assert.IsType<ContextMenu>(cell.ContextMenu));
 
             TextBlock notice = Assert.IsType<TextBlock>(view.FindName("CopyNotice"));

@@ -158,6 +158,8 @@ public sealed partial class ExecutionViewModel
     /// <summary>Se llama al cerrar la pantalla: suelta los dos avisos para no tocar una pantalla que ya no está.</summary>
     private void DisposeEmailScreen()
     {
+        StopRunClockTimer();
+
         if (_outlookSession is not null)
         {
             _outlookSession.StatusChanged -= OnOutlookStatusChanged;

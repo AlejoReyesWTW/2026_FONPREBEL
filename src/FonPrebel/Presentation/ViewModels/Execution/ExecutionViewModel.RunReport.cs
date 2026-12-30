@@ -128,7 +128,8 @@ public sealed partial class ExecutionViewModel
                 recipients,
                 recorder.CreatedAtUtc,
                 DateTime.Now,
-                reportSender?.Account);
+                reportSender?.Account,
+                await ResolveReportDurationAsync(batchId, recorder).ConfigureAwait(true));
 
             NotificationReport? report = await BuildTablesAsync(service, request, writing, total).ConfigureAwait(true);
 
@@ -383,20 +384,4 @@ public sealed partial class ExecutionViewModel
         return null;
     }
 
-    private void ShowReportOutcome(string outcome)
-    {
-        ReportOutcomeText = outcome;
-        HasReportOutcome = outcome.Length > 0;
-    }
-
-    /// <summary>El play y el aviso de PLANILLA dependen del estado del lote y del informe.</summary>
-    private void NotifyReportStateChanged()
-    {
-        OnPropertyChanged(nameof(HasAdvancedBatch));
-        OnPropertyChanged(nameof(CanStart));
-        OnPropertyChanged(nameof(StartToolTip));
-        StartCommand.NotifyCanExecuteChanged();
-        PrimaryIdleCommand.NotifyCanExecuteChanged();
-        NotifyPrimaryActionChanged();
-    }
 }

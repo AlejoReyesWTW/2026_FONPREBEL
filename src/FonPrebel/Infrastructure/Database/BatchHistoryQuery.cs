@@ -1,6 +1,7 @@
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Domain.Entities;
 using FonPrebel.Domain.Enums;
+using FonPrebel.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -97,11 +98,17 @@ public sealed class BatchHistoryQuery : IBatchHistoryQuery
                 {
                     BatchId = batch.Id,
                     batch.Code,
-                    DateUtc = batch.Executions
+                    batch.CreatedAtUtc,
+                    LastStartedAtUtc = batch.Executions
                         .OrderByDescending(execution => execution.Number)
                         .ThenByDescending(execution => execution.Id)
                         .Select(execution => (DateTime?)execution.StartedAtUtc)
-                        .FirstOrDefault() ?? batch.CreatedAtUtc,
+                        .FirstOrDefault(),
+                    LastFinishedAtUtc = batch.Executions
+                        .OrderByDescending(execution => execution.Number)
+                        .ThenByDescending(execution => execution.Id)
+                        .Select(execution => execution.FinishedAtUtc)
+                        .FirstOrDefault(),
                     batch.Status,
                     batch.PeriodYear,
                     batch.PeriodMonth,
@@ -125,7 +132,7 @@ public sealed class BatchHistoryQuery : IBatchHistoryQuery
                 .Select(row => new BatchHistoryEntry(
                     row.BatchId,
                     row.Code,
-                    row.DateUtc,
+                    row.LastStartedAtUtc ?? row.CreatedAtUtc,
                     row.Status,
                     row.PeriodYear,
                     row.PeriodMonth,
@@ -137,7 +144,8 @@ public sealed class BatchHistoryQuery : IBatchHistoryQuery
                         row.Sending,
                         row.Failed,
                         row.Uncertain),
-                    Array.Empty<BatchHistoryRecipient>()))
+                    Array.Empty<BatchHistoryRecipient>(),
+                    ElapsedTimeText.Between(row.LastStartedAtUtc, row.LastFinishedAtUtc)))
                 .OrderByDescending(entry => entry.DateUtc)
                 .ThenByDescending(entry => entry.BatchId)
                 .ToArray();
@@ -201,11 +209,11 @@ public sealed class BatchHistoryQuery : IBatchHistoryQuery
     private static BatchHistoryEntry ToEntry(Batch batch)
     {
         // La fecha visible es la de la última ejecución —la de mayor número—; sin ejecuciones, la creación.
-        DateTime date = batch.Executions
+        BatchExecution? last = batch.Executions
             .OrderByDescending(execution => execution.Number)
             .ThenByDescending(execution => execution.Id)
-            .Select(execution => (DateTime?)execution.StartedAtUtc)
-            .FirstOrDefault() ?? batch.CreatedAtUtc;
+            .FirstOrDefault();
+        DateTime date = last?.StartedAtUtc ?? batch.CreatedAtUtc;
 
         int sent = 0;
         int pending = 0;
@@ -256,7 +264,8 @@ public sealed class BatchHistoryQuery : IBatchHistoryQuery
             pdfGenerated,
             batch.Recipients.Count,
             new BatchEmailCounts(sent, pending, sending, failed, uncertain),
-            recipients);
+            recipients,
+            ElapsedTimeText.Between(last?.StartedAtUtc, last?.FinishedAtUtc));
     }
 
     private static BatchHistoryRecipient ToRecipient(BatchRecipient recipient) =>

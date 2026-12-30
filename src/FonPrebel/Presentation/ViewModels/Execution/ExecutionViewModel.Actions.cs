@@ -225,6 +225,7 @@ public sealed partial class ExecutionViewModel
     internal void StopWatchingStartChecks()
     {
         _watchingStartChecks = false;
+        StopRunClockTimer();
 
         lock (_debounceSync)
         {

@@ -5,6 +5,7 @@ using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using FonPrebel.Application.Interfaces;
 using FonPrebel.Application.Services;
+using FonPrebel.Domain.ValueObjects;
 
 namespace FonPrebel.Infrastructure.Excel;
 
@@ -31,6 +32,8 @@ public sealed class NotificationReportWorkbookWriter : INotificationReportWriter
     private const string ExecutedLabel = "Ejecutado el: ";
 
     private const string SenderLabel = "Enviado desde: ";
+
+    private const string DurationLabel = "Duración: ";
 
     private const string NoValue = "—";
 
@@ -116,6 +119,7 @@ public sealed class NotificationReportWorkbookWriter : INotificationReportWriter
         data.Append(BuildRow(rowIndex++, [DataLabel + TextOrDash(report.PeriodLabel)], null));
         data.Append(BuildRow(rowIndex++, [ExecutedLabel + TextOrDash(report.GeneratedAt)], null));
         data.Append(BuildRow(rowIndex++, [SenderLabel + TextOrDash(report.SenderAccount)], null));
+        data.Append(BuildRow(rowIndex++, [DurationLabel + ElapsedTimeText.Format(report.Duration)], null));
 
         uint headerRow = rowIndex++;
         data.Append(BuildRow(headerRow, headers, NotificationReportStyles.HeaderStyleIndex));
